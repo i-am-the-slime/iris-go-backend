@@ -1,0 +1,4 @@
+-- unfoldr carries a ready set and in-degrees, and each step folds over the dependents it releases
+100000 (Just 99999)
+-- a recursive loop carries them, and each round folds over the dependents it releases
+100000

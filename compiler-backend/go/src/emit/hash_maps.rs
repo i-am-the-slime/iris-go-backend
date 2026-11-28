@@ -51,10 +51,12 @@ use crate::monomorphic::{
 use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes, RecordField};
 
 mod callers;
+mod repetition;
 mod rewrite;
 
 pub(super) use self::callers::HASHED;
 use self::callers::Specialised;
+use self::repetition::{Repetition, RepetitionScope};
 use self::rewrite::Rewrite;
 
 /// The names of the map operations that some Go map does.
@@ -1833,6 +1835,7 @@ impl<'p> Webs<'p> {
     /// read where something does is kept in order instead, so that the read needs no tree, and
     /// is a tree only if that is not enough.
     fn decide(mut self) -> Decided {
+        let repetition = Repetition::of(self.program);
         loop {
             let settled = self.settle(Hope::None);
             let mut forced = vec![];
@@ -1854,7 +1857,12 @@ impl<'p> Webs<'p> {
                 }
             }
             if forced.is_empty() {
-                return self.decided(settled);
+                let refused = self.refused_conversions(&settled, &repetition);
+                if refused.is_empty() {
+                    return self.decided(settled);
+                }
+                self.force_trees(&refused);
+                continue;
             }
             let reads_order = self.reads_order(&settled.tree);
             for node in forced {
@@ -1866,6 +1874,37 @@ impl<'p> Webs<'p> {
                 }
             }
         }
+    }
+
+    fn refused_conversions(&mut self, settled: &Settled, repetition: &Repetition) -> Vec<Node> {
+        let mut refused = vec![];
+        let mut leaving: FxHashMap<Node, Vec<RepetitionScope>> = FxHashMap::default();
+        for converted in &settled.converted_slots {
+            let Some(scope) = repetition.scope(converted.at) else { continue };
+            if !repetition.repeats(scope) {
+                continue;
+            }
+            if converted.into_native {
+                refused.extend([converted.from, converted.to]);
+            } else {
+                let web = root_of(&mut self.parents, converted.from);
+                leaving.entry(web).or_default().push(scope);
+            }
+        }
+        if leaving.is_empty() {
+            return refused;
+        }
+        for (&expression, slots) in &self.expressions {
+            let Some(scope) = repetition.scope(expression) else { continue };
+            for &node in slots {
+                let web = root_of(&mut self.parents, node);
+                let Some(conversions) = leaving.get(&web) else { continue };
+                if conversions.iter().any(|&converted| repetition.encloses(scope, converted)) {
+                    refused.push(node);
+                }
+            }
+        }
+        refused
     }
 
     /// Which webs are Go maps as the facts stand: a web is a tree when it must be, or when a
@@ -1996,15 +2035,26 @@ impl<'p> Webs<'p> {
             ends.entry(at).or_default().2 = true;
         }
         let mut conversions: FxHashMap<*const Expression, Conversion> = FxHashMap::default();
-        for (at, (from, to, escaped)) in ends {
+        let mut converted_slots = vec![];
+        for (at, (from_slots, to_slots, escaped)) in ends {
             let own = &self.expressions[&at];
-            let from = representations(from.unwrap_or(own));
+            let from_slots = from_slots.unwrap_or(own);
+            let to_slots = to_slots.unwrap_or(own);
+            let from = representations(from_slots);
             let to = if escaped {
                 vec![Representation::Tree; own.len()]
             } else {
-                representations(to.unwrap_or(own))
+                representations(to_slots)
             };
             if from != to {
+                for slot in (0..from.len()).filter(|&slot| from[slot] != to[slot]) {
+                    converted_slots.push(ConvertedSlot {
+                        at,
+                        from: from_slots[slot],
+                        to: to_slots[slot],
+                        into_native: to[slot].is_native(),
+                    });
+                }
                 conversions.insert(at, Conversion { from, to });
             }
         }
@@ -2016,7 +2066,7 @@ impl<'p> Webs<'p> {
             })
             .map(|(&at, _)| at);
         let to_tree = to_tree.collect();
-        Settled { tree, ordered, to_tree, conversions }
+        Settled { tree, ordered, to_tree, conversions, converted_slots }
     }
 
     /// Whether the order of each native web is read, by its root: an operation reads the order
@@ -2110,6 +2160,14 @@ struct Settled {
     /// The expressions where some Go map, or map kept in order, becomes a tree.
     to_tree: FxHashSet<*const Expression>,
     conversions: FxHashMap<*const Expression, Conversion>,
+    converted_slots: Vec<ConvertedSlot>,
+}
+
+struct ConvertedSlot {
+    at: *const Expression,
+    from: Node,
+    to: Node,
+    into_native: bool,
 }
 
 impl Webs<'_> {

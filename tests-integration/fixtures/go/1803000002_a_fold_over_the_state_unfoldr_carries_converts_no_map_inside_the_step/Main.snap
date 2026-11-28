@@ -1,0 +1,569 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Map/Internal/internal.go
+package internal
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"math/bits"
+)
+
+type MapUnit struct {
+	Node3 struct{}
+	Node4 *MapUnit
+	Node5 *MapUnit
+	Node0 int
+	Node1 int
+	Node2 int
+}
+
+var SharedMapUnitLeaf = &MapUnit{}
+
+type MapInt struct {
+	Node4 *MapInt
+	Node5 *MapInt
+	Node0 int
+	Node1 int
+	Node2 int
+	Node3 int
+}
+
+var SharedMapIntLeaf = &MapInt{}
+
+type WaitingOfMapIntInt struct {
+	Ready     *MapUnit
+	WaitingOn *MapInt
+}
+
+type Tuple struct {
+	Second WaitingOfMapIntInt
+	First  int
+}
+
+type MaybeTupleIntWaitingOfMapIntInt struct {
+	Just Tuple
+	Tag  uint8
+}
+
+type WaitingOfValue struct {
+	Ready     *MapUnit
+	WaitingOn map[int]int
+}
+
+func JustTupleIntWaitingOfMapIntInt(just Tuple) MaybeTupleIntWaitingOfMapIntInt {
+	return MaybeTupleIntWaitingOfMapIntInt{Tag: maybe.TagJust, Just: just}
+}
+
+var NoTupleIntWaitingOfMapIntInt = MaybeTupleIntWaitingOfMapIntInt{Tag: maybe.TagNothing}
+
+type SplitLastInt struct {
+	Third  *MapInt
+	First  int
+	Second int
+}
+
+type SplitLastUnit struct {
+	Second struct{}
+	Third  *MapUnit
+	First  int
+}
+
+type Entries struct {
+	Keys   []int
+	Values []int
+}
+
+func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
+	count := len(table)
+	keys := make([]K, 0, count)
+	values := make([]V, 0, count)
+	for key, value := range table {
+		keys = append(keys, key)
+		values = append(values, value)
+	}
+	if count <= 32 {
+		for index := 1; index < count; index++ {
+			key, value := keys[index], values[index]
+			at := index
+			for ; at > 0 && keys[at-1] > key; at-- {
+				keys[at], values[at] = keys[at-1], values[at-1]
+			}
+			keys[at], values[at] = key, value
+		}
+		return keys, values
+	}
+	lowest, highest := keys[0], keys[0]
+	for _, key := range keys {
+		lowest = min(lowest, key)
+		highest = max(highest, key)
+	}
+	base := uint64(int64(lowest))
+	span := uint64(int64(highest)) - base
+	spareKeys := make([]K, count)
+	spareValues := make([]V, count)
+	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
+		var starts [256]int
+		for _, key := range keys {
+			starts[byte((uint64(int64(key))-base)>>shift)]++
+		}
+		total := 0
+		for digit := range starts {
+			starts[digit], total = total, total+starts[digit]
+		}
+		for index, key := range keys {
+			digit := byte((uint64(int64(key)) - base) >> shift)
+			at := starts[digit]
+			spareKeys[at], spareValues[at] = key, values[index]
+			starts[digit] = at + 1
+		}
+		keys, spareKeys = spareKeys, keys
+		values, spareValues = spareValues, values
+	}
+	return keys, values
+}
+
+func NodeMapUnit(node0 int, node1 int, node2 int, node3 struct{}, node4 *MapUnit, node5 *MapUnit) *MapUnit {
+	return &MapUnit{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
+}
+
+func NodeMapInt(node0 int, node1 int, node2 int, node3 int, node4 *MapInt, node5 *MapInt) *MapInt {
+	return &MapInt{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
+}
+
+func FindMin(value *MapUnit) *shared.KeyValue {
+	for {
+		if value == SharedMapUnitLeaf {
+			return nil
+		}
+		k := value.Node2
+		l := value.Node4
+		if l == SharedMapUnitLeaf {
+			return maybe.JustKeyValue(shared.KeyValue{Key: k, Value: struct{}{}})
+		}
+		value = l
+	}
+}
+
+func UnsafeBalancedNodeInt(k int, v int, l *MapInt, r *MapInt) *MapInt {
+	if l == SharedMapIntLeaf {
+		if r == SharedMapIntLeaf {
+			return NodeMapInt(1, 1, k, v, SharedMapIntLeaf, SharedMapIntLeaf)
+		}
+		if r.Node0 > 1 {
+			return UnsafeBalancedNodeRotateLeftInt(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+		}
+		return UnsafeNodeInt(k, v, l, r)
+	}
+	lh := l.Node0
+	lk := l.Node2
+	lv := l.Node3
+	ll := l.Node4
+	lr := l.Node5
+	if r != SharedMapIntLeaf {
+		rh := r.Node0
+		if rh > lh+1 {
+			return UnsafeBalancedNodeRotateLeftInt(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+		}
+		if lh > rh+1 {
+			return UnsafeBalancedNodeRotateRightInt(k, v, lk, lv, ll, lr, r)
+		}
+	}
+	if r == SharedMapIntLeaf {
+		if lh > 1 {
+			return UnsafeBalancedNodeRotateRightInt(k, v, lk, lv, ll, lr, r)
+		}
+	}
+	return UnsafeNodeInt(k, v, l, r)
+}
+
+func UnsafeBalancedNodeUnit(k int, v struct{}, l *MapUnit, r *MapUnit) *MapUnit {
+	if l == SharedMapUnitLeaf {
+		if r == SharedMapUnitLeaf {
+			return NodeMapUnit(1, 1, k, v, SharedMapUnitLeaf, SharedMapUnitLeaf)
+		}
+		if r.Node0 > 1 {
+			return UnsafeBalancedNodeRotateLeftUnit(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+		}
+		return UnsafeNodeUnit(k, v, l, r)
+	}
+	lh := l.Node0
+	lk := l.Node2
+	ll := l.Node4
+	lr := l.Node5
+	if r != SharedMapUnitLeaf {
+		rh := r.Node0
+		if rh > lh+1 {
+			return UnsafeBalancedNodeRotateLeftUnit(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+		}
+		if lh > rh+1 {
+			return UnsafeBalancedNodeRotateRightUnit(k, v, lk, struct{}{}, ll, lr, r)
+		}
+	}
+	if r == SharedMapUnitLeaf {
+		if lh > 1 {
+			return UnsafeBalancedNodeRotateRightUnit(k, v, lk, struct{}{}, ll, lr, r)
+		}
+	}
+	return UnsafeNodeUnit(k, v, l, r)
+}
+
+func UnsafeNodeInt(k int, v int, l *MapInt, r *MapInt) *MapInt {
+	if l == SharedMapIntLeaf {
+		if r == SharedMapIntLeaf {
+			return NodeMapInt(1, 1, k, v, l, r)
+		}
+		return NodeMapInt(1+r.Node0, 1+r.Node1, k, v, l, r)
+	}
+	h1 := l.Node0
+	s1 := l.Node1
+	if r == SharedMapIntLeaf {
+		return NodeMapInt(1+h1, 1+s1, k, v, l, r)
+	}
+	h2 := r.Node0
+	result := max(h1, h2)
+	return NodeMapInt(1+result, 1+s1+r.Node1, k, v, l, r)
+}
+
+func UnsafeSplitLastInt(k int, v int, l *MapInt, r *MapInt) SplitLastInt {
+	if r == SharedMapIntLeaf {
+		return SplitLastInt{First: k, Second: v, Third: l}
+	}
+	scrutinee := UnsafeSplitLastInt(r.Node2, r.Node3, r.Node4, r.Node5)
+	return SplitLastInt{First: scrutinee.First, Second: scrutinee.Second, Third: UnsafeBalancedNodeInt(k, v, l, scrutinee.Third)}
+}
+
+func UnsafeNodeUnit(k int, v struct{}, l *MapUnit, r *MapUnit) *MapUnit {
+	if l == SharedMapUnitLeaf {
+		if r == SharedMapUnitLeaf {
+			return NodeMapUnit(1, 1, k, v, l, r)
+		}
+		return NodeMapUnit(1+r.Node0, 1+r.Node1, k, v, l, r)
+	}
+	h1 := l.Node0
+	s1 := l.Node1
+	if r == SharedMapUnitLeaf {
+		return NodeMapUnit(1+h1, 1+s1, k, v, l, r)
+	}
+	h2 := r.Node0
+	result := max(h1, h2)
+	return NodeMapUnit(1+result, 1+s1+r.Node1, k, v, l, r)
+}
+
+func UnsafeSplitLastUnit(k int, v struct{}, l *MapUnit, r *MapUnit) SplitLastUnit {
+	if r == SharedMapUnitLeaf {
+		return SplitLastUnit{First: k, Second: v, Third: l}
+	}
+	scrutinee := UnsafeSplitLastUnit(r.Node2, r.Node3, r.Node4, r.Node5)
+	return SplitLastUnit{First: scrutinee.First, Second: scrutinee.Second, Third: UnsafeBalancedNodeUnit(k, v, l, scrutinee.Third)}
+}
+
+func InsertGo(k int, v int, value *MapInt) *MapInt {
+	if value == SharedMapIntLeaf {
+		return NodeMapInt(1, 1, k, v, SharedMapIntLeaf, SharedMapIntLeaf)
+	}
+	mk := value.Node2
+	mv := value.Node3
+	ml := value.Node4
+	mr := value.Node5
+	if k < mk {
+		return UnsafeBalancedNodeInt(mk, mv, InsertGo(k, v, ml), mr)
+	}
+	if k == mk {
+		return NodeMapInt(value.Node0, value.Node1, k, v, ml, mr)
+	}
+	return UnsafeBalancedNodeInt(mk, mv, ml, InsertGo(k, v, mr))
+}
+
+func UnsafeBalancedNodeRotateLeftInt(k int, v int, l *MapInt, rk int, rv int, rl *MapInt, rr *MapInt) *MapInt {
+	if rl != SharedMapIntLeaf {
+		var result int
+		if rr == SharedMapIntLeaf {
+			result = 0
+		} else {
+			result = rr.Node0
+		}
+		if rl.Node0 > result {
+			return UnsafeNodeInt(rl.Node2, rl.Node3, UnsafeNodeInt(k, v, l, rl.Node4), UnsafeNodeInt(rk, rv, rl.Node5, rr))
+		}
+	}
+	return UnsafeNodeInt(rk, rv, UnsafeNodeInt(k, v, l, rl), rr)
+}
+
+func UnsafeBalancedNodeRotateRightInt(k int, v int, lk int, lv int, ll *MapInt, lr *MapInt, r *MapInt) *MapInt {
+	if lr != SharedMapIntLeaf {
+		var result int
+		if ll == SharedMapIntLeaf {
+			result = 0
+		} else {
+			result = ll.Node0
+		}
+		if result <= lr.Node0 {
+			return UnsafeNodeInt(lr.Node2, lr.Node3, UnsafeNodeInt(lk, lv, ll, lr.Node4), UnsafeNodeInt(k, v, lr.Node5, r))
+		}
+	}
+	return UnsafeNodeInt(lk, lv, ll, UnsafeNodeInt(k, v, lr, r))
+}
+
+func UnsafeBalancedNodeRotateLeftUnit(k int, v struct{}, l *MapUnit, rk int, rv struct{}, rl *MapUnit, rr *MapUnit) *MapUnit {
+	if rl != SharedMapUnitLeaf {
+		var result int
+		if rr == SharedMapUnitLeaf {
+			result = 0
+		} else {
+			result = rr.Node0
+		}
+		if rl.Node0 > result {
+			return UnsafeNodeUnit(rl.Node2, rl.Node3, UnsafeNodeUnit(k, v, l, rl.Node4), UnsafeNodeUnit(rk, rv, rl.Node5, rr))
+		}
+	}
+	return UnsafeNodeUnit(rk, rv, UnsafeNodeUnit(k, v, l, rl), rr)
+}
+
+func UnsafeBalancedNodeRotateRightUnit(k int, v struct{}, lk int, lv struct{}, ll *MapUnit, lr *MapUnit, r *MapUnit) *MapUnit {
+	if lr != SharedMapUnitLeaf {
+		var result int
+		if ll == SharedMapUnitLeaf {
+			result = 0
+		} else {
+			result = ll.Node0
+		}
+		if result <= lr.Node0 {
+			return UnsafeNodeUnit(lr.Node2, lr.Node3, UnsafeNodeUnit(lk, lv, ll, lr.Node4), UnsafeNodeUnit(k, v, lr.Node5, r))
+		}
+	}
+	return UnsafeNodeUnit(lk, lv, ll, UnsafeNodeUnit(k, v, lr, r))
+}
+
+func TreeFromKeys(keys []int, values []int, low int, high int) *MapInt {
+	var cells alloc.Cells[MapInt]
+	return TreeFromKeysChunked(keys, values, low, high, &cells)
+}
+
+func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[MapInt]) *MapInt {
+	if low == high {
+		return SharedMapIntLeaf
+	}
+	var middle int
+	var key int
+	var count int
+	middle = (low + high) >> 1
+	key = keys[middle]
+	count = high - low
+	return cells.New(MapInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+}
+
+func TreeFromTable(table map[int]int) *MapInt {
+	var entries Entries
+	var keys []int
+	var values []int
+	keys2, values2 := SortedIntegerEntries(table)
+	entries = Entries{Keys: keys2, Values: values2}
+	keys = entries.Keys
+	values = entries.Values
+	return TreeFromKeys(keys, values, 0, len(keys))
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+import "fixture/shared"
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Maybe struct {
+	Just any
+	Tag  uint8
+}
+
+type Int struct {
+	Just int
+	Tag  uint8
+}
+
+func JustKeyValue(just shared.KeyValue) *shared.KeyValue {
+	return &just
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Just: just}
+}
+
+// Data/Tuple/tuple.go
+package tuple
+
+type TupleInt struct {
+	First  int
+	Second int
+}
+
+type Tuple struct {
+	First  any
+	Second any
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Map/Internal"
+	"fixture/Data/Maybe"
+	"fixture/Data/Tuple"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() int {
+	accumulator := make(map[int]int)
+	for task := 1; task < 6; task++ {
+		tuple2 := tuple.TupleInt{First: task, Second: 1}
+		m := accumulator
+		m[tuple2.First] = tuple2.Second
+		accumulator = m
+	}
+	record := internal.WaitingOfValue{Ready: internal.NodeMapUnit(1, 1, 0, struct{}{}, internal.SharedMapUnitLeaf, internal.SharedMapUnitLeaf), WaitingOn: accumulator}
+	return len(array.Unfoldr(func(value internal.MaybeTupleIntWaitingOfMapIntInt) bool {
+		return value.Tag == maybe.TagNothing
+	}, func(value internal.MaybeTupleIntWaitingOfMapIntInt) internal.Tuple {
+		return value.Just
+	}, func(value internal.Tuple) int {
+		return value.First
+	}, func(value internal.Tuple) internal.WaitingOfMapIntInt {
+		return value.Second
+	}, finishNext, internal.WaitingOfMapIntInt{Ready: record.Ready, WaitingOn: internal.TreeFromTable(record.WaitingOn)}))
+}
+
+func finishNext(state internal.WaitingOfMapIntInt) internal.MaybeTupleIntWaitingOfMapIntInt {
+	scrutinee := internal.FindMin(state.Ready)
+	if scrutinee != nil {
+		x := *scrutinee
+		field := x.Key
+		updated := state
+		updated.Ready = finishNextGo(field, state.Ready)
+		var result []int
+		if field+1 < 6 {
+			result = []int{field + 1}
+		} else {
+			result = []int{}
+		}
+		for _, element := range result {
+			updated = release(updated, element)
+		}
+		return internal.JustTupleIntWaitingOfMapIntInt(internal.Tuple{First: field, Second: updated})
+	}
+	return internal.NoTupleIntWaitingOfMapIntInt
+}
+
+func release(state internal.WaitingOfMapIntInt, dependent int) internal.WaitingOfMapIntInt {
+	scrutinee := releaseGo(dependent, state.WaitingOn)
+	if scrutinee.Tag == maybe.TagJust && scrutinee.Just == 1 {
+		updated := state
+		updated.WaitingOn = releaseGo2(dependent, state.WaitingOn)
+		updated.Ready = releaseGo3(dependent, state.Ready)
+		return updated
+	}
+	if scrutinee.Tag == maybe.TagJust {
+		updated := state
+		updated.WaitingOn = internal.InsertGo(dependent, scrutinee.Just-1, state.WaitingOn)
+		return updated
+	}
+	return state
+}
+
+func finishNextGo(field int, value *internal.MapUnit) *internal.MapUnit {
+	if value == internal.SharedMapUnitLeaf {
+		return internal.SharedMapUnitLeaf
+	}
+	mk := value.Node2
+	ml := value.Node4
+	mr := value.Node5
+	if field < mk {
+		return internal.UnsafeBalancedNodeUnit(mk, struct{}{}, finishNextGo(field, ml), mr)
+	}
+	if field == mk {
+		if ml == internal.SharedMapUnitLeaf {
+			return mr
+		}
+		scrutinee := internal.UnsafeSplitLastUnit(ml.Node2, ml.Node3, ml.Node4, ml.Node5)
+		return internal.UnsafeBalancedNodeUnit(scrutinee.First, scrutinee.Second, scrutinee.Third, mr)
+	}
+	return internal.UnsafeBalancedNodeUnit(mk, struct{}{}, ml, finishNextGo(field, mr))
+}
+
+func releaseGo(dependent int, value *internal.MapInt) maybe.Int {
+	for {
+		if value == internal.SharedMapIntLeaf {
+			return maybe.NoInt
+		}
+		mk := value.Node2
+		mv := value.Node3
+		ml := value.Node4
+		mr := value.Node5
+		if dependent < mk {
+			value = ml
+			continue
+		}
+		if dependent == mk {
+			return maybe.JustInt(mv)
+		}
+		value = mr
+	}
+}
+
+func releaseGo2(dependent int, value *internal.MapInt) *internal.MapInt {
+	if value == internal.SharedMapIntLeaf {
+		return internal.SharedMapIntLeaf
+	}
+	mk := value.Node2
+	mv := value.Node3
+	ml := value.Node4
+	mr := value.Node5
+	if dependent < mk {
+		return internal.UnsafeBalancedNodeInt(mk, mv, releaseGo2(dependent, ml), mr)
+	}
+	if dependent == mk {
+		if ml == internal.SharedMapIntLeaf {
+			return mr
+		}
+		scrutinee := internal.UnsafeSplitLastInt(ml.Node2, ml.Node3, ml.Node4, ml.Node5)
+		return internal.UnsafeBalancedNodeInt(scrutinee.First, scrutinee.Second, scrutinee.Third, mr)
+	}
+	return internal.UnsafeBalancedNodeInt(mk, mv, ml, releaseGo2(dependent, mr))
+}
+
+func releaseGo3(dependent int, value *internal.MapUnit) *internal.MapUnit {
+	if value == internal.SharedMapUnitLeaf {
+		return internal.NodeMapUnit(1, 1, dependent, struct{}{}, internal.SharedMapUnitLeaf, internal.SharedMapUnitLeaf)
+	}
+	mk := value.Node2
+	ml := value.Node4
+	mr := value.Node5
+	if dependent < mk {
+		return internal.UnsafeBalancedNodeUnit(mk, struct{}{}, releaseGo3(dependent, ml), mr)
+	}
+	if dependent == mk {
+		return internal.NodeMapUnit(value.Node0, value.Node1, dependent, struct{}{}, ml, mr)
+	}
+	return internal.UnsafeBalancedNodeUnit(mk, struct{}{}, ml, releaseGo3(dependent, mr))
+}
+
+func main() {
+	console.Print(prim.ShowInt(main_))
+}
+
+// shared/shared.go
+package shared
+
+type KeyValue struct {
+	Value struct{}
+	Key   int
+}
