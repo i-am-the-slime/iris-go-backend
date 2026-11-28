@@ -851,6 +851,10 @@ where
             return Ok(None);
         }
         let converted = supported(self.monotypes.monotype(&mut self.context, type_id))?;
+        let converted = converted.map(|monotype| match self.monotypes.get(monotype) {
+            Monotype::Recursive(data) => self.monotypes.unfolded(data).unwrap_or(monotype),
+            _ => monotype,
+        });
         Ok(converted
             .filter(|&monotype| matches!(self.monotypes.get(monotype), Monotype::Record(_))))
     }
