@@ -13,7 +13,9 @@ use smol_str::SmolStr;
 
 use super::Simplifier;
 use crate::foreign::{Foreign, Operator};
-use crate::monomorphic::traversal::{for_each_binder_mut, for_each_child, for_each_child_mut};
+use crate::monomorphic::traversal::{
+    collect_binders, for_each_binder_mut, for_each_child, for_each_child_mut,
+};
 use crate::monomorphic::{Binding, Expression, ExpressionKind, FunctionSpelling, LocalId};
 use crate::monotype::Monotype;
 use crate::naming::lower_first;
@@ -62,7 +64,7 @@ impl Simplifier<'_> {
         let (first, later): (&Expression, Vec<&Expression>) = match &expression.kind {
             ExpressionKind::EffectBind { action, body, .. } => (action, vec![body]),
             ExpressionKind::If { condition, then, otherwise } => (condition, vec![then, otherwise]),
-            _ => return None,
+            _ => return self.call_made_twice(expression, repeated),
         };
         let mut made = vec![];
         self.calls_made_first(first, &mut made);
@@ -70,6 +72,29 @@ impl Simplifier<'_> {
             .filter(|call| call_key(call).is_some_and(|key| repeated.contains(&key)))
             .find(|call| later.iter().any(|later| mentions_call(later, call)))
             .cloned()
+    }
+
+    fn call_made_twice(
+        &self,
+        expression: &Expression,
+        repeated: &FxHashSet<u64>,
+    ) -> Option<Expression> {
+        let mut made = vec![];
+        self.calls_made_first(expression, &mut made);
+        made.retain(|call| call_key(call).is_some_and(|key| repeated.contains(&key)));
+        if made.len() < 2 {
+            return None;
+        }
+        let mut bound = FxHashMap::default();
+        collect_binders(expression, &mut bound);
+        let shareable = |call: &Expression| {
+            let locals = call_locals(call);
+            !locals.is_empty() && locals.iter().all(|local| !bound.contains_key(local))
+        };
+        let twice = made.iter().enumerate().find(|&(index, call)| {
+            shareable(call) && made[index + 1..].iter().any(|other| same_call(call, other))
+        });
+        twice.map(|(_, call)| (*call).clone())
     }
 
     /// The pure calls of locals and constants that evaluating the expression makes whatever
@@ -86,6 +111,17 @@ impl Simplifier<'_> {
             ExpressionKind::EffectBind { action, .. } => self.calls_made_first(action, made),
             ExpressionKind::EffectEach { array, .. } => self.calls_made_first(array, made),
             ExpressionKind::Lambda { .. } => {}
+            ExpressionKind::Foreign { foreign: Foreign::LazyDefer, .. } => {}
+            ExpressionKind::Foreign {
+                foreign: Foreign::Call { boundary, .. } | Foreign::Perform { boundary, .. },
+                arguments,
+            } if !boundary.lazy.is_empty() => {
+                let strict = arguments
+                    .iter()
+                    .enumerate()
+                    .filter(|(position, _)| !boundary.lazy.contains(position));
+                strict.for_each(|(_, argument)| self.calls_made_first(argument, made))
+            }
             ExpressionKind::Foreign {
                 foreign: Foreign::Operator(Operator::BooleanAnd | Operator::BooleanOr),
                 arguments,
@@ -156,19 +192,22 @@ impl Simplifier<'_> {
         }
     }
 
+    fn written_name(&self, name: &SmolStr) -> SmolStr {
+        match self.monotypes.function_spellings.get(name) {
+            Some(FunctionSpelling::Specialized { name, .. }) => name.clone(),
+            Some(FunctionSpelling::Lifted { parent, .. }) => self.written_name(parent),
+            _ => name.clone(),
+        }
+    }
+
     /// The name of the value a call computes: a function's own name, the name a local function
     /// was written with, or a foreign's last word, `trim` for `StringTrim`.
     fn call_name(&self, call: &Expression, names: &FxHashMap<LocalId, SmolStr>) -> SmolStr {
         let name: Option<SmolStr> = match &call.kind {
             ExpressionKind::Apply { function, .. } => match &function.kind {
-                ExpressionKind::Function(id) => {
-                    self.functions[id.0 as usize].as_ref().map(|callee| {
-                        match self.monotypes.function_spellings.get(&callee.name) {
-                            Some(FunctionSpelling::Lifted { local, .. }) => local.clone(),
-                            _ => callee.name.clone(),
-                        }
-                    })
-                }
+                ExpressionKind::Function(id) => self.functions[id.0 as usize]
+                    .as_ref()
+                    .map(|callee| self.written_name(&callee.name)),
                 ExpressionKind::Local(local) => names.get(local).cloned(),
                 _ => None,
             },
@@ -213,6 +252,21 @@ fn call_key(expression: &Expression) -> Option<u64> {
     }
     arguments.iter().for_each(|argument| argument.kind.hash(&mut hasher));
     Some(hasher.finish())
+}
+
+fn call_locals(call: &Expression) -> Vec<LocalId> {
+    let operands: Vec<&Expression> = match &call.kind {
+        ExpressionKind::Apply { function, arguments } => {
+            std::iter::once(function.as_ref()).chain(arguments).collect()
+        }
+        ExpressionKind::Foreign { arguments, .. } => arguments.iter().collect(),
+        _ => vec![],
+    };
+    let locals = operands.into_iter().filter_map(|operand| match operand.kind {
+        ExpressionKind::Local(local) => Some(local),
+        _ => None,
+    });
+    locals.collect()
 }
 
 fn count_calls(expression: &Expression, counts: &mut FxHashMap<u64, usize>) {

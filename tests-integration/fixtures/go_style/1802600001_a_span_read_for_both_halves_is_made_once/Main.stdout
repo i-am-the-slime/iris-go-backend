@@ -1,0 +1,14 @@
+-- the elements before the first that fails, and the rest
+(Tuple [1,2,3,4] [5,6,7,8,9,10,11,12])
+-- no element passes
+(Tuple [] [1,2,3,4,5,6,7,8,9,10,11,12])
+-- every element passes
+(Tuple [1,2,3,4,5,6,7,8,9,10,11,12] [])
+-- an empty array
+(Tuple [] [])
+-- two fields of one call
+11
+-- two fields of one call on a value bound inside a lambda
+[7,9,15]
+-- the sum of both halves
+78

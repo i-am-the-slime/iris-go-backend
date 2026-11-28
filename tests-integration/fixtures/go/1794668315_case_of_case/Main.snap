@@ -6,6 +6,7 @@ package main
 
 import (
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
 	"strconv"
 	"strings"
 )
@@ -55,11 +56,13 @@ func opaque(x int) int {
 }
 
 func mainJoin(m int) string {
-	return strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m)
+	value := strconv.Itoa(m)
+	return prim.Concat(value, value, value, value, value, value, value, value, value, value, value)
 }
 
 func mainJoin2(m int) string {
-	return strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m) + strconv.Itoa(m)
+	value := strconv.Itoa(m)
+	return prim.Concat(value, value, value, value, value, value, value, value, value, value, value, value, value, value, value, value, value, value, value, value)
 }
 
 func main() {
