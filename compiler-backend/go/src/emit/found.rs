@@ -21,7 +21,13 @@ use super::{Emitter, Mode, Sink, identifier_expression, lines, local_uses};
 use crate::error::{GoError, GoResult};
 use crate::foreign::{Foreign, MaybeConstructors};
 use crate::maps::HashMapOperation;
-use crate::monomorphic::{Alternative, Expression, ExpressionKind, Guarded, Local, PatternKind};
+use std::borrow::Cow;
+
+use smol_str::SmolStr;
+
+use crate::monomorphic::{
+    Alternative, Binding, Expression, ExpressionKind, Guarded, Local, PatternKind,
+};
 use crate::monotype::{Monotype, MonotypeId};
 use crate::naming::identifier;
 use crate::syntax::{GoExpression, GoStatement, GoUnaryOperator};
@@ -30,8 +36,29 @@ use crate::syntax::{GoExpression, GoStatement, GoUnaryOperator};
 /// binds the `Just`'s field to.
 struct Branch<'a> {
     payload: Option<&'a Local>,
+    reads: Option<(MonotypeId, Vec<(&'a SmolStr, &'a Local)>)>,
     alternative: &'a Alternative,
     body: &'a Expression,
+}
+
+impl Branch<'_> {
+    fn body(&self) -> Cow<'_, Expression> {
+        let (Some(payload), Some((record, reads))) = (self.payload, &self.reads) else {
+            return Cow::Borrowed(self.body);
+        };
+        let mut value = payload.expression();
+        if payload.monotype != *record {
+            value = Expression::new(ExpressionKind::Coerce(Box::new(value)), *record);
+        }
+        let bindings = reads.iter().map(|&(label, local)| {
+            let record = Box::new(value.clone());
+            let access = ExpressionKind::Access { record, label: label.clone() };
+            Binding { local: local.clone(), value: Expression::new(access, local.monotype) }
+        });
+        let bindings = bindings.collect();
+        let body = Box::new(self.body.clone());
+        Cow::Owned(Expression::new(ExpressionKind::Let { bindings, body }, self.body.monotype))
+    }
 }
 
 impl<Q> Emitter<'_, '_, '_, Q>
@@ -138,8 +165,9 @@ where
                 (entry, None)
             }
         };
+        let present_body = present.body();
         if let (Sink::Define(name), Mode::Value, Some(local)) = (&sink, mode, present.payload)
-            && matches!(present.body.kind, ExpressionKind::Local(id) if id == local.id)
+            && matches!(present_body.kind, ExpressionKind::Local(id) if id == local.id)
         {
             let found = self.define_found(called, name.clone(), record, out)?;
             let line = self.branch_line(absent.alternative.position)?;
@@ -154,17 +182,17 @@ where
             return Ok(true);
         }
         let payload = match present.payload {
-            Some(local) if local_uses(present.body, local.id) > 0 => self.bind_local(local),
+            Some(local) if local_uses(&present_body, local.id) > 0 => self.bind_local(local),
             _ => "_".to_string(),
         };
         let found = self.define_found(called, payload, record, out)?;
 
         let sink = self.prepare_branching_sink(sink, expression, mode, out)?;
         let mut blocks = vec![];
-        for branch in [&present, &absent] {
+        for (branch, body) in [(&present, &*present_body), (&absent, absent.body)] {
             let line = self.branch_line(branch.alternative.position)?;
             let mut block = vec![];
-            self.sink(branch.body, mode, sink.clone(), &mut block)?;
+            self.sink(body, mode, sink.clone(), &mut block)?;
             lines::attribute_branch(line.as_ref(), 0, &mut block);
             blocks.push(block);
         }
@@ -248,31 +276,44 @@ where
 
 /// The first alternative that `Just` reaches and the first that `Nothing` reaches, when every
 /// alternative is unconditional and matches a constructor or anything.
+fn record_reads(pattern: &crate::monomorphic::Pattern) -> Option<Vec<(&SmolStr, &Local)>> {
+    let PatternKind::Record(fields) = &pattern.kind else { return None };
+    let reads = fields.iter().filter_map(|(label, field)| match &field.kind {
+        PatternKind::Variable(local) => Some(Some((label, local))),
+        PatternKind::Wildcard => None,
+        _ => Some(None),
+    });
+    reads.collect()
+}
+
 fn branches(alternatives: &[Alternative], just: usize) -> Option<[Branch<'_>; 2]> {
     let mut present = None;
     let mut absent = None;
     for alternative in alternatives {
         let Guarded::Unconditional(body) = &alternative.body else { return None };
         let [pattern] = alternative.patterns.as_slice() else { return None };
-        let branch = |payload| Branch { payload, alternative, body };
+        let branch = |payload, reads| Branch { payload, reads, alternative, body };
         match &pattern.kind {
             PatternKind::Wildcard => {
-                present.get_or_insert_with(|| branch(None));
-                absent.get_or_insert_with(|| branch(None));
+                present.get_or_insert_with(|| branch(None, None));
+                absent.get_or_insert_with(|| branch(None, None));
             }
             PatternKind::Constructor { constructor, arguments, .. } if *constructor == just => {
-                let payload = match arguments.as_slice() {
+                let (payload, reads) = match arguments.as_slice() {
                     [field] => match &field.kind {
-                        PatternKind::Wildcard => None,
-                        PatternKind::Variable(local) => Some(local),
+                        PatternKind::Wildcard => (None, None),
+                        PatternKind::Variable(local) => (Some(local), None),
+                        PatternKind::Named { local, pattern } => {
+                            (Some(local), Some((pattern.monotype, record_reads(pattern)?)))
+                        }
                         _ => return None,
                     },
                     _ => return None,
                 };
-                present.get_or_insert_with(|| branch(payload));
+                present.get_or_insert_with(|| branch(payload, reads));
             }
             PatternKind::Constructor { .. } => {
-                absent.get_or_insert_with(|| branch(None));
+                absent.get_or_insert_with(|| branch(None, None));
             }
             _ => return None,
         }
