@@ -10,12 +10,12 @@ import (
 )
 
 func main_(count int) shared.MainResult {
-	cells := *array.ThawOwned(array.Replicate(count, 0))
+	cells := *array.ThawOwned(make([]int, max(count, 0)))
 	for position := 0; position < count; position++ {
 		cells[position] = position * position
 	}
 	performed := shared.Frozen(cells)
-	cells2 := *array.ThawOwned(array.Replicate(count, 0))
+	cells2 := *array.ThawOwned(make([]int, max(count, 0)))
 	for position := 0; position < count; position++ {
 		cells2[position] = position * position
 	}

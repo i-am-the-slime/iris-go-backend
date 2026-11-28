@@ -3,11 +3,11 @@
 //! `contains`. A function that counts or indexes UTF-16 code units, or joins strings whose
 //! lone surrogates may meet, stays in go-support's prim package.
 
-use super::{Emitter, call, is_simple};
+use super::{Emitter, builtin_call, call, is_simple};
 use crate::foreign::GoFunction;
-use crate::monomorphic::Expression;
+use crate::monomorphic::{Expression, ExpressionKind, Literal};
 use crate::monotype::Monotype;
-use crate::syntax::{GoExpression, GoPackage, GoUnaryOperator};
+use crate::syntax::{GoBuiltin, GoExpression, GoPackage, GoType, GoUnaryOperator};
 
 impl<Q> Emitter<'_, '_, '_, Q>
 where
@@ -57,6 +57,12 @@ where
                 };
                 Some(self.standard(GoPackage::Strconv, name, vec![value.clone(), radix.clone()]))
             }
+            (GoPackage::Array, "Replicate", [count, _]) if is_zero_literal(&arguments[1]) => {
+                let slice = GoType::Slice(Box::new(self.go_type(arguments[1].monotype).ok()?));
+                let at_least_none = vec![count.clone(), GoExpression::Integer(0)];
+                let count = builtin_call(GoBuiltin::Max, at_least_none);
+                Some(builtin_call(GoBuiltin::Make, vec![GoExpression::Type(slice), count]))
+            }
             _ => None,
         }
     }
@@ -74,6 +80,18 @@ where
     ) -> GoExpression {
         let function = self.qualified(package, name);
         call(function, arguments)
+    }
+}
+
+/// A literal of its Go type's zero value, which `make` fills an array with.
+fn is_zero_literal(value: &Expression) -> bool {
+    match &value.kind {
+        ExpressionKind::Literal(Literal::Int(0) | Literal::Boolean(false)) => true,
+        ExpressionKind::Literal(Literal::String(text)) => text.is_empty(),
+        ExpressionKind::Literal(Literal::Number(text)) => {
+            !text.starts_with('-') && text.parse::<f64>().is_ok_and(|number| number == 0.0)
+        }
+        _ => false,
     }
 }
 
