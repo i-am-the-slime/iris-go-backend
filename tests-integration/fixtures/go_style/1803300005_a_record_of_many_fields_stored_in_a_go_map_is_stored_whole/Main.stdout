@@ -1,0 +1,4 @@
+-- every key gets the same spot, built of values that mention no key
+[(Tuple 3 { height: 2, placed: false, width: 1, x: 10, y: 0 }),(Tuple 4 { height: 2, placed: false, width: 1, x: 10, y: 0 }),(Tuple 5 { height: 2, placed: false, width: 1, x: 10, y: 0 })]
+-- every key gets a spot placed by its index
+[(Tuple 2 { height: 2, placed: true, width: 1, x: 16, y: 30 }),(Tuple 7 { height: 2, placed: true, width: 1, x: 0, y: 30 }),(Tuple 9 { height: 2, placed: true, width: 1, x: 32, y: 30 })]

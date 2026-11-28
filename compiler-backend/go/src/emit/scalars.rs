@@ -24,7 +24,7 @@ use super::is_untyped_constant;
 use super::locals::NUMBERED;
 use super::strings::only_writes_text;
 use crate::go_traversal::{self, Walk};
-use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator};
+use crate::syntax::{GoBuiltin, GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator};
 
 /// The fields of each named struct type, in declaration order.
 pub(super) type Structs = FxHashMap<String, Vec<(String, GoType)>>;
@@ -761,10 +761,11 @@ const REGISTER_FIELDS: usize = 4;
 /// field write can change what a later one reads or where it goes.
 pub(super) fn store_fields_in_place(declarations: &mut [GoDeclaration], structs: &Structs) {
     for declaration in declarations {
+        let slices = SliceLocals::of(declaration);
         go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
             while position < block.len() {
-                match stored_fields(&block[position], structs) {
+                match stored_fields(&block[position], structs, &slices) {
                     Some(statements) => {
                         let count = statements.len();
                         block.splice(position..=position, statements);
@@ -777,11 +778,18 @@ pub(super) fn store_fields_in_place(declarations: &mut [GoDeclaration], structs:
     }
 }
 
-fn stored_fields(statement: &GoStatement, structs: &Structs) -> Option<Vec<GoStatement>> {
+fn stored_fields(
+    statement: &GoStatement,
+    structs: &Structs,
+    slices: &SliceLocals,
+) -> Option<Vec<GoStatement>> {
     let GoStatement::Assign { targets, values } = statement else { return None };
     let [target @ GoExpression::Index { value: elements, index }] = targets.as_slice() else {
         return None;
     };
+    if !slices.is_slice(elements) {
+        return None;
+    }
     let [composite] = values.as_slice() else { return None };
     let GoExpression::Composite { type_: GoType::Named(type_name), fields } = composite else {
         return None;
@@ -810,6 +818,72 @@ fn stored_fields(statement: &GoStatement, structs: &Structs) -> Option<Vec<GoSta
         values: vec![value.clone()],
     });
     Some(assignments.collect())
+}
+
+#[derive(Default)]
+struct SliceLocals {
+    names: FxHashSet<String>,
+}
+
+impl SliceLocals {
+    fn of(declaration: &mut GoDeclaration) -> SliceLocals {
+        let mut slices = SliceLocals::default();
+        if let GoDeclaration::Function { parameters, .. } = declaration {
+            for (name, type_) in parameters.iter() {
+                slices.bind_typed(name, type_);
+            }
+        }
+        go_traversal::declaration(&mut slices, declaration);
+        slices
+    }
+
+    fn bind_typed(&mut self, name: &str, type_: &GoType) {
+        if matches!(type_, GoType::Slice(_) | GoType::Array(..)) {
+            self.names.insert(name.to_string());
+        }
+    }
+
+    fn is_slice(&self, value: &GoExpression) -> bool {
+        match value {
+            GoExpression::Identifier(name) => self.names.contains(name),
+            GoExpression::Composite { type_: GoType::Slice(_) | GoType::Array(..), .. }
+            | GoExpression::Slice { .. } => true,
+            GoExpression::Call { function, arguments } => {
+                function.is_builtin(GoBuiltin::Append)
+                    || function.is_builtin(GoBuiltin::Make)
+                        && matches!(arguments.first(), Some(GoExpression::Type(GoType::Slice(_))))
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Walk for SliceLocals {
+    fn statement(&mut self, statement: &mut GoStatement) {
+        match statement {
+            GoStatement::Define { names, values } if names.len() == values.len() => {
+                for (name, value) in names.iter().zip(values.iter()) {
+                    if self.is_slice(value) {
+                        self.names.insert(name.clone());
+                    }
+                }
+            }
+            GoStatement::Variable { name, type_, .. } => {
+                self.bind_typed(&name.clone(), &type_.clone())
+            }
+            _ => {}
+        }
+        go_traversal::statement(self, statement);
+    }
+
+    fn expression(&mut self, value: &mut GoExpression) {
+        if let GoExpression::Function { parameters, .. } = value {
+            for (name, type_) in parameters.iter() {
+                self.bind_typed(name, type_);
+            }
+        }
+        go_traversal::expression(self, value);
+    }
 }
 
 fn identifiers(value: &GoExpression) -> FxHashSet<String> {
