@@ -124,17 +124,15 @@ func Size(value *Map) int {
 	return value.Node1
 }
 
-var Empty *Map = SharedMapLeaf
-
-func UnsafeBalancedNodeInt(k int, v int, l *Map, r *Map) *Map {
+func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
 			return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
 		}
 		if r.Node0 > 1 {
-			return UnsafeBalancedNodeRotateLeftInt(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
 		}
-		return UnsafeNodeInt(k, v, l, r)
+		return UnsafeNode(k, v, l, r)
 	}
 	lh := l.Node0
 	lk := l.Node2
@@ -144,21 +142,21 @@ func UnsafeBalancedNodeInt(k int, v int, l *Map, r *Map) *Map {
 	if r != SharedMapLeaf {
 		rh := r.Node0
 		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeftInt(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
 		}
 		if lh > rh+1 {
-			return UnsafeBalancedNodeRotateRightInt(k, v, lk, lv, ll, lr, r)
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
 	if r == SharedMapLeaf {
 		if lh > 1 {
-			return UnsafeBalancedNodeRotateRightInt(k, v, lk, lv, ll, lr, r)
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
-	return UnsafeNodeInt(k, v, l, r)
+	return UnsafeNode(k, v, l, r)
 }
 
-func UnsafeNodeInt(k int, v int, l *Map, r *Map) *Map {
+func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
 			return Node(1, 1, k, v, l, r)
@@ -197,7 +195,7 @@ func LookupGo(k int, value *Map) maybe.Int {
 	}
 }
 
-func InsertGoInt(k int, v int, value *Map) *Map {
+func InsertGo(k int, v int, value *Map) *Map {
 	if value == SharedMapLeaf {
 		return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
 	}
@@ -206,15 +204,15 @@ func InsertGoInt(k int, v int, value *Map) *Map {
 	ml := value.Node4
 	mr := value.Node5
 	if k < mk {
-		return UnsafeBalancedNodeInt(mk, mv, InsertGoInt(k, v, ml), mr)
+		return UnsafeBalancedNode(mk, mv, InsertGo(k, v, ml), mr)
 	}
 	if k == mk {
 		return Node(value.Node0, value.Node1, k, v, ml, mr)
 	}
-	return UnsafeBalancedNodeInt(mk, mv, ml, InsertGoInt(k, v, mr))
+	return UnsafeBalancedNode(mk, mv, ml, InsertGo(k, v, mr))
 }
 
-func UnsafeBalancedNodeRotateLeftInt(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
+func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
 	if rl != SharedMapLeaf {
 		var result int
 		if rr == SharedMapLeaf {
@@ -223,13 +221,13 @@ func UnsafeBalancedNodeRotateLeftInt(k int, v int, l *Map, rk int, rv int, rl *M
 			result = rr.Node0
 		}
 		if rl.Node0 > result {
-			return UnsafeNodeInt(rl.Node2, rl.Node3, UnsafeNodeInt(k, v, l, rl.Node4), UnsafeNodeInt(rk, rv, rl.Node5, rr))
+			return UnsafeNode(rl.Node2, rl.Node3, UnsafeNode(k, v, l, rl.Node4), UnsafeNode(rk, rv, rl.Node5, rr))
 		}
 	}
-	return UnsafeNodeInt(rk, rv, UnsafeNodeInt(k, v, l, rl), rr)
+	return UnsafeNode(rk, rv, UnsafeNode(k, v, l, rl), rr)
 }
 
-func UnsafeBalancedNodeRotateRightInt(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
+func UnsafeBalancedNodeRotateRight(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
 	if lr != SharedMapLeaf {
 		var result int
 		if ll == SharedMapLeaf {
@@ -238,10 +236,10 @@ func UnsafeBalancedNodeRotateRightInt(k int, v int, lk int, lv int, ll *Map, lr 
 			result = ll.Node0
 		}
 		if result <= lr.Node0 {
-			return UnsafeNodeInt(lr.Node2, lr.Node3, UnsafeNodeInt(lk, lv, ll, lr.Node4), UnsafeNodeInt(k, v, lr.Node5, r))
+			return UnsafeNode(lr.Node2, lr.Node3, UnsafeNode(lk, lv, ll, lr.Node4), UnsafeNode(k, v, lr.Node5, r))
 		}
 	}
-	return UnsafeNodeInt(lk, lv, ll, UnsafeNodeInt(k, v, lr, r))
+	return UnsafeNode(lk, lv, ll, UnsafeNode(k, v, lr, r))
 }
 
 func StepUnfoldrGo(value *MapIter) MaybeTupleTupleIntIntMapIterIntInt {
@@ -308,158 +306,6 @@ func TreeFromTable(table map[int]int) *Map {
 	keys = entries.Keys
 	values = entries.Values
 	return TreeFromKeys(keys, values, 0, len(keys))
-}
-
-func InsertGoIntReusing(k int, v int, value *Map) *Map {
-	if value == SharedMapLeaf {
-		return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
-	}
-	mk := value.Node2
-	mv := value.Node3
-	ml := value.Node4
-	mr := value.Node5
-	if k < mk {
-		return UnsafeBalancedNodeIntReusing(mk, mv, InsertGoIntReusing(k, v, ml), mr, value)
-	}
-	if k == mk {
-		value.Node2 = k
-		value.Node3 = v
-		return value
-	}
-	return UnsafeBalancedNodeIntReusing(mk, mv, ml, InsertGoIntReusing(k, v, mr), value)
-}
-
-func UnsafeBalancedNodeIntReusing(k int, v int, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			donor.Node0 = 1
-			donor.Node1 = 1
-			donor.Node2 = k
-			donor.Node3 = v
-			donor.Node4 = SharedMapLeaf
-			donor.Node5 = SharedMapLeaf
-			return donor
-		}
-		if r != SharedMapLeaf {
-			rh := r.Node0
-			rk := r.Node2
-			rv := r.Node3
-			rl := r.Node4
-			rr := r.Node5
-			if rh > 1 {
-				return UnsafeBalancedNodeRotateLeftIntReusing(k, v, l, rk, rv, rl, rr, donor)
-			}
-		}
-		return UnsafeNodeIntReusing(k, v, l, r, donor)
-	}
-	lh := l.Node0
-	lk := l.Node2
-	lv := l.Node3
-	ll := l.Node4
-	lr := l.Node5
-	if r != SharedMapLeaf {
-		rh := r.Node0
-		rk := r.Node2
-		rv := r.Node3
-		rl := r.Node4
-		rr := r.Node5
-		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeftIntReusing(k, v, l, rk, rv, rl, rr, donor)
-		}
-		if lh > rh+1 {
-			return UnsafeBalancedNodeRotateRightIntReusing(k, v, lk, lv, ll, lr, r, donor)
-		}
-	}
-	if r == SharedMapLeaf {
-		if lh > 1 {
-			return UnsafeBalancedNodeRotateRightIntReusing(k, v, lk, lv, ll, lr, r, donor)
-		}
-	}
-	return UnsafeNodeIntReusing(k, v, l, r, donor)
-}
-
-func UnsafeNodeIntReusing(k int, v int, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			donor.Node0 = 1
-			donor.Node1 = 1
-			donor.Node2 = k
-			donor.Node3 = v
-			donor.Node4 = l
-			donor.Node5 = r
-			return donor
-		}
-		h2 := r.Node0
-		s2 := r.Node1
-		donor.Node0 = 1 + h2
-		donor.Node1 = 1 + s2
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
-		return donor
-	}
-	h1 := l.Node0
-	s1 := l.Node1
-	if r == SharedMapLeaf {
-		donor.Node0 = 1 + h1
-		donor.Node1 = 1 + s1
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
-		return donor
-	}
-	h22 := r.Node0
-	s22 := r.Node1
-	result := max(h1, h22)
-	donor.Node0 = 1 + result
-	donor.Node1 = 1 + s1 + s22
-	donor.Node2 = k
-	donor.Node3 = v
-	donor.Node4 = l
-	donor.Node5 = r
-	return donor
-}
-
-func UnsafeBalancedNodeRotateLeftIntReusing(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map, donor *Map) *Map {
-	if rl != SharedMapLeaf {
-		lh := rl.Node0
-		lk := rl.Node2
-		lv := rl.Node3
-		ll := rl.Node4
-		lr := rl.Node5
-		var result int
-		if rr == SharedMapLeaf {
-			result = 0
-		} else {
-			result = rr.Node0
-		}
-		if lh > result {
-			return UnsafeNodeIntReusing(lk, lv, UnsafeNodeInt(k, v, l, ll), UnsafeNodeInt(rk, rv, lr, rr), donor)
-		}
-	}
-	return UnsafeNodeIntReusing(rk, rv, UnsafeNodeInt(k, v, l, rl), rr, donor)
-}
-
-func UnsafeBalancedNodeRotateRightIntReusing(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map, donor *Map) *Map {
-	if lr != SharedMapLeaf {
-		rh := lr.Node0
-		rk := lr.Node2
-		rv := lr.Node3
-		rl := lr.Node4
-		rr := lr.Node5
-		var result int
-		if ll == SharedMapLeaf {
-			result = 0
-		} else {
-			result = ll.Node0
-		}
-		if result <= rh {
-			return UnsafeNodeIntReusing(rk, rv, UnsafeNodeInt(lk, lv, ll, rl), UnsafeNodeInt(k, v, rr, r), donor)
-		}
-	}
-	return UnsafeNodeIntReusing(lk, lv, ll, UnsafeNodeInt(k, v, lr, r), donor)
 }
 
 // Data/Maybe/maybe.go
@@ -543,15 +389,15 @@ func main() {
 	mainffi.Log("-- a map handed through a foreign is looked up by a callback the foreign runs twice")
 	accumulator := make(map[int]int)
 	for key := 1; key < 21; key++ {
-		table := accumulator
-		table[key] = key * key
-		accumulator = table
+		table2 := accumulator
+		table2[key] = key * key
+		accumulator = table2
 	}
-	table2 := mainffi.HandedOver(accumulator)
+	table3 := mainffi.HandedOver(accumulator)
 	found := mainffi.Twice(func(_ struct{}) int {
 		accumulator2 := 0
 		for key := 0; key < 26; key++ {
-			result, found2 := table2[key]
+			result, found2 := table3[key]
 			if !found2 {
 				result = 0
 			}
@@ -562,7 +408,7 @@ func main() {
 	mainffi.Log(strconv.Itoa(found))
 	mainffi.Log("-- a callback that counts into a map it closes over starts from a copy each time")
 	bumped := mainffi.Twice(func(_ struct{}) map[int]int {
-		accumulator2 := maps.Clone(table2)
+		accumulator2 := maps.Clone(table3)
 		for n := 0; n < 3; n++ {
 			key := n/2 + 1
 			counts := accumulator2
@@ -585,7 +431,7 @@ func main() {
 	} else {
 		result3 = "Nothing"
 	}
-	x3, found5 := table2[1]
+	x3, found5 := table3[1]
 	var result4 string
 	if found5 {
 		result4 = "(Just " + strconv.Itoa(x3) + ")"
@@ -594,7 +440,7 @@ func main() {
 	}
 	mainffi.Log(result2 + " " + result3 + " " + result4)
 	trimmed := mainffi.Twice(func(_ struct{}) map[int]int {
-		accumulator2 := maps.Clone(table2)
+		accumulator2 := maps.Clone(table3)
 		for key := 1; key < 7; key++ {
 			if key < 4 || key == 5 {
 				kept := accumulator2
@@ -613,7 +459,7 @@ func main() {
 	}, func(value internal.Tuple) *internal.MapIter {
 		return value.Second
 	}, internal.StepUnfoldrGo, internal.IterNode(internal.TreeFromTable(trimmed), internal.SharedMapIterIterLeaf))))
-	mainffi.Log(strconv.Itoa(len(table2)))
+	mainffi.Log(strconv.Itoa(len(table3)))
 	mainffi.Log("-- a map a callback builds comes back in order")
 	built := mainffi.Twice(func(_ struct{}) map[int]int {
 		accumulator2 := make(map[int]int)
@@ -635,7 +481,10 @@ func main() {
 		return value.Second
 	}, internal.StepUnfoldrGo, internal.IterNode(internal.TreeFromTable(built), internal.SharedMapIterIterLeaf))))
 	mainffi.Log("-- a function that reads a map an insert changes afterwards reads the map it closed over")
-	before := internal.InsertGoIntReusing(2, 20, internal.InsertGoIntReusing(1, 10, internal.Empty))
+	table := make(map[int]int)
+	table[1] = 10
+	table[2] = 20
+	before := internal.TreeFromTable(table)
 	scrutinee := internal.LookupGo(3, before)
 	var result5 string
 	switch scrutinee.Tag {
@@ -645,7 +494,7 @@ func main() {
 		result5 = "Nothing"
 	}
 	argument := result5 + " "
-	scrutinee2 := internal.LookupGo(3, internal.InsertGoInt(3, 30, before))
+	scrutinee2 := internal.LookupGo(3, internal.InsertGo(3, 30, before))
 	var result6 string
 	switch scrutinee2.Tag {
 	case maybe.TagJust:

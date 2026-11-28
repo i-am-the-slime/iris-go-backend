@@ -123,8 +123,6 @@ func Node(node0 int, node1 int, node2 int, node3 int, node4 *Map, node5 *Map) *M
 	return &Map{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
 }
 
-var Empty *Map = SharedMapLeaf
-
 func Size(value *Map) int {
 	if value == SharedMapLeaf {
 		return 0
@@ -132,19 +130,19 @@ func Size(value *Map) int {
 	return value.Node1
 }
 
-func SingletonInt(k int, v int) *Map {
+func Singleton(k int, v int) *Map {
 	return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
 }
 
-func UnsafeBalancedNodeInt(k int, v int, l *Map, r *Map) *Map {
+func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
-			return SingletonInt(k, v)
+			return Singleton(k, v)
 		}
 		if r.Node0 > 1 {
-			return UnsafeBalancedNodeRotateLeftInt(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
 		}
-		return UnsafeNodeInt(k, v, l, r)
+		return UnsafeNode(k, v, l, r)
 	}
 	lh := l.Node0
 	lk := l.Node2
@@ -154,21 +152,21 @@ func UnsafeBalancedNodeInt(k int, v int, l *Map, r *Map) *Map {
 	if r != SharedMapLeaf {
 		rh := r.Node0
 		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeftInt(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
 		}
 		if lh > rh+1 {
-			return UnsafeBalancedNodeRotateRightInt(k, v, lk, lv, ll, lr, r)
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
 	if r == SharedMapLeaf {
 		if lh > 1 {
-			return UnsafeBalancedNodeRotateRightInt(k, v, lk, lv, ll, lr, r)
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
-	return UnsafeNodeInt(k, v, l, r)
+	return UnsafeNode(k, v, l, r)
 }
 
-func UnsafeNodeInt(k int, v int, l *Map, r *Map) *Map {
+func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
 			return Node(1, 1, k, v, l, r)
@@ -192,7 +190,7 @@ func UnsafeSplitLast(k int, v int, l *Map, r *Map) SplitLast {
 		return SplitLast{First: k, Second: v, Third: l}
 	}
 	scrutinee := UnsafeSplitLast(r.Node2, r.Node3, r.Node4, r.Node5)
-	return SplitLast{First: scrutinee.First, Second: scrutinee.Second, Third: UnsafeBalancedNodeInt(k, v, l, scrutinee.Third)}
+	return SplitLast{First: scrutinee.First, Second: scrutinee.Second, Third: UnsafeBalancedNode(k, v, l, scrutinee.Third)}
 }
 
 func LookupGo(k int, value *Map) maybe.Int {
@@ -234,7 +232,7 @@ func StepUnfoldrGo(value *MapIter) MaybeTupleTupleIntIntMapIterIntInt {
 	}
 }
 
-func UnsafeBalancedNodeRotateLeftInt(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
+func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
 	if rl != SharedMapLeaf {
 		var result int
 		if rr == SharedMapLeaf {
@@ -243,13 +241,13 @@ func UnsafeBalancedNodeRotateLeftInt(k int, v int, l *Map, rk int, rv int, rl *M
 			result = rr.Node0
 		}
 		if rl.Node0 > result {
-			return UnsafeNodeInt(rl.Node2, rl.Node3, UnsafeNodeInt(k, v, l, rl.Node4), UnsafeNodeInt(rk, rv, rl.Node5, rr))
+			return UnsafeNode(rl.Node2, rl.Node3, UnsafeNode(k, v, l, rl.Node4), UnsafeNode(rk, rv, rl.Node5, rr))
 		}
 	}
-	return UnsafeNodeInt(rk, rv, UnsafeNodeInt(k, v, l, rl), rr)
+	return UnsafeNode(rk, rv, UnsafeNode(k, v, l, rl), rr)
 }
 
-func UnsafeBalancedNodeRotateRightInt(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
+func UnsafeBalancedNodeRotateRight(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
 	if lr != SharedMapLeaf {
 		var result int
 		if ll == SharedMapLeaf {
@@ -258,10 +256,10 @@ func UnsafeBalancedNodeRotateRightInt(k int, v int, lk int, lv int, ll *Map, lr 
 			result = ll.Node0
 		}
 		if result <= lr.Node0 {
-			return UnsafeNodeInt(lr.Node2, lr.Node3, UnsafeNodeInt(lk, lv, ll, lr.Node4), UnsafeNodeInt(k, v, lr.Node5, r))
+			return UnsafeNode(lr.Node2, lr.Node3, UnsafeNode(lk, lv, ll, lr.Node4), UnsafeNode(k, v, lr.Node5, r))
 		}
 	}
-	return UnsafeNodeInt(lk, lv, ll, UnsafeNodeInt(k, v, lr, r))
+	return UnsafeNode(lk, lv, ll, UnsafeNode(k, v, lr, r))
 }
 
 func IterMapLGo(iter *MapIter, value *Map) *MapIter {
@@ -309,162 +307,6 @@ func TreeFromTable(table map[int]int) *Map {
 	keys = entries.Keys
 	values = entries.Values
 	return TreeFromKeys(keys, values, 0, len(keys))
-}
-
-func InsertGo(k int, v int, value *Map) *Map {
-	if value == SharedMapLeaf {
-		return SingletonInt(k, v)
-	}
-	mk := value.Node2
-	mv := value.Node3
-	ml := value.Node4
-	mr := value.Node5
-	if k < mk {
-		return UnsafeBalancedNodeIntReusing(mk, mv, InsertGo(k, v, ml), mr, value)
-	}
-	if k == mk {
-		value.Node2 = k
-		value.Node3 = v
-		return value
-	}
-	return UnsafeBalancedNodeIntReusing(mk, mv, ml, InsertGo(k, v, mr), value)
-}
-
-func UnsafeBalancedNodeIntReusing(k int, v int, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			return SingletonIntReusing(k, v, donor)
-		}
-		if r != SharedMapLeaf {
-			rh := r.Node0
-			rk := r.Node2
-			rv := r.Node3
-			rl := r.Node4
-			rr := r.Node5
-			if rh > 1 {
-				return UnsafeBalancedNodeRotateLeftIntReusing(k, v, l, rk, rv, rl, rr, donor)
-			}
-		}
-		return UnsafeNodeIntReusing(k, v, l, r, donor)
-	}
-	lh := l.Node0
-	lk := l.Node2
-	lv := l.Node3
-	ll := l.Node4
-	lr := l.Node5
-	if r != SharedMapLeaf {
-		rh := r.Node0
-		rk := r.Node2
-		rv := r.Node3
-		rl := r.Node4
-		rr := r.Node5
-		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeftIntReusing(k, v, l, rk, rv, rl, rr, donor)
-		}
-		if lh > rh+1 {
-			return UnsafeBalancedNodeRotateRightIntReusing(k, v, lk, lv, ll, lr, r, donor)
-		}
-	}
-	if r == SharedMapLeaf {
-		if lh > 1 {
-			return UnsafeBalancedNodeRotateRightIntReusing(k, v, lk, lv, ll, lr, r, donor)
-		}
-	}
-	return UnsafeNodeIntReusing(k, v, l, r, donor)
-}
-
-func SingletonIntReusing(k int, v int, donor *Map) *Map {
-	donor.Node0 = 1
-	donor.Node1 = 1
-	donor.Node2 = k
-	donor.Node3 = v
-	donor.Node4 = SharedMapLeaf
-	donor.Node5 = SharedMapLeaf
-	return donor
-}
-
-func UnsafeNodeIntReusing(k int, v int, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			donor.Node0 = 1
-			donor.Node1 = 1
-			donor.Node2 = k
-			donor.Node3 = v
-			donor.Node4 = l
-			donor.Node5 = r
-			return donor
-		}
-		h2 := r.Node0
-		s2 := r.Node1
-		donor.Node0 = 1 + h2
-		donor.Node1 = 1 + s2
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
-		return donor
-	}
-	h1 := l.Node0
-	s1 := l.Node1
-	if r == SharedMapLeaf {
-		donor.Node0 = 1 + h1
-		donor.Node1 = 1 + s1
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
-		return donor
-	}
-	h22 := r.Node0
-	s22 := r.Node1
-	result := max(h1, h22)
-	donor.Node0 = 1 + result
-	donor.Node1 = 1 + s1 + s22
-	donor.Node2 = k
-	donor.Node3 = v
-	donor.Node4 = l
-	donor.Node5 = r
-	return donor
-}
-
-func UnsafeBalancedNodeRotateLeftIntReusing(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map, donor *Map) *Map {
-	if rl != SharedMapLeaf {
-		lh := rl.Node0
-		lk := rl.Node2
-		lv := rl.Node3
-		ll := rl.Node4
-		lr := rl.Node5
-		var result int
-		if rr == SharedMapLeaf {
-			result = 0
-		} else {
-			result = rr.Node0
-		}
-		if lh > result {
-			return UnsafeNodeIntReusing(lk, lv, UnsafeNodeInt(k, v, l, ll), UnsafeNodeInt(rk, rv, lr, rr), donor)
-		}
-	}
-	return UnsafeNodeIntReusing(rk, rv, UnsafeNodeInt(k, v, l, rl), rr, donor)
-}
-
-func UnsafeBalancedNodeRotateRightIntReusing(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map, donor *Map) *Map {
-	if lr != SharedMapLeaf {
-		rh := lr.Node0
-		rk := lr.Node2
-		rv := lr.Node3
-		rl := lr.Node4
-		rr := lr.Node5
-		var result int
-		if ll == SharedMapLeaf {
-			result = 0
-		} else {
-			result = ll.Node0
-		}
-		if result <= rh {
-			return UnsafeNodeIntReusing(rk, rv, UnsafeNodeInt(lk, lv, ll, rl), UnsafeNodeInt(k, v, rr, r), donor)
-		}
-	}
-	return UnsafeNodeIntReusing(lk, lv, ll, UnsafeNodeInt(k, v, lr, r), donor)
 }
 
 // Data/Maybe/maybe.go
@@ -529,10 +371,13 @@ func initializeMain_() tuple.MainResult {
 		square := 1 + index
 		mapped[index] = prim.IntModPositive(square*square, 97)
 	}
-	accumulator := internal.Empty
+	accumulator := make(map[int]int)
 	for square := 1; square < 11; square++ {
-		accumulator = internal.InsertGo(square, square, accumulator)
+		m := accumulator
+		m[square] = square
+		accumulator = m
 	}
+	limits := internal.TreeFromTable(accumulator)
 	accumulator2 := make(map[int]int)
 	for _, element := range mapped {
 		accumulator2 = countBy(3, accumulator2, element)
@@ -543,12 +388,12 @@ func initializeMain_() tuple.MainResult {
 	}
 	accumulator4 := make(map[int]int)
 	for _, element := range mapped {
-		accumulator4 = countUpTo(accumulator, accumulator4, element)
+		accumulator4 = countUpTo(limits, accumulator4, element)
 	}
 	table := make(map[int]int, 1)
 	table[0] = 1
 	for _, element := range mapped {
-		table = countUpTo(accumulator, table, element)
+		table = countUpTo(limits, table, element)
 	}
 	return tuple.MainResult{Weighted: array.Unfoldr(func(value internal.MaybeTupleTupleIntIntMapIterIntInt) bool {
 		return value.Tag == maybe.TagNothing
@@ -631,16 +476,16 @@ func countUpToGo(square int, value *internal.Map) *internal.Map {
 	ml := value.Node4
 	mr := value.Node5
 	if square < mk {
-		return internal.UnsafeBalancedNodeInt(mk, mv, countUpToGo(square, ml), mr)
+		return internal.UnsafeBalancedNode(mk, mv, countUpToGo(square, ml), mr)
 	}
 	if square == mk {
 		if ml == internal.SharedMapLeaf {
 			return mr
 		}
 		scrutinee := internal.UnsafeSplitLast(ml.Node2, ml.Node3, ml.Node4, ml.Node5)
-		return internal.UnsafeBalancedNodeInt(scrutinee.First, scrutinee.Second, scrutinee.Third, mr)
+		return internal.UnsafeBalancedNode(scrutinee.First, scrutinee.Second, scrutinee.Third, mr)
 	}
-	return internal.UnsafeBalancedNodeInt(mk, mv, ml, countUpToGo(square, mr))
+	return internal.UnsafeBalancedNode(mk, mv, ml, countUpToGo(square, mr))
 }
 
 func main() {

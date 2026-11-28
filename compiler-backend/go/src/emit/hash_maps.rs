@@ -1565,7 +1565,7 @@ impl<'p> Webs<'p> {
             if self.holds_maps(binding.local.monotype) {
                 let value = self.value(&binding.value);
                 let local = self.local(binding.local.id, binding.local.monotype);
-                self.join_slots(&value, &local);
+                self.soft(value, local.clone(), Flow::Argument, &binding.value);
                 self.require_linear(&local, &binding.local, Scope::Expression(scope));
             } else if let Some((function, applied)) = self.bound_step(scope, binding) {
                 self.bound_steps.insert(binding.local.id, &binding.value);

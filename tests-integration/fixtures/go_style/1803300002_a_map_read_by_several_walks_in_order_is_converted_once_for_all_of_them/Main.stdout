@@ -1,0 +1,12 @@
+-- counts read in order by keys, values and entries, and by size
+["apple","fig","pear"] [1,3,2]
+[(Tuple "apple" 1),(Tuple "fig" 3),(Tuple "pear" 2)] 3 6
+-- counts of no words
+[] []
+[] 0 0
+-- counts read in order, then written
+["fig","kiwi"] 3
+[(Tuple "apple" 5),(Tuple "fig" 1),(Tuple "kiwi" 2)] [(Tuple "fig" 1),(Tuple "kiwi" 2)]
+-- counts read in order at every element of an array
+[5,8,11]
+["fig","plum"]

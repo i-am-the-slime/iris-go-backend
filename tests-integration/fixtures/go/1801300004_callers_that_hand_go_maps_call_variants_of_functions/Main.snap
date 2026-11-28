@@ -272,10 +272,9 @@ func initializeMain_() int {
 		scrutinee := countFromHashed([]int{key, key + 1}, 0, 0, accumulator.Tally)
 		accumulator = shared.Looped{Tally: scrutinee.Second, Repeats: accumulator.Repeats + scrutinee.First}
 	}
-	record := countFromHashed([]int{1, 2, 3}, 0, 0, shared.Tally{Total: 0, ByKey: make(map[int]int)})
-	record2 := record.Second
-	scrutinee2 := internal.Tuple{First: record.First, Second: internal.Tally{ByKey: internal.TreeFromTable(record2.ByKey), Total: record2.Total}}
-	start := scrutinee2.Second
+	scrutinee2 := countFromHashed([]int{1, 2, 3}, 0, 0, shared.Tally{Total: 0, ByKey: make(map[int]int)})
+	record := scrutinee2.Second
+	start := internal.Tally{ByKey: internal.TreeFromTable(record.ByKey), Total: record.Total}
 	scrutinee3 := countFrom([]int{1}, 0, 0, start)
 	scrutinee4 := countFrom([]int{1, 2}, 0, 0, start)
 	twice := scrutinee3.First*10 + scrutinee4.First
