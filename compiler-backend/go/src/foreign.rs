@@ -123,6 +123,7 @@ pub enum Foreign {
     /// and `array`.
     ArrayDeleted,
     ArrayDifference,
+    ArrayUnion,
     IntFromNumber,
     Range,
     Snoc,
@@ -508,7 +509,7 @@ impl Foreign {
             Foreign::UpdateAt => 5,
             Foreign::ArrayUpdated | Foreign::ArrayOverwritten | Foreign::ArrayInserted => 3,
             Foreign::ArrayDeleted | Foreign::FixedArrayIndex => 2,
-            Foreign::ArrayDifference => 2,
+            Foreign::ArrayDifference | Foreign::ArrayUnion => 2,
             Foreign::IntFromNumber | Foreign::FixedArrayModify => 3,
             Foreign::Ordering => 5,
             Foreign::Range | Foreign::Snoc | Foreign::RecordGet | Foreign::RecordHas => 2,

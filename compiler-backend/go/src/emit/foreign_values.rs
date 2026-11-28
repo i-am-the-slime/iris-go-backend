@@ -529,6 +529,9 @@ where
         if let Foreign::ArrayDifference = foreign {
             return self.array_difference(arguments, monotype, out);
         }
+        if let Foreign::ArrayUnion = foreign {
+            return self.array_union(arguments, monotype, out);
+        }
         if let Foreign::ArrayInserted | Foreign::ArrayDeleted = foreign {
             return self.positioned_write(foreign, arguments, out);
         }

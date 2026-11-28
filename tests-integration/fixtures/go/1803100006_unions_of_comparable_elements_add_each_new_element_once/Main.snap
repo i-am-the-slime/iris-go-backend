@@ -1,0 +1,40 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import "slices"
+
+func main_(own []string, inherited []string) []string {
+	var seen map[string]bool
+	union := slices.Clip(own)
+	if len(union) > 32 {
+		seen = make(map[string]bool, len(union))
+		for _, element := range union {
+			seen[element] = true
+		}
+	}
+	for _, tag := range inherited {
+		added := "inherited:" + tag
+		if seen != nil {
+			if !seen[added] {
+				seen[added] = true
+				union = append(union, added)
+			}
+		} else if !slices.Contains(union, added) {
+			union = append(union, added)
+			if len(union) > 32 {
+				seen = make(map[string]bool, len(union))
+				for _, element := range union {
+					seen[element] = true
+				}
+			}
+		}
+	}
+	return union
+}
+
+func main() {
+	_ = main_
+}

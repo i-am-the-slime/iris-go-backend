@@ -3,7 +3,9 @@ use super::{Emitter, binary, builtin_call, identifier_expression, is_simple, len
 use crate::error::GoResult;
 use crate::monomorphic::Expression;
 use crate::monotype::{Monotype, MonotypeId};
-use crate::syntax::{GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoStatement, GoType};
+use crate::syntax::{
+    GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoStatement, GoType, GoUnaryOperator,
+};
 
 const SCANNED_LENGTH: i64 = 32;
 
@@ -259,4 +261,122 @@ fn define(name: &str, value: GoExpression) -> GoStatement {
 
 fn assign(target: GoExpression, value: GoExpression) -> GoStatement {
     GoStatement::Assign { targets: vec![target], values: vec![value] }
+}
+
+struct Union {
+    union: String,
+    seen: String,
+    seen_type: GoType,
+}
+
+impl<'q, Q> Emitter<'_, '_, 'q, Q>
+where
+    Q: checking::ExternalQueries,
+{
+    pub(super) fn array_union(
+        &mut self,
+        arguments: &[Expression],
+        monotype: MonotypeId,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<GoExpression> {
+        let [kept, added] = arguments else {
+            unreachable!("invariant violated: union takes two arrays")
+        };
+        let Monotype::Array(element) = *self.monotypes.get(monotype) else {
+            unreachable!("invariant violated: union answers with an array")
+        };
+        let element_type = self.go_type(element)?;
+        let kept = self.value(kept, out)?;
+        let seen_type = GoType::Map(Box::new(element_type), Box::new(GoType::Bool));
+        let union = Union {
+            union: self.temporary("union"),
+            seen: self.temporary("seen"),
+            seen_type: seen_type.clone(),
+        };
+        out.push(GoStatement::Variable { name: union.seen.clone(), type_: seen_type, value: None });
+        out.push(define(&union.union, self.slices("Clip", vec![kept])));
+        out.push(self.see_all_when_long(&union));
+        let pipeline = self.pipeline(added, Demand::FORWARD, Need::Value, out)?;
+        let saved = self.tail_loop.take();
+        let opened = self.open(pipeline, Need::Value, None);
+        self.tail_loop = saved;
+        let mut opened = opened?;
+        let addition = if opened.spread {
+            let each = self.temporary("added");
+            let body = self.addition(&union, identifier_expression(&each));
+            vec![GoStatement::Range { index: None, element: each, iterable: opened.element, body }]
+        } else if is_simple(&opened.element) {
+            self.addition(&union, opened.element)
+        } else {
+            let each = self.temporary("added");
+            let mut addition = vec![define(&each, opened.element)];
+            addition.extend(self.addition(&union, identifier_expression(&each)));
+            addition
+        };
+        opened.body.body().extend(addition);
+        let statement = self.close(opened.body);
+        out.push(statement);
+        Ok(identifier_expression(&union.union))
+    }
+
+    fn see_all_when_long(&mut self, union: &Union) -> GoStatement {
+        let current = identifier_expression(&union.union);
+        let seen = identifier_expression(&union.seen);
+        let each = self.temporary("element");
+        let made = builtin_call(
+            GoBuiltin::Make,
+            vec![GoExpression::Type(union.seen_type.clone()), length(current.clone())],
+        );
+        let marked = assign(
+            counted_slot(&union.seen, identifier_expression(&each)),
+            GoExpression::Boolean(true),
+        );
+        GoStatement::If {
+            condition: binary(
+                GoBinaryOperator::GreaterThan,
+                length(current.clone()),
+                GoExpression::Integer(SCANNED_LENGTH),
+            ),
+            then: vec![
+                assign(seen, made),
+                GoStatement::Range {
+                    index: None,
+                    element: each,
+                    iterable: current,
+                    body: vec![marked],
+                },
+            ],
+            otherwise: vec![],
+        }
+    }
+
+    fn addition(&mut self, union: &Union, added: GoExpression) -> Vec<GoStatement> {
+        let current = identifier_expression(&union.union);
+        let seen = counted_slot(&union.seen, added.clone());
+        let appended = assign(
+            current.clone(),
+            builtin_call(GoBuiltin::Append, vec![current.clone(), added.clone()]),
+        );
+        let unseen =
+            GoExpression::Unary { operator: GoUnaryOperator::Not, operand: Box::new(seen.clone()) };
+        let counted = vec![GoStatement::If {
+            condition: unseen,
+            then: vec![assign(seen, GoExpression::Boolean(true)), appended.clone()],
+            otherwise: vec![],
+        }];
+        let contained = self.slices("Contains", vec![current, added]);
+        let missing =
+            GoExpression::Unary { operator: GoUnaryOperator::Not, operand: Box::new(contained) };
+        let scanned = vec![GoStatement::If {
+            condition: missing,
+            then: vec![appended, self.see_all_when_long(union)],
+            otherwise: vec![],
+        }];
+        let watching = binary(
+            GoBinaryOperator::NotEqual,
+            identifier_expression(&union.seen),
+            GoExpression::nil(),
+        );
+        vec![GoStatement::If { condition: watching, then: counted, otherwise: scanned }]
+    }
 }
