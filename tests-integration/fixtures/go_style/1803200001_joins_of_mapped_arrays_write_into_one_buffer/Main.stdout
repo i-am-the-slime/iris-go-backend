@@ -35,6 +35,16 @@
 -- a filter before the map keeps the separators between kept ones
 <2|4|6>
 <>
+-- maps of maps, with positions and after a filter
+<0a>,<1b>,<2c>
+
+(4)+(16)+(36)
+
+-- a plain array joined into a built string
+<x,,y>{name=grün, items=(α () (😀 ) {}), deep={x=(1)}}
+<>only
+-- arrays of arrays joined into a built string
+(a | (b |) | () |)
 -- an empty separator
 aaßß😀😀
 -- surrogate halves joined by an empty separator

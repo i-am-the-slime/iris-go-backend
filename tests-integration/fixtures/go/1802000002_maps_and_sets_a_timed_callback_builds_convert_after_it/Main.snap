@@ -858,8 +858,7 @@ func AppendShowTupleTupleIntIntInt(buffer []byte, tuple TupleTupleIntInt) []byte
 	buffer = strconv.AppendInt(buffer, int64(tuple.First.First), 10)
 	buffer = append(buffer, ' ')
 	buffer = strconv.AppendInt(buffer, int64(tuple.First.Second), 10)
-	buffer = append(buffer, ')')
-	buffer = append(buffer, ' ')
+	buffer = append(buffer, ") "...)
 	buffer = strconv.AppendInt(buffer, int64(tuple.Second), 10)
 	buffer = append(buffer, ')')
 	return buffer

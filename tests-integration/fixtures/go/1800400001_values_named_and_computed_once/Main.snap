@@ -55,11 +55,14 @@ func main() {
 	ref2 := []int{1, 2}
 	journal.Log("POST")
 	journal.Log(show.ArrayString(ref))
-	mapped := make([]string, len(ref))
+	var text []byte
 	for index, s := range ref {
-		mapped[index] = s
+		if index > 0 {
+			text = append(text, '/')
+		}
+		text = prim.AppendString(text, s)
 	}
-	journal.Log(prim.StringJoinWith("/", mapped))
+	journal.Log(string(text))
 	count := min(len(ref), len(ref2))
 	built := make([]string, count)
 	for index := range count {
@@ -77,12 +80,12 @@ func main() {
 			recordInts = array.Slice(i, len(ref2), ref2)
 			recordStrings = array.Slice(i, len(ref), ref)
 		}
-		text := []byte("{ ints: ")
-		text = show.AppendShowArrayInt(text, recordInts)
-		text = append(text, ", strings: "...)
-		text = show.AppendShowArrayString(text, recordStrings)
-		text = append(text, " }"...)
-		journal.Log(string(text))
+		text2 := []byte("{ ints: ")
+		text2 = show.AppendShowArrayInt(text2, recordInts)
+		text2 = append(text2, ", strings: "...)
+		text2 = show.AppendShowArrayString(text2, recordStrings)
+		text2 = append(text2, " }"...)
+		journal.Log(string(text2))
 	}
 	for _, name := range ref {
 		upper := prim.StringToUpper(name)

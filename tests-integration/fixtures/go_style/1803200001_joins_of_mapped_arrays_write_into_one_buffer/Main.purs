@@ -38,6 +38,20 @@ numbered items = joinWith "; " (Array.mapWithIndex (\index item -> show index <>
 evens :: Array Int -> String
 evens numbers = "<" <> joinWith "|" (Array.filter (\number -> number `mod` 2 == 0) numbers <#> show) <> ">"
 
+bracketed :: Array String -> String
+bracketed items = joinWith "," (Array.mapWithIndex (\index item -> show index <> item) items <#> \shown -> "<" <> shown <> ">")
+
+evenSquares :: Array Int -> String
+evenSquares numbers = joinWith "+" (Array.filter (\number -> number `mod` 2 == 0) numbers <#> (\number -> number * number) <#> \square -> "(" <> show square <> ")")
+
+tagged :: Array String -> Tree -> String
+tagged tags value = "<" <> joinWith "," tags <> ">" <> compact value
+
+twice :: Tree -> String
+twice = case _ of
+  Branch children -> "(" <> joinWith " " (children >>= \child -> [ twice child, "|" ]) <> ")"
+  other -> compact other
+
 glued :: Array String -> String
 glued pieces = joinWith "" (pieces <#> \piece -> piece <> piece)
 
@@ -69,6 +83,16 @@ main = do
   log "-- a filter before the map keeps the separators between kept ones"
   log (evens [ 1, 2, 3, 4, 5, 6 ])
   log (evens [ 1, 3 ])
+  log "-- maps of maps, with positions and after a filter"
+  log (bracketed [ "a", "b", "c" ])
+  log (bracketed [])
+  log (evenSquares [ 1, 2, 3, 4, 5, 6 ])
+  log (evenSquares [ 1 ])
+  log "-- a plain array joined into a built string"
+  log (tagged [ "x", "", "y" ] tree)
+  log (tagged [] (Leaf "only"))
+  log "-- arrays of arrays joined into a built string"
+  log (twice (Branch [ Leaf "a", Branch [ Leaf "b" ], Branch [] ]))
   log "-- an empty separator"
   log (glued [ "a", "ß", "😀" ])
   log "-- surrogate halves joined by an empty separator"

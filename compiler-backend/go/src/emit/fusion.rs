@@ -130,6 +130,13 @@ struct Stage<'e> {
     state: Option<String>,
 }
 
+pub(super) struct Mapped<'e> {
+    pub indexed: bool,
+    pub function: &'e Expression,
+    pub callback: Found<'e>,
+    pub source: &'e Expression,
+}
+
 struct StageParts<'e> {
     kind: StageKind,
     callback: Found<'e>,
@@ -602,6 +609,18 @@ where
         });
         let step = identifier_expression(&step);
         Ok(Steps { first: start, step, count: identifier_expression(&count) })
+    }
+
+    pub(super) fn mapped_parts<'e>(&self, array: &'e Expression) -> Option<Mapped<'e>> {
+        let parts = self.stage_parts(array, Demand::FORWARD, false)?;
+        let indexed = match parts.kind {
+            StageKind::Map => false,
+            StageKind::MapWithIndex => true,
+            _ => return None,
+        };
+        let ExpressionKind::Foreign { arguments, .. } = &array.kind else { return None };
+        let function = &arguments[0];
+        Some(Mapped { indexed, function, callback: parts.callback, source: parts.inner })
     }
 
     fn stage_parts<'e>(

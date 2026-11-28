@@ -61,6 +61,7 @@ mod int64;
 mod intervals;
 mod invariants;
 mod iteration;
+mod joined_text;
 mod joins;
 mod json;
 mod kept;
@@ -222,6 +223,7 @@ where
             pending_owning_variants: vec![],
             writers: FxHashMap::default(),
             pending_writers: vec![],
+            joining_calls: vec![],
             writable: FxHashMap::default(),
             array_writers: FxHashMap::default(),
             pending_array_writers: vec![],
@@ -419,6 +421,7 @@ struct Emitter<'p, 'm, 'q, Q> {
     pending_owning_variants: Vec<(FunctionId, usize)>,
     writers: FxHashMap<FunctionId, String>,
     pending_writers: Vec<FunctionId>,
+    joining_calls: Vec<FunctionId>,
     writable: FxHashMap<FunctionId, bool>,
     array_writers: FxHashMap<FunctionId, (String, MonotypeId)>,
     pending_array_writers: Vec<FunctionId>,
@@ -1368,6 +1371,11 @@ where
             Sink::Discard => {
                 if is_effectful_call(&value) {
                     out.push(discarded(value));
+                }
+            }
+            Sink::Write(buffer) if let GoExpression::String(text) = &value => {
+                if !text.is_empty() {
+                    self.write_constant(&buffer, text, out);
                 }
             }
             Sink::Write(buffer) => {

@@ -20,6 +20,9 @@ where
     Q: checking::ExternalQueries,
 {
     pub(super) fn builds_text(&mut self, expression: &Expression) -> bool {
+        if self.joins_mapped_text(expression) {
+            return true;
+        }
         match &expression.kind {
             ExpressionKind::Foreign { foreign, arguments } if is_shown_array(foreign) => {
                 matches!(arguments.as_slice(), [show, _] if self.writes_elements(show))
@@ -127,6 +130,10 @@ where
                 Ok(true)
             }
             ("ShowArray", [show, array]) => self.write_array(show, array, buffer, out),
+            ("StringJoinWith", [separator, array]) => {
+                self.write_joined(separator, array, buffer, out)?;
+                Ok(true)
+            }
             _ => Ok(false),
         }
     }
@@ -298,6 +305,9 @@ where
             self.write_inlined(id, values, buffer, out)?;
             return Ok(true);
         }
+        if self.write_joining_call(id, arguments, buffer, out)? {
+            return Ok(true);
+        }
         let Some(writer) = self.writer_for(id) else { return Ok(false) };
         let mut values = vec![identifier_expression(buffer)];
         values.extend(self.values(arguments, out)?);
@@ -305,7 +315,7 @@ where
         Ok(true)
     }
 
-    fn is_inlined_writer(&mut self, id: FunctionId) -> bool {
+    pub(super) fn is_inlined_writer(&mut self, id: FunctionId) -> bool {
         let function = self.program.function(id);
         let is_parameter = |expression: &Expression| match expression.kind {
             ExpressionKind::Local(local) => {
@@ -338,7 +348,7 @@ where
             }
     }
 
-    fn write_inlined(
+    pub(super) fn write_inlined(
         &mut self,
         id: FunctionId,
         arguments: Vec<GoExpression>,
@@ -383,19 +393,27 @@ where
         call(GoExpression::qualified(GoPackage::Strconv, append), arguments)
     }
 
-    fn write_constant(&mut self, buffer: &str, text: &str, out: &mut Vec<GoStatement>) {
+    pub(super) fn write_constant(&mut self, buffer: &str, text: &str, out: &mut Vec<GoStatement>) {
         if let Some(GoStatement::Assign { targets, values }) = out.last_mut()
             && let [GoExpression::Identifier(target)] = targets.as_slice()
             && target == buffer
             && let [GoExpression::Call { function, arguments }] = values.as_mut_slice()
             && function.is_builtin(GoBuiltin::Append)
-            && let [GoExpression::Identifier(appended), GoExpression::Spread(spread)] =
-                arguments.as_mut_slice()
+            && let [GoExpression::Identifier(appended), last] = arguments.as_mut_slice()
             && appended == buffer
-            && let GoExpression::String(previous) = &mut **spread
         {
-            previous.push_str(text);
-            return;
+            let joined = match &*last {
+                GoExpression::Spread(spread) => match &**spread {
+                    GoExpression::String(previous) => Some(format!("{previous}{text}")),
+                    _ => None,
+                },
+                GoExpression::Rune(previous) => Some(format!("{previous}{text}")),
+                _ => None,
+            };
+            if let Some(joined) = joined {
+                *last = GoExpression::Spread(Box::new(GoExpression::String(joined)));
+                return;
+            }
         }
         let appended = self
             .buffer_append(identifier_expression(buffer), GoExpression::String(text.to_string()));
@@ -409,6 +427,9 @@ where
     }
 
     fn nests_text(&mut self, expression: &Expression) -> bool {
+        if self.joins_mapped_text(expression) {
+            return true;
+        }
         match &expression.kind {
             ExpressionKind::Foreign { foreign, arguments } if is_shown_array(foreign) => {
                 matches!(arguments.as_slice(), [show, _] if self.writes_elements(show))
@@ -436,7 +457,7 @@ where
         }
     }
 
-    fn writer_for(&mut self, id: FunctionId) -> Option<String> {
+    pub(super) fn writer_for(&mut self, id: FunctionId) -> Option<String> {
         if let Some(name) = self.writers.get(&id) {
             return Some(name.clone());
         }
@@ -450,7 +471,7 @@ where
         Some(name)
     }
 
-    fn is_writable(&mut self, id: FunctionId) -> bool {
+    pub(super) fn is_writable(&mut self, id: FunctionId) -> bool {
         if let Some(&writable) = self.writable.get(&id) {
             return writable;
         }
@@ -466,6 +487,9 @@ where
     }
 
     fn leaves_build_text(&mut self, expression: &Expression) -> bool {
+        if self.joins_mapped_text(expression) {
+            return true;
+        }
         match &expression.kind {
             ExpressionKind::Let { body, .. } => self.leaves_build_text(body),
             ExpressionKind::If { then, otherwise, .. } => {
