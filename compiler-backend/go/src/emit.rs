@@ -98,6 +98,7 @@ mod shorthands;
 mod singletons;
 mod sorting;
 mod standard;
+mod string_walks;
 mod strings;
 mod swaps;
 mod text;

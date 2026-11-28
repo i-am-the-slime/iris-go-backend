@@ -39,7 +39,31 @@ func insertWord(word string, trie Trie) Trie {
 			child = Trie{Passing: 0, Children: make(map[rune]Trie)}
 		}
 		child.Passing += 1
-		table[key] = insertWord(fieldTail, child)
+		table[key] = insertWordAt(fieldTail, 0, child)
+		updated.Children = table
+		return updated
+	}
+}
+
+func insertWordAt(word string, wordAt int, trie Trie) Trie {
+	if uint(wordAt) >= uint(len(word)) {
+		return trie
+	} else {
+		if word[wordAt] >= 128 {
+			return insertWord(word[wordAt:], trie)
+		}
+		updated := trie
+		key := rune(word[wordAt])
+		table := trie.Children
+		a, found := table[key]
+		var child Trie
+		if found {
+			child = a
+		} else {
+			child = Trie{Passing: 0, Children: make(map[rune]Trie)}
+		}
+		child.Passing += 1
+		table[key] = insertWordAt(word, wordAt+1, child)
 		updated.Children = table
 		return updated
 	}
@@ -53,7 +77,24 @@ func scoreAlong(word string, trie Trie) int {
 		child, found := trie.Children[prim.CharAt(0, word)]
 		if found {
 			passing := child.Passing
-			return passing + scoreAlong(prim.CodeUnitDrop(1, word), child)
+			return passing + scoreAlongAt(prim.CodeUnitDrop(1, word), 0, child)
+		} else {
+			return 0
+		}
+	}
+}
+
+func scoreAlongAt(word string, wordAt int, trie Trie) int {
+	if uint(wordAt) >= uint(len(word)) {
+		return 0
+	} else {
+		if word[wordAt] >= 128 {
+			return scoreAlong(word[wordAt:], trie)
+		}
+		child, found := trie.Children[rune(word[wordAt])]
+		if found {
+			passing := child.Passing
+			return passing + scoreAlongAt(word, wordAt+1, child)
 		} else {
 			return 0
 		}

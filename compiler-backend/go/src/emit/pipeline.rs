@@ -14,7 +14,8 @@ use super::{
     guards, hash_maps, headers, immediate, index_arrays, inlining, intervals, invariants, joins,
     known, labelled, lengths, lines, loads, maybe, merging, narrow_fields, prepends,
     presized_objects, probes, ranges, references, reuse, scalars, scratch_keys, sharing,
-    shorthands, singletons, swaps, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
+    shorthands, singletons, string_walks, swaps, text, unpacked, unreferenced, updates, upsert,
+    vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -235,12 +236,13 @@ where
         declarations: &mut Vec<GoDeclaration>,
         lines_aside: &mut Option<SetAside>,
     ) {
-        let global_names = &self.global_names;
-        let taken = |name: &str| global_names.contains(name) || IMPORTED_PACKAGES.contains(&name);
         code_points::read_code_points_once(declarations);
         lengths::count_lengths_up_to_comparisons(declarations);
         let names = declarations.iter_mut().map(GoDeclaration::declared_names);
         let mut names: Vec<DeclarationNames> = names.collect();
+        self.walk_strings_by_offset(declarations, &mut names, lines_aside);
+        let global_names = &self.global_names;
+        let taken = |name: &str| global_names.contains(name) || IMPORTED_PACKAGES.contains(&name);
         if self.imports.contains(GoPackage::Direct.path()) {
             self.imports.insert(GoPackage::Prim.path().into());
         }
@@ -254,6 +256,18 @@ where
         }
         blocks::allocate_nested_cells_together(declarations, &mut names, &taken);
         self.adopt_workers(workers, lines_aside);
+    }
+
+    fn walk_strings_by_offset(
+        &mut self,
+        declarations: &mut Vec<GoDeclaration>,
+        names: &mut Vec<DeclarationNames>,
+        lines_aside: &mut Option<SetAside>,
+    ) {
+        let global_names = &self.global_names;
+        let taken = |name: &str| global_names.contains(name) || IMPORTED_PACKAGES.contains(&name);
+        let walkers = string_walks::walk_strings_by_offset(declarations, names, &taken);
+        self.adopt_workers(walkers, lines_aside);
     }
 
     fn adopt_workers(&mut self, workers: Vec<Worker>, lines_aside: &mut Option<SetAside>) {

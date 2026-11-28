@@ -26,6 +26,31 @@ func main_(words []string) shared.MainResult {
 }
 
 func countVowels(count int, word string) int {
+	return countVowelsAt(count, word, 0)
+}
+
+func countVowelsAt(count int, word string, wordAt int) int {
+	for {
+		if uint(wordAt) >= uint(len(word)) {
+			return count
+		} else {
+			if word[wordAt] >= 128 {
+				return countVowelsWide(count, word[wordAt:])
+			}
+			letter := rune(word[wordAt])
+			var result int
+			if letter == 'a' || (letter == 'e' || (letter == 'i' || (letter == 'o' || letter == 'u'))) {
+				result = count + 1
+			} else {
+				result = count
+			}
+			count, wordAt = result, wordAt+1
+			continue
+		}
+	}
+}
+
+func countVowelsWide(count int, word string) int {
 	for {
 		switch word {
 		case "":
@@ -60,11 +85,44 @@ func sumOfCodes(word string) int {
 	case "":
 		return 0
 	default:
-		return prim.ToCharCode(prim.CharAt(0, word)) + sumOfCodes(prim.CodeUnitDrop(1, word))
+		return prim.ToCharCode(prim.CharAt(0, word)) + sumOfCodesAt(prim.CodeUnitDrop(1, word), 0)
+	}
+}
+
+func sumOfCodesAt(word string, wordAt int) int {
+	if uint(wordAt) >= uint(len(word)) {
+		return 0
+	} else {
+		if word[wordAt] >= 128 {
+			return sumOfCodes(word[wordAt:])
+		}
+		return prim.ToCharCode(rune(word[wordAt])) + sumOfCodesAt(word, wordAt+1)
 	}
 }
 
 func afterFirstDash(word string) string {
+	return afterFirstDashAt(word, 0)
+}
+
+func afterFirstDashAt(word string, wordAt int) string {
+	for {
+		if uint(wordAt) >= uint(len(word)) {
+			return ""
+		} else {
+			if word[wordAt] >= 128 {
+				return afterFirstDashWide(word[wordAt:])
+			}
+			fieldTail := word[wordAt+1:]
+			if rune(word[wordAt]) == '-' {
+				return fieldTail
+			}
+			wordAt += 1
+			continue
+		}
+	}
+}
+
+func afterFirstDashWide(word string) string {
 	for {
 		switch word {
 		case "":
