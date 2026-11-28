@@ -137,23 +137,11 @@ where
         let accumulator = self.fresh_local(SmolStr::new_static("accumulator"), accumulated);
         let current = self.fresh_local(SmolStr::new_static("element"), input_element);
 
-        let (initial, remaining) = match traversal.pure {
-            Some(pure) => {
-                let pure = self.rank_two_argument(scope, arguments[2], pure)?;
-                let empty = Expression::new(ExpressionKind::Array(vec![]), elements);
-                (apply_to(pure, vec![empty], accumulated), array.expression())
-            }
-            None => {
-                let map = self.rank_two_argument(scope, arguments[1], traversal.map_singleton)?;
-                let first = self.fresh_local(SmolStr::new_static("first"), element);
-                let singleton = ExpressionKind::Array(vec![first.expression()]);
-                let singleton = Expression::new(singleton, elements);
-                let singleton = self.lambda(vec![first], singleton);
-                let head = self.array_head(&array);
-                let head = apply_to(function.expression(), vec![head], step);
-                let initial = apply_to(map, vec![singleton, head], accumulated);
-                (initial, self.array_tail(&array))
-            }
+        let traversed = (&function, &array);
+        let initial = self.started(scope, &traversal, arguments, traversed, accumulated)?;
+        let remaining = match traversal.pure {
+            Some(_) => array.expression(),
+            None => self.array_tail(&array),
         };
         let snoc_function = match &append {
             Some(append) => append.expression(),
@@ -166,10 +154,10 @@ where
         let step = self.lambda(vec![accumulator, current], snocced);
         let mut fold_arguments = vec![step, initial, remaining];
         let fold = match self.monotypes.get(accumulated) {
-            Monotype::Effect(_) => foreign::effect_fold(),
-            Monotype::Function(..) if reference.traversal == ArrayTraversal::Applicative => {
+            Monotype::Effect(_) | Monotype::Function(..) => {
                 let traversed = (&function, &array);
-                let tree = self.balanced(scope, &traversal, arguments, accumulated, traversed)?;
+                let none = self.started(scope, &traversal, arguments, traversed, accumulated)?;
+                let tree = self.balanced(scope, &traversal, arguments, traversed, none)?;
                 fold_arguments.push(tree);
                 &foreign::TRAVERSAL_FOLD
             }
@@ -212,9 +200,36 @@ where
         let function = self.fresh_local(SmolStr::new_static("function"), function);
         let array = self.fresh_local(SmolStr::new_static("array"), input);
         let traversed = (&function, &array);
-        let balanced = self.balanced(scope, traversal, arguments, accumulated, traversed)?;
+        let none = self.started(scope, traversal, arguments, traversed, accumulated)?;
+        let balanced = self.balanced(scope, traversal, arguments, traversed, none)?;
         let traverse = self.lambda(vec![function, array], balanced);
         self.supplied(scope, traverse, reference, arguments)
+    }
+
+    fn started(
+        &mut self,
+        scope: &mut Scope,
+        traversal: &Traversal,
+        arguments: &[tree::ExpressionId],
+        (function, array): (&Local, &Local),
+        accumulated: MonotypeId,
+    ) -> GoResult<Expression> {
+        let elements = self.closed_monotype(scope, traversal.elements)?;
+        if let Some(pure) = traversal.pure {
+            let pure = self.rank_two_argument(scope, arguments[2], pure)?;
+            let empty = Expression::new(ExpressionKind::Array(vec![]), elements);
+            return Ok(apply_to(pure, vec![empty], accumulated));
+        }
+        let element = self.closed_monotype(scope, traversal.element)?;
+        let step = self.monotypes.result_after(function.monotype, 1);
+        let map = self.rank_two_argument(scope, arguments[1], traversal.map_singleton)?;
+        let first = self.fresh_local(SmolStr::new_static("first"), element);
+        let singleton = ExpressionKind::Array(vec![first.expression()]);
+        let singleton = Expression::new(singleton, elements);
+        let singleton = self.lambda(vec![first], singleton);
+        let head = self.array_head(array);
+        let head = apply_to(function.expression(), vec![head], step);
+        Ok(apply_to(map, vec![singleton, head], accumulated))
     }
 
     fn balanced(
@@ -222,17 +237,14 @@ where
         scope: &mut Scope,
         traversal: &Traversal,
         arguments: &[tree::ExpressionId],
-        accumulated: MonotypeId,
         (function, array): (&Local, &Local),
+        none: Expression,
     ) -> GoResult<Expression> {
+        let accumulated = none.monotype;
         let elements = self.closed_monotype(scope, traversal.elements)?;
         let Monotype::Array(input_element) = *self.monotypes.get(array.monotype) else {
             unreachable!("invariant violated: an array traversal traverses an array")
         };
-        let pure = traversal.pure.expect("invariant violated: an applicative traversal has pure");
-        let pure = self.rank_two_argument(scope, arguments[2], pure)?;
-        let empty = Expression::new(ExpressionKind::Array(vec![]), elements);
-        let none = apply_to(pure, vec![empty], accumulated);
 
         let mut gathered = Vec::with_capacity(3);
         for count in 1..=3 {

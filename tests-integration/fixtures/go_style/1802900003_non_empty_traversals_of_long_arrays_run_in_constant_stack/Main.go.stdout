@@ -1,0 +1,3 @@
+{ count: 4000001, longest: "yy", total: 4000002 } ["x0","x1"] ["x3999999","yy4000000"]
+{ count: 4000001, longest: "yy", total: 4000002 } ["x4000000","x3999999"] ["x1","yy0"]
+{ count: 3, longest: "bb", total: 4 } (NonEmptyArray ["a2","bb1","c0"])

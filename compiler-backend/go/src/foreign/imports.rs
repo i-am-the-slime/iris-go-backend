@@ -276,7 +276,7 @@ pub const MUTABLE_WITHIN: Foreign = perform_in(GoPackage::Array, "Within", 2, PL
 pub const TRAVERSE_BALANCED: Foreign = direct_with(
     "TraverseBalanced",
     7,
-    Boundary { uncurried: &[(3, 2), (4, 3), (6, 2)], lazy: &[1], ..PLAIN },
+    Boundary { uncurried: &[(2, 1), (3, 2), (4, 3), (5, 1), (6, 2)], lazy: &[1], ..PLAIN },
 );
 
 pub const TRAVERSAL_FOLD: Foreign =
