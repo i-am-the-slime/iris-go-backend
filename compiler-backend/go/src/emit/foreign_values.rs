@@ -1,4 +1,4 @@
-use super::maybe::constructor_field;
+use super::maybe::{MaybeLayout, constructor_field};
 use super::operators::float_constant;
 use super::sorting::Placement;
 use super::{
@@ -192,6 +192,46 @@ where
         let element = GoExpression::Index { value: Box::new(updated.clone()), index };
         out.push(GoStatement::Assign { targets: vec![element], values: vec![value] });
         updated
+    }
+
+    fn overwritten_cell(
+        &mut self,
+        arguments: &[Expression],
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<Option<GoExpression>> {
+        let [index, value, elements] = arguments else { return Ok(None) };
+        let ExpressionKind::Construct { data, constructor, arguments: payload } = &value.kind
+        else {
+            return Ok(None);
+        };
+        let [payload] = payload.as_slice() else { return Ok(None) };
+        let layout = self.data_layout(data)?;
+        let Some(maybe @ MaybeLayout::Boxed { .. }) = layout.maybe.clone() else {
+            return Ok(None);
+        };
+        let index = self.value(index, out)?;
+        let index = self.hoist(index, "index", out);
+        let payload = self.value(payload, out)?;
+        let payload = self.hoist(payload, "value", out);
+        let elements = self.value(elements, out)?;
+        let name = self.temporary("updated");
+        let target = identifier_expression(&name);
+        out.push(GoStatement::Define { names: vec![name], values: vec![elements] });
+        let slot = GoExpression::Index { value: Box::new(target.clone()), index: Box::new(index) };
+        let cell = self.temporary("cell");
+        let cell_expression = identifier_expression(&cell);
+        out.push(GoStatement::Define { names: vec![cell], values: vec![slot.clone()] });
+        let just = self.construct_maybe(&layout, &maybe, *constructor, vec![payload.clone()])?;
+        let pointee = GoExpression::Unary {
+            operator: GoUnaryOperator::Dereference,
+            operand: Box::new(cell_expression.clone()),
+        };
+        out.push(GoStatement::If {
+            condition: binary(GoBinaryOperator::NotEqual, cell_expression, GoExpression::nil()),
+            then: vec![GoStatement::Assign { targets: vec![pointee], values: vec![payload] }],
+            otherwise: vec![GoStatement::Assign { targets: vec![slot], values: vec![just] }],
+        });
+        Ok(Some(target))
     }
 
     fn updated_in_place(
@@ -475,6 +515,9 @@ where
             return Ok(self.updated_array(elements, index, value, out));
         }
         if let Foreign::ArrayOverwritten = foreign {
+            if let Some(written) = self.overwritten_cell(arguments, out)? {
+                return Ok(written);
+            }
             let index = self.value(&arguments[0], out)?;
             let value = self.value(&arguments[1], out)?;
             let elements = self.value(&arguments[2], out)?;
