@@ -385,7 +385,7 @@ impl Simplifier<'_> {
         sequence
     }
 
-    fn renamed(&mut self, expression: &Expression) -> Expression {
+    pub(super) fn renamed(&mut self, expression: &Expression) -> Expression {
         let mut copy = expression.clone();
         self.rename(&mut copy, &mut FxHashMap::default());
         copy

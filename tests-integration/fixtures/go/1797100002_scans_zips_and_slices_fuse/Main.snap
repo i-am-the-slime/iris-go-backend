@@ -363,7 +363,7 @@ func initializeMain_() []string {
 	}
 	xs := []int{1, 2, 1, 1}
 	ys := []int{2, 1, 1}
-	var result2 []int
+	var result2 int
 	if len(xs) == 0 {
 		count13 := min(len(xs), len(ys))
 		built16 := make([]bool, count13)
@@ -381,29 +381,30 @@ func initializeMain_() []string {
 			element := value == value2
 			built17[index] = element
 		}
-		result2 = []int{countAlong(built16), countAlong(built17)}
+		result2 = countAlong(built16) + countAlong(built17)
 	} else {
-		mapped6 := make([]int, len(xs))
-		for slot := range xs {
+		accumulator5 := 0
+		for index := range xs {
 			var result3 []int
-			if slot < 1 {
+			if index < 1 {
 				result3 = xs
 			} else {
-				result3 = arraypkg.Slice(slot, len(xs), xs)
+				result3 = arraypkg.Slice(index, len(xs), xs)
 			}
 			count13 := min(len(result3), len(ys))
 			built16 := make([]bool, count13)
-			for index := range count13 {
-				value := result3[index]
-				value2 := ys[index]
+			for index2 := range count13 {
+				value := result3[index2]
+				value2 := ys[index2]
 				element := value == value2
-				built16[index] = element
+				built16[index2] = element
 			}
-			mapped6[slot] = countAlong(built16)
+			value3 := countAlong(built16)
+			accumulator5 += value3
 		}
-		result2 = mapped6
+		result2 = accumulator5
 	}
-	return []string{show.ArrayInt(mapped), show.ArrayInt(mapped2), show.ArrayInt(mapped3), show.ArrayInt(built), show.ArrayInt(built2), show.ArrayInt(built3), show.ArrayInt(built4), strconv.Itoa(accumulator), strconv.Itoa(accumulator2), strconv.Itoa(len(array5)), strconv.FormatBool(found), strconv.FormatBool(every), show.ArrayInt(kept), show.ArrayInt(bound), show.ArrayInt(built6), show.ArrayInt(built7), show.ArrayXY(built8), show.ArrayInt(built9), show.ArrayInt(built10), show.ArrayInt(built11), strconv.Itoa(accumulator3), show.ArrayInt(built12), show.ArrayInt(mapped4), strconv.Itoa(count11), strconv.FormatBool(every2), show.ArrayString(mapped5), "20", show.ArrayInt(built13), show.ArrayInt(built14), show.ArrayInt([]int{7, 8, 3, 6}), show.ArrayInt(built15), show.ArrayInt(row([]rune{'a', 'b'}, []int{0, 1, 2}, 'b')), strconv.Itoa(foldLanes(result, 0)), strconv.Itoa(foldLanes(result2, 0)), "9", "13"}
+	return []string{show.ArrayInt(mapped), show.ArrayInt(mapped2), show.ArrayInt(mapped3), show.ArrayInt(built), show.ArrayInt(built2), show.ArrayInt(built3), show.ArrayInt(built4), strconv.Itoa(accumulator), strconv.Itoa(accumulator2), strconv.Itoa(len(array5)), strconv.FormatBool(found), strconv.FormatBool(every), show.ArrayInt(kept), show.ArrayInt(bound), show.ArrayInt(built6), show.ArrayInt(built7), show.ArrayXY(built8), show.ArrayInt(built9), show.ArrayInt(built10), show.ArrayInt(built11), strconv.Itoa(accumulator3), show.ArrayInt(built12), show.ArrayInt(mapped4), strconv.Itoa(count11), strconv.FormatBool(every2), show.ArrayString(mapped5), "20", show.ArrayInt(built13), show.ArrayInt(built14), show.ArrayInt([]int{7, 8, 3, 6}), show.ArrayInt(built15), show.ArrayInt(row([]rune{'a', 'b'}, []int{0, 1, 2}, 'b')), strconv.Itoa(foldLanes(result, 0)), strconv.Itoa(result2), "9", "13"}
 }
 
 func row(letters []rune, previous []int, letter rune) []int {

@@ -137,6 +137,11 @@ impl<'m> Simplifier<'m> {
                     _ => array.monotype,
                 };
                 let (element, body) = self.open_function(function, element_monotype);
+                if results == Results::Discarded
+                    && self.runs_each_in_branches(&array, &body, monotype)
+                {
+                    return self.each_in_branches(array, element, body, monotype);
+                }
                 let kind = ExpressionKind::EffectEach {
                     array: Box::new(array),
                     element,

@@ -118,15 +118,11 @@ func NodeTreeString(node0 string, node1 []*TreeString) *TreeString {
 
 func main() {
 	scrutinee := convert4(category.Identity(convert2(collected)).(*tuple.Tuple))
-	mapped := make([]*TreeString, len(scrutinee.Second))
+	mapped := make([]string, len(scrutinee.Second))
 	for index, element := range scrutinee.Second {
-		mapped[index] = mapShow(element)
+		mapped[index] = mainRun(mapShow(element))
 	}
-	mapped2 := make([]string, len(mapped))
-	for index, element := range mapped {
-		mapped2[index] = mainRun(element)
-	}
-	journal.Log(show.ArrayString(mapped2))
+	journal.Log(show.ArrayString(mapped))
 }
 
 var collected Tuple = Tuple{First: struct{}{}, Second: []*TreeInt{NodeTreeInt("around", []*TreeInt{LeafTreeInt("fixture", func(value int) int {

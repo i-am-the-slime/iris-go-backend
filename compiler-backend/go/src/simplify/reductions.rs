@@ -36,6 +36,10 @@ impl Simplifier<'_> {
                 Ok(distributed) => return Ok(distributed),
                 Err(arguments) => arguments,
             };
+            let arguments = match self.consumed_in_branches(foreign, arguments, monotype) {
+                Ok(distributed) => return Ok(distributed),
+                Err(arguments) => arguments,
+            };
             return self.reduced_iteration(foreign, boundary.iteration, arguments, monotype);
         }
         Err(arguments)

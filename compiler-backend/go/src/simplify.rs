@@ -35,6 +35,7 @@ use self::lengths::count_lengths_at_source;
 use self::record::updated_record;
 
 mod arguments;
+mod branch_consumers;
 mod call_patterns;
 mod choice;
 mod coerced;
@@ -1000,6 +1001,11 @@ impl<'m> Simplifier<'m> {
                 let body = self.expression(*body);
                 if results == Results::Discarded && self.runs_each_of_literal(&array, &body) {
                     return self.each_of_literal(array, element, body, monotype);
+                }
+                if results == Results::Discarded
+                    && self.runs_each_in_branches(&array, &body, monotype)
+                {
+                    return self.each_in_branches(array, element, body, monotype);
                 }
                 ExpressionKind::EffectEach {
                     array: Box::new(array),

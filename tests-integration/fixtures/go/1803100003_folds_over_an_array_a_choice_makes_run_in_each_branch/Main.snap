@@ -1,0 +1,111 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+)
+
+func main_(number int, skipped bool) shared.MainResult {
+	var result int
+	if number == 0 {
+		result = 0
+	} else {
+		result2 := min(number, 64)
+		step, count := array.RangeSteps(1, result2)
+		accumulator := 0
+		for index := range count {
+			offset := 1 + index*step
+			y := offset * 3
+			if accumulator < y {
+				accumulator = y
+			}
+		}
+		result = accumulator
+	}
+	var result3 []int
+	if number > 10 {
+		step, count := array.RangeSteps(10, number)
+		kept := []int{}
+		for index := range count {
+			element := 10 + index*step
+			if mainF(element) {
+				kept = append(kept, element)
+			}
+		}
+		result3 = kept
+	} else {
+		step, count := array.RangeSteps(0, number)
+		kept := []int{}
+		for index := range count {
+			element := index * step
+			if mainF(element) {
+				kept = append(kept, element)
+			}
+		}
+		result3 = kept
+	}
+	var result4 []int
+	switch number {
+	case 0:
+		result4 = []int{}
+	case 1:
+		mapped := make([]int, 3)
+		for index := range 3 {
+			element := 1 + index
+			mapped[index] = mainF2(element)
+		}
+		result4 = mapped
+	default:
+		step, count := array.RangeSteps(1, number)
+		mapped := make([]int, count)
+		for index := range count {
+			value := 1 + index*step
+			mapped[index] = mainF2(value + 1)
+		}
+		result4 = mapped
+	}
+	total := 0
+	if !skipped {
+		step, count := array.RangeSteps(1, number)
+		for index := range count {
+			number2 := 1 + index*step
+			total += number2
+		}
+	}
+	return shared.MainResult{Back: result, Evens: result3, Squares: result4, Sum: total}
+}
+
+func mainF(number int) bool {
+	return number&1 == 0
+}
+
+func mainF2(number int) int {
+	return number * number
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	Evens   []int
+	Squares []int
+	Back    int
+	Sum     int
+}
+
+type Ref[T any] struct {
+	Value T
+}
+
+type StateValue struct {
+	State int
+	Value int
+}
