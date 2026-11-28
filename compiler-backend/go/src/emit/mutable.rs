@@ -2,7 +2,7 @@ use super::iteration::Found;
 use super::{Emitter, Mode, Sink, binary, builtin_call, call, identifier_expression, unit_value};
 use crate::error::GoResult;
 use crate::monomorphic::Expression;
-use crate::monotype::MonotypeId;
+use crate::monotype::{Monotype, MonotypeId};
 use crate::syntax::{
     GoBinaryOperator, GoBuiltin, GoExpression, GoStatement, GoType, GoUnaryOperator,
 };
@@ -182,11 +182,16 @@ where
         sink: Sink,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<()> {
-        let (base, template) = end.support();
-        let without = identifier_expression(&self.support_function(base, template));
+        let without = match self.elements_hold_pointers(arguments[2].monotype) {
+            true => {
+                let (base, template) = end.support();
+                Some(identifier_expression(&self.support_function(base, template)))
+            }
+            false => None,
+        };
         if let Sink::Discard = sink {
             let elements = self.elements(&arguments[2], out)?;
-            let shortened = shortened(&without, elements.clone());
+            let shortened = shortened(end, without.as_ref(), elements.clone());
             let condition = non_empty(elements);
             out.push(GoStatement::If { condition, then: vec![shortened], otherwise: vec![] });
             return Ok(());
@@ -209,11 +214,25 @@ where
         let target = vec![identifier_expression(&name)];
         let then = vec![
             GoStatement::Assign { targets: target.clone(), values: vec![removed] },
-            shortened(&without, elements.clone()),
+            shortened(end, without.as_ref(), elements.clone()),
         ];
         let otherwise = vec![GoStatement::Assign { targets: target, values: vec![nothing] }];
         out.push(GoStatement::If { condition: non_empty(elements), then, otherwise });
         self.deliver(identifier_expression(&name), result, sink, out)
+    }
+
+    fn elements_hold_pointers(&self, array: MonotypeId) -> bool {
+        let Monotype::MutableArray(element) = self.monotypes.get(array) else { return true };
+        !matches!(
+            self.monotypes.get(*element),
+            Monotype::Int
+                | Monotype::Number
+                | Monotype::Boolean
+                | Monotype::Char
+                | Monotype::Unit
+                | Monotype::Int64
+                | Monotype::UInt64
+        )
     }
 
     fn mutable_poke(
@@ -272,9 +291,27 @@ fn non_empty(elements: GoExpression) -> GoExpression {
     binary(GoBinaryOperator::GreaterThan, call_length(elements), GoExpression::Integer(0))
 }
 
-fn shortened(without: &GoExpression, elements: GoExpression) -> GoStatement {
-    let values = vec![call(without.clone(), vec![elements.clone()])];
-    GoStatement::Assign { targets: vec![elements], values }
+/// The array without its removed end. An element that holds a reference is cleared first, so
+/// that the slice's spare room does not keep what it refers to alive.
+fn shortened(end: End, without: Option<&GoExpression>, elements: GoExpression) -> GoStatement {
+    let value = match (without, end) {
+        (Some(without), _) => call(without.clone(), vec![elements.clone()]),
+        (None, End::First) => GoExpression::Slice {
+            value: Box::new(elements.clone()),
+            low: Some(Box::new(GoExpression::Integer(1))),
+            high: None,
+        },
+        (None, End::Last) => GoExpression::Slice {
+            value: Box::new(elements.clone()),
+            low: None,
+            high: Some(Box::new(binary(
+                GoBinaryOperator::Subtract,
+                call_length(elements.clone()),
+                GoExpression::Integer(1),
+            ))),
+        },
+    };
+    GoStatement::Assign { targets: vec![elements], values: vec![value] }
 }
 
 fn indexed(elements: GoExpression, index: GoExpression) -> GoExpression {

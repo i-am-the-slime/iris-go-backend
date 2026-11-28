@@ -63,7 +63,6 @@ package main
 import (
 	"fixture/Data/Either"
 	"fixture/Data/Maybe"
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
 )
 
@@ -115,7 +114,7 @@ func drain(total int, stack *[]int) int {
 		var removed maybe.Int
 		if len(stackElements) > 0 {
 			removed = maybe.JustInt(stackElements[len(stackElements)-1])
-			stackElements = shared.WithoutLast(stackElements)
+			stackElements = stackElements[:len(stackElements)-1]
 		} else {
 			removed = maybe.NoInt
 		}
@@ -132,15 +131,6 @@ func drain(total int, stack *[]int) int {
 
 func main() {
 	_ = main_
-}
-
-// shared/shared.go
-package shared
-
-func WithoutLast[T any](elements []T) []T {
-	var zero T
-	elements[len(elements)-1] = zero
-	return elements[:len(elements)-1]
 }
 
 // note: the entry's value of type { checksOf, drained, halvesOf } is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)

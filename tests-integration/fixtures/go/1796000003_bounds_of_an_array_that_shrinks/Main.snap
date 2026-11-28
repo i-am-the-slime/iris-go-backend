@@ -27,7 +27,7 @@ func initializeMain_() []int {
 		}
 		if i2 > 2 {
 			if len(result) > 0 {
-				result = shared.WithoutLast(result)
+				result = result[:len(result)-1]
 			}
 		}
 		if i < len(result) {
@@ -57,12 +57,6 @@ func main() {
 
 // shared/shared.go
 package shared
-
-func WithoutLast[T any](elements []T) []T {
-	var zero T
-	elements[len(elements)-1] = zero
-	return elements[:len(elements)-1]
-}
 
 func Frozen[T any](elements []T) []T {
 	return elements[:len(elements):len(elements)]
