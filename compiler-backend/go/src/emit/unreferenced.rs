@@ -166,7 +166,18 @@ fn effects(value: GoExpression, out: &mut Vec<GoStatement>) {
 }
 
 fn is_value_only_builtin(function: &GoExpression) -> bool {
-    function.is_one_of(&[GoBuiltin::Append, GoBuiltin::Len, GoBuiltin::Make, GoBuiltin::New])
+    function.is_one_of(&[
+        GoBuiltin::Append,
+        GoBuiltin::Cap,
+        GoBuiltin::Complex,
+        GoBuiltin::Imag,
+        GoBuiltin::Len,
+        GoBuiltin::Make,
+        GoBuiltin::Max,
+        GoBuiltin::Min,
+        GoBuiltin::New,
+        GoBuiltin::Real,
+    ])
 }
 
 /// Whether evaluating the value has no effect and cannot panic.
