@@ -223,7 +223,9 @@ fn knotted_arrays(monotypes: &Monotypes) -> Vec<(MonotypeId, MapShape)> {
     for &unfolding in unfoldings.values() {
         let Monotype::Record(fields) = monotypes.get(unfolding) else { continue };
         for field in fields.iter() {
-            if let Monotype::Array(element) = *monotypes.get(field.monotype) {
+            if let Monotype::Array(element) | Monotype::FixedArray(_, element) =
+                *monotypes.get(field.monotype)
+            {
                 let shape = MapShape { key: element, value: element, object: false, array: true };
                 arrays.push((field.monotype, shape));
             }
@@ -1138,6 +1140,28 @@ impl<'p> Webs<'p> {
                     arguments.iter().for_each(|argument| self.expression(argument));
                     self.fresh_slots(expression.monotype, false)
                 }
+            }
+            ExpressionKind::Coerce(inner)
+                if self.is_map(expression.monotype)
+                    && matches!(self.monotypes.get(inner.monotype), Monotype::Array(_))
+                    && matches!(
+                        self.monotypes.get(expression.monotype),
+                        Monotype::FixedArray(..)
+                    ) =>
+            {
+                let knotted = self.holds_knotted_values(expression.monotype);
+                match &inner.kind {
+                    ExpressionKind::Array(elements) if knotted => {
+                        elements.iter().for_each(|element| {
+                            self.value(element);
+                        });
+                    }
+                    _ => self.expression(inner),
+                }
+                let node = self.fresh(false);
+                self.arrays[node] = true;
+                self.note_handing(node, expression.monotype);
+                vec![node]
             }
             ExpressionKind::Coerce(inner)
                 if self.knotted_alike(inner.monotype, expression.monotype) =>

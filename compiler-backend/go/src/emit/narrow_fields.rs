@@ -111,7 +111,9 @@ impl Census {
                     self.type_(&field.type_);
                 }
             }
-            GoType::Slice(inner) | GoType::Pointer(inner) => self.type_(inner),
+            GoType::Slice(inner) | GoType::Array(_, inner) | GoType::Pointer(inner) => {
+                self.type_(inner)
+            }
             GoType::Map(key, value) => {
                 self.type_(key);
                 self.type_(value);

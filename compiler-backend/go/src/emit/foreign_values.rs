@@ -508,6 +508,9 @@ where
             let index = self.value(&arguments[0], out)?;
             let value = self.value(&arguments[1], out)?;
             let elements = self.value(&arguments[2], out)?;
+            if let Monotype::FixedArray(..) = self.monotypes.get(arguments[2].monotype) {
+                return Ok(self.updated_in_place(elements, index, value, Updated::Exclusive, out));
+            }
             if let Some(updated) = self.owned_updates.get(&std::ptr::from_ref(&arguments[2])) {
                 let updated = updated.clone();
                 return Ok(self.updated_in_place(elements, index, value, updated, out));

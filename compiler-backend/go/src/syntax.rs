@@ -29,6 +29,7 @@ pub enum GoType {
     /// `any` standing for a type erased for the given reason.
     Erased(crate::erasure::Erasure),
     Slice(Box<GoType>),
+    Array(usize, Box<GoType>),
     Pointer(Box<GoType>),
     /// `map[K]V`.
     Map(Box<GoType>, Box<GoType>),
@@ -57,6 +58,9 @@ impl PartialEq for GoType {
             (Int, Int) | (Float64, Float64) | (Bool, Bool) | (Rune, Rune) => true,
             (String, String) | (EmptyStruct, EmptyStruct) => true,
             (Slice(left), Slice(right)) | (Pointer(left), Pointer(right)) => left == right,
+            (Array(left_length, left), Array(length, right)) => {
+                left_length == length && left == right
+            }
             (Map(left_key, left_value), Map(key, value)) => left_key == key && left_value == value,
             (
                 Function { parameters: left, result: left_result },

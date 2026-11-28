@@ -9,8 +9,8 @@ use rustc_hash::FxHashMap;
 
 use super::longs::signedness;
 use super::types::{
-    closed_row, erase_newtypes, erased_newtypes, expand_synonym, expand_synonyms, is_partial,
-    is_recursive_newtype, newtype_underlying, open_type,
+    closed_row, erase_newtypes, erased_newtypes, expand_synonym, expand_synonyms,
+    fixed_array_length, is_partial, is_recursive_newtype, newtype_underlying, open_type,
 };
 use super::{
     Converted, DataType, Failure, Monotype, MonotypeId, Monotypes, NEWTYPE_EXPANSION_LIMIT,
@@ -285,6 +285,12 @@ impl Monotypes {
             // spelled `Long' Signed` or `Long' Unsigned` before conversion.
             Some(crate::primitives::KnownType::Long) => {
                 return Err(UnsupportedState::UnknownSignedness.into());
+            }
+            Some(crate::primitives::KnownType::Vect)
+                if let Some(length) = fixed_array_length(context, &arguments) =>
+            {
+                let element = self.convert(context, arguments[1], expansions)?;
+                return Ok(self.intern(Monotype::FixedArray(length, element)));
             }
             _ => {}
         }

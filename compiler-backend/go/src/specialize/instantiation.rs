@@ -152,7 +152,22 @@ where
                 || self.mentions_recursive(from)
                 || self.mentions_recursive(to)
                 || self.mentions_variant(from)
-                || self.mentions_variant(to))
+                || self.mentions_variant(to)
+                || self.mentions_fixed_array(from)
+                || self.mentions_fixed_array(to))
+    }
+
+    fn mentions_fixed_array(&self, monotype: MonotypeId) -> bool {
+        match self.monotypes.get(monotype) {
+            Monotype::FixedArray(..) => true,
+            Monotype::Function(argument, result) => {
+                self.mentions_fixed_array(*argument) || self.mentions_fixed_array(*result)
+            }
+            Monotype::Record(fields) => {
+                fields.iter().any(|field| self.mentions_fixed_array(field.monotype))
+            }
+            other => other.element().is_some_and(|element| self.mentions_fixed_array(element)),
+        }
     }
 
     /// Whether a type contains a recursive newtype, whose named Go type differs

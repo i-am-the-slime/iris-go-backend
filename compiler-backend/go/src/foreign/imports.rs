@@ -383,6 +383,8 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Array", "_insertAt", ARRAY_INSERT_AT),
     ("Data.Array", "_deleteAt", ARRAY_DELETE_AT),
     ("Data.Array", "_updateAt", Foreign::UpdateAt),
+    ("Data.FastVect.FastVect", "indexImpl", Foreign::FixedArrayIndex),
+    ("Data.FastVect.FastVect", "modifyImpl", Foreign::FixedArrayModify),
     ("Data.Array.NonEmpty.Internal", "foldr1Impl", uncurried(array("Foldr1", 2), &[(0, 2)])),
     ("Data.Array.NonEmpty.Internal", "foldl1Impl", uncurried(array("Foldl1", 2), &[(0, 2)])),
     ("Data.Array.ST", "new", Foreign::MutableArrayNew),

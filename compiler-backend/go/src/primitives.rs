@@ -105,7 +105,10 @@ pub enum KnownType {
     SignedLong,
     Signed,
     Unsigned,
+    Vect,
 }
+
+pub const FIXED_ARRAY_LIMIT: i128 = 64;
 
 pub fn known_type(module: &str, name: &str) -> Option<KnownType> {
     match (module, name) {
@@ -116,6 +119,7 @@ pub fn known_type(module: &str, name: &str) -> Option<KnownType> {
         ("Data.Int64.Internal", "Long'") => Some(KnownType::SignedLong),
         ("Data.Int64.Internal", "Signed") => Some(KnownType::Signed),
         ("Data.Int64.Internal", "Unsigned") => Some(KnownType::Unsigned),
+        ("Data.FastVect.FastVect", "Vect") => Some(KnownType::Vect),
         _ => None,
     }
 }

@@ -40,6 +40,9 @@ where
             Monotype::Erased(erasure) => GoType::Erased(erasure),
             Monotype::Opaque => GoType::Erased(Erasure::Foreign),
             Monotype::Array(element) => GoType::Slice(Box::new(self.go_type(element)?)),
+            Monotype::FixedArray(length, element) => {
+                GoType::Array(length, Box::new(self.go_type(element)?))
+            }
             Monotype::HashMap(key, value) => {
                 GoType::Map(Box::new(self.go_type(key)?), Box::new(self.go_type(value)?))
             }
@@ -211,7 +214,9 @@ where
             GoType::Generic { arguments, .. } | GoType::Results(arguments) => {
                 arguments.iter_mut().for_each(|argument| self.resolve_aliases(argument));
             }
-            GoType::Slice(element) | GoType::Pointer(element) => self.resolve_aliases(element),
+            GoType::Slice(element) | GoType::Array(_, element) | GoType::Pointer(element) => {
+                self.resolve_aliases(element)
+            }
             GoType::Map(key, value) => {
                 self.resolve_aliases(key);
                 self.resolve_aliases(value);
@@ -282,6 +287,7 @@ where
                 Monotype::Function(..) if self.has_closure_set(monotype) => {}
                 Monotype::Function(argument, result) => pending.extend([argument, result]),
                 Monotype::Array(inner)
+                | Monotype::FixedArray(_, inner)
                 | Monotype::Effect(inner)
                 | Monotype::Reference(inner)
                 | Monotype::MutableArray(inner)
@@ -353,6 +359,7 @@ where
                     pending.extend([(argument_type, argument), (result, argument)]);
                 }
                 Monotype::Array(inner)
+                | Monotype::FixedArray(_, inner)
                 | Monotype::Effect(inner)
                 | Monotype::MutableArray(inner)
                 | Monotype::Object(inner)
@@ -724,6 +731,7 @@ where
                 Monotype::Array(element) | Monotype::MutableArray(element) if through_arrays => {
                     pending.push(element)
                 }
+                Monotype::FixedArray(_, element) => pending.push(element),
                 _ => {}
             }
         }

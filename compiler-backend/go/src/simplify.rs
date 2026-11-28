@@ -1058,6 +1058,11 @@ impl<'m> Simplifier<'m> {
             {
                 self.apply_coerced_lambda(*inner, function.monotype, arguments, monotype)
             }
+            ExpressionKind::Coerce(inner)
+                if self.changes_fixed_arrays(inner.monotype, function.monotype) =>
+            {
+                self.apply_coerced_function(*inner, function.monotype, arguments, monotype)
+            }
             ExpressionKind::Let { bindings, body } => {
                 let body = self.apply(*body, arguments, monotype);
                 self.let_bindings(bindings, body)

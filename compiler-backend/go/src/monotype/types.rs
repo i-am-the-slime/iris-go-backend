@@ -91,6 +91,17 @@ where
     }
 }
 
+pub(super) fn fixed_array_length<Q>(context: &Context<'_, Q>, arguments: &[TypeId]) -> Option<usize>
+where
+    Q: checking::ExternalQueries,
+{
+    let [length, _] = arguments else { return None };
+    let length = context.types.strip_annotations(*length);
+    let Type::Integer(length) = *context.types.lookup(length) else { return None };
+    let within = (0..=crate::primitives::FIXED_ARRAY_LIMIT).contains(&length);
+    within.then(|| usize::try_from(length).ok()).flatten()
+}
+
 /// Newtypes have the runtime representation of their underlying type, and synonyms
 /// are only names, so two data types whose arguments differ only by either share one
 /// Go type.
@@ -274,13 +285,17 @@ where
             let module = context.module(file_id)?;
             // `Long' Signed` and `Long' Unsigned` are two Go types, where the
             // Long they wrap would be one.
-            let signed_long = module.indexed.items[item].name.as_deref().is_some_and(|name| {
-                crate::primitives::known_type(&module.name, name)
-                    == Some(crate::primitives::KnownType::SignedLong)
-            });
+            let known = module.indexed.items[item]
+                .name
+                .as_deref()
+                .and_then(|name| crate::primitives::known_type(&module.name, name));
+            let signed_long = known == Some(crate::primitives::KnownType::SignedLong);
+            let fixed_array = known == Some(crate::primitives::KnownType::Vect)
+                && fixed_array_length(context, &arguments).is_some();
             let kind = &module.indexed.items[item].kind;
             if erase
                 && !signed_long
+                && !fixed_array
                 && !is_recursive_newtype(context, file_id, item)?
                 && let IndexedTypeItemKind::Newtype { constructors, .. } = kind
                 && let Some(&constructor) = constructors.first()

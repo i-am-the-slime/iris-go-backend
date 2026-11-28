@@ -134,7 +134,9 @@ fn type_references(type_: &mut GoType, visit: &mut impl FnMut(Reference<'_>)) {
             visit(Reference::Type(name));
             arguments.iter_mut().for_each(|argument| type_references(argument, visit));
         }
-        GoType::Slice(element) | GoType::Pointer(element) => type_references(element, visit),
+        GoType::Slice(element) | GoType::Array(_, element) | GoType::Pointer(element) => {
+            type_references(element, visit)
+        }
         GoType::Map(key, value) => {
             type_references(key, visit);
             type_references(value, visit);

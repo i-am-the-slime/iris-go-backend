@@ -90,6 +90,14 @@ impl<'m> Simplifier<'m> {
             {
                 self.sequential_apply(arguments, monotype)
             }
+            Foreign::FixedArrayIndex => {
+                let invariant = "invariant violated: a fixed array's index has two arguments";
+                let elements = arguments.pop().expect(invariant);
+                let index = arguments.pop().expect(invariant);
+                let read = &Foreign::Operator(Operator::ArrayIndex);
+                self.foreign(read, vec![elements, index], monotype)
+            }
+            Foreign::FixedArrayModify => self.fixed_array_modified(arguments, monotype),
             Foreign::EffectPure => {
                 let value = arguments.pop().expect("invariant violated: pure has one argument");
                 Expression::new(ExpressionKind::EffectPure(Box::new(value)), monotype)
@@ -280,6 +288,38 @@ impl<'m> Simplifier<'m> {
 
     /// The operand itself when it is trivial to repeat, and otherwise a local
     /// bound to it.
+    fn fixed_array_modified(
+        &mut self,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let [index, change, elements] = <[Expression; 3]>::try_from(arguments)
+            .unwrap_or_else(|_| unreachable!("invariant violated: modify has three arguments"));
+        let (Monotype::FixedArray(_, element) | Monotype::Array(element)) =
+            *self.monotypes.get(elements.monotype)
+        else {
+            unreachable!("invariant violated: a vector's modify takes an array")
+        };
+        let mut bindings = vec![];
+        let index = self.shared_operand(index, "index", &mut bindings);
+        let elements = self.shared_operand(elements, "elements", &mut bindings);
+        let read = ExpressionKind::Foreign {
+            foreign: &Foreign::Operator(Operator::ArrayIndex),
+            arguments: vec![elements.clone(), index.clone()],
+        };
+        let changed = self.apply(change, vec![Expression::new(read, element)], element);
+        let updated = ExpressionKind::Foreign {
+            foreign: &Foreign::ArrayUpdated,
+            arguments: vec![index, changed, elements],
+        };
+        let updated = Expression::new(updated, monotype);
+        if bindings.is_empty() {
+            return self.expression(updated);
+        }
+        let modified = ExpressionKind::Let { bindings, body: Box::new(updated) };
+        self.expression(Expression::new(modified, monotype))
+    }
+
     pub(super) fn shared_operand(
         &mut self,
         operand: Expression,

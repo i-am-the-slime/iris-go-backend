@@ -2,7 +2,7 @@ use rustc_hash::FxHashMap;
 
 use super::{INLINE_SIZE, Simplifier};
 use crate::monomorphic::{Binding, Expression, ExpressionKind, Guarded, Local};
-use crate::monotype::MonotypeId;
+use crate::monotype::{Monotype, MonotypeId};
 use crate::purity::{is_within_size, only_called};
 
 impl Simplifier<'_> {
@@ -35,6 +35,47 @@ impl Simplifier<'_> {
             .collect();
         let kind = ExpressionKind::Let { bindings, body: Box::new(body) };
         Ok(self.expression(Expression::new(kind, monotype)))
+    }
+
+    pub(super) fn changes_fixed_arrays(&self, from: MonotypeId, to: MonotypeId) -> bool {
+        let both_functions = matches!(
+            (self.monotypes.get(from), self.monotypes.get(to)),
+            (Monotype::Function(..), Monotype::Function(..))
+        );
+        both_functions && (self.mentions_fixed_array(from) || self.mentions_fixed_array(to))
+    }
+
+    fn mentions_fixed_array(&self, monotype: MonotypeId) -> bool {
+        match self.monotypes.get(monotype) {
+            Monotype::FixedArray(..) => true,
+            Monotype::Function(argument, result) => {
+                self.mentions_fixed_array(*argument) || self.mentions_fixed_array(*result)
+            }
+            Monotype::Record(fields) => {
+                fields.iter().any(|field| self.mentions_fixed_array(field.monotype))
+            }
+            other => other.element().is_some_and(|element| self.mentions_fixed_array(element)),
+        }
+    }
+
+    pub(super) fn apply_coerced_function(
+        &mut self,
+        function: Expression,
+        coerced: MonotypeId,
+        mut arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let (Monotype::Function(parameter, result), Monotype::Function(_, coerced_result)) =
+            (self.monotypes.get(function.monotype).clone(), self.monotypes.get(coerced).clone())
+        else {
+            unreachable!("invariant violated: only a coerced function is applied through")
+        };
+        let rest = arguments.split_off(1);
+        let argument = arguments.pop().expect("invariant violated: an application has arguments");
+        let argument = self.coerce(argument, parameter);
+        let applied = self.apply(function, vec![argument], result);
+        let applied = self.coerce(applied, coerced_result);
+        self.apply(applied, rest, monotype)
     }
 
     fn coerced_helper_called(&self, value: &Expression) -> Option<&crate::monomorphic::Function> {

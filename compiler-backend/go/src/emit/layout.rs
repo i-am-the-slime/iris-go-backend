@@ -307,7 +307,9 @@ where
         let mut pending = vec![];
         for monotype in self.monotypes.ids() {
             match self.monotypes.get(monotype).clone() {
-                Monotype::Array(element) | Monotype::MutableArray(element) => pending.push(element),
+                Monotype::Array(element)
+                | Monotype::FixedArray(_, element)
+                | Monotype::MutableArray(element) => pending.push(element),
                 Monotype::Data(data) if self.contains_itself(&data)? => {
                     pending.extend(self.constructor_fields(&data)?)
                 }
@@ -343,6 +345,10 @@ where
             | Monotype::ForeignData(_) => Shape::words(2),
             Monotype::Error => Shape::words(4),
             Monotype::Array(_) => Shape::words(3),
+            Monotype::FixedArray(length, element) => {
+                let element = self.value_shape(element)?;
+                Shape::of_struct(vec![element; length])
+            }
             Monotype::Record(fields) => {
                 let mut shapes = vec![];
                 for field in fields.iter() {

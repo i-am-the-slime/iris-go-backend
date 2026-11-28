@@ -261,6 +261,35 @@ where
                 let result = self.go_result(to_result)?;
                 Ok(GoExpression::Function { parameters: vec![], result, body })
             }
+            (Monotype::Array(element), Monotype::FixedArray(length, fixed_element)) => {
+                let slice = self.monotypes.intern(Monotype::Array(fixed_element));
+                let elements = if element == fixed_element {
+                    value
+                } else {
+                    self.coerce(value, from, slice, out)?
+                };
+                let element_type = self.go_type(fixed_element)?;
+                Ok(fixed_array_of_slice(elements, length, element_type))
+            }
+            (Monotype::FixedArray(_, fixed_element), Monotype::Array(element)) => {
+                let name = self.temporary("array");
+                out.push(GoStatement::Define { names: vec![name.clone()], values: vec![value] });
+                let whole = GoExpression::Slice {
+                    value: Box::new(identifier_expression(&name)),
+                    low: None,
+                    high: None,
+                };
+                if element == fixed_element {
+                    return Ok(whole);
+                }
+                let slice = self.monotypes.intern(Monotype::Array(fixed_element));
+                self.coerce(whole, slice, to, out)
+            }
+            (Monotype::FixedArray(_, from_element), Monotype::FixedArray(..)) => {
+                let slice = self.monotypes.intern(Monotype::Array(from_element));
+                let elements = self.coerce(value, from, slice, out)?;
+                self.coerce(elements, slice, to, out)
+            }
             (Monotype::Array(_), Monotype::Array(_))
             | (Monotype::Object(_), Monotype::Object(_))
             | (Monotype::Nullable(_), Monotype::Nullable(_))
@@ -568,6 +597,7 @@ where
             Monotype::Function(..) => Monotype::Function(erased, erased),
             Monotype::Effect(_) => Monotype::Effect(erased),
             Monotype::Array(_) => Monotype::Array(erased),
+            Monotype::FixedArray(length, _) => Monotype::FixedArray(length, erased),
             Monotype::MutableArray(_) => Monotype::MutableArray(erased),
             Monotype::Object(_) => Monotype::Object(erased),
             Monotype::Nullable(_) => Monotype::Nullable(erased),
@@ -1278,5 +1308,20 @@ where
             to_go: self.go_type(to)?.render(),
             reason,
         })))
+    }
+}
+
+fn fixed_array_of_slice(elements: GoExpression, length: usize, element: GoType) -> GoExpression {
+    let type_ = GoType::Array(length, Box::new(element));
+    match elements {
+        GoExpression::Composite { type_: GoType::Slice(_), fields } if fields.len() == length => {
+            let fields = if fields.iter().all(|(_, field)| *field == GoExpression::nil()) {
+                vec![]
+            } else {
+                fields
+            };
+            GoExpression::Composite { type_, fields }
+        }
+        elements => GoExpression::Conversion { type_, value: Box::new(elements) },
     }
 }

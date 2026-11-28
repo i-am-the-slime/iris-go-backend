@@ -1,0 +1,13 @@
+-- replicate fills every slot
+[0,0,0,0]
+-- index reads a slot by a type-level position or an Int
+[20,30,10]
+-- modify and set change one slot
+[0,17,20,30]
+[0,10,20,99]
+-- map and fold go over every slot
+[0,20,40,60]
+[110,60,4]
+-- fromArray takes an array of the right length only
+(Just [5,6,7,8])
+Nothing

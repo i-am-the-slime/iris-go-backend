@@ -41,6 +41,7 @@ pub enum Monotype {
     String,
     Unit,
     Array(MonotypeId),
+    FixedArray(usize, MonotypeId),
     Record(Arc<[RecordField]>),
     Function(MonotypeId, MonotypeId),
     Effect(MonotypeId),
@@ -78,6 +79,7 @@ impl Monotype {
     pub fn element(&self) -> Option<MonotypeId> {
         match self {
             Monotype::Array(element)
+            | Monotype::FixedArray(_, element)
             | Monotype::Effect(element)
             | Monotype::Reference(element)
             | Monotype::MutableArray(element)
@@ -264,6 +266,10 @@ impl Monotypes {
                             && self.same_without_causes(left_field.monotype, field.monotype)
                     })
             }
+            (
+                Monotype::FixedArray(left_length, left_element),
+                Monotype::FixedArray(length, element),
+            ) => left_length == length && self.same_without_causes(*left_element, *element),
             (left, right) => {
                 std::mem::discriminant(left) == std::mem::discriminant(right)
                     && match (left.element(), right.element()) {
@@ -293,6 +299,9 @@ impl Monotypes {
                 Monotype::Record(fields.collect())
             }
             Monotype::Array(element) => Monotype::Array(self.without_causes(element)),
+            Monotype::FixedArray(length, element) => {
+                Monotype::FixedArray(length, self.without_causes(element))
+            }
             Monotype::Effect(element) => Monotype::Effect(self.without_causes(element)),
             Monotype::Reference(element) => Monotype::Reference(self.without_causes(element)),
             Monotype::MutableArray(element) => Monotype::MutableArray(self.without_causes(element)),

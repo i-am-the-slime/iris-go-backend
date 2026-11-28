@@ -32,7 +32,7 @@ impl Monotypes {
             Monotype::Char => "char",
             Monotype::String => "string",
             Monotype::Unit => "unit",
-            Monotype::Array(_) | Monotype::MutableArray(_) => "array",
+            Monotype::Array(_) | Monotype::FixedArray(..) | Monotype::MutableArray(_) => "array",
             Monotype::Record(_) => return SmolStr::new_static(RECORD_VALUE),
             Monotype::Function(..) => "f",
             Monotype::Effect(_) => "effect",

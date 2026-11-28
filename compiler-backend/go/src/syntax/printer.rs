@@ -571,6 +571,7 @@ impl Printer {
                 "any".into()
             }
             GoType::Slice(element) => format!("[]{}", self.type_(element)),
+            GoType::Array(length, element) => format!("[{length}]{}", self.type_(element)),
             GoType::Pointer(element) => format!("*{}", self.type_(element)),
             GoType::Map(key, value) => format!("map[{}]{}", self.type_(key), self.type_(value)),
             GoType::Function { parameters, result } => {
@@ -806,7 +807,7 @@ impl Printer {
         fields: &[(Option<String>, GoExpression)],
     ) -> String {
         let element_type = match type_ {
-            GoType::Slice(element) => Some(element.as_ref()),
+            GoType::Slice(element) | GoType::Array(_, element) => Some(element.as_ref()),
             _ => None,
         };
         let fields = fields.iter().map(|(name, value)| match (name, element_type) {

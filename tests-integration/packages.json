@@ -5,6 +5,7 @@
     "bifunctors",
     "contravariant",
     "effect",
+    "fast-vect",
     "foldable-traversable",
     "int64",
     "newtype",

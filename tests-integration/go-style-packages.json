@@ -12,6 +12,7 @@
     "either",
     "enums",
     "exceptions",
+    "fast-vect",
     "fixed-precision",
     "foldable-traversable",
     "foreign-object",

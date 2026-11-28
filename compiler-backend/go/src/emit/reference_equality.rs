@@ -85,6 +85,10 @@ where
             | GoType::Pointer(_) => binary(GoBinaryOperator::Equal, left, right),
             GoType::Function { .. } => self.support("SameFunc", left, right),
             GoType::Slice(_) => self.support("SameSlice", left, right),
+            GoType::Array(..) if self.comparable(&type_) => {
+                binary(GoBinaryOperator::Equal, left, right)
+            }
+            GoType::Array(..) => GoExpression::Boolean(false),
             GoType::Any
             | GoType::Erased(_)
             | GoType::Generic { .. }
@@ -153,6 +157,7 @@ where
             | GoType::Generic { .. }
             | GoType::Results(_) => false,
             GoType::Struct(fields) => fields.iter().all(|field| self.comparable(&field.type_)),
+            GoType::Array(_, element) => self.comparable(element),
             GoType::Named(name) if BASIC_TYPES.contains(&name.as_str()) => true,
             GoType::Named(name) => {
                 self.declared_type(name).is_some_and(|underlying| self.comparable(&underlying))
