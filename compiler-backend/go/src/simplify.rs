@@ -102,8 +102,10 @@ pub fn simplify(
         });
     }
     let sizes = functions.iter().map(|function| size(&function.body)).collect();
+    let parameter_counts = functions.iter().map(|function| function.parameters.len()).collect();
     let mut simplifier = Simplifier {
         sizes,
+        parameter_counts,
         functions: functions.into_iter().map(Some).collect(),
         recursive,
         uses,
@@ -138,6 +140,7 @@ pub fn simplify(
             simplifier.source_ranks.home = current.origin.filter(|_| entry_file.is_some());
             simplifier.fuel = INLINE_FUEL;
             current = simplifier.eta_expand(current);
+            simplifier.parameter_counts[function] = current.parameters.len();
             current.body = simplifier.expression(current.body);
             if let [only] = component.as_slice()
                 && simplifier.recursive[*only]
@@ -151,6 +154,7 @@ pub fn simplify(
                 simplifier.recursive[*only] = false;
             }
             current = simplifier.absorb_lambdas(current);
+            simplifier.parameter_counts[function] = current.parameters.len();
             simplifier.adopt_names(&mut current);
             simplifier.sizes[function] = size(&current.body);
             simplifier.functions[function] = Some(current);
@@ -190,6 +194,7 @@ struct Simplifier<'m> {
     /// [`crate::maps`] lets a Go map do, which the emitter recognises by their calls.
     calls_kept: FxHashSet<FunctionId>,
     functions: Vec<Option<Function>>,
+    parameter_counts: Vec<usize>,
     /// The size of each function's body as it stands in `functions`.
     sizes: Vec<usize>,
     recursive: Vec<bool>,
@@ -1215,6 +1220,20 @@ impl<'m> Simplifier<'m> {
             let helper = self.is_cell_helper(&binding.value);
             body = count_lengths_at_source(&binding, body);
             let uses = occurrences_up_to(&body, binding.local.id, if helper { 3 } else { 2 });
+            if uses.total == 1
+                && uses.under_lambda == 1
+                && self.is_partial_application_with_work(&binding.value)
+                && !kept
+                    .iter()
+                    .any(|kept: &Binding| mentions_any(&kept.value, std::slice::from_ref(&binding)))
+            {
+                let local = binding.local.id;
+                let (arguments, partial) = self.bind_arguments(binding.value);
+                body = substitute(body, local, &partial, self.monotypes);
+                body = self.expression(body);
+                kept.extend(arguments.into_iter().rev());
+                continue;
+            }
             // A record of trivial fields, such as a rank-N value's
             // specializations, is copied so that its field accesses resolve.
             let trivial_record = matches!(&binding.value.kind, ExpressionKind::Record(fields)
@@ -1421,6 +1440,49 @@ impl<'m> Simplifier<'m> {
             && captures_reference(value, self.monotypes)
             && !can_fail(value)
             && !runs_any_effect(value)
+    }
+
+    fn is_partial_application_with_work(&self, expression: &Expression) -> bool {
+        let ExpressionKind::Apply { function, arguments } = &expression.kind else { return false };
+        let ExpressionKind::Function(id) = function.kind else { return false };
+        let index = id.0 as usize;
+        let count = match self.functions.get(index).and_then(Option::as_ref) {
+            Some(callee) => Some(callee.parameters.len()),
+            None => self.parameter_counts.get(index).copied(),
+        };
+        count.is_some_and(|count| arguments.len() < count)
+            && arguments.iter().any(|argument| !is_trivial(argument))
+    }
+
+    fn bind_arguments(&mut self, application: Expression) -> (Vec<Binding>, Expression) {
+        let Expression { kind, monotype, position } = application;
+        let ExpressionKind::Apply { function, arguments } = kind else {
+            unreachable!("invariant violated: a partial application that is no application")
+        };
+        let ExpressionKind::Function(id) = function.kind else {
+            unreachable!("invariant violated: a partial application of no known function")
+        };
+        let names: Vec<SmolStr> = match self.functions[id.0 as usize].as_ref() {
+            Some(callee) => {
+                callee.parameters.iter().map(|parameter| parameter.name.clone()).collect()
+            }
+            None => vec![],
+        };
+        let mut bindings = vec![];
+        let arguments = arguments.into_iter().enumerate().map(|(index, argument)| {
+            if is_trivial(&argument) {
+                return argument;
+            }
+            let name = names.get(index).cloned().unwrap_or_else(|| SmolStr::new_static("argument"));
+            let template = Local { id: LocalId(0), name, monotype: argument.monotype };
+            let local = self.fresh(&template);
+            let reference = local.expression();
+            bindings.push(Binding { local, value: argument });
+            reference
+        });
+        let arguments = arguments.collect();
+        let kind = ExpressionKind::Apply { function, arguments };
+        (bindings, Expression { kind, monotype, position })
     }
 
     /// A field of a record coerced to another record type is the field of the
