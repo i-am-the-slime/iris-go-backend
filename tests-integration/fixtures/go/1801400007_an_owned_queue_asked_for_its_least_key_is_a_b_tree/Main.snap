@@ -6,20 +6,9 @@ package maybe
 
 import "fixture/shared"
 
-const TagNothing = 0
-
-const TagJust = 1
-
-type KeyValue struct {
-	Just shared.KeyValue
-	Tag  uint8
+func JustKeyValue(just shared.KeyValue) *shared.KeyValue {
+	return &just
 }
-
-func JustKeyValue(just shared.KeyValue) KeyValue {
-	return KeyValue{Tag: TagJust, Just: just}
-}
-
-var NoKeyValue = KeyValue{Tag: TagNothing}
 
 // main.go
 package main
@@ -40,31 +29,31 @@ func initializeMain_() int {
 		accumulator.ByTime.Insert(accumulator.Clock, a)
 		added := accumulator.ByTime
 		key, value2, found := added.Min()
-		var entry maybe.KeyValue
+		var entry *shared.KeyValue
 		if found {
 			entry = maybe.JustKeyValue(shared.KeyValue{Key: key, Value: value2})
 		} else {
-			entry = maybe.NoKeyValue
+			entry = nil
 		}
 		var kept *shared.OrderedMap[int, int]
-		if entry.Tag == maybe.TagJust && added.Len() > 8 {
-			added.Delete(entry.Just.Key)
+		if entry != nil && added.Len() > 8 {
+			oldest := (*entry).Key
+			added.Delete(oldest)
 		}
 		kept = added
 		accumulator = shared.Recent{Clock: accumulator.Clock + 1, ByTime: kept}
 	}
 	key2, value3, found2 := accumulator.ByTime.AtLeast(100, true)
-	var entry2 maybe.KeyValue
+	var entry2 *shared.KeyValue
 	if found2 {
 		entry2 = maybe.JustKeyValue(shared.KeyValue{Key: key2, Value: value3})
 	} else {
-		entry2 = maybe.NoKeyValue
+		entry2 = nil
 	}
 	var result int
-	switch entry2.Tag {
-	case maybe.TagJust:
-		result = entry2.Just.Value
-	default: // maybe.TagNothing
+	if entry2 != nil {
+		result = (*entry2).Value
+	} else {
 		result = accumulator.ByTime.Len()
 	}
 	return result

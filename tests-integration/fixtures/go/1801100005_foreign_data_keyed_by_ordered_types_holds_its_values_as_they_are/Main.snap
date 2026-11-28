@@ -21,27 +21,13 @@ func JustArrayEdge(just []shared.Edge) ArrayEdge {
 
 var NoArrayEdge = ArrayEdge{Tag: TagNothing}
 
-type Edge struct {
-	Just shared.Edge
-	Tag  uint8
+func JustEdge(just shared.Edge) *shared.Edge {
+	return &just
 }
 
-func JustEdge(just shared.Edge) Edge {
-	return Edge{Tag: TagJust, Just: just}
+func JustPlaced(just shared.Placed) *shared.Placed {
+	return &just
 }
-
-var NoEdge = Edge{Tag: TagNothing}
-
-type Placed struct {
-	Just shared.Placed
-	Tag  uint8
-}
-
-func JustPlaced(just shared.Placed) Placed {
-	return Placed{Tag: TagJust, Just: just}
-}
-
-var NoPlaced = Placed{Tag: TagNothing}
 
 // Data/Show/show.go
 package show
@@ -110,13 +96,13 @@ func main_() []string {
 	grid := table.Empty[int, [][]int]()
 	table.Insert(0, [][]int{{1, 2}, {3}}, grid)
 	rows := table.Values(grid)
-	chosen := table.Empty[string, maybe.Edge]()
+	chosen := table.Empty[string, *shared.Edge]()
 	table.Insert("some", maybe.JustEdge(shared.Edge{From: 4, To: 5}), chosen)
-	table.Insert("none", maybe.NoEdge, chosen)
+	table.Insert("none", (*shared.Edge)(nil), chosen)
 	choices := table.Values(chosen)
 	places := table.Empty[int, shared.Placed]()
 	table.Insert(7, shared.Placed{Name: "seven", At: shared.XY{X: 1, Y: 2}}, places)
-	seven := table.LookupImpl(maybe.JustPlaced, maybe.NoPlaced, 7, places)
+	seven := table.LookupImpl(maybe.JustPlaced, (*shared.Placed)(nil), 7, places)
 	var result []shared.Edge
 	switch fromOne.Tag {
 	case maybe.TagNothing:
@@ -129,23 +115,23 @@ func main_() []string {
 		mapped[index] = result[index].To
 	}
 	mapped2 := make([]int, len(choices))
-	for index := range choices {
+	for index, maybe := range choices {
 		var result2 int
-		switch choices[index].Tag {
-		case maybe.TagNothing:
+		if maybe == nil {
 			result2 = 0
-		default: // maybe.TagJust
-			result2 = choices[index].Just.To
+		} else {
+			a := *maybe
+			result2 = a.To
 		}
 		mapped2[index] = result2
 	}
 	var result3 string
-	switch seven.Tag {
-	case maybe.TagNothing:
+	if seven == nil {
 		result3 = ""
-	default: // maybe.TagJust
-		at := seven.Just.At
-		result3 = seven.Just.Name + strconv.Itoa(at.X) + strconv.Itoa(at.Y)
+	} else {
+		a := *seven
+		at := a.At
+		result3 = a.Name + strconv.Itoa(at.X) + strconv.Itoa(at.Y)
 	}
 	return []string{show.ArrayInt(mapped), show.ArrayArrayArrayInt(rows), show.ArrayInt(mapped2), result3}
 }

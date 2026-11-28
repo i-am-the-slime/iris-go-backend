@@ -10,11 +10,6 @@ const TagNothing = 0
 
 const TagJust = 1
 
-type VariantCircleSquare struct {
-	Just shared.TypeValue
-	Tag  uint8
-}
-
 type Int struct {
 	Just int
 	Tag  uint8
@@ -42,11 +37,9 @@ func Convert(value Int) *Maybe {
 	}
 }
 
-func JustVariantCircleSquare(just shared.TypeValue) VariantCircleSquare {
-	return VariantCircleSquare{Tag: TagJust, Just: just}
+func JustVariantCircleSquare(just shared.TypeValue) *shared.TypeValue {
+	return &just
 }
-
-var NoVariantCircleSquare = VariantCircleSquare{Tag: TagNothing}
 
 // Data/Variant/Internal/internal.go
 package internal
@@ -120,7 +113,7 @@ func main() {
 		result2 = square
 	}
 	journal.Log(describe(result2))
-	var result3 maybe.VariantCircleSquare
+	var result3 *shared.TypeValue
 	if circle.Type == "circle" {
 		record := maybe.Circle{Circle: func(radius int) maybe.Int {
 			return maybe.JustInt(radius + 1)
@@ -137,16 +130,16 @@ func main() {
 		case maybe.TagJust:
 			result3 = maybe.JustVariantCircleSquare(shared.TypeValue{Type: circle.Type, Value: scrutinee.Just})
 		default:
-			result3 = maybe.NoVariantCircleSquare
+			result3 = nil
 		}
 	} else {
 		result3 = maybe.JustVariantCircleSquare(circle)
 	}
 	var result4 string
-	switch result3.Tag {
-	case maybe.TagJust:
-		result4 = "(Just " + prim.ShowString(describe(result3.Just)) + ")"
-	default:
+	if result3 != nil {
+		x := *result3
+		result4 = "(Just " + prim.ShowString(describe(x)) + ")"
+	} else {
 		result4 = "Nothing"
 	}
 	journal.Log(result4)

@@ -381,7 +381,7 @@ fn maybe_shape(representation: super::maybe::Representation) -> Option<Shape> {
     match representation {
         Representation::Char => Some(Shape::scalar(8)),
         Representation::Boolean => Some(Shape::scalar(1)),
-        Representation::Pointer => Some(Shape::POINTER),
+        Representation::Pointer | Representation::Boxed => Some(Shape::POINTER),
         Representation::Struct => None,
     }
 }

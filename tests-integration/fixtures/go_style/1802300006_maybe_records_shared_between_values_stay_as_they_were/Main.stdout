@@ -1,0 +1,7 @@
+-- two markers share one anchor, and one of them moves
+[(Just { x: 11, y: 2 }),(Just { x: 1, y: 2 }),(Just { x: 1, y: 2 }),(Just { x: 1, y: 2 })]
+-- a row of anchors changed at one slot keeps the row it came from
+[(Just { x: 1, y: 3 }),Nothing,(Just { x: 3, y: 4 })]
+[(Just { x: 1, y: 2 }),Nothing,(Just { x: 3, y: 4 })]
+-- a fold that nudges an anchor leaves the anchor it started from
+[(Just { x: 1, y: 5 }),(Just { x: 1, y: 2 })]

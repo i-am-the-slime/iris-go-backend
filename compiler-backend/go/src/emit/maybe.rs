@@ -13,7 +13,8 @@ use crate::monotype::{DataConstructor, DataType, Failure, Monotype, MonotypeId};
 use crate::naming::identifier;
 use crate::primitives::{KnownType, known_type};
 use crate::syntax::{
-    GoBinaryOperator, GoDeclaration, GoExpression, GoStatement, GoType, StructField,
+    GoBinaryOperator, GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator,
+    StructField,
 };
 use files::FileId;
 
@@ -22,6 +23,7 @@ pub(super) enum MaybeLayout {
     Char { just: String, nothing: String },
     Boolean { just: String, true_: String, false_: String, nothing: String },
     Pointer { just: String, payload: MonotypeId },
+    Boxed { just: String, payload: MonotypeId },
     Struct { just: String, nothing: String, literal: bool },
 }
 
@@ -30,6 +32,7 @@ pub(super) enum Representation {
     Char,
     Boolean,
     Pointer,
+    Boxed,
     Struct,
 }
 
@@ -44,7 +47,7 @@ impl MaybeLayout {
             MaybeLayout::Char { nothing, .. }
             | MaybeLayout::Boolean { nothing, .. }
             | MaybeLayout::Struct { nothing, .. } => name == nothing,
-            MaybeLayout::Pointer { .. } => value.is_nil(),
+            MaybeLayout::Pointer { .. } | MaybeLayout::Boxed { .. } => value.is_nil(),
         }
     }
 
@@ -53,6 +56,7 @@ impl MaybeLayout {
             MaybeLayout::Char { just, .. }
             | MaybeLayout::Boolean { just, .. }
             | MaybeLayout::Pointer { just, .. }
+            | MaybeLayout::Boxed { just, .. }
             | MaybeLayout::Struct { just, .. } => just,
         }
     }
@@ -108,10 +112,16 @@ where
                     Monotype::Data(inner) => self.maybe_payload(&inner)?.is_some(),
                     _ => false,
                 };
-                let pointer = !unfolds_to_maybe
-                    && self.maybe_representation(unfolded)? == Representation::Pointer;
-                if pointer { Representation::Pointer } else { Representation::Struct }
+                if unfolds_to_maybe {
+                    return Ok(Representation::Struct);
+                }
+                match self.maybe_representation(unfolded)? {
+                    Representation::Pointer => Representation::Pointer,
+                    Representation::Boxed => Representation::Boxed,
+                    _ => Representation::Struct,
+                }
             }
+            Monotype::Record(fields) if !fields.is_empty() => Representation::Boxed,
             _ => Representation::Struct,
         })
     }
@@ -207,6 +217,10 @@ where
             Representation::Pointer => {
                 let name = self.maybe_full_name(data)?;
                 Ok(scalar(self, name, MaybeLayout::Pointer { just, payload }))
+            }
+            Representation::Boxed => {
+                let name = self.maybe_full_name(data)?;
+                Ok(scalar(self, name, MaybeLayout::Boxed { just, payload }))
             }
             Representation::Struct => self.maybe_struct(data, constructors, just),
         }
@@ -345,6 +359,14 @@ where
                     GoExpression::nil()
                 }
             }
+            MaybeLayout::Boxed { .. } => {
+                if is_just {
+                    let just = self.maybe_just_function(layout, maybe)?;
+                    call(identifier_expression(&just), values)
+                } else {
+                    GoExpression::nil()
+                }
+            }
             MaybeLayout::Struct { nothing, literal, .. } => {
                 if is_just && *literal {
                     let composite = composite(layout, constructor, values);
@@ -398,6 +420,9 @@ where
                 GoStatement::Return(Some(identifier_expression(false_))),
             ],
             MaybeLayout::Pointer { .. } => vec![GoStatement::Return(Some(parameter))],
+            MaybeLayout::Boxed { .. } => {
+                vec![GoStatement::Return(Some(GoExpression::Address(Box::new(parameter))))]
+            }
             MaybeLayout::Struct { .. } => {
                 let composite = composite(layout, just, vec![parameter]);
                 let built = if layout.boxed {
@@ -438,6 +463,9 @@ where
     pub(super) fn layout_type(&mut self, layout: &DataLayout) -> GoResult<GoType> {
         match &layout.maybe {
             Some(MaybeLayout::Pointer { payload, .. }) => self.go_type(*payload),
+            Some(MaybeLayout::Boxed { payload, .. }) => {
+                Ok(GoType::Pointer(Box::new(self.go_type(*payload)?)))
+            }
             _ => Ok(layout.go_type()),
         }
     }
@@ -467,7 +495,7 @@ where
             Some(MaybeLayout::Char { nothing, .. } | MaybeLayout::Boolean { nothing, .. }) => {
                 identifier_expression(nothing)
             }
-            Some(MaybeLayout::Pointer { .. }) => GoExpression::nil(),
+            Some(MaybeLayout::Pointer { .. } | MaybeLayout::Boxed { .. }) => GoExpression::nil(),
         };
         Some(binary(
             if is_just { GoBinaryOperator::NotEqual } else { GoBinaryOperator::Equal },
@@ -534,6 +562,9 @@ pub(super) fn constructor_field(
             binary(GoBinaryOperator::Equal, path, identifier_expression(true_))
         }
         Some(MaybeLayout::Pointer { .. }) => path,
+        Some(MaybeLayout::Boxed { .. }) => {
+            GoExpression::Unary { operator: GoUnaryOperator::Dereference, operand: Box::new(path) }
+        }
     }
 }
 

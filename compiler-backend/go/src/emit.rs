@@ -468,7 +468,9 @@ const ARRAY_TREE_DATA_LIMIT: usize = 32;
 
 impl DataLayout {
     fn go_type(&self) -> GoType {
-        if let Some(maybe::MaybeLayout::Pointer { .. }) = &self.maybe {
+        if let Some(maybe::MaybeLayout::Pointer { .. } | maybe::MaybeLayout::Boxed { .. }) =
+            &self.maybe
+        {
             unreachable!("invariant violated: a pointer Maybe has its payload's type")
         }
         let named = GoType::Named(self.name.clone());

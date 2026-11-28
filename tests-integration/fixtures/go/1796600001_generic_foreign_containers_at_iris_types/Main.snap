@@ -6,20 +6,9 @@ package maybe
 
 import "fixture/shared"
 
-const TagNothing = 0
-
-const TagJust = 1
-
-type Inner struct {
-	Just shared.Inner
-	Tag  uint8
+func JustInner(just shared.Inner) *shared.Inner {
+	return &just
 }
-
-func JustInner(just shared.Inner) Inner {
-	return Inner{Tag: TagJust, Just: just}
-}
-
-var NoInner = Inner{Tag: TagNothing}
 
 // Data/Show/show.go
 package show
@@ -114,15 +103,15 @@ func main_() []string {
 		}
 		mapped3[index] = mapped4
 	}
-	array4 := repeated.Freeze(repeated.SnocImpl(repeated.SnocImpl(repeated.Empty[maybe.Inner](), maybe.JustInner(shared.Inner{A: 5, B: "five"})), maybe.NoInner))
+	array4 := repeated.Freeze(repeated.SnocImpl(repeated.SnocImpl(repeated.Empty[*shared.Inner](), maybe.JustInner(shared.Inner{A: 5, B: "five"})), nil))
 	mapped5 := make([]string, len(array4))
-	for index := range array4 {
+	for index, maybe := range array4 {
 		var result string
-		switch array4[index].Tag {
-		case maybe.TagNothing:
+		if maybe == nil {
 			result = ""
-		default: // maybe.TagJust
-			result = array4[index].Just.B
+		} else {
+			a := *maybe
+			result = a.B
 		}
 		mapped5[index] = result
 	}

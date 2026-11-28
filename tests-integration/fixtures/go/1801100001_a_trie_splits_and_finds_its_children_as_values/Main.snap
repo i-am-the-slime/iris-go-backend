@@ -1,18 +1,10 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
-
 // main.go
 package main
 
 import (
-	"fixture/Data/Maybe"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
@@ -34,21 +26,14 @@ type Trie struct {
 	Passing  int
 }
 
-type MaybeTrie struct {
-	Just Trie
-	Tag  uint8
-}
-
 type Split struct {
-	First  MaybeTrie
+	First  *Trie
 	Second *Map
 	Third  *Map
 }
 
-var NoTrie = MaybeTrie{Tag: maybe.TagNothing}
-
-func JustTrie(just Trie) MaybeTrie {
-	return MaybeTrie{Tag: maybe.TagJust, Just: just}
+func JustTrie(just Trie) *Trie {
+	return &just
 }
 
 func Node(node0 int, node1 int, node2 int, node3 Trie, node4 *Map, node5 *Map) *Map {
@@ -73,15 +58,17 @@ func initializeMain_() int {
 	}, emptyTrie, mapped)
 	scrutinee := mainGo(trie2.Children)
 	var result int
-	if scrutinee.Tag == maybe.TagJust {
-		result = scrutinee.Just.Passing
+	if scrutinee != nil {
+		field := *scrutinee
+		result = field.Passing
 	} else {
 		result = 0
 	}
 	scrutinee2 := mainGo2(trie2.Children)
 	var result2 int
-	if scrutinee2.Tag == maybe.TagJust {
-		result2 = scrutinee2.Just.Passing
+	if scrutinee2 != nil {
+		field := *scrutinee2
+		result2 = field.Passing
 	} else {
 		result2 = 0
 	}
@@ -92,11 +79,10 @@ func bump(trie Trie, key int) Trie {
 	updated := trie
 	scrutinee := unsafeSplitCompare(key, trie.Children)
 	var child Trie
-	switch scrutinee.First.Tag {
-	case maybe.TagNothing:
+	if scrutinee.First == nil {
 		child = emptyTrie
-	default: // maybe.TagJust
-		child = scrutinee.First.Just
+	} else {
+		child = *scrutinee.First
 	}
 	child.Passing += 1
 	updated.Children = unsafeBalancedNode(key, child, scrutinee.Second, scrutinee.Third)
@@ -156,7 +142,7 @@ func unsafeNode(k int, v Trie, l *Map, r *Map) *Map {
 
 func unsafeSplitCompare(k int, m *Map) Split {
 	if m == sharedMapLeaf {
-		return Split{First: NoTrie, Second: sharedMapLeaf, Third: sharedMapLeaf}
+		return Split{First: nil, Second: sharedMapLeaf, Third: sharedMapLeaf}
 	}
 	mk := m.Node2
 	mv := m.Node3
@@ -173,10 +159,10 @@ func unsafeSplitCompare(k int, m *Map) Split {
 	return Split{First: scrutinee2.First, Second: unsafeBalancedNode(mk, mv, ml, scrutinee2.Second), Third: scrutinee2.Third}
 }
 
-func mainGo(value *Map) MaybeTrie {
+func mainGo(value *Map) *Trie {
 	for {
 		if value == sharedMapLeaf {
-			return NoTrie
+			return nil
 		}
 		mk := value.Node2
 		mv := value.Node3
@@ -193,10 +179,10 @@ func mainGo(value *Map) MaybeTrie {
 	}
 }
 
-func mainGo2(value *Map) MaybeTrie {
+func mainGo2(value *Map) *Trie {
 	for {
 		if value == sharedMapLeaf {
-			return NoTrie
+			return nil
 		}
 		mk := value.Node2
 		mv := value.Node3

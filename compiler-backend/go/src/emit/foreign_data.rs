@@ -61,7 +61,7 @@ where
     fn foreign_data_registration(&mut self, data: &DataType) -> GoResult<Option<GoDeclaration>> {
         let layout = self.data_layout(data)?;
         // A Maybe held as a pointer to its payload has no Go type of its own to recognise.
-        if let Some(MaybeLayout::Pointer { .. }) = layout.maybe {
+        if let Some(MaybeLayout::Pointer { .. } | MaybeLayout::Boxed { .. }) = layout.maybe {
             return Ok(None);
         }
         self.locals.clear();
