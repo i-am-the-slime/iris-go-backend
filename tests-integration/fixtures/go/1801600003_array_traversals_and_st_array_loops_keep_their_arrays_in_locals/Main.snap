@@ -65,18 +65,16 @@ import (
 	"fixture/Data/Maybe"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
-	"slices"
 )
 
 var main_ either.MainResult = either.MainResult{HalvesOf: halvesOf, ChecksOf: checksOf, Drained: drained}
 
 func halvesOf(array []int) maybe.ArrayInt {
 	accumulator := maybe.JustArrayInt([]int{})
-	accumulator.Just = slices.Grow(slices.Clip(accumulator.Just), len(array))
-	carried := accumulator.Just
-	for _, number := range array {
+	carried := make([]int, len(array))
+	for index, number := range array {
 		if number&1 == 0 {
-			carried = append(carried, number>>1)
+			carried[index] = number >> 1
 		} else {
 			accumulator = maybe.NoArrayInt
 			break
@@ -91,14 +89,13 @@ func halvesOf(array []int) maybe.ArrayInt {
 func checksOf(array []int) ([]int, either.StringFailure) {
 	array_ := []int{}
 	var err either.StringFailure
-	array_ = slices.Grow(slices.Clip(array_), len(array))
-	carried := array_
-	for _, number := range array {
+	carried := make([]int, len(array))
+	for index, number := range array {
 		if number < 0 {
 			err = either.StringFailure{Failed: true, Left: "negative"}
 			break
 		} else {
-			carried = append(carried, number+1)
+			carried[index] = number + 1
 		}
 	}
 	if !err.Failed {

@@ -219,13 +219,17 @@ where
         }
         let callback = self.owning_callback(callback, accumulator_position, &accumulator, out);
         let owned = self.owned_arrays(&callback, accumulator_position, monotype);
+        let mut grown_count = None;
         for (place, _) in &owned {
             let clipped = self.clip(&accumulator, place, monotype);
             let appended = appended_every_step(&callback, accumulator_position, place)
                 .then(|| pipeline.known_length())
                 .flatten();
             match appended {
-                Some(count) => out.push(grown(clipped, count)),
+                Some(count) => {
+                    grown_count = Some((out.len(), count.clone()));
+                    out.push(grown(clipped, count));
+                }
                 None => out.push(clipped),
             }
         }
@@ -263,8 +267,14 @@ where
         let places: Vec<&Place> = owned.iter().map(|(place, _)| place).collect();
         let absorbing = absorbing.as_ref().filter(|_| !buffered);
         let accumulated = (accumulator.as_str(), &initial_value);
-        let looped = self.carried_apart(outcome?, &places, absorbing, accumulated)?;
-        out.extend(looped);
+        let appended = grown_count.as_ref().map(|(_, count)| count);
+        let looped = self.carried_apart(outcome?, &places, absorbing, accumulated, appended)?;
+        if looped.allocates
+            && let Some((position, _)) = grown_count
+        {
+            out.remove(position);
+        }
+        out.extend(looped.statements);
         if buffered {
             let built = self.temporary("built");
             let value = to_string(identifier_expression(&accumulator));

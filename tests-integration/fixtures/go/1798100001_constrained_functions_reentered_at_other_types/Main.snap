@@ -15,7 +15,6 @@ import (
 	"fixture/Data/Maybe"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -66,12 +65,11 @@ var tree Rose = Rose{First: 1, Second: []Rose{{First: 2, Second: []Rose{}}, {Fir
 
 func traverseVisit(rose Rose) MaybeRoseInt {
 	accumulator := JustArrayRoseInt([]Rose{})
-	accumulator.Just = slices.Grow(slices.Clip(accumulator.Just), len(rose.Second))
-	carried := accumulator.Just
-	for _, element := range rose.Second {
+	carried := make([]Rose, len(rose.Second))
+	for index, element := range rose.Second {
 		scrutinee := traverseVisit(element)
 		if scrutinee.Tag == maybe.TagJust {
-			carried = append(carried, scrutinee.Just)
+			carried[index] = scrutinee.Just
 		} else {
 			accumulator = NoArrayRoseInt
 			break

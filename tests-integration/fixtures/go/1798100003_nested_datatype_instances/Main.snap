@@ -140,7 +140,6 @@ import (
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -353,11 +352,10 @@ func initializeMain_() []string {
 		}
 		original2 := func(array []int) maybe.ArrayInt {
 			accumulator := maybe.JustArrayInt([]int{})
-			accumulator.Just = slices.Grow(slices.Clip(accumulator.Just), len(array))
-			carried := accumulator.Just
-			for _, element := range array {
+			carried := make([]int, len(array))
+			for index, element := range array {
 				if element > 0 {
-					carried = append(carried, element+1)
+					carried[index] = element + 1
 				} else {
 					accumulator = maybe.NoArrayInt
 					break

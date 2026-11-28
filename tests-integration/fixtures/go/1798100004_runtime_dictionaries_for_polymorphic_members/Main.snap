@@ -156,7 +156,6 @@ import (
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -524,11 +523,10 @@ func checked(depth int, values []int) maybe.Int {
 	switch depth {
 	case 0:
 		accumulator := maybe.JustArrayInt([]int{})
-		accumulator.Just = slices.Grow(slices.Clip(accumulator.Just), len(values))
-		carried := accumulator.Just
-		for _, element := range values {
+		carried := make([]int, len(values))
+		for index, element := range values {
 			if element > 0 {
-				carried = append(carried, element)
+				carried[index] = element
 			} else {
 				accumulator = maybe.NoArrayInt
 				break

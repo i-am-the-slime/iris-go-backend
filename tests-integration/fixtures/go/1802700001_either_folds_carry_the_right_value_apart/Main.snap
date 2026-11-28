@@ -1,0 +1,75 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+type Either struct {
+	Field0 int
+	Tag    uint8
+}
+
+const (
+	EitherLeft = iota
+	EitherRight
+)
+
+func Right(field0 int) Either {
+	return Either{Tag: EitherRight, Field0: field0}
+}
+
+func Left(field0 int) Either {
+	return Either{Tag: EitherLeft, Field0: field0}
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+)
+
+func main_() []either.Either {
+	lowest := -1
+	numbers := arraypkg.Range(lowest, 3)
+	array := arraypkg.Slice(1, len(numbers), numbers)
+	accumulator := either.Right(0)
+	carried := accumulator.Field0
+	for _, a := range array {
+		if a < 0 {
+			accumulator = either.Left(a)
+			break
+		} else {
+			carried += a
+		}
+	}
+	if accumulator.Tag != either.EitherLeft {
+		accumulator.Field0 = carried
+	}
+	accumulator2 := either.Right(0)
+	carried2 := accumulator2.Field0
+	for _, a := range numbers {
+		if a < 0 {
+			accumulator2 = either.Left(a)
+			break
+		} else {
+			carried2 += a
+		}
+	}
+	if accumulator2.Tag != either.EitherLeft {
+		accumulator2.Field0 = carried2
+	}
+	return []either.Either{accumulator, accumulator2}
+}
+
+func main() {
+	main_()
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}

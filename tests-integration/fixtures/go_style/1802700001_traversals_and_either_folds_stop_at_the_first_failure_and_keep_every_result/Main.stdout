@@ -1,0 +1,9 @@
+(Right 6)
+(Left -2)
+(Right 0)
+(Just [1,2,3])
+Nothing
+(Just [])
+(Right [0,1,4,9,16])
+(Left "too large: 10")
+(Right [4,4,4])

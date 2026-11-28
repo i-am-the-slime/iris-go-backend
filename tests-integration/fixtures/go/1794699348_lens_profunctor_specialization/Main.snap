@@ -44,7 +44,6 @@ import (
 	"fixture/Data/Show"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -53,14 +52,13 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	accumulator := maybe.JustArrayString([]string{})
-	accumulator.Just = slices.Grow(slices.Clip(accumulator.Just), len(origin.Tags))
-	carried := accumulator.Just
-	for _, tag := range origin.Tags {
+	carried := make([]string, len(origin.Tags))
+	for index, tag := range origin.Tags {
 		if tag == "" {
 			accumulator = maybe.NoArrayString
 			break
 		} else {
-			carried = append(carried, tag+"!")
+			carried[index] = tag + "!"
 		}
 	}
 	if accumulator.Tag != maybe.TagNothing {

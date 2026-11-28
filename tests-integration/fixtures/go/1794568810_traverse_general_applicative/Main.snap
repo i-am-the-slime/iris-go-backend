@@ -28,17 +28,15 @@ package traversable
 
 import (
 	"fixture/Data/Either"
-	"slices"
 	"strconv"
 )
 
 func TraversePositive(array []int) either.Either {
 	accumulator := either.Right([]int{})
-	accumulator.Right = slices.Grow(slices.Clip(accumulator.Right), len(array))
-	carried := accumulator.Right
-	for _, element := range array {
+	carried := make([]int, len(array))
+	for index, element := range array {
 		if element > 0 {
-			carried = append(carried, element)
+			carried[index] = element
 		} else {
 			accumulator = either.Left("not positive: " + strconv.Itoa(element))
 			break

@@ -1,0 +1,153 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+import "fixture/Data/Maybe"
+
+type Either struct {
+	Left  string
+	Right []int
+	Tag   uint8
+}
+
+const (
+	EitherLeft = iota
+	EitherRight
+)
+
+type MainResult struct {
+	Doubled []maybe.ArrayInt
+	Present maybe.ArrayInt
+	Valid   []Either
+}
+
+func Right(right []int) Either {
+	return Either{Tag: EitherRight, Right: right}
+}
+
+func Left(left string) Either {
+	return Either{Tag: EitherLeft, Left: left}
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type ArrayInt struct {
+	Just []int
+	Tag  uint8
+}
+
+func JustArrayInt(just []int) ArrayInt {
+	return ArrayInt{Tag: TagJust, Just: just}
+}
+
+var NoArrayInt = ArrayInt{Tag: TagNothing}
+
+type Int struct {
+	Just int
+	Tag  uint8
+}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Just: just}
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/Data/Maybe"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+)
+
+func main_() either.MainResult {
+	lowest := -1
+	numbers := arraypkg.Range(lowest, 3)
+	array := arraypkg.Slice(1, len(numbers), numbers)
+	accumulator := maybe.JustArrayInt([]int{})
+	carried := make([]int, len(array))
+	for index, number := range array {
+		if number >= 0 {
+			carried[index] = number * 2
+		} else {
+			accumulator = maybe.NoArrayInt
+			break
+		}
+	}
+	if accumulator.Tag != maybe.TagNothing {
+		accumulator.Just = carried
+	}
+	accumulator2 := maybe.JustArrayInt([]int{})
+	carried2 := make([]int, len(numbers))
+	for index, number := range numbers {
+		if number >= 0 {
+			carried2[index] = number * 2
+		} else {
+			accumulator2 = maybe.NoArrayInt
+			break
+		}
+	}
+	if accumulator2.Tag != maybe.TagNothing {
+		accumulator2.Just = carried2
+	}
+	accumulator3 := maybe.JustArrayInt([]int{})
+	carried3 := make([]int, len(numbers))
+	for index, i := range numbers {
+		element := maybe.JustInt(i)
+		if element.Tag == maybe.TagJust {
+			carried3[index] = element.Just
+		} else {
+			accumulator3 = maybe.NoArrayInt
+			break
+		}
+	}
+	if accumulator3.Tag != maybe.TagNothing {
+		accumulator3.Just = carried3
+	}
+	array2 := arraypkg.Slice(1, len(numbers), numbers)
+	accumulator4 := either.Right([]int{})
+	carried4 := make([]int, len(array2))
+	for index, number := range array2 {
+		if number < 0 {
+			accumulator4 = either.Left("negative")
+			break
+		} else {
+			carried4[index] = number + 1
+		}
+	}
+	if accumulator4.Tag != either.EitherLeft {
+		accumulator4.Right = carried4
+	}
+	accumulator5 := either.Right([]int{})
+	carried5 := make([]int, len(numbers))
+	for index, number := range numbers {
+		if number < 0 {
+			accumulator5 = either.Left("negative")
+			break
+		} else {
+			carried5[index] = number + 1
+		}
+	}
+	if accumulator5.Tag != either.EitherLeft {
+		accumulator5.Right = carried5
+	}
+	return either.MainResult{Doubled: []maybe.ArrayInt{accumulator, accumulator2}, Present: accumulator3, Valid: []either.Either{accumulator4, accumulator5}}
+}
+
+func main() {
+	main_()
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}

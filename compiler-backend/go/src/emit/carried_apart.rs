@@ -1,10 +1,21 @@
 use super::conditions::negated;
 use super::ownership::Place;
-use super::{Emitter, conjunction, field, identifier_expression};
+use super::{Emitter, call, conjunction, field, identifier_expression};
 use crate::error::GoResult;
 use crate::go_traversal::{self, Walk};
 use crate::monomorphic::{Pattern, PatternKind};
-use crate::syntax::{GoBinaryOperator, GoExpression, GoStatement};
+use crate::syntax::{GoBinaryOperator, GoBuiltin, GoExpression, GoStatement};
+
+pub(super) struct CarriedLoop {
+    pub statements: Vec<GoStatement>,
+    pub allocates: bool,
+}
+
+impl CarriedLoop {
+    fn unchanged(looped: GoStatement) -> CarriedLoop {
+        CarriedLoop { statements: vec![looped], allocates: false }
+    }
+}
 
 impl<'q, Q> Emitter<'_, '_, 'q, Q>
 where
@@ -16,26 +27,34 @@ where
         places: &[&Place],
         absorbing: Option<&Pattern>,
         (accumulator, initial): (&str, &GoExpression),
-    ) -> GoResult<Vec<GoStatement>> {
-        let [Place::Constructor { constructor, index: 0, go_field }] = places else {
-            return Ok(vec![looped]);
-        };
-        let Some(absorbing) = absorbing else { return Ok(vec![looped]) };
+        appended: Option<&GoExpression>,
+    ) -> GoResult<CarriedLoop> {
+        let Some(absorbing) = absorbing else { return Ok(CarriedLoop::unchanged(looped)) };
         let kind = &absorbing.kind;
         let PatternKind::Constructor { data, constructor: absorbing_constructor, .. } = kind else {
-            return Ok(vec![looped]);
+            return Ok(CarriedLoop::unchanged(looped));
         };
         let layout = self.data_layout(data)?;
+        if layout.boxed || layout.constructors.len() != 2 {
+            return Ok(CarriedLoop::unchanged(looped));
+        }
+        let kept_constructor = 1 - absorbing_constructor;
+        let (constructor, go_field) = match places {
+            [Place::Constructor { constructor, index: 0, go_field }] => (constructor, go_field),
+            [] => match layout.constructors[kept_constructor].fields.as_slice() {
+                [(go_field, _)] => (&kept_constructor, go_field),
+                _ => return Ok(CarriedLoop::unchanged(looped)),
+            },
+            _ => return Ok(CarriedLoop::unchanged(looped)),
+        };
         if absorbing_constructor == constructor
-            || layout.boxed
-            || layout.constructors.len() != 2
             || layout.constructors[*constructor].fields.len() != 1
         {
-            return Ok(vec![looped]);
+            return Ok(CarriedLoop::unchanged(looped));
         }
         let mut tests = vec![];
         self.pattern_tests(absorbing, identifier_expression(accumulator), &mut tests, &mut vec![])?;
-        let Some(absorbed) = conjunction(tests) else { return Ok(vec![looped]) };
+        let Some(absorbed) = conjunction(tests) else { return Ok(CarriedLoop::unchanged(looped)) };
         let scalar = self.temporary("carried");
         let kept = self.construct(data, *constructor, vec![identifier_expression(&scalar)])?;
         let mut apart = Apart {
@@ -50,7 +69,7 @@ where
         let mut rewritten = looped.clone();
         apart.statement(&mut rewritten);
         if !apart.intact {
-            return Ok(vec![looped]);
+            return Ok(CarriedLoop::unchanged(looped));
         }
         let absorbed_fields = layout.constructors[*absorbing_constructor].fields.len();
         let placeholders = vec![identifier_expression(&scalar); absorbed_fields];
@@ -61,12 +80,26 @@ where
             value: &absorbing_value,
             placeholder: &scalar,
         };
-        if let Some(body) = loop_body(&mut rewritten) {
-            let starts_kept = kept_argument(&kept, initial, &scalar).is_some();
-            leaving.leave_once_absorbed(body, starts_kept);
-        }
+        let started = kept_argument(&kept, initial, &scalar);
+        let leaves = match loop_body(&mut rewritten) {
+            Some(body) => leaving.leave_once_absorbed(body, started.is_some()),
+            None => false,
+        };
+        let allocation = match (appended, &started) {
+            (Some(count), Some(GoExpression::Composite { type_, fields }))
+                if leaves && fields.is_empty() =>
+            {
+                let slice = GoExpression::Type(type_.clone());
+                let allocation =
+                    call(GoExpression::builtin(GoBuiltin::Make), vec![slice, count.clone()]);
+                indexed_appends(&mut rewritten, &scalar, &mut || self.temporary("index"))
+                    .then_some(allocation)
+            }
+            _ => None,
+        };
+        let allocates = allocation.is_some();
         let carried = field(identifier_expression(accumulator), go_field);
-        let values = vec![carried.clone()];
+        let values = vec![allocation.unwrap_or_else(|| carried.clone())];
         let read = GoStatement::Define { names: vec![scalar.clone()], values };
         let written = GoStatement::Assign {
             targets: vec![carried],
@@ -77,7 +110,75 @@ where
             then: vec![written],
             otherwise: vec![],
         };
-        Ok(vec![read, rewritten, written])
+        Ok(CarriedLoop { statements: vec![read, rewritten, written], allocates })
+    }
+}
+
+fn indexed_appends(
+    looped: &mut GoStatement,
+    scalar: &str,
+    fresh_index: &mut dyn FnMut() -> String,
+) -> bool {
+    let (index, position, body) = match looped {
+        GoStatement::Range { index, body, .. } => {
+            let position = index.clone().filter(|name| name != "_").unwrap_or_else(fresh_index);
+            (Some(index), position, body)
+        }
+        GoStatement::Counting { variable, start: GoExpression::Integer(0), body, .. } => {
+            (None, variable.clone(), body)
+        }
+        _ => return false,
+    };
+    let position_expression = identifier_expression(&position);
+    let mut indexing = IndexedAppends { scalar, position: position_expression, intact: true };
+    let mut indexed = body.clone();
+    indexing.block(&mut indexed);
+    if !indexing.intact {
+        return false;
+    }
+    *body = indexed;
+    if let Some(index) = index {
+        *index = Some(position);
+    }
+    true
+}
+
+struct IndexedAppends<'a> {
+    scalar: &'a str,
+    position: GoExpression,
+    intact: bool,
+}
+
+impl Walk for IndexedAppends<'_> {
+    fn statement(&mut self, statement: &mut GoStatement) {
+        let GoStatement::Assign { targets, values } = statement else {
+            return go_traversal::statement(self, statement);
+        };
+        let ([GoExpression::Identifier(target)], [GoExpression::Call { function, arguments }]) =
+            (targets.as_slice(), values.as_mut_slice())
+        else {
+            return go_traversal::statement(self, statement);
+        };
+        let appends = target == self.scalar
+            && function.is_builtin(GoBuiltin::Append)
+            && matches!(arguments.as_slice(), [GoExpression::Identifier(appended), _] if appended == self.scalar);
+        if !appends {
+            return go_traversal::statement(self, statement);
+        }
+        let mut value = arguments.pop().expect("an append has a value");
+        self.expression(&mut value);
+        let slot = GoExpression::Index {
+            value: Box::new(identifier_expression(self.scalar)),
+            index: Box::new(self.position.clone()),
+        };
+        *statement = GoStatement::Assign { targets: vec![slot], values: vec![value] };
+    }
+
+    fn expression(&mut self, value: &mut GoExpression) {
+        match value {
+            GoExpression::Identifier(name) if name == self.scalar => self.intact = false,
+            _ => go_traversal::expression(self, value),
+        }
     }
 }
 
@@ -218,26 +319,28 @@ struct Leaving<'a> {
 }
 
 impl Leaving<'_> {
-    fn leave_once_absorbed(&self, body: &mut Vec<GoStatement>, starts_kept: bool) {
+    fn leave_once_absorbed(&self, body: &mut Vec<GoStatement>, starts_kept: bool) -> bool {
         let Some(check) = body.iter().position(|statement| self.is_check(statement)) else {
-            return;
+            return false;
         };
         let copies = copies_of(self.accumulator, &body[check + 1..]);
         let Some(switch) = (check + 1..body.len())
             .find(|&position| self.kept_branch(&body[position], &copies).is_some())
         else {
-            return;
+            return false;
         };
         if body[check + 1..switch].iter().any(|statement| self.assigns_accumulator(statement)) {
-            return;
+            return false;
         }
         let kept = self.kept_branch(&body[switch], &copies).cloned().unwrap_or_default();
         body.splice(switch..=switch, kept);
         let mut rest = body.split_off(switch);
-        if self.break_after_absorbing(&mut rest) && starts_kept {
+        let leaves = self.break_after_absorbing(&mut rest);
+        if leaves && starts_kept {
             body.remove(check);
         }
         body.extend(rest);
+        leaves
     }
 
     fn is_check(&self, statement: &GoStatement) -> bool {
