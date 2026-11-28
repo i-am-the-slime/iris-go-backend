@@ -1,3 +1,4 @@
+use super::kept_code_units::kept_code_units;
 use super::maybe::{MaybeLayout, constructor_field};
 use super::operators::float_constant;
 use super::replacements::character_replacements;
@@ -493,6 +494,9 @@ where
         }
         if let Some((replacements, text)) = character_replacements(foreign, arguments) {
             return self.replaced_value(&replacements, text, out);
+        }
+        if let Some(kept) = kept_code_units(foreign, arguments) {
+            return self.kept_code_units(kept, out);
         }
         if let Foreign::HashMap(operation) = foreign {
             return self.hash_map_operation(*operation, arguments, monotype, out);
