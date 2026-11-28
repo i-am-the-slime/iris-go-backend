@@ -1,0 +1,21 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	return []string{prim.StringReplaceAll("\t", "\\t", prim.StringReplaceAll("\n", "\\n", prim.StringReplaceAll("\"", "\\\"", prim.StringReplaceAll("\\", "\\\\", "say \"hi\"\n")))), prim.StringReplaceAll("b", "c", prim.StringReplaceAll("a", "b", "abcab")), prim.StringReplaceAll("x", "y", prim.StringReplaceAll("-", "", "a-x-b")), prim.StringReplaceAll("b", "c", prim.StringReplaceAll("a", "[$&]", "abba")), prim.StringReplaceAll("x", "ab", prim.StringReplaceAll("ab", "x", "abxab")), "{" + prim.StringJoinWith(",", []string{"\"" + prim.StringReplaceAll("\t", "\\t", prim.StringReplaceAll("\n", "\\n", prim.StringReplaceAll("\"", "\\\"", prim.StringReplaceAll("\\", "\\\\", "na\"me")))) + "\":\"" + prim.StringReplaceAll("\t", "\\t", prim.StringReplaceAll("\n", "\\n", prim.StringReplaceAll("\"", "\\\"", prim.StringReplaceAll("\\", "\\\\", "x\\y")))) + "\""}) + "}"}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}

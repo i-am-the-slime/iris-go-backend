@@ -1,0 +1,195 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+	"strings"
+)
+
+type Tree struct {
+	Leaf   string
+	Branch []*Tree
+	Record []Tuple
+	Tag    uint8
+}
+
+const (
+	TreeLeaf = iota
+	TreeBranch
+	TreeRecord
+)
+
+type Tuple struct {
+	First  string
+	Second *Tree
+}
+
+func Leaf(leaf string) *Tree {
+	return &Tree{Tag: TreeLeaf, Leaf: leaf}
+}
+
+func Record(record []Tuple) *Tree {
+	return &Tree{Tag: TreeRecord, Record: record}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	array := []int{1, 2, 3, 4}
+	mapped := []string{}
+	for _, number := range array {
+		if number&1 == 0 {
+			mapped = append(mapped, strconv.Itoa(number))
+		}
+	}
+	trees := make([]Tree, 3)
+	trees[0] = Tree{Tag: TreeBranch, Branch: []*Tree{&trees[1], &trees[2]}}
+	trees[1] = Tree{Tag: TreeLeaf, Leaf: "α"}
+	trees[2] = Tree{Tag: TreeBranch, Branch: []*Tree{}}
+	return []string{compactRecord([]Tuple{{First: "name", Second: Leaf("grün")}, {First: "items", Second: &trees[0]}}), indentedBranch(0, []*Tree{Leaf("α"), Record([]Tuple{{First: "x", Second: Leaf("1")}})}), prim.StringJoinWith("; ", []string{"0:zero", "1:eins"}), "<" + prim.StringJoinWith("|", mapped) + ">"}
+}
+
+func compact(value *Tree) string {
+	return string(appendCompact(nil, value))
+}
+
+func indented(level int, value *Tree) string {
+	return string(appendIndented(nil, level, value))
+}
+
+func compactRecord(fields []Tuple) string {
+	mapped := make([]string, len(fields))
+	for index := range fields {
+		text := prim.AppendString(nil, fields[index].First)
+		text = append(text, '=')
+		text = appendCompact(text, fields[index].Second)
+		mapped[index] = string(text)
+	}
+	return "{" + prim.StringJoinWith(", ", mapped) + "}"
+}
+
+func indentedBranch(level int, children []*Tree) string {
+	if len(children) == 0 {
+		return "()"
+	}
+	text := []byte("(\n")
+	i := level + 1
+	mapped := make([]string, len(children))
+	for index, element := range children {
+		value := indented(i, element)
+		text2 := appendIndentedMargin(nil, level+1)
+		text2 = prim.AppendString(text2, value)
+		mapped[index] = string(text2)
+	}
+	text = prim.AppendString(text, prim.StringJoinWith(",\n", mapped))
+	text = append(text, '\n')
+	text = appendIndentedMargin(text, level)
+	text = append(text, ')')
+	return string(text)
+}
+
+func indentedMarginGo(p int) string {
+	return string(appendIndentedMarginGo(nil, p))
+}
+
+func appendIndentedMargin(buffer []byte, depth int) []byte {
+	buffer = appendIndentedMarginGo(buffer, depth)
+	return buffer
+}
+
+func appendIndentedMarginGo(buffer []byte, p int) []byte {
+	if !(p <= 0) {
+		if p == 1 {
+			buffer = append(buffer, "  "...)
+		} else if p%2 == 0 {
+			x_ := indentedMarginGo(p / 2)
+			buffer = prim.AppendString(buffer, x_)
+			buffer = prim.AppendString(buffer, x_)
+		} else {
+			x_ := indentedMarginGo(p / 2)
+			buffer = prim.AppendString(buffer, x_)
+			buffer = prim.AppendString(buffer, x_)
+			buffer = append(buffer, "  "...)
+		}
+	}
+	return buffer
+}
+
+func appendIndented(buffer []byte, level int, value *Tree) []byte {
+	if value.Tag == TreeLeaf {
+		buffer = prim.AppendString(buffer, value.Leaf)
+	} else if value.Tag == TreeBranch && len(value.Branch) == 0 {
+		buffer = append(buffer, "()"...)
+	} else if value.Tag == TreeRecord && len(value.Record) == 0 {
+		buffer = append(buffer, "{}"...)
+	} else if value.Tag == TreeBranch {
+		i := level + 1
+		mapped := make([]string, len(value.Branch))
+		for index, element := range value.Branch {
+			mapped[index] = indented(i, element)
+		}
+		buffer = appendIndentedBlock(buffer, level, "(", ")", mapped)
+	} else {
+		mapped := make([]string, len(value.Record))
+		for index, tuple := range value.Record {
+			text := prim.AppendString(nil, tuple.First)
+			text = append(text, ": "...)
+			text = appendIndented(text, level+1, tuple.Second)
+			mapped[index] = string(text)
+		}
+		buffer = appendIndentedBlock(buffer, level, "{", "}", mapped)
+	}
+	return buffer
+}
+
+func appendIndentedBlock(buffer []byte, level int, open string, close_ string, lines []string) []byte {
+	buffer = prim.AppendString(buffer, open)
+	buffer = append(buffer, '\n')
+	mapped := make([]string, len(lines))
+	for index, value := range lines {
+		text := appendIndentedMargin(nil, level+1)
+		text = prim.AppendString(text, value)
+		mapped[index] = string(text)
+	}
+	buffer = prim.AppendString(buffer, prim.StringJoinWith(",\n", mapped))
+	buffer = append(buffer, '\n')
+	buffer = appendIndentedMargin(buffer, level)
+	buffer = prim.AppendString(buffer, close_)
+	return buffer
+}
+
+func appendCompact(buffer []byte, value *Tree) []byte {
+	switch value.Tag {
+	case TreeLeaf:
+		buffer = prim.AppendString(buffer, value.Leaf)
+	case TreeBranch:
+		buffer = append(buffer, '(')
+		mapped := make([]string, len(value.Branch))
+		for index, element := range value.Branch {
+			mapped[index] = compact(element)
+		}
+		buffer = prim.AppendString(buffer, prim.StringJoinWith(" ", mapped))
+		buffer = append(buffer, ')')
+	default: // TreeRecord
+		buffer = append(buffer, '{')
+		mapped := make([]string, len(value.Record))
+		for index, tuple := range value.Record {
+			text := prim.AppendString(nil, tuple.First)
+			text = append(text, '=')
+			text = appendCompact(text, tuple.Second)
+			mapped[index] = string(text)
+		}
+		buffer = prim.AppendString(buffer, prim.StringJoinWith(", ", mapped))
+		buffer = append(buffer, '}')
+	}
+	return buffer
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}

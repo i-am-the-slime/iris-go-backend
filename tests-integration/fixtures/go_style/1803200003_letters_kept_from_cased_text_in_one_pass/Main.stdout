@@ -1,0 +1,21 @@
+-- ASCII
+helloworld
+HELLOWORLD
+
+
+-- letters that lower or upper into more than one
+istanbul
+STRASSE
+2
+-- a final sigma looks at the letters before it
+['a','ς']
+1
+abcσ
+abcςx
+-- non-ASCII text after an ASCII prefix
+abü😀c
+bd
+-- astral characters are two code units
+😀😁
+3
+true

@@ -1,0 +1,43 @@
+-- compact, nested
+{name=grün, items=(α () (😀 ) {}), deep={x=(1)}}
+-- indented, nested
+{
+  name: grün,
+  items: (
+    α,
+    (),
+    (
+      😀,
+      
+    ),
+    {}
+  ),
+  deep: {
+    x: (
+      1
+    )
+  }
+}
+-- empty containers
+()
+{}
+()
+-- one element has no separator
+(only)
+(
+    only
+  )
+-- empty elements keep their separators
+(  )
+-- with positions
+0:zero; 1:eins; 2:二
+
+-- a filter before the map keeps the separators between kept ones
+<2|4|6>
+<>
+-- an empty separator
+aaßß😀😀
+-- surrogate halves joined by an empty separator
+4
+😀
+😀😀

@@ -1,0 +1,22 @@
+-- escapes in their order
+say \"hi\"\\n\tgrüß 😀\n
+a\\"b\\c
+a\"b\\c
+-- a later pattern in an earlier replacement is replaced
+ccccc
+bccbc
+bbbnbbnbb
+-- deleting joins surrogate halves
+2
+true
+😀y
+-- dollar patterns in a replacement
+[a]cc[a]
+-- longer patterns
+ababab
+-- nothing to replace
+
+plain ünïcödé
+-- inside a built string
+{"na\"me":"x\\y","tab\t":"line\nbreak","":""}
+{}
