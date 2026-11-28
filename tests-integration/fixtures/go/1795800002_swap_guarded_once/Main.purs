@@ -26,5 +26,5 @@ reversed array = do
     _ <- STArray.poke i y array
     void (STArray.poke j x array)
 
-main :: Array Int
-main = run (STArray.withArray reversed [ 1, 2, 3, 4, 5 ])
+main :: Array Int -> Array Int
+main values = run (STArray.withArray reversed values)

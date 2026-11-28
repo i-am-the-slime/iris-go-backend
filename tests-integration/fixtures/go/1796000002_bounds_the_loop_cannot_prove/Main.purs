@@ -24,6 +24,6 @@ oneBeforeTheStart array = do
     previous <- peekOrZero (i - 1) array
     void (STArray.modify i (_ + previous) array)
 
-main :: Array Int
-main = run (STArray.withArray onePastTheEnd [ 1, 2, 3 ])
-  <> run (STArray.withArray oneBeforeTheStart [ 1, 2, 3 ])
+main :: Array Int -> Array Int
+main values = run (STArray.withArray onePastTheEnd values)
+  <> run (STArray.withArray oneBeforeTheStart values)

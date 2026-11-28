@@ -23,9 +23,9 @@ before array = STArray.peek (-1) array >>= case _ of
   Just x -> pure x
   Nothing -> pure (-1)
 
-main :: Array Int
-main = run do
-  array <- STArray.thaw [ 10, 20, 30 ]
+main :: Array Int -> Array Int
+main values = run do
+  array <- STArray.thaw values
   masked 3 array
   first <- peekOrZero 0 array
   missing <- peekOrZero 5 array
