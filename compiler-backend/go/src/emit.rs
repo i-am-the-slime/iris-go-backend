@@ -93,6 +93,7 @@ mod ranges;
 mod recycling;
 mod reference_equality;
 mod references;
+mod replacements;
 mod reuse;
 mod scalars;
 mod scratch_keys;
@@ -224,6 +225,7 @@ where
             writers: FxHashMap::default(),
             pending_writers: vec![],
             joining_calls: vec![],
+            replacers: FxHashMap::default(),
             writable: FxHashMap::default(),
             array_writers: FxHashMap::default(),
             pending_array_writers: vec![],
@@ -422,6 +424,7 @@ struct Emitter<'p, 'm, 'q, Q> {
     writers: FxHashMap<FunctionId, String>,
     pending_writers: Vec<FunctionId>,
     joining_calls: Vec<FunctionId>,
+    replacers: FxHashMap<replacements::CharacterReplacements, replacements::Replacers>,
     writable: FxHashMap<FunctionId, bool>,
     array_writers: FxHashMap<FunctionId, (String, MonotypeId)>,
     pending_array_writers: Vec<FunctionId>,

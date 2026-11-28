@@ -5,6 +5,7 @@ source: tests-integration/src/fixtures/go_backend.rs
 package main
 
 import (
+	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"strings"
@@ -13,9 +14,105 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{prim.StringReplaceAll("\t", "\\t", prim.StringReplaceAll("\n", "\\n", prim.StringReplaceAll("\"", "\\\"", prim.StringReplaceAll("\\", "\\\\", "say \"hi\"\n")))), prim.StringReplaceAll("b", "c", prim.StringReplaceAll("a", "b", "abcab")), prim.StringReplaceAll("x", "y", prim.StringReplaceAll("-", "", "a-x-b")), prim.StringReplaceAll("b", "c", prim.StringReplaceAll("a", "[$&]", "abba")), prim.StringReplaceAll("x", "ab", prim.StringReplaceAll("ab", "x", "abxab")), "{" + prim.StringJoinWith(",", []string{"\"" + prim.StringReplaceAll("\t", "\\t", prim.StringReplaceAll("\n", "\\n", prim.StringReplaceAll("\"", "\\\"", prim.StringReplaceAll("\\", "\\\\", "na\"me")))) + "\":\"" + prim.StringReplaceAll("\t", "\\t", prim.StringReplaceAll("\n", "\\n", prim.StringReplaceAll("\"", "\\\"", prim.StringReplaceAll("\\", "\\\\", "x\\y")))) + "\""}) + "}"}
+	return []string{shared.Replaced("say \"hi\"\n"), shared.Replaced2("abcab"), shared.Replaced3("a-x-b"), prim.StringReplaceAll("b", "c", prim.StringReplaceAll("a", "[$&]", "abba")), prim.StringReplaceAll("x", "ab", prim.StringReplaceAll("ab", "x", "abxab")), "{" + prim.StringJoinWith(",", []string{"\"" + shared.Replaced("na\"me") + "\":\"" + shared.Replaced("x\\y") + "\""}) + "}"}
 }
 
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+import "github.com/i-am-the-slime/iris-go/prim"
+
+func AppendReplaced(buffer []byte, text string) []byte {
+	start := 0
+	for index := 0; index < len(text); index++ {
+		var replacement string
+		switch text[index] {
+		case '\\':
+			replacement = "\\\\"
+		case '"':
+			replacement = "\\\""
+		case '\n':
+			replacement = "\\n"
+		case '\t':
+			replacement = "\\t"
+		default:
+			continue
+		}
+		buffer = prim.AppendString(buffer, text[start:index])
+		buffer = append(buffer, replacement...)
+		start = index + 1
+	}
+	return prim.AppendString(buffer, text[start:])
+}
+
+func Replaced(text string) string {
+	for index := 0; index < len(text); index++ {
+		switch text[index] {
+		case '\\', '"', '\n', '\t':
+			return string(AppendReplaced(make([]byte, 0, len(text)+16), text))
+		}
+	}
+	return text
+}
+
+func AppendReplaced2(buffer []byte, text string) []byte {
+	start := 0
+	for index := 0; index < len(text); index++ {
+		var replacement string
+		switch text[index] {
+		case 'a':
+			replacement = "c"
+		case 'b':
+			replacement = "c"
+		default:
+			continue
+		}
+		buffer = prim.AppendString(buffer, text[start:index])
+		buffer = append(buffer, replacement...)
+		start = index + 1
+	}
+	return prim.AppendString(buffer, text[start:])
+}
+
+func Replaced2(text string) string {
+	for index := 0; index < len(text); index++ {
+		switch text[index] {
+		case 'a', 'b':
+			return string(AppendReplaced2(make([]byte, 0, len(text)+16), text))
+		}
+	}
+	return text
+}
+
+func AppendReplaced3(buffer []byte, text string) []byte {
+	start := 0
+	for index := 0; index < len(text); index++ {
+		var replacement string
+		switch text[index] {
+		case '-':
+			replacement = ""
+		case 'x':
+			replacement = "y"
+		default:
+			continue
+		}
+		buffer = prim.AppendString(buffer, text[start:index])
+		buffer = append(buffer, replacement...)
+		start = index + 1
+	}
+	return prim.AppendString(buffer, text[start:])
+}
+
+func Replaced3(text string) string {
+	for index := 0; index < len(text); index++ {
+		switch text[index] {
+		case '-', 'x':
+			return string(AppendReplaced3(make([]byte, 0, len(text)+16), text))
+		}
+	}
+	return text
 }

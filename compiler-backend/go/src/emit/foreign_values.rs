@@ -1,5 +1,6 @@
 use super::maybe::{MaybeLayout, constructor_field};
 use super::operators::float_constant;
+use super::replacements::character_replacements;
 use super::sorting::Placement;
 use super::{
     Emitter, Mode, Sink, binary, builtin_call, call, coerce, field, fusion, identifier_expression,
@@ -489,6 +490,9 @@ where
                 monotype,
             );
             return self.thunk(&expression, out);
+        }
+        if let Some((replacements, text)) = character_replacements(foreign, arguments) {
+            return self.replaced_value(&replacements, text, out);
         }
         if let Foreign::HashMap(operation) = foreign {
             return self.hash_map_operation(*operation, arguments, monotype, out);

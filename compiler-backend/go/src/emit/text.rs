@@ -3,6 +3,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::buffers::{byte_slice, to_string};
 use super::names::{NamePart, PendingSpelling};
 use super::packages::Spelling;
+use super::replacements::character_replacements;
 use super::{
     Emitter, Mode, Sink, binary, call, has_tail_call, identifier_expression, shown_boolean,
 };
@@ -98,6 +99,10 @@ where
         {
             self.sink(&arguments[0], Mode::Value, Sink::Write(buffer.to_string()), out)?;
             self.sink(&arguments[1], Mode::Value, Sink::Write(buffer.to_string()), out)?;
+            return Ok(true);
+        }
+        if let Some((replacements, text)) = character_replacements(foreign, arguments) {
+            self.write_replaced(&replacements, text, buffer, out)?;
             return Ok(true);
         }
         let Foreign::Call { function, .. } = foreign else { return Ok(false) };
