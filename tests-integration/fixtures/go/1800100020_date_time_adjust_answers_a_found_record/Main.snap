@@ -594,13 +594,12 @@ func AdjustMilliseconds(d float64, dt DateTime) MaybeDateTime {
 
 func AdjustJoin(n int, n2 int, x component.Month) date.MaybeMaybeDate {
 	if n2 >= 1 && n2 <= 31 {
-		dt := date.Date{First: n, Second: x, Third: n2}
 		scrutinee := date.CanonicalDate(n, x, n2)
 		var result date.MaybeDate
-		if scrutinee.First == dt.First {
-			if scrutinee.Second == dt.Second {
-				if scrutinee.Third == dt.Third {
-					result = date.JustDate(dt)
+		if scrutinee.First == n {
+			if scrutinee.Second == x {
+				if scrutinee.Third == n2 {
+					result = date.JustDate(date.Date{First: n, Second: x, Third: n2})
 				} else {
 					result = date.NoDate
 				}

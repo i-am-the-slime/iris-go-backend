@@ -126,6 +126,7 @@ pub fn simplify(
         forwarded: FxHashMap::default(),
         argument_specializations: ArgumentSpecializations::default(),
         call_pattern_copies: CallPatternCopies::default(),
+        constructions: FxHashMap::default(),
         appenders: FxHashSet::default(),
         evaluated_constants: FxHashMap::default(),
         stores_built: false,
@@ -222,6 +223,9 @@ struct Simplifier<'m> {
     forwarded: FxHashMap<LocalId, LocalId>,
     argument_specializations: ArgumentSpecializations,
     call_pattern_copies: CallPatternCopies,
+    /// The locals bound to a constructor applied to trivial arguments, which a call pattern or a
+    /// match sees through.
+    constructions: FxHashMap<LocalId, Expression>,
     /// The locals bound to the appender a traversal threads: `append values x` is `snoc values x`,
     /// which a loop that owns the values extends in place.
     appenders: FxHashSet<LocalId>,
@@ -846,9 +850,13 @@ impl<'m> Simplifier<'m> {
                 let mentions_bound = |binding: &Binding| mentions_any(&binding.value, &bindings);
                 let recursive = bindings.iter().any(mentions_bound);
                 let mut bindings = bindings;
+                let mut outer_constructions = vec![];
                 for binding in &mut bindings {
                     self.remember_record_order(binding);
                     self.remember_unsafely_effectful(binding);
+                    if !recursive {
+                        outer_constructions.push(self.remember_construction(binding));
+                    }
                     if !recursive && occurrences_up_to(&body, binding.local.id, 2).total > 1 {
                         let unit = Expression::new(ExpressionKind::Unit, binding.value.monotype);
                         let value = std::mem::replace(&mut binding.value, unit);
@@ -857,6 +865,7 @@ impl<'m> Simplifier<'m> {
                     }
                 }
                 let body = self.expression(*body);
+                self.forget_constructions(outer_constructions);
                 return self.let_bindings(bindings, body);
             }
             ExpressionKind::If { condition, then, otherwise } => {
@@ -901,6 +910,7 @@ impl<'m> Simplifier<'m> {
             ExpressionKind::Case { scrutinees, alternatives } => {
                 let scrutinees = scrutinees.into_iter().map(|scrutinee| self.expression(scrutinee));
                 let mut scrutinees: Vec<Expression> = scrutinees.collect();
+                self.see_through_constructions(&mut scrutinees, &alternatives);
                 if let Some(distributed) =
                     self.distribute_columns(&mut scrutinees, &alternatives, monotype)
                 {
@@ -1189,13 +1199,16 @@ impl<'m> Simplifier<'m> {
                 lambda_monotype,
             );
         }
+        let mut outer_constructions = vec![];
         for binding in &bindings {
             self.remember_record_order(binding);
             self.remember_unsafely_effectful(binding);
+            outer_constructions.push(self.remember_construction(binding));
             self.pass_on_thunk_parameter(binding);
         }
         let (bindings, body) = self.substituted_constant_arrays(bindings, body);
         let body = self.expression(body);
+        self.forget_constructions(outer_constructions);
         let result = self.let_bindings(bindings, body);
         self.apply(result, rest, monotype)
     }

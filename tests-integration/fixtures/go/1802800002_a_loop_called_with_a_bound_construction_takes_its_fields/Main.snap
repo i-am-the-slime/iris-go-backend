@@ -1,0 +1,49 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+)
+
+func main_(values []int) shared.MainResult {
+	cells := array.Thaw(values)
+	mainSwapInwardsFixed(values, cells, 0, len(values)-1)
+	performed := shared.Frozen(*cells)
+	return shared.MainResult{Reversed: performed, Areas: []float64{3.0, 4.0}}
+}
+
+func mainSwapInwardsFixed(array []int, cells *[]int, left int, right int) {
+	cellsElements := *cells
+	for {
+		if left < right {
+			i := cellsElements[left]
+			i2 := cellsElements[right]
+			cellsElements[left] = i2
+			cellsElements[right] = i
+			left, right = left+1, right-1
+			continue
+		}
+		*cells = cellsElements
+		return
+	}
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	Areas    []float64
+	Reversed []int
+}
+
+func Frozen[T any](elements []T) []T {
+	return elements[:len(elements):len(elements)]
+}

@@ -4,12 +4,12 @@ use smol_str::{SmolStr, format_smolstr};
 use super::Simplifier;
 use crate::monomorphic::traversal::{for_each_child, for_each_child_mut, mentions_local};
 use crate::monomorphic::{
-    Binding, Expression, ExpressionKind, Function, FunctionId, FunctionSpelling, Local, LocalId,
-    PatternKind,
+    Alternative, Binding, Expression, ExpressionKind, Function, FunctionId, FunctionSpelling,
+    Local, LocalId, PatternKind,
 };
 use crate::monotype::{DataType, Monotype, MonotypeId};
 use crate::naming::capitalise;
-use crate::purity::{is_within_size, size};
+use crate::purity::{is_trivial, is_within_size, size};
 
 const CALL_PATTERN_COPIES: usize = 6;
 const CALL_PATTERN_SIZE: usize = 600;
@@ -84,6 +84,12 @@ impl Shape {
             _ => unreachable!("invariant violated: only a matched argument is taken apart"),
         }
     }
+}
+
+/// What a local's binding hid of an outer binding of the same local.
+pub(super) struct OuterConstruction {
+    local: LocalId,
+    outer: Option<Expression>,
 }
 
 struct CallPattern {
@@ -549,6 +555,7 @@ impl Simplifier<'_> {
         };
         let mut arguments = arguments;
         let argument = arguments.remove(index);
+        let argument = self.construction_of(&argument).cloned().unwrap_or(argument);
         for (offset, field) in shape.field_values(argument, &made.kept).into_iter().enumerate() {
             arguments.insert(index + offset, field);
         }
@@ -577,6 +584,7 @@ impl Simplifier<'_> {
         let mut parameters = function.parameters.iter().zip(arguments).enumerate();
         parameters.find_map(|(index, (parameter, argument))| {
             let typed = self.monotypes.same_without_causes(argument.monotype, parameter.monotype);
+            let argument = self.construction_of(argument).unwrap_or(argument);
             let shape = typed.then(|| Shape::of(argument)).flatten()?;
             if function.parameters.len() == 1 && shape.is_empty() {
                 return None;
@@ -584,6 +592,63 @@ impl Simplifier<'_> {
             let loop_ = Loop::Function(callee);
             worth_copying(&function.body, parameter.id, loop_, index).then_some((index, shape))
         })
+    }
+
+    /// Remembers a local bound to a constructor applied to locals and literals, which every
+    /// use in its scope may read in place of the local, with what an outer binding of the same
+    /// local held.
+    pub(super) fn remember_construction(&mut self, binding: &Binding) -> OuterConstruction {
+        let local = binding.local.id;
+        let construction = match &binding.value.kind {
+            ExpressionKind::Construct { arguments, .. }
+                if !arguments.is_empty() && arguments.iter().all(is_trivial) =>
+            {
+                Some(binding.value.clone())
+            }
+            _ => None,
+        };
+        let outer = match construction {
+            Some(construction) => self.constructions.insert(local, construction),
+            None => self.constructions.remove(&local),
+        };
+        OuterConstruction { local, outer }
+    }
+
+    /// Leaves the scope of the bindings remembered, innermost first.
+    pub(super) fn forget_constructions(&mut self, outer: Vec<OuterConstruction>) {
+        for OuterConstruction { local, outer } in outer.into_iter().rev() {
+            match outer {
+                Some(construction) => self.constructions.insert(local, construction),
+                None => self.constructions.remove(&local),
+            };
+        }
+    }
+
+    fn construction_of(&self, argument: &Expression) -> Option<&Expression> {
+        let ExpressionKind::Local(local) = argument.kind else { return None };
+        self.constructions.get(&local)
+    }
+
+    /// A local bound to a construction that a column only matches against constructors is
+    /// matched as the construction, so that the match resolves.
+    pub(super) fn see_through_constructions(
+        &self,
+        scrutinees: &mut [Expression],
+        alternatives: &[Alternative],
+    ) {
+        for (column, scrutinee) in scrutinees.iter_mut().enumerate() {
+            let Some(construction) = self.construction_of(scrutinee) else { continue };
+            let only_constructors = alternatives.iter().all(|alternative| {
+                matches!(
+                    alternative.patterns[column].kind,
+                    PatternKind::Constructor { .. } | PatternKind::Wildcard
+                )
+            });
+            if only_constructors {
+                let position = scrutinee.position;
+                *scrutinee = Expression { position, ..construction.clone() };
+            }
+        }
     }
 
     fn top_level_copy(&mut self, callee: FunctionId, index: usize, shape: Shape) -> TopLevelCopy {
