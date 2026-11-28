@@ -136,6 +136,19 @@ impl MapOperation {
         self == MapOperation::AscendingEntries
     }
 
+    pub fn reads_entries(self) -> bool {
+        matches!(
+            self,
+            MapOperation::Lookup
+                | MapOperation::FindMin
+                | MapOperation::FindMax
+                | MapOperation::LookupLE
+                | MapOperation::LookupLT
+                | MapOperation::LookupGE
+                | MapOperation::LookupGT
+        )
+    }
+
     /// Whether the operation only reads the map it is given.
     pub fn reads(self) -> bool {
         self.reads_order()

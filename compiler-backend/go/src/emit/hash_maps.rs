@@ -118,7 +118,7 @@ fn analyse_hopefully(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
 ) -> (Decided, Hopes) {
-    let readers = readers(program, operations, shapes);
+    let readers = readers(program, monotypes, operations, shapes);
     let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
     finder.find();
     let calls = finder.settle(Hope::Calls).tree;
@@ -134,7 +134,7 @@ fn analyse(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
 ) -> Decided {
-    let readers = readers(program, operations, shapes);
+    let readers = readers(program, monotypes, operations, shapes);
     let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
     finder.find();
     finder.decide()
@@ -182,6 +182,20 @@ fn map_shapes(
             }
             MapOperation::Alter | MapOperation::Update => {
                 keys.insert(map, parameter(1));
+                let changed = monotypes.function_parts(parameter(0)).map(|(changed, _)| changed);
+                let value = match (operation, changed.map(|changed| monotypes.get(changed))) {
+                    (MapOperation::Update, _) => changed,
+                    (_, Some(Monotype::Data(maybe))) => {
+                        option_fields(monotypes, maybe).and_then(|(_, fields)| match fields[..] {
+                            [value] => Some(value),
+                            _ => None,
+                        })
+                    }
+                    _ => None,
+                };
+                if let Some(value) = value {
+                    values.insert(map, value);
+                }
             }
             MapOperation::Empty
             | MapOperation::Size
@@ -235,6 +249,8 @@ struct Layout {
     /// The labels that lead to each slot's map.
     paths: Vec<Vec<SmolStr>>,
     objects: Vec<bool>,
+    knots: Vec<Option<Knot>>,
+    maps: Vec<MonotypeId>,
 }
 
 struct FieldSlots {
@@ -248,14 +264,24 @@ impl Layout {
     fn field(&self, label: &str) -> Option<&FieldSlots> {
         self.fields.iter().find(|field| field.label == label)
     }
+
+    fn is_knotted(&self) -> bool {
+        self.knots.iter().all(Option::is_some)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Knot {
+    unfolding: MonotypeId,
+    slot: usize,
 }
 
 /// The layouts of the types met, made at first need.
-#[derive(Default)]
 struct Layouts {
     known: FxHashMap<MonotypeId, Rc<Layout>>,
     /// The types whose layouts are being made, so that a type that holds itself has no slots.
     visiting: FxHashSet<MonotypeId>,
+    pub(super) unfoldings: FxHashMap<MonotypeId, MonotypeId>,
 }
 
 /// The labels a product's fields have where it holds Go maps and is a record.
@@ -270,13 +296,18 @@ fn fields_of(monotypes: &Monotypes, monotype: MonotypeId) -> Option<Arc<[RecordF
         Monotype::Record(fields) => Some(Arc::clone(fields)),
         Monotype::Data(data) => {
             let fields = product_fields(monotypes, data)?;
-            let labelled = fields.iter().zip(PRODUCT_LABELS).map(|(&monotype, &label)| {
-                RecordField { label: SmolStr::new_static(label), monotype }
-            });
-            Some(labelled.collect())
+            Some(labelled(&fields))
         }
         _ => None,
     }
+}
+
+fn labelled(fields: &[MonotypeId]) -> Arc<[RecordField]> {
+    let labelled = fields
+        .iter()
+        .zip(PRODUCT_LABELS)
+        .map(|(&monotype, &label)| RecordField { label: SmolStr::new_static(label), monotype });
+    labelled.collect()
 }
 
 /// The fields of a data type of one constructor, of a few fields, that nothing refutes.
@@ -288,15 +319,32 @@ fn product_fields(monotypes: &Monotypes, data: &DataType) -> Option<Vec<Monotype
     fits.then(|| constructor.fields.clone())
 }
 
-/// Whether the type is a product ([`product_fields`]).
-fn is_product(monotypes: &Monotypes, monotype: MonotypeId) -> bool {
-    match monotypes.get(monotype) {
-        Monotype::Data(data) => product_fields(monotypes, data).is_some(),
-        _ => false,
+fn option_fields(monotypes: &Monotypes, data: &DataType) -> Option<(usize, Vec<MonotypeId>)> {
+    let constructors = monotypes.known_constructors(data)?;
+    if constructors.len() < 2 || constructors.iter().any(|constructor| constructor.refuted) {
+        return None;
     }
+    let holding = constructors.iter().enumerate();
+    let mut holding = holding.filter(|(_, constructor)| !constructor.fields.is_empty());
+    let (index, constructor) = holding.next()?;
+    let fits = holding.next().is_none() && constructor.fields.len() <= PRODUCT_LABELS.len();
+    fits.then(|| (index, constructor.fields.clone()))
 }
 
 impl Layouts {
+    fn new(monotypes: &Monotypes) -> Layouts {
+        let mut unfoldings = FxHashMap::default();
+        for id in monotypes.ids() {
+            let Monotype::Recursive(data) = monotypes.get(id) else { continue };
+            let Some(unfolding) = monotypes.unfolded(data) else { continue };
+            if matches!(monotypes.get(unfolding), Monotype::Record(_)) {
+                unfoldings.insert(id, unfolding);
+                unfoldings.insert(unfolding, unfolding);
+            }
+        }
+        Layouts { known: FxHashMap::default(), visiting: FxHashSet::default(), unfoldings }
+    }
+
     fn layout(
         &mut self,
         monotypes: &Monotypes,
@@ -308,37 +356,59 @@ impl Layouts {
         }
         let layout = if let Some(shape) = shapes.get(&monotype) {
             let objects = vec![shape.object];
-            Layout { width: 1, fields: vec![], paths: vec![vec![]], objects }
-        } else if let Some(record) = fields_of(monotypes, monotype) {
-            if !self.visiting.insert(monotype) {
-                return Rc::new(Layout::default());
-            }
-            let mut fields = vec![];
-            let mut width = 0;
-            let mut paths = vec![];
-            let mut objects = vec![];
-            for field in record.iter() {
-                let inner = self.layout(monotypes, shapes, field.monotype);
-                for path in &inner.paths {
-                    let mut labels = vec![field.label.clone()];
-                    labels.extend(path.iter().cloned());
-                    paths.push(labels);
-                }
-                objects.extend(inner.objects.iter().copied());
-                if inner.width > 0 {
-                    let label = field.label.clone();
-                    let (monotype, start) = (field.monotype, width);
-                    fields.push(FieldSlots { label, monotype, start, width: inner.width });
-                    width += inner.width;
-                }
-            }
-            self.visiting.remove(&monotype);
-            Layout { width, fields, paths, objects }
+            let (paths, knots, maps) = (vec![vec![]], vec![None], vec![monotype]);
+            Layout { width: 1, fields: vec![], paths, objects, knots, maps }
+        } else if let Some(&unfolding) = self.unfoldings.get(&monotype) {
+            let Some(fields) = fields_of(monotypes, unfolding) else {
+                unreachable!("invariant violated: an unfolding that is no record")
+            };
+            let mut layout = self.fields(monotypes, shapes, unfolding, &fields);
+            layout.knots = (0..layout.width).map(|slot| Some(Knot { unfolding, slot })).collect();
+            layout
+        } else if let Some(fields) = fields_of(monotypes, monotype) {
+            self.fields(monotypes, shapes, monotype, &fields)
+        } else if let Monotype::Data(data) = monotypes.get(monotype)
+            && let Some((_, fields)) = option_fields(monotypes, data)
+        {
+            let layout = self.fields(monotypes, shapes, monotype, &labelled(&fields));
+            if layout.is_knotted() { layout } else { Layout::default() }
         } else {
             Layout::default()
         };
         let layout = Rc::new(layout);
         self.known.insert(monotype, Rc::clone(&layout));
+        layout
+    }
+
+    fn fields(
+        &mut self,
+        monotypes: &Monotypes,
+        shapes: &FxHashMap<MonotypeId, MapShape>,
+        monotype: MonotypeId,
+        record: &[RecordField],
+    ) -> Layout {
+        if !self.visiting.insert(monotype) {
+            return Layout::default();
+        }
+        let mut layout = Layout::default();
+        for field in record {
+            let inner = self.layout(monotypes, shapes, field.monotype);
+            for path in &inner.paths {
+                let mut labels = vec![field.label.clone()];
+                labels.extend(path.iter().cloned());
+                layout.paths.push(labels);
+            }
+            layout.objects.extend(inner.objects.iter().copied());
+            layout.knots.extend(inner.knots.iter().copied());
+            layout.maps.extend(inner.maps.iter().copied());
+            if inner.width > 0 {
+                let label = field.label.clone();
+                let (monotype, start) = (field.monotype, layout.width);
+                layout.fields.push(FieldSlots { label, monotype, start, width: inner.width });
+                layout.width += inner.width;
+            }
+        }
+        self.visiting.remove(&monotype);
         layout
     }
 }
@@ -410,7 +480,7 @@ struct Webs<'p> {
     monotypes: &'p Monotypes,
     operations: &'p FxHashMap<FunctionId, MapOperation>,
     shapes: &'p FxHashMap<MonotypeId, MapShape>,
-    readers: &'p FxHashSet<LocalId>,
+    readers: &'p Readers,
     layouts: Layouts,
     parents: Vec<Node>,
     /// Whether the node must be a tree: it is made or used in a way only the tree does.
@@ -441,6 +511,10 @@ struct Webs<'p> {
     /// The seeds of folds that closures read off maps they close over ([`Decided::copies`]).
     copies: FxHashSet<*const Expression>,
     record_seeds: Vec<(*const Expression, Slots)>,
+    knots: FxHashMap<Knot, Node>,
+    built_anew: FxHashSet<FunctionId>,
+    tying: bool,
+    handing: Vec<(Node, MonotypeId)>,
 }
 
 /// Which calls are taken to hand on no trees, as if each called the variant of its function
@@ -515,6 +589,8 @@ struct Decided {
     sites: Vec<CallSite>,
     /// The seeds of folds that a closure reads off a map it closes over, which the fold copies.
     copies: FxHashSet<*const Expression>,
+    knots: FxHashMap<Knot, Node>,
+    built_anew: FxHashSet<FunctionId>,
 }
 
 impl Decided {
@@ -555,7 +631,7 @@ impl<'p> Webs<'p> {
         monotypes: &'p Monotypes,
         operations: &'p FxHashMap<FunctionId, MapOperation>,
         shapes: &'p FxHashMap<MonotypeId, MapShape>,
-        readers: &'p FxHashSet<LocalId>,
+        readers: &'p Readers,
     ) -> Webs<'p> {
         Webs {
             program,
@@ -563,7 +639,7 @@ impl<'p> Webs<'p> {
             operations,
             shapes,
             readers,
-            layouts: Layouts::default(),
+            layouts: Layouts::new(monotypes),
             parents: vec![],
             tree: vec![],
             objects: vec![],
@@ -582,6 +658,10 @@ impl<'p> Webs<'p> {
             could_take: vec![],
             copies: FxHashSet::default(),
             record_seeds: vec![],
+            knots: FxHashMap::default(),
+            built_anew: FxHashSet::default(),
+            tying: true,
+            handing: vec![],
         }
     }
 
@@ -608,12 +688,72 @@ impl<'p> Webs<'p> {
 
     fn fresh_slots(&mut self, monotype: MonotypeId, tree: bool) -> Slots {
         let layout = self.layout(monotype);
-        let slots = layout.objects.iter().map(|&object| {
+        let slots = (0..layout.width).map(|slot| {
             let node = self.fresh(tree);
-            self.objects[node] = object;
+            self.objects[node] = layout.objects[slot];
+            if let Some(knot) = layout.knots[slot] {
+                self.tie(knot, node);
+            }
+            self.note_handing(node, layout.maps[slot]);
             node
         });
         slots.collect()
+    }
+
+    fn tie(&mut self, knot: Knot, node: Node) {
+        if !self.tying {
+            return;
+        }
+        match self.knots.get(&knot) {
+            Some(&web) => {
+                self.join(web, node);
+            }
+            None => {
+                self.knots.insert(knot, node);
+            }
+        }
+    }
+
+    fn note_handing(&mut self, node: Node, map: MonotypeId) {
+        if self.tying && self.is_map(map) && self.holds_knotted_values(map) {
+            self.handing.push((node, map));
+        }
+    }
+
+    fn tie_slots(&mut self, monotype: MonotypeId, slots: &[Node]) {
+        let layout = self.layout(monotype);
+        for (&node, knot) in slots.iter().zip(&layout.knots) {
+            if let Some(knot) = *knot {
+                self.tie(knot, node);
+            }
+        }
+    }
+
+    fn force_knotted_trees(&mut self, monotype: MonotypeId, slots: &[Node]) {
+        let layout = self.layout(monotype);
+        for (slot, &node) in slots.iter().enumerate() {
+            let map = layout.maps[slot];
+            if layout.knots[slot].is_some() || self.holds_knotted_values(map) {
+                self.force_tree(node);
+            }
+        }
+    }
+
+    fn knotted_alike(&mut self, left: MonotypeId, right: MonotypeId) -> bool {
+        let (left, right) = (self.layout(left), self.layout(right));
+        left.width > 0 && left.is_knotted() && left.knots == right.knots
+    }
+
+    fn holding_constructor(&mut self, monotype: MonotypeId) -> Option<usize> {
+        if self.is_map(monotype) {
+            return None;
+        }
+        let Monotype::Data(data) = self.monotypes.get(monotype) else { return None };
+        if product_fields(self.monotypes, data).is_some() {
+            return Some(0);
+        }
+        let (holding, _) = option_fields(self.monotypes, data)?;
+        self.holds_maps(monotype).then_some(holding)
     }
 
     fn fresh_object(&mut self) -> Node {
@@ -712,11 +852,23 @@ impl<'p> Webs<'p> {
         let program = self.program;
         for (index, function) in program.functions.iter().enumerate() {
             let id = FunctionId(index as u32);
+            if function.parameters.is_empty()
+                && self.layout(function.result).is_knotted()
+                && is_built_anew(self.operations, &function.body)
+            {
+                self.built_anew.insert(id);
+            }
+        }
+        let called = called_around_operations(program, self.operations);
+        for (index, function) in program.functions.iter().enumerate() {
+            let id = FunctionId(index as u32);
             if self.operations.contains_key(&id) {
                 continue;
             }
+            self.tying = called[index];
             self.function(id, function);
         }
+        self.tying = true;
         let seeds = std::mem::take(&mut self.record_seeds);
         for (seed, slots) in seeds {
             if self.copies.contains(&seed) {
@@ -736,7 +888,7 @@ impl<'p> Webs<'p> {
             let body = self.value(&function.body);
             let result = self.result(id);
             self.join_slots(&body, &result);
-            if function.parameters.is_empty() {
+            if function.parameters.is_empty() && !self.built_anew.contains(&id) {
                 // A constant is one value that every use shares.
                 self.force_trees(&result);
             }
@@ -793,6 +945,7 @@ impl<'p> Webs<'p> {
     /// The slots of the value of an expression whose type has some.
     fn value(&mut self, expression: &'p Expression) -> Slots {
         let slots = self.value_unrecorded(expression);
+        self.tie_slots(expression.monotype, &slots);
         self.expressions.insert(std::ptr::from_ref(expression), slots.clone());
         slots
     }
@@ -803,12 +956,15 @@ impl<'p> Webs<'p> {
             ExpressionKind::Function(id) => match self.operations.get(id) {
                 Some(MapOperation::Empty) if self.is_map(expression.monotype) => {
                     let node = self.fresh(false);
+                    self.note_handing(node, expression.monotype);
                     self.calls.push((*id, node));
                     vec![node]
                 }
                 _ => {
                     let function = self.program.function(*id);
-                    if function.parameters.is_empty() {
+                    if self.built_anew.contains(id) {
+                        self.fresh_slots(expression.monotype, false)
+                    } else if function.parameters.is_empty() {
                         self.result(*id)
                     } else {
                         self.fresh_slots(expression.monotype, true)
@@ -817,7 +973,11 @@ impl<'p> Webs<'p> {
             },
             ExpressionKind::Apply { function, arguments } => {
                 if let Some(operation) = self.operation(function, arguments) {
-                    return vec![self.operation_value(expression, function, operation, arguments)];
+                    let node = self.operation_value(expression, function, operation, arguments);
+                    if self.is_map(expression.monotype) {
+                        return vec![node];
+                    }
+                    return self.fresh_slots(expression.monotype, false);
                 }
                 if let Some(id) = self.called(function, arguments.len()) {
                     self.arguments(expression, id, arguments);
@@ -852,8 +1012,10 @@ impl<'p> Webs<'p> {
                 }
                 joined.unwrap_or_else(|| self.fresh_slots(expression.monotype, true))
             }
-            ExpressionKind::Foreign { foreign, arguments } if is_fold_left(foreign, arguments) => {
-                self.fold(expression, arguments)
+            ExpressionKind::Foreign { foreign, arguments }
+                if let Some(accumulator) = self.fold_accumulator(foreign, arguments) =>
+            {
+                self.fold(expression, arguments, accumulator)
             }
             ExpressionKind::Foreign { foreign, arguments }
                 if handed_back(foreign, arguments, expression.monotype).is_some() =>
@@ -880,10 +1042,20 @@ impl<'p> Webs<'p> {
                 let fields = fields.iter().map(|(label, value)| (label.as_str(), value));
                 self.record(expression, fields)
             }
-            ExpressionKind::Construct { arguments, .. }
-                if is_product(self.monotypes, expression.monotype) =>
+            ExpressionKind::Construct { constructor, arguments, .. }
+                if let Some(holding) = self.holding_constructor(expression.monotype) =>
             {
-                self.record(expression, PRODUCT_LABELS.iter().copied().zip(arguments))
+                if *constructor == holding {
+                    self.record(expression, PRODUCT_LABELS.iter().copied().zip(arguments))
+                } else {
+                    arguments.iter().for_each(|argument| self.expression(argument));
+                    self.fresh_slots(expression.monotype, false)
+                }
+            }
+            ExpressionKind::Coerce(inner)
+                if self.knotted_alike(inner.monotype, expression.monotype) =>
+            {
+                self.value(inner)
             }
             ExpressionKind::Access { record, label } => {
                 let read = self.field_of(record, label);
@@ -993,16 +1165,28 @@ impl<'p> Webs<'p> {
         let map = operation.map_position();
         let made = map.map_or(call.monotype, |position| arguments[position].monotype);
         let shaped = self.is_map(made);
+        let knotted = shaped && self.holds_knotted_values(made);
         for (position, argument) in arguments.iter().enumerate() {
             let taken_away = operation == MapOperation::Difference && position == 1;
-            if !shaped || (Some(position) != map && !taken_away) {
-                self.expression(argument);
+            if shaped && (Some(position) == map || taken_away) {
+                continue;
+            }
+            match entry_argument(operation, position).filter(|_| knotted) {
+                Some(Entry::Value) => {
+                    self.value(argument);
+                }
+                Some(Entry::Change) => self.change(argument),
+                None => self.expression(argument),
             }
         }
         if !shaped {
             return self.fresh(true);
         }
-        let Some(position) = map else { return self.fresh(false) };
+        let Some(position) = map else {
+            let node = self.fresh(false);
+            self.note_handing(node, made);
+            return node;
+        };
         let node = self.value(&arguments[position])[0];
         self.operated.push(node);
         if operation.reads_order() {
@@ -1016,6 +1200,30 @@ impl<'p> Webs<'p> {
             self.soft(removed, vec![node], Flow::Seed, other);
         }
         node
+    }
+
+    fn holds_knotted_values(&mut self, map: MonotypeId) -> bool {
+        let value = self.shapes[&map].value;
+        let layout = self.layout(value);
+        layout.width > 0 && layout.is_knotted()
+    }
+
+    fn change(&mut self, change: &'p Expression) {
+        let ExpressionKind::Lambda { parameters, body } = &change.kind else {
+            self.expression(change);
+            return;
+        };
+        for parameter in parameters {
+            if self.holds_maps(parameter.monotype) {
+                let slots = self.local(parameter.id, parameter.monotype);
+                self.require_linear(&slots, parameter, Scope::Expression(body));
+            }
+        }
+        if self.holds_maps(body.monotype) {
+            self.value(body);
+        } else {
+            self.expression(body);
+        }
     }
 
     fn object_operation_node(
@@ -1089,24 +1297,67 @@ impl<'p> Webs<'p> {
         self.sites.push(CallSite { call, callee: id, arguments: passed, handed });
     }
 
+    fn fold_accumulator(&self, foreign: &Foreign, arguments: &[Expression]) -> Option<usize> {
+        let Foreign::Call { boundary, .. } = foreign else { return None };
+        let accumulator = match boundary.iteration? {
+            Iteration::FoldLeft => 0,
+            Iteration::FoldRight => 1,
+            _ => return None,
+        };
+        let [callback, seed, _] = arguments else { return None };
+        let parameters = match &callback.kind {
+            ExpressionKind::Lambda { parameters, .. } => parameters,
+            ExpressionKind::Function(id) if !self.operations.contains_key(id) => {
+                let callee = self.program.function(*id);
+                if callee.result != seed.monotype {
+                    return None;
+                }
+                &callee.parameters
+            }
+            _ => return None,
+        };
+        let fits = parameters.len() == 2 && parameters[accumulator].monotype == seed.monotype;
+        fits.then_some(accumulator)
+    }
+
     /// `foldl (\accumulator element -> ...) seed array`, whose accumulator holds maps.
-    fn fold(&mut self, expression: &'p Expression, arguments: &'p [Expression]) -> Slots {
+    fn fold(
+        &mut self,
+        expression: &'p Expression,
+        arguments: &'p [Expression],
+        accumulator: usize,
+    ) -> Slots {
         let [callback, seed, array] = arguments else { unreachable!() };
-        let ExpressionKind::Lambda { parameters, body } = &callback.kind else { unreachable!() };
         let fold = self.fresh_slots(expression.monotype, false);
         let seeded = self.value(seed);
         if !self.is_map(seed.monotype) {
             self.record_seeds.push((std::ptr::from_ref(seed), seeded.clone()));
         }
         self.soft(seeded, fold.clone(), Flow::Seed, seed);
-        let accumulator = self.local(parameters[0].id, parameters[0].monotype);
-        self.join_slots(&accumulator, &fold);
-        self.require_linear(&accumulator, &parameters[0], Scope::Expression(body));
-        if self.holds_maps(parameters[1].monotype) {
-            let element = self.local(parameters[1].id, parameters[1].monotype);
+        let (parameters, stepped) = match &callback.kind {
+            ExpressionKind::Lambda { parameters, body } => {
+                let parameter = &parameters[accumulator];
+                let accumulated = self.local(parameter.id, parameter.monotype);
+                self.join_slots(&accumulated, &fold);
+                self.require_linear(&accumulated, parameter, Scope::Expression(body));
+                (parameters, self.value(body))
+            }
+            ExpressionKind::Function(id) => {
+                let parameters = &self.program.function(*id).parameters;
+                let parameter = &parameters[accumulator];
+                let accumulated = self.local(parameter.id, parameter.monotype);
+                self.join_slots(&accumulated, &fold);
+                (parameters, self.result(*id))
+            }
+            _ => {
+                unreachable!("invariant violated: a fold's callback is neither lambda nor function")
+            }
+        };
+        let element = &parameters[1 - accumulator];
+        if self.holds_maps(element.monotype) {
+            let element = self.local(element.id, element.monotype);
             self.force_trees(&element);
         }
-        let stepped = self.value(body);
         self.join_slots(&stepped, &fold);
         self.expression(array);
         fold
@@ -1181,15 +1432,25 @@ impl<'p> Webs<'p> {
                     None => self.force_trees(&bound),
                 }
             }
-            PatternKind::Named { local, pattern } => {
-                if let Some(slots) = slots {
-                    self.force_trees(slots);
+            PatternKind::Named { local, pattern: inner } => {
+                let binds_maps = self.binds_maps(inner);
+                match slots {
+                    Some(slots) if !binds_maps && self.holds_maps(local.monotype) => {
+                        let bound = self.local(local.id, local.monotype);
+                        self.join_slots(&bound, slots);
+                        self.require_linear(&bound, local, scope);
+                    }
+                    _ => {
+                        if let Some(slots) = slots {
+                            self.force_trees(slots);
+                        }
+                        if self.holds_maps(local.monotype) {
+                            let bound = self.local(local.id, local.monotype);
+                            self.force_trees(&bound);
+                        }
+                    }
                 }
-                if self.holds_maps(local.monotype) {
-                    let bound = self.local(local.id, local.monotype);
-                    self.force_trees(&bound);
-                }
-                self.pattern(pattern, None, scope);
+                self.pattern(inner, None, scope);
             }
             PatternKind::Record(fields) => {
                 let layout = self.layout(pattern.monotype);
@@ -1201,9 +1462,13 @@ impl<'p> Webs<'p> {
                     self.pattern(field_pattern, field.as_deref(), scope);
                 }
             }
-            PatternKind::Constructor { arguments, .. }
-                if slots.is_some() && is_product(self.monotypes, pattern.monotype) =>
+            PatternKind::Constructor { constructor, arguments, .. }
+                if slots.is_some()
+                    && let Some(holding) = self.holding_constructor(pattern.monotype) =>
             {
+                if *constructor != holding {
+                    return;
+                }
                 let layout = self.layout(pattern.monotype);
                 for (label, argument) in PRODUCT_LABELS.iter().zip(arguments) {
                     let field = slots.zip(layout.field(label)).and_then(|(slots, field)| {
@@ -1223,6 +1488,12 @@ impl<'p> Webs<'p> {
         }
     }
 
+    fn binds_maps(&mut self, pattern: &Pattern) -> bool {
+        let mut locals = vec![];
+        pattern_locals(pattern, &mut locals);
+        locals.into_iter().any(|local| self.holds_maps(local.monotype))
+    }
+
     /// The slots of a value of type `monotype` that a pattern takes apart, when the pattern has
     /// that type; a pattern of another type, on a newtype the program sees through, makes the
     /// value's maps trees.
@@ -1233,7 +1504,7 @@ impl<'p> Webs<'p> {
         monotype: MonotypeId,
     ) -> Option<Slots> {
         let slots = slots?;
-        if pattern.monotype == monotype {
+        if pattern.monotype == monotype || self.knotted_alike(pattern.monotype, monotype) {
             return Some(slots.to_vec());
         }
         self.force_trees(slots);
@@ -1245,6 +1516,7 @@ impl<'p> Webs<'p> {
         if self.holds_maps(expression.monotype) {
             let slots = self.value(expression);
             self.force_object_trees(&slots);
+            self.force_knotted_trees(expression.monotype, &slots);
             self.escapes.push((slots, std::ptr::from_ref(expression)));
             return;
         }
@@ -1477,6 +1749,21 @@ impl<'p> Webs<'p> {
         };
         loop {
             let mut changed = false;
+            for &(node, map) in &self.handing {
+                if !tree[root_of(&mut self.parents, node)] {
+                    continue;
+                }
+                let value = self.shapes[&map].value;
+                let layout = self.layouts.layout(self.monotypes, self.shapes, value);
+                for knot in layout.knots.iter().flatten() {
+                    let Some(&web) = self.knots.get(knot) else { continue };
+                    let web = root_of(&mut self.parents, web);
+                    if !tree[web] {
+                        tree[web] = true;
+                        changed = true;
+                    }
+                }
+            }
             for edge in &self.soft {
                 let passes_trees = match edge.flow {
                     Flow::Argument => true,
@@ -1659,6 +1946,8 @@ impl<'p> Webs<'p> {
             calls: self.calls,
             sites: self.sites,
             copies: self.copies,
+            knots: self.knots,
+            built_anew: self.built_anew,
         }
     }
 }
@@ -1757,6 +2046,59 @@ fn seeds(call: &Expression, argument: &Expression) -> bool {
     }
 }
 
+fn called_around_operations(
+    program: &Program,
+    operations: &FxHashMap<FunctionId, MapOperation>,
+) -> Vec<bool> {
+    let mut called = vec![false; program.functions.len()];
+    let mut pending = vec![program.entry];
+    while let Some(id) = pending.pop() {
+        if std::mem::replace(&mut called[id.0 as usize], true) || operations.contains_key(&id) {
+            continue;
+        }
+        visit(&program.function(id).body, &mut |expression| {
+            if let ExpressionKind::Function(callee) = expression.kind
+                && !called[callee.0 as usize]
+            {
+                pending.push(callee);
+            }
+        });
+    }
+    called
+}
+
+fn is_built_anew(operations: &FxHashMap<FunctionId, MapOperation>, value: &Expression) -> bool {
+    match &value.kind {
+        ExpressionKind::Literal(_) | ExpressionKind::Unit => true,
+        ExpressionKind::Record(fields) => {
+            fields.iter().all(|(_, field)| is_built_anew(operations, field))
+        }
+        ExpressionKind::Construct { arguments, .. } => {
+            arguments.iter().all(|argument| is_built_anew(operations, argument))
+        }
+        ExpressionKind::Coerce(inner) => is_built_anew(operations, inner),
+        ExpressionKind::Function(id) => operations.get(id) == Some(&MapOperation::Empty),
+        _ => false,
+    }
+}
+
+enum Entry {
+    Value,
+    Change,
+}
+
+fn entry_argument(operation: MapOperation, position: usize) -> Option<Entry> {
+    match (operation, position) {
+        (MapOperation::Singleton | MapOperation::Insert, 1) | (MapOperation::InsertWith, 2) => {
+            Some(Entry::Value)
+        }
+        (MapOperation::InsertWith | MapOperation::Alter | MapOperation::Update, 0) => {
+            Some(Entry::Change)
+        }
+        _ => None,
+    }
+}
+
 fn alternative_bodies(alternatives: &[Alternative]) -> Vec<&Expression> {
     let mut bodies = vec![];
     for alternative in alternatives {
@@ -1786,14 +2128,26 @@ fn map_operation(
     Some(operation)
 }
 
+struct Readers {
+    parameters: FxHashSet<LocalId>,
+    handing: FxHashSet<MonotypeId>,
+}
+
 /// The map parameters that their functions only read, through map operations that read and
 /// other such parameters, so that passing a map to one is a read.
 fn readers(
     program: &Program,
+    monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
-) -> FxHashSet<LocalId> {
-    let mut readers = FxHashSet::default();
+) -> Readers {
+    let mut layouts = Layouts::new(monotypes);
+    let handing = shapes.iter().filter(|(_, shape)| {
+        let layout = layouts.layout(monotypes, shapes, shape.value);
+        layout.width > 0 && layout.is_knotted()
+    });
+    let handing = handing.map(|(&map, _)| map).collect();
+    let mut readers = Readers { parameters: FxHashSet::default(), handing };
     loop {
         let mut found = vec![];
         for (index, function) in program.functions.iter().enumerate() {
@@ -1801,7 +2155,9 @@ fn readers(
                 continue;
             }
             for parameter in &function.parameters {
-                if !shapes.contains_key(&parameter.monotype) || readers.contains(&parameter.id) {
+                if !shapes.contains_key(&parameter.monotype)
+                    || readers.parameters.contains(&parameter.id)
+                {
                     continue;
                 }
                 let readers = &readers;
@@ -1813,9 +2169,217 @@ fn readers(
             }
         }
         if found.is_empty() {
-            return readers;
+            break;
         }
-        readers.extend(found);
+        readers.parameters.extend(found);
+    }
+    let knotted = knot_readers(program, monotypes, operations, shapes, &mut layouts, &readers);
+    readers.parameters.extend(knotted);
+    readers
+}
+
+fn knot_readers(
+    program: &Program,
+    monotypes: &Monotypes,
+    operations: &FxHashMap<FunctionId, MapOperation>,
+    shapes: &FxHashMap<MonotypeId, MapShape>,
+    layouts: &mut Layouts,
+    readers: &Readers,
+) -> FxHashSet<LocalId> {
+    let mut candidates = vec![];
+    for (index, function) in program.functions.iter().enumerate() {
+        if operations.contains_key(&FunctionId(index as u32))
+            || layouts.layout(monotypes, shapes, function.result).width > 0
+        {
+            continue;
+        }
+        for parameter in &function.parameters {
+            let layout = layouts.layout(monotypes, shapes, parameter.monotype);
+            if layout.width > 0 && layout.is_knotted() {
+                candidates.push((index, parameter.id));
+            }
+        }
+    }
+    let mut assumed: FxHashSet<LocalId> = candidates.iter().map(|&(_, id)| id).collect();
+    loop {
+        let failing = candidates.iter().filter(|&&(index, parameter)| {
+            let mut reading = Reading {
+                program,
+                monotypes,
+                operations,
+                shapes,
+                layouts: &mut *layouts,
+                readers,
+                assumed: &assumed,
+                derived: FxHashSet::from_iter([parameter]),
+            };
+            !reading.only_reads(&program.functions[index].body)
+        });
+        let failing: Vec<LocalId> = failing.map(|&(_, parameter)| parameter).collect();
+        if failing.is_empty() {
+            return assumed;
+        }
+        for parameter in failing {
+            assumed.remove(&parameter);
+        }
+        candidates.retain(|(_, parameter)| assumed.contains(parameter));
+    }
+}
+
+struct Reading<'a> {
+    program: &'a Program,
+    monotypes: &'a Monotypes,
+    operations: &'a FxHashMap<FunctionId, MapOperation>,
+    shapes: &'a FxHashMap<MonotypeId, MapShape>,
+    layouts: &'a mut Layouts,
+    readers: &'a Readers,
+    assumed: &'a FxHashSet<LocalId>,
+    derived: FxHashSet<LocalId>,
+}
+
+impl Reading<'_> {
+    fn holds_maps(&mut self, monotype: MonotypeId) -> bool {
+        self.layouts.layout(self.monotypes, self.shapes, monotype).width > 0
+    }
+
+    fn is_derived(&self, expression: &Expression) -> bool {
+        match &expression.kind {
+            ExpressionKind::Local(id) => self.derived.contains(id),
+            ExpressionKind::Access { record: inner, .. } | ExpressionKind::Coerce(inner) => {
+                self.is_derived(inner)
+            }
+            ExpressionKind::Apply { function, arguments } => {
+                map_operation(self.operations, function, arguments).is_some_and(|operation| {
+                    operation.reads_entries()
+                        && operation
+                            .map_position()
+                            .is_some_and(|position| self.is_derived(&arguments[position]))
+                })
+            }
+            _ => false,
+        }
+    }
+
+    fn reads_off(&mut self, pattern: &Pattern) {
+        let mut locals = vec![];
+        pattern_locals(pattern, &mut locals);
+        for local in locals {
+            if self.holds_maps(local.monotype) {
+                self.derived.insert(local.id);
+            }
+        }
+    }
+
+    fn only_reads(&mut self, expression: &Expression) -> bool {
+        if self.is_derived(expression) {
+            return !self.holds_maps(expression.monotype);
+        }
+        match &expression.kind {
+            ExpressionKind::Case { scrutinees, alternatives } => {
+                for (position, scrutinee) in scrutinees.iter().enumerate() {
+                    if self.is_derived(scrutinee) {
+                        for alternative in alternatives {
+                            self.reads_off(&alternative.patterns[position]);
+                        }
+                    } else if !self.only_reads(scrutinee) {
+                        return false;
+                    }
+                }
+                alternatives.iter().all(|alternative| self.guarded(&alternative.body))
+            }
+            ExpressionKind::Let { bindings, body } => {
+                for binding in bindings {
+                    if self.is_derived(&binding.value) {
+                        self.derived.insert(binding.local.id);
+                    } else if !self.only_reads(&binding.value) {
+                        return false;
+                    }
+                }
+                self.only_reads(body)
+            }
+            ExpressionKind::Apply { function, arguments } => {
+                if let Some(operation) = map_operation(self.operations, function, arguments) {
+                    let map = operation.map_position();
+                    return arguments.iter().enumerate().all(|(position, argument)| {
+                        if Some(position) == map && self.is_derived(argument) {
+                            operation.reads()
+                        } else {
+                            self.only_reads(argument)
+                        }
+                    });
+                }
+                if let ExpressionKind::Function(id) = function.kind
+                    && let parameters = &self.program.function(id).parameters
+                    && parameters.len() == arguments.len()
+                {
+                    return arguments.iter().zip(parameters).all(|(argument, parameter)| {
+                        if self.is_derived(argument) {
+                            self.assumed.contains(&parameter.id)
+                                || self.readers.parameters.contains(&parameter.id)
+                        } else {
+                            self.only_reads(argument)
+                        }
+                    });
+                }
+                self.only_reads(function)
+                    && arguments.iter().all(|argument| self.only_reads(argument))
+            }
+            ExpressionKind::Lambda { body, .. } => !self.mentions_derived(body),
+            _ => {
+                let mut children = vec![];
+                for_each_child(expression, &mut |child| children.push(child));
+                children.into_iter().all(|child| self.only_reads(child))
+            }
+        }
+    }
+
+    fn guarded(&mut self, guarded: &Guarded) -> bool {
+        match guarded {
+            Guarded::Unconditional(body) => self.only_reads(body),
+            Guarded::Guards(branches) => branches.iter().all(|branch| {
+                let guards = branch.guards.iter().all(|guard| match guard {
+                    Guard::Boolean(condition) => self.only_reads(condition),
+                    Guard::Pattern { pattern, value } => {
+                        if self.is_derived(value) {
+                            self.reads_off(pattern);
+                            true
+                        } else {
+                            self.only_reads(value)
+                        }
+                    }
+                });
+                guards && self.only_reads(&branch.body)
+            }),
+        }
+    }
+
+    fn mentions_derived(&self, expression: &Expression) -> bool {
+        let mut mentions = false;
+        visit(expression, &mut |inner| {
+            if let ExpressionKind::Local(id) = inner.kind {
+                mentions |= self.derived.contains(&id);
+            }
+        });
+        mentions
+    }
+}
+
+fn pattern_locals<'p>(pattern: &'p Pattern, locals: &mut Vec<&'p Local>) {
+    match &pattern.kind {
+        PatternKind::Variable(local) => locals.push(local),
+        PatternKind::Named { local, pattern } => {
+            locals.push(local);
+            pattern_locals(pattern, locals);
+        }
+        PatternKind::Record(fields) => {
+            fields.iter().for_each(|(_, pattern)| pattern_locals(pattern, locals));
+        }
+        PatternKind::Array(patterns)
+        | PatternKind::Constructor { arguments: patterns, .. }
+        | PatternKind::Closure { captures: patterns, .. } => {
+            patterns.iter().for_each(|pattern| pattern_locals(pattern, locals));
+        }
+        PatternKind::Wildcard | PatternKind::Literal(_) => {}
     }
 }
 
@@ -1824,7 +2388,7 @@ fn readers(
 fn read_by(
     program: &Program,
     operations: &FxHashMap<FunctionId, MapOperation>,
-    readers: &FxHashSet<LocalId>,
+    readers: &Readers,
     call: &Expression,
     argument: &Expression,
 ) -> bool {
@@ -1839,14 +2403,17 @@ fn read_by(
     let position = arguments.iter().position(|other| std::ptr::eq(other, argument));
     let Some(position) = position else { return false };
     if let Some(operation) = map_operation(operations, function, arguments) {
+        let hands_out = operation.reads_entries() && readers.handing.contains(&argument.monotype);
         return match operation {
             MapOperation::Difference => position == 1,
-            operation => operation.reads() && operation.map_position() == Some(position),
+            operation => {
+                operation.reads() && operation.map_position() == Some(position) && !hands_out
+            }
         };
     }
     let ExpressionKind::Function(id) = function.kind else { return false };
     let parameters = &program.function(id).parameters;
-    parameters.len() == arguments.len() && readers.contains(&parameters[position].id)
+    parameters.len() == arguments.len() && readers.parameters.contains(&parameters[position].id)
 }
 
 /// What a call of a foreign hands back of its arguments, as a value of type `result`: its
@@ -1887,7 +2454,7 @@ fn runs_callback_now(call: &Expression, callback: &Expression) -> bool {
 struct Reads<'o> {
     program: &'o Program,
     operations: &'o FxHashMap<FunctionId, MapOperation>,
-    readers: &'o FxHashSet<LocalId>,
+    readers: &'o Readers,
     /// Which types hold maps, where a closure that only reads a local peeks at it. A parameter
     /// that such a closure reads is no reader: the closure may outlive the call and read the map
     /// after its caller changed it.
@@ -1946,7 +2513,7 @@ impl Shapes for Reads<'_> {
 struct Ordering<'o> {
     program: &'o Program,
     operations: &'o FxHashMap<FunctionId, MapOperation>,
-    readers: &'o FxHashSet<LocalId>,
+    readers: &'o Readers,
     to_tree: &'o FxHashSet<*const Expression>,
     holds: &'o mut dyn FnMut(MonotypeId) -> bool,
 }

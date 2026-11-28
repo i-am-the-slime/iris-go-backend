@@ -1,0 +1,4 @@
+-- two words added to one trie each make a version of their own
+[2,2,5,4,4,5]
+-- the trie they share still holds one word
+2

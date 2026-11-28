@@ -325,6 +325,19 @@ impl Monotypes {
         &self.interned[id.0 as usize]
     }
 
+    pub fn unfolded(&self, data: &DataType) -> Option<MonotypeId> {
+        self.unfolded.get(data).copied()
+    }
+
+    pub fn redefine(&mut self, id: MonotypeId, monotype: Monotype) {
+        let old = std::mem::replace(&mut self.interned[id.0 as usize], monotype.clone());
+        if self.lookup.get(&old) == Some(&id) {
+            self.lookup.remove(&old);
+        }
+        self.lookup.entry(monotype).or_insert(id);
+        self.collapsed.remove(&id);
+    }
+
     /// Whether a record holds a rank-N value, one field per instantiation,
     /// rather than a PureScript record.
     pub fn is_instantiated_record(&self, id: MonotypeId) -> bool {

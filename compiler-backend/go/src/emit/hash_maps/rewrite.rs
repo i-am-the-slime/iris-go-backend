@@ -9,7 +9,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
 use super::{
-    Conversion, Decided, Layouts, MapShape, PRODUCT_LABELS, Representation, fields_of, is_fold_left,
+    Conversion, Decided, Knot, Layouts, MapShape, PRODUCT_LABELS, Representation, fields_of,
+    is_fold_left,
 };
 use crate::foreign::{Foreign, Iteration, Operator};
 use crate::maps::{HashMapOperation, MapOperation};
@@ -56,6 +57,7 @@ impl<'r> Rewrite<'r> {
         let next_local = crate::emit::reuse::first_unused_local(program);
         let tree_operation = operations.iter().find(|&(_, operation)| !operation.reads_objects());
         let origin = tree_operation.and_then(|(&id, _)| program.function(id).origin);
+        let layouts = Layouts::new(monotypes);
         Rewrite {
             program,
             monotypes,
@@ -65,7 +67,7 @@ impl<'r> Rewrite<'r> {
             next_local,
             conversions: FxHashMap::default(),
             builders: FxHashMap::default(),
-            layouts: Layouts::default(),
+            layouts,
             retyped: FxHashMap::default(),
             origin,
         }
@@ -90,6 +92,7 @@ impl<'r> Rewrite<'r> {
     }
 
     pub(super) fn rewrite(mut self) {
+        self.tie_knots();
         let mut retyped = FxHashSet::default();
         let original = self.program.functions.len();
         for index in 0..original {
@@ -134,6 +137,61 @@ impl<'r> Rewrite<'r> {
         for function in &mut self.program.functions {
             retype_references(&mut function.body, &types);
         }
+        self.build_constants_anew();
+    }
+
+    fn tie_knots(&mut self) {
+        let unfoldings: Vec<MonotypeId> = self.layouts.unfoldings.keys().copied().collect();
+        for &unfolding in &unfoldings {
+            self.layouts.layout(self.monotypes, self.shapes, unfolding);
+        }
+        let tied = self.decided.knots.keys().map(|knot| knot.unfolding);
+        let mut tied: Vec<MonotypeId> = tied.collect();
+        tied.sort();
+        tied.dedup();
+        for unfolding in tied {
+            let layout = self.layouts.layout(self.monotypes, self.shapes, unfolding);
+            let representations = (0..layout.width).map(|slot| {
+                match self.decided.knots.get(&Knot { unfolding, slot }) {
+                    Some(&node) => self.decided.representation(node),
+                    None => Representation::Tree,
+                }
+            });
+            let representations: Vec<Representation> = representations.collect();
+            if !representations.iter().any(|slot| slot.is_native()) {
+                continue;
+            }
+            let Monotype::Record(fields) = self.monotypes.get(unfolding).clone() else {
+                unreachable!("invariant violated: an unfolding that is no record")
+            };
+            let fields = fields.iter().map(|field| match layout.field(&field.label) {
+                Some(slots) => {
+                    let range = slots.start..slots.start + slots.width;
+                    let monotype = self.retype(field.monotype, &representations[range]);
+                    RecordField { label: field.label.clone(), monotype }
+                }
+                None => field.clone(),
+            });
+            let fields: Vec<RecordField> = fields.collect();
+            self.monotypes.redefine(unfolding, Monotype::Record(fields.into()));
+        }
+    }
+
+    fn build_constants_anew(&mut self) {
+        let anew = self.decided.built_anew.iter().filter(|&&id| {
+            self.decided
+                .results
+                .get(&id)
+                .is_some_and(|slots| slots.iter().any(|&node| self.decided.is_native(node)))
+        });
+        let anew = anew.map(|&id| (id, self.program.function(id).body.clone()));
+        let anew: FxHashMap<FunctionId, Expression> = anew.collect();
+        if anew.is_empty() {
+            return;
+        }
+        for function in &mut self.program.functions {
+            build_anew(&mut function.body, &anew);
+        }
     }
 
     fn function_type(&mut self, parameters: &[MonotypeId], result: MonotypeId) -> MonotypeId {
@@ -153,6 +211,11 @@ impl<'r> Rewrite<'r> {
     /// The type of values whose slots are in the representations given.
     fn retype(&mut self, monotype: MonotypeId, representations: &[Representation]) -> MonotypeId {
         if !representations.iter().any(|slot| slot.is_native()) {
+            return monotype;
+        }
+        let layout = self.layouts.layout(self.monotypes, self.shapes, monotype);
+        let knotted = layout.knots.iter().zip(representations);
+        if knotted.into_iter().all(|(knot, slot)| knot.is_some() || !slot.is_native()) {
             return monotype;
         }
         let key = (monotype, representations.to_vec());
@@ -498,6 +561,9 @@ impl<'r> Rewrite<'r> {
                 for (position, scrutinee) in scrutinees.iter().enumerate() {
                     let original = scrutinee_types[position];
                     if scrutinee.monotype == original {
+                        for alternative in alternatives.iter_mut() {
+                            self.retype_bound(&mut alternative.patterns[position]);
+                        }
                         continue;
                     }
                     for alternative in alternatives.iter_mut() {
@@ -541,6 +607,29 @@ impl<'r> Rewrite<'r> {
             monotype = result;
         }
         monotype
+    }
+
+    fn retype_bound(&mut self, pattern: &mut Pattern) {
+        match &mut pattern.kind {
+            PatternKind::Variable(local) => {
+                local.monotype = self.local_type(local.id, local.monotype);
+                pattern.monotype = local.monotype;
+            }
+            PatternKind::Named { local, pattern: inner } => {
+                local.monotype = self.local_type(local.id, local.monotype);
+                pattern.monotype = local.monotype;
+                self.retype_bound(inner);
+            }
+            PatternKind::Record(fields) => {
+                fields.iter_mut().for_each(|(_, field)| self.retype_bound(field));
+            }
+            PatternKind::Array(patterns)
+            | PatternKind::Constructor { arguments: patterns, .. }
+            | PatternKind::Closure { captures: patterns, .. } => {
+                patterns.iter_mut().for_each(|pattern| self.retype_bound(pattern));
+            }
+            PatternKind::Wildcard | PatternKind::Literal(_) => {}
+        }
     }
 
     /// A pattern on a record whose fields' maps are Go maps: the record patterns and the locals
@@ -761,7 +850,20 @@ impl<'r> Rewrite<'r> {
         let key = self.named("key", key, &mut bindings);
         let table = self.named("table", table, &mut bindings);
         let current = hash_map(HashMapOperation::Lookup, vec![key.clone(), table.clone()], maybe);
-        let changed = applied(change, vec![current], maybe);
+        let read = match &change.kind {
+            ExpressionKind::Lambda { parameters, body } => match parameters.as_slice() {
+                [parameter] if read_once(body, parameter.id) => Some(parameter.id),
+                _ => None,
+            },
+            _ => None,
+        };
+        let changed = match (change.kind, read) {
+            (ExpressionKind::Lambda { mut body, .. }, Some(parameter)) => {
+                replace_local(&mut body, parameter, &current);
+                *body
+            }
+            (kind, _) => applied(Expression { kind, ..change }, vec![current], maybe),
+        };
         let stored = self.stored(changed, key, table, hash);
         let_in(bindings, stored)
     }
@@ -805,6 +907,22 @@ impl<'r> Rewrite<'r> {
         hash: MonotypeId,
     ) -> Expression {
         let maybe = maybe_value.monotype;
+        match maybe_value.kind {
+            ExpressionKind::Let { bindings, body } => {
+                let stored = self.stored(*body, key, table, hash);
+                return let_in(bindings, stored);
+            }
+            ExpressionKind::Construct { constructor: 0, arguments, .. } if arguments.is_empty() => {
+                return hash_map(HashMapOperation::Delete, vec![key, table], hash);
+            }
+            ExpressionKind::Construct { constructor: 1, mut arguments, .. }
+                if arguments.len() == 1 =>
+            {
+                let value = arguments.remove(0);
+                return hash_map(HashMapOperation::Insert, vec![key, value, table], hash);
+            }
+            _ => {}
+        }
         let Monotype::Data(data) = self.monotypes.get(maybe).clone() else {
             unreachable!("invariant violated: a stored value is no Maybe")
         };
@@ -929,6 +1047,50 @@ fn retype_references(expression: &mut Expression, types: &FxHashMap<FunctionId, 
         expression.monotype = monotype;
     }
     for_each_child_mut(expression, &mut |child| retype_references(child, types));
+}
+
+fn read_once(expression: &Expression, local: LocalId) -> bool {
+    fn count(
+        expression: &Expression,
+        local: LocalId,
+        under_lambda: bool,
+        uses: &mut (usize, bool),
+    ) {
+        match &expression.kind {
+            ExpressionKind::Local(id) if *id == local => {
+                uses.0 += 1;
+                uses.1 |= under_lambda;
+            }
+            ExpressionKind::Lambda { body, .. } => count(body, local, true, uses),
+            _ => crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
+                count(child, local, under_lambda, uses)
+            }),
+        }
+    }
+    let mut uses = (0, false);
+    count(expression, local, false, &mut uses);
+    uses == (1, false)
+}
+
+fn replace_local(expression: &mut Expression, local: LocalId, value: &Expression) {
+    if let ExpressionKind::Local(id) = expression.kind
+        && id == local
+    {
+        *expression = value.clone();
+        return;
+    }
+    for_each_child_mut(expression, &mut |child| replace_local(child, local, value));
+}
+
+fn build_anew(expression: &mut Expression, anew: &FxHashMap<FunctionId, Expression>) {
+    if let ExpressionKind::Function(id) = expression.kind
+        && let Some(value) = anew.get(&id)
+    {
+        let position = expression.position;
+        *expression = Expression { position, ..value.clone() };
+        return;
+    }
+    for_each_child_mut(expression, &mut |child| build_anew(child, anew));
 }
 
 fn let_in(bindings: Vec<Binding>, body: Expression) -> Expression {
