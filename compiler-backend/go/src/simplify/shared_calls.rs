@@ -14,9 +14,9 @@ use smol_str::SmolStr;
 use super::Simplifier;
 use crate::foreign::{Foreign, Operator};
 use crate::monomorphic::traversal::{
-    collect_binders, for_each_binder_mut, for_each_child, for_each_child_mut,
+    collect_binders, for_each_binder_mut, for_each_child, for_each_child_mut, free_locals,
 };
-use crate::monomorphic::{Binding, Expression, ExpressionKind, FunctionSpelling, LocalId};
+use crate::monomorphic::{Binding, Expression, ExpressionKind, FunctionSpelling, Local, LocalId};
 use crate::monotype::Monotype;
 use crate::naming::lower_first;
 
@@ -250,7 +250,12 @@ fn call_key(expression: &Expression) -> Option<u64> {
     if !arguments.iter().all(is_plain_argument) {
         return None;
     }
-    arguments.iter().for_each(|argument| argument.kind.hash(&mut hasher));
+    for argument in arguments {
+        match &argument.kind {
+            ExpressionKind::Lambda { parameters, .. } => parameters.len().hash(&mut hasher),
+            kind => kind.hash(&mut hasher),
+        }
+    }
     Some(hasher.finish())
 }
 
@@ -262,9 +267,10 @@ fn call_locals(call: &Expression) -> Vec<LocalId> {
         ExpressionKind::Foreign { arguments, .. } => arguments.iter().collect(),
         _ => vec![],
     };
-    let locals = operands.into_iter().filter_map(|operand| match operand.kind {
-        ExpressionKind::Local(local) => Some(local),
-        _ => None,
+    let locals = operands.into_iter().flat_map(|operand| match operand.kind {
+        ExpressionKind::Local(local) => vec![local],
+        ExpressionKind::Lambda { .. } => free_locals(operand),
+        _ => vec![],
     });
     locals.collect()
 }
@@ -290,13 +296,14 @@ fn is_plain_argument(argument: &Expression) -> bool {
             | ExpressionKind::Literal(_)
             | ExpressionKind::Unit
             | ExpressionKind::Function(_)
+            | ExpressionKind::Lambda { .. }
     )
 }
 
 fn same_call(left: &Expression, right: &Expression) -> bool {
     let same_arguments = |left: &[Expression], right: &[Expression]| {
         left.len() == right.len()
-            && left.iter().zip(right).all(|(left, right)| left.kind == right.kind)
+            && left.iter().zip(right).all(|(left, right)| same_up_to_binders(left, right))
     };
     match (&left.kind, &right.kind) {
         (
@@ -309,6 +316,47 @@ fn same_call(left: &Expression, right: &Expression) -> bool {
         ) => foreign == other && same_arguments(arguments, others),
         _ => false,
     }
+}
+
+fn same_up_to_binders(left: &Expression, right: &Expression) -> bool {
+    match (&left.kind, &right.kind) {
+        (
+            ExpressionKind::Lambda { parameters, .. },
+            ExpressionKind::Lambda { parameters: others, .. },
+        ) if parameters.len() == others.len() => {
+            let mut left_binders = vec![];
+            for_each_binder_mut(&mut left.clone(), &mut |local| left_binders.push(local.clone()));
+            let mut renamed = right.clone();
+            let mut right_binders = vec![];
+            for_each_binder_mut(&mut renamed, &mut |local| right_binders.push(local.id));
+            if left_binders.len() != right_binders.len() {
+                return false;
+            }
+            let renaming: FxHashMap<LocalId, &Local> =
+                right_binders.into_iter().zip(&left_binders).collect();
+            rename_binders(&mut renamed, &renaming);
+            *left == renamed
+        }
+        _ => left.kind == right.kind,
+    }
+}
+
+fn rename_binders(expression: &mut Expression, renaming: &FxHashMap<LocalId, &Local>) {
+    for_each_binder_mut(expression, &mut |binder| {
+        if let Some(local) = renaming.get(&binder.id) {
+            *binder = (*local).clone();
+        }
+    });
+    rename_references(expression, renaming);
+}
+
+fn rename_references(expression: &mut Expression, renaming: &FxHashMap<LocalId, &Local>) {
+    if let ExpressionKind::Local(id) = &mut expression.kind
+        && let Some(local) = renaming.get(id)
+    {
+        *id = local.id;
+    }
+    for_each_child_mut(expression, &mut |child| rename_references(child, renaming));
 }
 
 fn mentions_call(expression: &Expression, call: &Expression) -> bool {

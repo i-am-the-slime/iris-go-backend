@@ -1,0 +1,14 @@
+-- the first word and the rest
+hello| wide world
+-- no space
+single|
+-- an empty string
+|
+-- astral characters before the space
+😀a| b
+-- two different predicates stay apart
+one|,three
+-- a predicate reading a lambda's parameter
+["one| two,three","one two|,three","one two,three|"]
+-- both halves as a tuple
+(Tuple "mel" "on")
