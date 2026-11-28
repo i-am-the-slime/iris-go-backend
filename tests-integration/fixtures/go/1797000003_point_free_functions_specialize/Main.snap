@@ -86,16 +86,14 @@ func sortByCompareInsertFrom(array []int, i int, length int) {
 					peeked = maybe.JustInt(array[index])
 					var peeked2 maybe.Int
 					peeked2 = maybe.JustInt(array[i2])
-					if peeked.Tag == maybe.TagJust && peeked2.Tag == maybe.TagJust {
-						x := peeked.Just
-						y := peeked2.Just
-						if x > y {
-							index2 := i2 - 1
-							array[index2] = y
-							array[i2] = x
-							i2 -= 1
-							continue
-						}
+					x := peeked.Just
+					y := peeked2.Just
+					if x > y {
+						index2 := i2 - 1
+						array[index2] = y
+						array[i2] = x
+						i2 -= 1
+						continue
 					}
 					break sortByIntCompareSink
 				}
@@ -120,16 +118,14 @@ func sortByDescendingInsertFrom(array []int, i int, length int) {
 					peeked = maybe.JustInt(array[index])
 					var peeked2 maybe.Int
 					peeked2 = maybe.JustInt(array[i2])
-					if peeked.Tag == maybe.TagJust && peeked2.Tag == maybe.TagJust {
-						x := peeked.Just
-						y := peeked2.Just
-						if y > x {
-							index2 := i2 - 1
-							array[index2] = y
-							array[i2] = x
-							i2 -= 1
-							continue
-						}
+					x := peeked.Just
+					y := peeked2.Just
+					if y > x {
+						index2 := i2 - 1
+						array[index2] = y
+						array[i2] = x
+						i2 -= 1
+						continue
 					}
 					break sortByIntDescendingSink
 				}

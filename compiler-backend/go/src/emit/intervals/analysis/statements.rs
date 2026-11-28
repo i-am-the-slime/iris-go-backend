@@ -6,7 +6,7 @@ use super::{Analysis, Frame, restrict};
 use crate::emit::intervals::constraints::{Kind, State, Symbol, Typing, Value, ZERO, kind_of_type};
 use crate::emit::intervals::names::shape_of_type;
 use crate::emit::intervals::syntax::{is_bounds_test, is_test};
-use crate::syntax::{GoBuiltin, GoExpression, GoStatement, GoUnaryOperator};
+use crate::syntax::{GoBuiltin, GoExpression, GoPackage, GoStatement, GoUnaryOperator};
 
 impl Analysis<'_, '_, '_> {
     pub(super) fn block(&mut self, body: &mut Vec<GoStatement>, state: &mut State) {
@@ -273,6 +273,10 @@ impl Analysis<'_, '_, '_> {
         };
         let kinds: Vec<Option<Kind>> = if names.len() == values.len() {
             values.iter().map(|value| self.kind_of_definition(value)).collect()
+        } else if let [GoExpression::Call { function, .. }] = values
+            && function.is_qualified(GoPackage::Array, "RangeSteps")
+        {
+            names.iter().map(|_| Some(Kind::Int)).collect()
         } else {
             names.iter().map(|_| None).collect()
         };

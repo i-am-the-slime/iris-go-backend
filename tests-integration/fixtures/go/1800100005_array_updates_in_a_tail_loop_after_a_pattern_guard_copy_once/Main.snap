@@ -63,28 +63,23 @@ func doubled(position int, values []int) []int {
 	values = slices.Clip(values)
 	copied := false
 	for {
+		within := position < len(values)
 		var element maybe.Int
-		if uint(position) < uint(len(values)) {
+		if within {
 			element = maybe.JustInt(values[position])
-		} else {
-			element = maybe.NoInt
-		}
-		if element.Tag == maybe.TagJust {
 			var result []int
-			if uint(position) < uint(len(values)) {
-				value := element.Just * 2
-				updated := values
-				if !copied {
-					updated = slices.Clone(updated)
-					copied = true
-				}
-				updated[position] = value
-				result = updated
-			} else {
-				result = values
+			value := element.Just * 2
+			updated := values
+			if !copied {
+				updated = slices.Clone(updated)
+				copied = true
 			}
+			updated[position] = value
+			result = updated
 			position, values = position+1, result
 			continue
+		} else {
+			element = maybe.NoInt
 		}
 		return values
 	}

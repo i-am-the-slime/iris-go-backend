@@ -426,10 +426,12 @@ fn prove_bounds(
     effects: &Effects,
     pure_helpers: &FxHashSet<String>,
 ) {
+    unpacked::test_packed_tags_by_their_tests(declarations);
     headers::read_headers_once(declarations, effects, pure_helpers);
     headers::drop_repeated_bounds_tests(declarations, effects, pure_helpers);
     guards::guard_accesses_together(declarations, effects, pure_helpers);
     intervals::prove_bounds(declarations, effects, pure_helpers);
+    unpacked::read_proven_tests(declarations);
     divisions::reduce_constant_divisions(declarations);
     shorthands::use_shorthands(declarations);
 }

@@ -1,0 +1,72 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Int struct {
+	Just int
+	Tag  uint8
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Just: just}
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+)
+
+func main_(values []int) []int {
+	cells := *array.Thaw(values)
+	size := len(cells)
+	step, count := array.RangeSteps(0, size-2)
+	for index2 := range count {
+		position := index2 * step
+		within := uint(position) < uint(len(cells))
+		var peeked maybe.Int
+		if within {
+			peeked = maybe.JustInt(cells[position])
+		} else {
+			peeked = maybe.NoInt
+		}
+		index := position + 1
+		within2 := uint(index) < uint(len(cells))
+		var peeked2 maybe.Int
+		if within2 {
+			peeked2 = maybe.JustInt(cells[index])
+		} else {
+			peeked2 = maybe.NoInt
+		}
+		if within && within2 && peeked.Just > peeked2.Just {
+			cells[position] = peeked2.Just
+			index3 := position + 1
+			if index3 < len(cells) {
+				cells[index3] = peeked.Just
+			}
+		}
+	}
+	return shared.Frozen(cells)
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+func Frozen[T any](elements []T) []T {
+	return elements[:len(elements):len(elements)]
+}

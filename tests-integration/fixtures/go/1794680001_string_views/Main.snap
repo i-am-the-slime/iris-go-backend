@@ -183,16 +183,14 @@ func lastIndexOfLoopViewsTheText(text string, offset int, count int) int {
 		var codeUnitLastIndexOfStartingAt maybe.Int
 		if found {
 			codeUnitLastIndexOfStartingAt = maybe.JustInt(value)
-		} else {
-			codeUnitLastIndexOfStartingAt = maybe.NoInt
-		}
-		if codeUnitLastIndexOfStartingAt.Tag == maybe.TagJust {
 			found2 := codeUnitLastIndexOfStartingAt.Just
 			if found2 > 0 {
 				offset, count = found2-1, count+1
 				continue
 			}
 			return count + 1
+		} else {
+			codeUnitLastIndexOfStartingAt = maybe.NoInt
 		}
 		return count
 	}
