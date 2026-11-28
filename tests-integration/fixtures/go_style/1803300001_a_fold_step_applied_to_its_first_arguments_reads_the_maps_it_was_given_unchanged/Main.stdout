@@ -1,0 +1,19 @@
+-- a step applied to its weight counts every item by that weight
+[(Tuple "apple" 6),(Tuple "kiwi" 6),(Tuple "plum" 3)]
+[(Tuple "apple" 8),(Tuple "kiwi" 8),(Tuple "pear" 1),(Tuple "plum" 4)]
+-- a step bound to a local before the folds that run it
+[(Tuple "apple" 4),(Tuple "kiwi" 10),(Tuple "plum" 2)]
+[(Tuple "apple" 4),(Tuple "fig" 9),(Tuple "kiwi" 10),(Tuple "plum" 2)]
+-- a step from the right, applied to its weight
+[(Tuple "apple" 15),(Tuple "kiwi" 15),(Tuple "plum" 5)]
+[(Tuple "apple" 18),(Tuple "kiwi" 18),(Tuple "plum" 6)]
+-- a step applied to prices it only reads sees the same prices at every item
+[(Tuple "apple" 14),(Tuple "kiwi" 20)]
+[(Tuple "apple" 14),(Tuple "kiwi" 20)]
+-- a step applied to prices it writes writes a copy at every item, never the prices
+[(Tuple "apple" 20),(Tuple "kiwi" 23)]
+[(Tuple "apple" 20),(Tuple "kiwi" 23)]
+[(Tuple "apple" 7),(Tuple "kiwi" 4)]
+-- a fold over no items gives its seed
+[]
+[(Tuple "fig" 1)]

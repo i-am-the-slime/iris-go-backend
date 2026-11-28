@@ -138,7 +138,7 @@ impl<'r> Rewrite<'r> {
         });
         let types: FxHashMap<FunctionId, MonotypeId> = types.collect();
         for function in &mut self.program.functions {
-            retype_references(&mut function.body, &types);
+            retype_references(&mut function.body, &types, self.monotypes);
         }
         self.build_constants_anew();
     }
@@ -1051,13 +1051,60 @@ fn alternative(pattern: Pattern, body: Expression) -> Alternative {
 }
 
 /// Gives every reference to a function whose type changed its new type.
-fn retype_references(expression: &mut Expression, types: &FxHashMap<FunctionId, MonotypeId>) {
-    if let ExpressionKind::Function(id) = expression.kind
-        && let Some(&monotype) = types.get(&id)
-    {
-        expression.monotype = monotype;
+fn retype_references(
+    expression: &mut Expression,
+    types: &FxHashMap<FunctionId, MonotypeId>,
+    monotypes: &Monotypes,
+) {
+    let mut locals = FxHashMap::default();
+    retype_references_with(expression, types, monotypes, &mut locals);
+}
+
+fn retype_references_with(
+    expression: &mut Expression,
+    types: &FxHashMap<FunctionId, MonotypeId>,
+    monotypes: &Monotypes,
+    locals: &mut FxHashMap<LocalId, MonotypeId>,
+) {
+    match &mut expression.kind {
+        ExpressionKind::Function(id) => {
+            if let Some(&monotype) = types.get(id) {
+                expression.monotype = monotype;
+            }
+        }
+        ExpressionKind::Local(id) => {
+            if let Some(&monotype) = locals.get(id) {
+                expression.monotype = monotype;
+            }
+        }
+        ExpressionKind::Apply { function, arguments }
+            if let ExpressionKind::Function(id) = function.kind
+                && let Some(&monotype) = types.get(&id)
+                && monotypes.function_parts(expression.monotype).is_some() =>
+        {
+            expression.monotype = monotypes.result_after(monotype, arguments.len());
+        }
+        ExpressionKind::Let { bindings, body } => {
+            for binding in bindings.iter_mut() {
+                retype_references_with(&mut binding.value, types, monotypes, locals);
+                let references = matches!(
+                    binding.value.kind,
+                    ExpressionKind::Function(_) | ExpressionKind::Apply { .. }
+                );
+                let function = monotypes.function_parts(binding.local.monotype).is_some();
+                if references && function && binding.value.monotype != binding.local.monotype {
+                    binding.local.monotype = binding.value.monotype;
+                    locals.insert(binding.local.id, binding.value.monotype);
+                }
+            }
+            retype_references_with(body, types, monotypes, locals);
+            return;
+        }
+        _ => {}
     }
-    for_each_child_mut(expression, &mut |child| retype_references(child, types));
+    for_each_child_mut(expression, &mut |child| {
+        retype_references_with(child, types, monotypes, locals)
+    });
 }
 
 fn read_once(expression: &Expression, local: LocalId) -> bool {

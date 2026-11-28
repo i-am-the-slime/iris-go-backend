@@ -521,6 +521,12 @@ impl ScopeAt {
     }
 }
 
+#[derive(Clone, Copy)]
+enum FoldStep<'p> {
+    Lambda { parameters: &'p [Local], body: &'p Expression },
+    Applied { function: FunctionId, applied: &'p [Expression] },
+}
+
 /// A local that the slots of a map, or of a record's field, are bound to, which must use them
 /// linearly.
 struct Linear {
@@ -572,6 +578,7 @@ struct Webs<'p> {
     built_anew: FxHashSet<FunctionId>,
     tying: bool,
     handing: Vec<(Node, MonotypeId)>,
+    bound_steps: FxHashMap<LocalId, &'p Expression>,
 }
 
 /// Which calls are taken to hand on no trees, as if each called the variant of its function
@@ -720,6 +727,7 @@ impl<'p> Webs<'p> {
             built_anew: FxHashSet::default(),
             tying: true,
             handing: vec![],
+            bound_steps: FxHashMap::default(),
         }
     }
 
@@ -1443,27 +1451,55 @@ impl<'p> Webs<'p> {
         self.sites.push(CallSite { call, callee: id, arguments: passed, handed });
     }
 
-    fn fold_accumulator(&self, foreign: &Foreign, arguments: &[Expression]) -> Option<usize> {
+    fn fold_accumulator(&self, foreign: &Foreign, arguments: &'p [Expression]) -> Option<usize> {
+        let step = self.fold_step(arguments.first()?)?;
+        self.accumulator_of(foreign, arguments, step)
+    }
+
+    fn accumulator_of(
+        &self,
+        foreign: &Foreign,
+        arguments: &[Expression],
+        step: FoldStep<'p>,
+    ) -> Option<usize> {
         let Foreign::Call { boundary, .. } = foreign else { return None };
         let accumulator = match boundary.iteration? {
             Iteration::FoldLeft => 0,
             Iteration::FoldRight => 1,
             _ => return None,
         };
-        let [callback, seed, _] = arguments else { return None };
-        let parameters = match &callback.kind {
-            ExpressionKind::Lambda { parameters, .. } => parameters,
-            ExpressionKind::Function(id) if !self.operations.contains_key(id) => {
-                let callee = self.program.function(*id);
-                if callee.result != seed.monotype {
+        let [_, seed, _] = arguments else { return None };
+        let parameters = match step {
+            FoldStep::Lambda { parameters, .. } => parameters,
+            FoldStep::Applied { function, applied } => {
+                let callee = self.program.function(function);
+                if callee.result != seed.monotype || callee.parameters.len() != applied.len() + 2 {
                     return None;
                 }
-                &callee.parameters
+                &callee.parameters[applied.len()..]
             }
-            _ => return None,
         };
         let fits = parameters.len() == 2 && parameters[accumulator].monotype == seed.monotype;
         fits.then_some(accumulator)
+    }
+
+    fn fold_step(&self, callback: &'p Expression) -> Option<FoldStep<'p>> {
+        let (function, applied) = match &callback.kind {
+            ExpressionKind::Lambda { parameters, body } => {
+                return Some(FoldStep::Lambda { parameters, body });
+            }
+            ExpressionKind::Local(id) => return self.fold_step(self.bound_steps.get(id)?),
+            ExpressionKind::Function(id) => (*id, &[][..]),
+            ExpressionKind::Apply { function, arguments } => match function.kind {
+                ExpressionKind::Function(id) => (id, arguments.as_slice()),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let mut applied_to = applied.iter().zip(&self.program.function(function).parameters);
+        let fits = applied_to.all(|(argument, parameter)| argument.monotype == parameter.monotype);
+        (!self.operations.contains_key(&function) && fits)
+            .then_some(FoldStep::Applied { function, applied })
     }
 
     /// `foldl (\accumulator element -> ...) seed array`, whose accumulator holds maps.
@@ -1481,23 +1517,27 @@ impl<'p> Webs<'p> {
             self.record_seeds.push((std::ptr::from_ref(seed), seeded.clone()));
         }
         self.soft(seeded, fold.clone(), Flow::Seed, seed);
-        let (parameters, stepped) = match &callback.kind {
-            ExpressionKind::Lambda { parameters, body } => {
+        let Some(step) = self.fold_step(callback) else {
+            unreachable!("invariant violated: a fold's callback is neither lambda nor function")
+        };
+        let (parameters, stepped) = match step {
+            FoldStep::Lambda { parameters, body } => {
                 let parameter = &parameters[accumulator];
                 let accumulated = self.local(parameter.id, parameter.monotype);
                 self.join_slots(&accumulated, &fold);
                 self.require_linear(&accumulated, parameter, Scope::Expression(body));
                 (parameters, self.value(body))
             }
-            ExpressionKind::Function(id) => {
-                let parameters = &self.program.function(*id).parameters;
+            FoldStep::Applied { function, applied } => {
+                let parameters = &self.program.function(function).parameters;
+                if !matches!(callback.kind, ExpressionKind::Local(_)) {
+                    self.captured(applied, parameters);
+                }
+                let parameters = &parameters[applied.len()..];
                 let parameter = &parameters[accumulator];
                 let accumulated = self.local(parameter.id, parameter.monotype);
                 self.join_slots(&accumulated, &fold);
-                (parameters, self.result(*id))
-            }
-            _ => {
-                unreachable!("invariant violated: a fold's callback is neither lambda nor function")
+                (parameters, self.result(function))
             }
         };
         let element = &parameters[1 - accumulator];
@@ -1510,6 +1550,16 @@ impl<'p> Webs<'p> {
         fold
     }
 
+    fn captured(&mut self, applied: &'p [Expression], parameters: &'p [Local]) {
+        for (argument, parameter) in applied.iter().zip(parameters) {
+            self.expression(argument);
+            if self.holds_maps(parameter.monotype) {
+                let captured = self.local(parameter.id, parameter.monotype);
+                self.force_trees(&captured);
+            }
+        }
+    }
+
     fn bindings(&mut self, scope: &'p Expression, bindings: &'p [Binding]) {
         for binding in bindings {
             if self.holds_maps(binding.local.monotype) {
@@ -1517,10 +1567,41 @@ impl<'p> Webs<'p> {
                 let local = self.local(binding.local.id, binding.local.monotype);
                 self.join_slots(&value, &local);
                 self.require_linear(&local, &binding.local, Scope::Expression(scope));
+            } else if let Some((function, applied)) = self.bound_step(scope, binding) {
+                self.bound_steps.insert(binding.local.id, &binding.value);
+                self.captured(applied, &self.program.function(function).parameters);
             } else {
                 self.expression(&binding.value);
             }
         }
+    }
+
+    fn bound_step(
+        &mut self,
+        scope: &'p Expression,
+        binding: &'p Binding,
+    ) -> Option<(FunctionId, &'p [Expression])> {
+        let ExpressionKind::Apply { .. } = binding.value.kind else { return None };
+        let FoldStep::Applied { function, applied } = self.fold_step(&binding.value)? else {
+            return None;
+        };
+        let local = binding.local.id;
+        let step = FoldStep::Applied { function, applied };
+        let mut uses = 0;
+        let mut seeds = vec![];
+        visit(scope, &mut |expression| match &expression.kind {
+            ExpressionKind::Local(id) if *id == local => uses += 1,
+            ExpressionKind::Foreign { foreign, arguments }
+                if let Some(callback) = arguments.first()
+                    && matches!(callback.kind, ExpressionKind::Local(id) if id == local)
+                    && self.accumulator_of(foreign, arguments, step).is_some() =>
+            {
+                seeds.push(arguments[1].monotype);
+            }
+            _ => {}
+        });
+        let folds_maps = seeds.iter().all(|&seed| self.holds_maps(seed));
+        (!seeds.is_empty() && seeds.len() == uses && folds_maps).then_some((function, applied))
     }
 
     /// A map that is matched on is taken apart as a tree; a record that is matched on hands the
