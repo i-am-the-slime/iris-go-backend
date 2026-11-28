@@ -76,6 +76,9 @@ impl<'r> Rewrite<'r> {
     /// The type of a map of the tree type in a native representation.
     fn native_type(&mut self, tree: MonotypeId, representation: Representation) -> MonotypeId {
         let shape = self.shapes[&tree];
+        if shape.array {
+            return tree;
+        }
         match representation {
             Representation::GoMap => {
                 self.monotypes.intern(Monotype::HashMap(shape.key, shape.value))
@@ -328,7 +331,7 @@ impl<'r> Rewrite<'r> {
         from: &[Representation],
         to: &[Representation],
     ) -> Expression {
-        if from == to {
+        if from == to || self.shapes.get(&tree).is_some_and(|shape| shape.array) {
             return value;
         }
         let target = self.retype(tree, to);
@@ -675,6 +678,14 @@ impl<'r> Rewrite<'r> {
 
     /// A map-typed expression of a web that is a Go map: its type, and the operation it is.
     fn native(&mut self, expression: &mut Expression) {
+        if self.shapes.get(&expression.monotype).is_some_and(|shape| shape.array) {
+            if let ExpressionKind::Foreign { foreign, .. } = &mut expression.kind
+                && **foreign == Foreign::ArrayUpdated
+            {
+                *foreign = Foreign::ArrayOverwritten.interned();
+            }
+            return;
+        }
         if let ExpressionKind::Foreign { .. } = expression.kind {
             self.native_object(expression);
             return;

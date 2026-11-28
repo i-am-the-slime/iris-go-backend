@@ -474,6 +474,12 @@ where
             }
             return Ok(self.updated_array(elements, index, value, out));
         }
+        if let Foreign::ArrayOverwritten = foreign {
+            let index = self.value(&arguments[0], out)?;
+            let value = self.value(&arguments[1], out)?;
+            let elements = self.value(&arguments[2], out)?;
+            return Ok(self.updated_in_place(elements, index, value, Updated::Exclusive, out));
+        }
         if let Foreign::ArrayInserted | Foreign::ArrayDeleted = foreign {
             return self.positioned_write(foreign, arguments, out);
         }

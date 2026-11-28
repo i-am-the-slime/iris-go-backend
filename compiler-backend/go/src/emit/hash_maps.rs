@@ -41,7 +41,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
 use super::uniqueness::{self, Forced, Scope, Shapes};
-use crate::foreign::{Foreign, HandsBack, Iteration};
+use crate::foreign::{Foreign, HandsBack, Iteration, Operator};
 use crate::maps::{MapOperation, ObjectOperation};
 use crate::monomorphic::traversal::{for_each_child, visit};
 use crate::monomorphic::{
@@ -146,6 +146,7 @@ struct MapShape {
     key: MonotypeId,
     value: MonotypeId,
     object: bool,
+    array: bool,
 }
 
 fn map_shapes(
@@ -208,10 +209,61 @@ fn map_shapes(
     }
     let objects = written_objects(program, monotypes, &mut keys, &mut values);
     let shapes = keys.into_iter().filter_map(|(map, key)| {
-        let shape = MapShape { key, value: *values.get(&map)?, object: objects.contains(&map) };
-        Some((map, shape))
+        let (value, object) = (*values.get(&map)?, objects.contains(&map));
+        Some((map, MapShape { key, value, object, array: false }))
     });
-    shapes.collect()
+    let mut shapes: FxHashMap<MonotypeId, MapShape> = shapes.collect();
+    shapes.extend(knotted_arrays(monotypes));
+    shapes
+}
+
+fn knotted_arrays(monotypes: &Monotypes) -> Vec<(MonotypeId, MapShape)> {
+    let unfoldings = Layouts::new(monotypes).unfoldings;
+    let mut arrays = vec![];
+    for &unfolding in unfoldings.values() {
+        let Monotype::Record(fields) = monotypes.get(unfolding) else { continue };
+        for field in fields.iter() {
+            if let Monotype::Array(element) = *monotypes.get(field.monotype) {
+                let shape = MapShape { key: element, value: element, object: false, array: true };
+                arrays.push((field.monotype, shape));
+            }
+        }
+    }
+    arrays
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ArrayOperation {
+    Index,
+    Length,
+    Updated,
+}
+
+impl ArrayOperation {
+    fn of(foreign: &Foreign, arguments: &[Expression]) -> Option<ArrayOperation> {
+        let (operation, arity) = match foreign {
+            Foreign::Operator(Operator::ArrayIndex) => (ArrayOperation::Index, 2),
+            Foreign::Operator(Operator::ArrayLength) => (ArrayOperation::Length, 1),
+            Foreign::ArrayUpdated => (ArrayOperation::Updated, 3),
+            _ => return None,
+        };
+        (arguments.len() == arity).then_some(operation)
+    }
+
+    fn array_position(self) -> usize {
+        match self {
+            ArrayOperation::Index | ArrayOperation::Length => 0,
+            ArrayOperation::Updated => 2,
+        }
+    }
+
+    fn reads(self) -> bool {
+        self != ArrayOperation::Updated
+    }
+
+    fn reads_entries(self) -> bool {
+        self == ArrayOperation::Index
+    }
 }
 
 fn written_objects(
@@ -486,6 +538,7 @@ struct Webs<'p> {
     /// Whether the node must be a tree: it is made or used in a way only the tree does.
     tree: Vec<bool>,
     objects: Vec<bool>,
+    arrays: Vec<bool>,
     locals: FxHashMap<LocalId, Slots>,
     results: FxHashMap<FunctionId, Slots>,
     /// The slots of every expression whose type has some.
@@ -643,6 +696,7 @@ impl<'p> Webs<'p> {
             parents: vec![],
             tree: vec![],
             objects: vec![],
+            arrays: vec![],
             locals: FxHashMap::default(),
             results: FxHashMap::default(),
             expressions: FxHashMap::default(),
@@ -683,6 +737,7 @@ impl<'p> Webs<'p> {
         self.parents.push(node);
         self.tree.push(tree);
         self.objects.push(false);
+        self.arrays.push(false);
         node
     }
 
@@ -691,6 +746,8 @@ impl<'p> Webs<'p> {
         let slots = (0..layout.width).map(|slot| {
             let node = self.fresh(tree);
             self.objects[node] = layout.objects[slot];
+            self.arrays[node] =
+                self.shapes.get(&layout.maps[slot]).is_some_and(|shape| shape.array);
             if let Some(knot) = layout.knots[slot] {
                 self.tie(knot, node);
             }
@@ -791,6 +848,7 @@ impl<'p> Webs<'p> {
             self.parents[right] = left;
             self.tree[left] |= self.tree[right];
             self.objects[left] |= self.objects[right];
+            self.arrays[left] |= self.arrays[right];
         }
         left
     }
@@ -873,6 +931,12 @@ impl<'p> Webs<'p> {
         for (seed, slots) in seeds {
             if self.copies.contains(&seed) {
                 self.force_object_trees(&slots);
+                for node in slots {
+                    let root = self.root(node);
+                    if self.arrays[root] {
+                        self.force_tree(node);
+                    }
+                }
             }
         }
     }
@@ -1023,6 +1087,29 @@ impl<'p> Webs<'p> {
                 let answer = self.fresh_slots(expression.monotype, false);
                 self.hand_back(foreign, arguments, expression.monotype, answer.clone());
                 answer
+            }
+            ExpressionKind::Foreign { foreign, arguments }
+                if let Some(operation) = self.array_operation(foreign, arguments) =>
+            {
+                let node = self.array_operation_node(operation, arguments);
+                match operation {
+                    ArrayOperation::Updated => vec![node],
+                    _ => self.fresh_slots(expression.monotype, false),
+                }
+            }
+            ExpressionKind::Array(elements) if self.is_map(expression.monotype) => {
+                let knotted = self.holds_knotted_values(expression.monotype);
+                for element in elements {
+                    if knotted {
+                        self.value(element);
+                    } else {
+                        self.expression(element);
+                    }
+                }
+                let node = self.fresh(false);
+                self.arrays[node] = true;
+                self.note_handing(node, expression.monotype);
+                vec![node]
             }
             ExpressionKind::Foreign { foreign, arguments }
                 if ObjectOperation::of(foreign, arguments)
@@ -1202,6 +1289,39 @@ impl<'p> Webs<'p> {
         node
     }
 
+    fn array_operation(
+        &self,
+        foreign: &Foreign,
+        arguments: &[Expression],
+    ) -> Option<ArrayOperation> {
+        let operation = ArrayOperation::of(foreign, arguments)?;
+        let array = arguments[operation.array_position()].monotype;
+        self.shapes.get(&array).is_some_and(|shape| shape.array).then_some(operation)
+    }
+
+    fn array_operation_node(
+        &mut self,
+        operation: ArrayOperation,
+        arguments: &'p [Expression],
+    ) -> Node {
+        let position = operation.array_position();
+        let array = arguments[position].monotype;
+        let knotted = self.holds_knotted_values(array);
+        for (index, argument) in arguments.iter().enumerate() {
+            if index == position {
+                continue;
+            }
+            if knotted && operation == ArrayOperation::Updated && index == 1 {
+                self.value(argument);
+            } else {
+                self.expression(argument);
+            }
+        }
+        let node = self.value(&arguments[position])[0];
+        self.operated.push(node);
+        node
+    }
+
     fn holds_knotted_values(&mut self, map: MonotypeId) -> bool {
         let value = self.shapes[&map].value;
         let layout = self.layout(value);
@@ -1330,7 +1450,8 @@ impl<'p> Webs<'p> {
         let [callback, seed, array] = arguments else { unreachable!() };
         let fold = self.fresh_slots(expression.monotype, false);
         let seeded = self.value(seed);
-        if !self.is_map(seed.monotype) {
+        let seeds_array = self.shapes.get(&seed.monotype).is_some_and(|shape| shape.array);
+        if !self.is_map(seed.monotype) || seeds_array {
             self.record_seeds.push((std::ptr::from_ref(seed), seeded.clone()));
         }
         self.soft(seeded, fold.clone(), Flow::Seed, seed);
@@ -1546,6 +1667,11 @@ impl<'p> Webs<'p> {
                 for body in alternative_bodies(alternatives) {
                     self.expression(body);
                 }
+            }
+            ExpressionKind::Foreign { foreign, arguments }
+                if let Some(operation) = self.array_operation(foreign, arguments) =>
+            {
+                self.array_operation_node(operation, arguments);
             }
             ExpressionKind::Foreign { foreign, arguments }
                 if ObjectOperation::of(foreign, arguments).is_some() =>
@@ -1787,7 +1913,8 @@ impl<'p> Webs<'p> {
                     let from = root_of(&mut self.parents, from);
                     let to = root_of(&mut self.parents, to);
                     let object = self.objects[from] || self.objects[to];
-                    let forward = passes_trees || (object && edge.flow == Flow::Seed);
+                    let forward =
+                        passes_trees || (object && edge.flow == Flow::Seed) || self.arrays[to];
                     if forward && tree[from] && !tree[to] {
                         tree[to] = true;
                         changed = true;
@@ -2046,6 +2173,34 @@ fn seeds(call: &Expression, argument: &Expression) -> bool {
     }
 }
 
+fn taken_entries(program: &Program) -> FxHashSet<*const Expression> {
+    let mut taken = FxHashSet::default();
+    for function in &program.functions {
+        visit(&function.body, &mut |expression| {
+            let ExpressionKind::Foreign { foreign: Foreign::ArrayUpdated, arguments } =
+                &expression.kind
+            else {
+                return;
+            };
+            let [index, value, array] = arguments.as_slice() else { return };
+            let ExpressionKind::Local(array) = array.kind else { return };
+            if !matches!(index.kind, ExpressionKind::Local(_) | ExpressionKind::Literal(_)) {
+                return;
+            }
+            visit(value, &mut |read| {
+                if let ExpressionKind::Foreign { foreign, arguments } = &read.kind
+                    && let Some(ArrayOperation::Index) = ArrayOperation::of(foreign, arguments)
+                    && matches!(arguments[0].kind, ExpressionKind::Local(id) if id == array)
+                    && arguments[1] == *index
+                {
+                    taken.insert(std::ptr::from_ref(read));
+                }
+            });
+        });
+    }
+    taken
+}
+
 fn called_around_operations(
     program: &Program,
     operations: &FxHashMap<FunctionId, MapOperation>,
@@ -2073,7 +2228,7 @@ fn is_built_anew(operations: &FxHashMap<FunctionId, MapOperation>, value: &Expre
         ExpressionKind::Record(fields) => {
             fields.iter().all(|(_, field)| is_built_anew(operations, field))
         }
-        ExpressionKind::Construct { arguments, .. } => {
+        ExpressionKind::Construct { arguments, .. } | ExpressionKind::Array(arguments) => {
             arguments.iter().all(|argument| is_built_anew(operations, argument))
         }
         ExpressionKind::Coerce(inner) => is_built_anew(operations, inner),
@@ -2131,6 +2286,7 @@ fn map_operation(
 struct Readers {
     parameters: FxHashSet<LocalId>,
     handing: FxHashSet<MonotypeId>,
+    taken: FxHashSet<*const Expression>,
 }
 
 /// The map parameters that their functions only read, through map operations that read and
@@ -2147,7 +2303,8 @@ fn readers(
         layout.width > 0 && layout.is_knotted()
     });
     let handing = handing.map(|(&map, _)| map).collect();
-    let mut readers = Readers { parameters: FxHashSet::default(), handing };
+    let taken = taken_entries(program);
+    let mut readers = Readers { parameters: FxHashSet::default(), handing, taken };
     loop {
         let mut found = vec![];
         for (index, function) in program.functions.iter().enumerate() {
@@ -2248,6 +2405,12 @@ impl Reading<'_> {
             ExpressionKind::Access { record: inner, .. } | ExpressionKind::Coerce(inner) => {
                 self.is_derived(inner)
             }
+            ExpressionKind::Foreign { foreign, arguments } => {
+                ArrayOperation::of(foreign, arguments).is_some_and(|operation| {
+                    operation.reads_entries()
+                        && self.is_derived(&arguments[operation.array_position()])
+                })
+            }
             ExpressionKind::Apply { function, arguments } => {
                 map_operation(self.operations, function, arguments).is_some_and(|operation| {
                     operation.reads_entries()
@@ -2324,6 +2487,18 @@ impl Reading<'_> {
                 self.only_reads(function)
                     && arguments.iter().all(|argument| self.only_reads(argument))
             }
+            ExpressionKind::Foreign { foreign, arguments }
+                if let Some(operation) = ArrayOperation::of(foreign, arguments) =>
+            {
+                let array = operation.array_position();
+                arguments.iter().enumerate().all(|(position, argument)| {
+                    if position == array && self.is_derived(argument) {
+                        operation.reads()
+                    } else {
+                        self.only_reads(argument)
+                    }
+                })
+            }
             ExpressionKind::Lambda { body, .. } => !self.mentions_derived(body),
             _ => {
                 let mut children = vec![];
@@ -2394,6 +2569,12 @@ fn read_by(
 ) -> bool {
     if let ExpressionKind::Foreign { foreign, arguments } = &call.kind {
         let position = arguments.iter().position(|other| std::ptr::eq(other, argument));
+        if let Some(operation) = ArrayOperation::of(foreign, arguments) {
+            let hands_out = operation.reads_entries()
+                && readers.handing.contains(&argument.monotype)
+                && !readers.taken.contains(&std::ptr::from_ref(call));
+            return operation.reads() && position == Some(operation.array_position()) && !hands_out;
+        }
         let operation = ObjectOperation::of(foreign, arguments);
         return operation.is_some_and(|operation| {
             operation.reads() && position.is_some() && operation.map_position() == position

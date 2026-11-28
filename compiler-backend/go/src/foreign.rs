@@ -112,6 +112,7 @@ pub enum Foreign {
     /// A copy of an array with the element at an index known to be within it replaced:
     /// `index`, `value` and `array`.
     ArrayUpdated,
+    ArrayOverwritten,
     /// A copy of an array with a value inserted before a position known to be within it or
     /// at its end: `index`, `value` and `array`.
     ArrayInserted,
@@ -501,7 +502,7 @@ impl Foreign {
             Foreign::ObjectFoldM => 4,
             Foreign::MaybeIndex => 4,
             Foreign::UpdateAt => 5,
-            Foreign::ArrayUpdated | Foreign::ArrayInserted => 3,
+            Foreign::ArrayUpdated | Foreign::ArrayOverwritten | Foreign::ArrayInserted => 3,
             Foreign::ArrayDeleted => 2,
             Foreign::IntFromNumber => 3,
             Foreign::Ordering => 5,
