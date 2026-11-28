@@ -41,7 +41,6 @@ impl Simplifier<'_> {
         names: &FxHashMap<LocalId, SmolStr>,
         repeated: &FxHashSet<u64>,
     ) {
-        for_each_child_mut(expression, &mut |child| self.share_calls(child, names, repeated));
         while let Some(call) = self.repeated_call(expression, repeated) {
             let name = self.call_name(&call, names);
             let local = self.named_local(&name, call.monotype);
@@ -53,6 +52,7 @@ impl Simplifier<'_> {
             let kind = ExpressionKind::Let { bindings, body: Box::new(body) };
             *expression = Expression::new(kind, monotype);
         }
+        for_each_child_mut(expression, &mut |child| self.share_calls(child, names, repeated));
     }
 
     /// A call that the expression makes first whatever happens, and again later.
