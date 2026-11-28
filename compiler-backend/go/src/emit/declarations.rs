@@ -124,7 +124,9 @@ where
     }
 
     pub(super) fn function(&mut self, id: FunctionId) -> GoResult<Vec<GoDeclaration>> {
-        if let Some(&group) = self.tail_group_of.get(&id) {
+        if let Some(&group) = self.tail_group_of.get(&id)
+            && !self.writes_whole_tail_group(group)
+        {
             return self.tail_group_member(id, group);
         }
         let name = self.function_names[id.0 as usize].clone();

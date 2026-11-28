@@ -11,7 +11,9 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::graph::strongly_connected;
-use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId, Guarded, Program};
+use crate::monomorphic::{
+    Expression, ExpressionKind, Function, FunctionId, Guarded, LocalId, PatternKind, Program,
+};
 use crate::monotype::Monotypes;
 use crate::naming::capitalise;
 use crate::syntax::{GoCase, GoDeclaration, GoDefault, GoExpression, GoStatement, GoType};
@@ -366,5 +368,70 @@ fn terminates(statements: &[GoStatement]) -> bool {
             cases.iter().all(|case| terminates(&case.body)) && terminates(&default.body)
         }
         _ => false,
+    }
+}
+
+pub(super) fn passes_parameters_on(program: &Program, members: &[FunctionId]) -> bool {
+    members.iter().all(|member| {
+        let function = program.function(*member);
+        let parameters = function.parameters.iter().map(|parameter| parameter.id).collect();
+        passes_on(&function.body, members, program, parameters)
+    })
+}
+
+fn passes_on(
+    expression: &Expression,
+    members: &[FunctionId],
+    program: &Program,
+    mut aliases: Vec<LocalId>,
+) -> bool {
+    let is_alias = |argument: &Expression, aliases: &[LocalId]| matches!(argument.kind, ExpressionKind::Local(local) if aliases.contains(&local));
+    match &expression.kind {
+        ExpressionKind::Apply { function, arguments } => match function.kind {
+            ExpressionKind::Function(id)
+                if members.contains(&id)
+                    && program.function(id).parameters.len() == arguments.len() =>
+            {
+                arguments.iter().all(|argument| is_alias(argument, &aliases))
+            }
+            _ => true,
+        },
+        ExpressionKind::Let { bindings, body } => {
+            for binding in bindings {
+                if is_alias(&binding.value, &aliases) {
+                    aliases.push(binding.local.id);
+                }
+            }
+            passes_on(body, members, program, aliases)
+        }
+        ExpressionKind::If { then, otherwise, .. } => {
+            passes_on(then, members, program, aliases.clone())
+                && passes_on(otherwise, members, program, aliases)
+        }
+        ExpressionKind::Case { scrutinees, alternatives } => {
+            alternatives.iter().all(|alternative| {
+                let mut inner = aliases.clone();
+                for (scrutinee, pattern) in scrutinees.iter().zip(&alternative.patterns) {
+                    let bound = match &pattern.kind {
+                        PatternKind::Variable(local) | PatternKind::Named { local, .. } => {
+                            Some(local)
+                        }
+                        _ => None,
+                    };
+                    if let Some(local) = bound
+                        && is_alias(scrutinee, &aliases)
+                    {
+                        inner.push(local.id);
+                    }
+                }
+                match &alternative.body {
+                    Guarded::Unconditional(body) => passes_on(body, members, program, inner),
+                    Guarded::Guards(branches) => branches
+                        .iter()
+                        .all(|branch| passes_on(&branch.body, members, program, inner.clone())),
+                }
+            })
+        }
+        _ => true,
     }
 }

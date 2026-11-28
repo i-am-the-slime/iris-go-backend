@@ -1,0 +1,7 @@
+-- members that pass their value on write into one buffer
+[1,'zwei',[],[-3,['ü']]]
+[4]
+''
+-- members that change their arguments still loop
+eoeoeoe
+20000

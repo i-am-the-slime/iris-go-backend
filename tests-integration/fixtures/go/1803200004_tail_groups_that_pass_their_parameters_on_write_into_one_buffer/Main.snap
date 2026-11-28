@@ -1,0 +1,120 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+	"strings"
+)
+
+type Value struct {
+	Text   string
+	List   []*Value
+	Number int32
+	Tag    uint8
+}
+
+const (
+	ValueNumber = iota
+	ValueText
+	ValueList
+)
+
+func Number(number int) *Value {
+	return &Value{Tag: ValueNumber, Number: int32(number)}
+}
+
+func Text(text string) *Value {
+	return &Value{Tag: ValueText, Text: text}
+}
+
+func List(list []*Value) *Value {
+	return &Value{Tag: ValueList, List: list}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	return []string{renderList([]*Value{Number(1), Text("zwei"), List([]*Value{Number(-3)})}), evenSteps(3, "")}
+}
+
+func evenStepsOrOddSteps(step int, count int, steps string) string {
+	for {
+		switch step {
+		case shared.EvenStepsStep:
+			if count <= 0 {
+				return steps
+			}
+			step, count, steps = shared.OddStepsStep, count-1, steps+"e"
+		default: // shared.OddStepsStep
+			if count <= 0 {
+				return steps
+			}
+			step, count, steps = shared.EvenStepsStep, count-1, steps+"o"
+		}
+	}
+}
+
+func evenSteps(count int, steps string) string {
+	return evenStepsOrOddSteps(shared.EvenStepsStep, count, steps)
+}
+
+func renderList(items []*Value) string {
+	text := []byte("[")
+	for index, element := range items {
+		if index > 0 {
+			text = append(text, ',')
+		}
+		text = appendRender(text, element)
+	}
+	text = append(text, ']')
+	return string(text)
+}
+
+func appendRender(buffer []byte, value *Value) []byte {
+	switch value.Tag {
+	case ValueList:
+		buffer = append(buffer, '[')
+		for index, element := range value.List {
+			if index > 0 {
+				buffer = append(buffer, ',')
+			}
+			buffer = appendRender(buffer, element)
+		}
+		buffer = append(buffer, ']')
+	default:
+		buffer = appendRenderScalar(buffer, value)
+	}
+	return buffer
+}
+
+func appendRenderScalar(buffer []byte, value *Value) []byte {
+	switch value.Tag {
+	case ValueNumber:
+		buffer = strconv.AppendInt(buffer, int64(int(value.Number)), 10)
+	case ValueText:
+		buffer = append(buffer, '\'')
+		buffer = prim.AppendString(buffer, value.Text)
+		buffer = append(buffer, '\'')
+	default:
+		buffer = appendRender(buffer, value)
+	}
+	return buffer
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+const (
+	EvenStepsStep = iota
+	OddStepsStep
+)

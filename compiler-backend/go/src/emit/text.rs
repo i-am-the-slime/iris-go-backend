@@ -1,6 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::buffers::{byte_slice, to_string};
+use super::groups::passes_parameters_on;
 use super::names::{NamePart, PendingSpelling};
 use super::packages::Spelling;
 use super::replacements::character_replacements;
@@ -484,11 +485,23 @@ where
         let writable = !function.parameters.is_empty()
             && matches!(self.monotypes.get(function.result), Monotype::String)
             && !has_tail_call(&function.body, id, function.parameters.len(), Mode::Value)
-            && !self.tail_group_of.contains_key(&id);
+            && self.writes_through_its_tail_group(id);
         self.writable.insert(id, false);
         let writable = writable && self.leaves_build_text(&function.body);
         self.writable.insert(id, writable);
         writable
+    }
+
+    pub(super) fn writes_whole_tail_group(&mut self, group: usize) -> bool {
+        let members = self.tail_groups[group].members.clone();
+        members.into_iter().all(|member| self.is_writable(member))
+    }
+
+    fn writes_through_its_tail_group(&self, id: FunctionId) -> bool {
+        match self.tail_group_of.get(&id) {
+            Some(&group) => passes_parameters_on(self.program, &self.tail_groups[group].members),
+            None => true,
+        }
     }
 
     fn leaves_build_text(&mut self, expression: &Expression) -> bool {
