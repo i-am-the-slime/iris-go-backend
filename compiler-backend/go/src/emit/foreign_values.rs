@@ -526,6 +526,9 @@ where
             let elements = self.value(&arguments[2], out)?;
             return Ok(self.updated_in_place(elements, index, value, Updated::Exclusive, out));
         }
+        if let Foreign::ArrayDifference = foreign {
+            return self.array_difference(arguments, monotype, out);
+        }
         if let Foreign::ArrayInserted | Foreign::ArrayDeleted = foreign {
             return self.positioned_write(foreign, arguments, out);
         }

@@ -1,0 +1,82 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"slices"
+)
+
+func main_(grid []int, peers []int, words []string) shared.MainResult {
+	difference := arraypkg.Range(1, 9)
+	for _, square := range peers {
+		var result int
+		if uint(square) < uint(len(grid)) {
+			result = grid[square]
+		} else {
+			result = 0
+		}
+		position := slices.Index(difference, result)
+		if position >= 0 {
+			difference = slices.Delete(difference, position, position+1)
+		}
+	}
+	kept := arraypkg.Range(1, 100)
+	counts := make(map[int]int, len(peers))
+	for _, element := range peers {
+		counts[element] += 1
+	}
+	difference2 := make([]int, 0, len(kept))
+	for _, element := range kept {
+		if counts[element] > 0 {
+			counts[element] -= 1
+		} else {
+			difference2 = append(difference2, element)
+		}
+	}
+	var counts2 map[string]int
+	difference3 := words
+	if len(words) > 32 {
+		counts2 = make(map[string]int)
+	} else {
+		difference3 = slices.Clone(words)
+	}
+	array := []string{"the", "a"}
+	for _, element := range array {
+		if counts2 != nil {
+			counts2[element] += 1
+		} else {
+			position := slices.Index(difference3, element)
+			if position >= 0 {
+				difference3 = slices.Delete(difference3, position, position+1)
+			}
+		}
+	}
+	if counts2 != nil {
+		difference3 = make([]string, 0, len(words))
+		for _, element := range words {
+			if counts2[element] > 0 {
+				counts2[element] -= 1
+			} else {
+				difference3 = append(difference3, element)
+			}
+		}
+	}
+	return shared.MainResult{Digits: difference, Numbers: difference2, Words: difference3}
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	Digits  []int
+	Numbers []int
+	Words   []string
+}

@@ -122,6 +122,7 @@ pub enum Foreign {
     /// A copy of an array without the element at an index known to be within it: `index`
     /// and `array`.
     ArrayDeleted,
+    ArrayDifference,
     IntFromNumber,
     Range,
     Snoc,
@@ -507,6 +508,7 @@ impl Foreign {
             Foreign::UpdateAt => 5,
             Foreign::ArrayUpdated | Foreign::ArrayOverwritten | Foreign::ArrayInserted => 3,
             Foreign::ArrayDeleted | Foreign::FixedArrayIndex => 2,
+            Foreign::ArrayDifference => 2,
             Foreign::IntFromNumber | Foreign::FixedArrayModify => 3,
             Foreign::Ordering => 5,
             Foreign::Range | Foreign::Snoc | Foreign::RecordGet | Foreign::RecordHas => 2,
