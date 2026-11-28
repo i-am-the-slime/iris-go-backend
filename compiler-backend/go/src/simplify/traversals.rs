@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 use super::Simplifier;
 use super::choice::operation;
 use super::constants::int;
-use crate::foreign::{Comparison, Foreign, Iteration, Operator};
+use crate::foreign::{self, Comparison, Foreign, Iteration, Operator};
 use crate::monomorphic::traversal::{for_each_child_mut, mentions_local};
 use crate::monomorphic::{
     Alternative, Binding, Expression, ExpressionKind, Guarded, GuardedBranch, Literal, Local,
@@ -73,6 +73,27 @@ impl Simplifier<'_> {
         self.accumulate(Accumulation { initial, array, element, state, step }, monotype)
     }
 
+    pub(super) fn traversal_fold(
+        &mut self,
+        mut arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let Some(balanced) = arguments.pop() else {
+            unreachable!("invariant violated: a traversal fold falls back")
+        };
+        let folded = self.foreign(foreign::array_fold(), arguments, monotype);
+        match folded.kind {
+            ExpressionKind::Foreign { foreign, mut arguments }
+                if foreign.calls(foreign::ARRAY_FOLD) =>
+            {
+                arguments.push(balanced);
+                let kind = ExpressionKind::Foreign { foreign: &foreign::TRAVERSAL_FOLD, arguments };
+                Expression::new(kind, monotype).located(folded.position)
+            }
+            _ => folded,
+        }
+    }
+
     pub(super) fn sequenced_fold(
         &mut self,
         foreign: &'static Foreign,
@@ -85,9 +106,12 @@ impl Simplifier<'_> {
             return Err(arguments);
         };
         if iteration == Iteration::FoldLeft
-            && matches!(self.monotypes.get(monotype), Monotype::Function(..))
+            && let Some((_, result)) = self.monotypes.function_parts(monotype)
         {
-            return self.reader_fold(arguments, monotype);
+            return match self.monotypes.get(result) {
+                Monotype::Effect(_) => self.reader_fold(arguments, monotype),
+                _ => self.state_fold(arguments, monotype),
+            };
         }
         let Monotype::Effect(result) = *self.monotypes.get(monotype) else {
             return Err(arguments);
@@ -207,6 +231,44 @@ impl Simplifier<'_> {
             }
         };
         let kind = ExpressionKind::Lambda { parameters: vec![read], body: Box::new(looped) };
+        Ok(Expression::new(kind, monotype))
+    }
+
+    fn state_fold(
+        &mut self,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Result<Expression, Vec<Expression>> {
+        let Some((_, result)) = self.monotypes.function_parts(monotype) else {
+            return Err(arguments);
+        };
+        if !matches!(self.monotypes.get(arguments[2].monotype), Monotype::Array(_)) {
+            return Err(arguments);
+        }
+        let Some(step) = state_step(&arguments[0]) else { return Err(arguments) };
+        let StateStep { accumulator, element, read, leading, body } = step;
+        let state = self.named_local("state", result);
+        let mut body = body.clone();
+        if !replaced_state_reads(&mut body, accumulator, read.id, &state) {
+            return Err(arguments);
+        }
+        let body = match leading.is_empty() {
+            true => body,
+            false => {
+                let kind = ExpressionKind::Let { bindings: leading, body: Box::new(body) };
+                Expression::new(kind, result)
+            }
+        };
+        let step_monotype = self.monotypes.function(element.monotype, result);
+        let step_monotype = self.monotypes.function(result, step_monotype);
+        let parameters = vec![state, element];
+        let step = ExpressionKind::Lambda { parameters, body: Box::new(body) };
+        let step = Expression::new(step, step_monotype);
+        let [_, initial, array] = <[Expression; 3]>::try_from(arguments)
+            .unwrap_or_else(|_| unreachable!("invariant violated: a fold has three arguments"));
+        let initial = self.apply(initial, vec![read.expression()], result);
+        let folded = self.foreign(foreign::array_fold(), vec![step, initial, array], result);
+        let kind = ExpressionKind::Lambda { parameters: vec![read], body: Box::new(folded) };
         Ok(Expression::new(kind, monotype))
     }
 
@@ -391,6 +453,21 @@ impl Simplifier<'_> {
             return;
         }
         let ExpressionKind::Foreign { foreign, .. } = expression.kind else { return };
+        if *foreign == foreign::TRAVERSAL_FOLD {
+            let (monotype, position) = (expression.monotype, expression.position);
+            let kind = std::mem::replace(&mut expression.kind, ExpressionKind::Unit);
+            let ExpressionKind::Foreign { mut arguments, .. } = kind else {
+                unreachable!("invariant violated: the expression was just matched as a foreign")
+            };
+            let Some(balanced) = arguments.pop() else {
+                unreachable!("invariant violated: a traversal fold falls back")
+            };
+            *expression = match self.sequenced_fold(foreign::array_fold(), arguments, monotype) {
+                Ok(looped) => looped.located(position),
+                Err(_) => balanced.located(position),
+            };
+            return;
+        }
         if !matches!(foreign, Foreign::Call { boundary, .. } if boundary.iteration.is_some()) {
             return;
         }
@@ -570,6 +647,94 @@ fn reader_step(step: &Expression) -> Option<(LocalId, Local, Local, &Expression)
         }
         _ => None,
     }
+}
+
+struct StateStep<'e> {
+    accumulator: LocalId,
+    element: Local,
+    read: Local,
+    leading: Vec<Binding>,
+    body: &'e Expression,
+}
+
+fn state_step(step: &Expression) -> Option<StateStep<'_>> {
+    let ExpressionKind::Lambda { parameters, body } = &step.kind else { return None };
+    let (accumulator, element, read, leading, body) = match parameters.as_slice() {
+        [accumulator, element, read] => (accumulator, element, read.clone(), vec![], &**body),
+        [accumulator, element] => {
+            let (leading, body) = leading_bindings(body);
+            let ExpressionKind::Lambda { parameters, body } = &body.kind else { return None };
+            let [read] = parameters.as_slice() else { return None };
+            (accumulator, element, read.clone(), leading, &**body)
+        }
+        _ => return None,
+    };
+    if leading.iter().any(|binding| mentions_local(&binding.value, accumulator.id))
+        || !evaluates_state_read(body, accumulator.id, read.id)
+    {
+        return None;
+    }
+    let element = element.clone();
+    Some(StateStep { accumulator: accumulator.id, element, read, leading, body })
+}
+
+fn is_state_read(expression: &Expression, accumulator: LocalId, read: LocalId) -> bool {
+    let ExpressionKind::Apply { function, arguments } = &expression.kind else { return false };
+    matches!(function.kind, ExpressionKind::Local(id) if id == accumulator)
+        && matches!(arguments.as_slice(), [argument] if matches!(argument.kind, ExpressionKind::Local(id) if id == read))
+}
+
+fn evaluates_state_read(expression: &Expression, accumulator: LocalId, read: LocalId) -> bool {
+    let evaluates = |expression: &Expression| evaluates_state_read(expression, accumulator, read);
+    if is_state_read(expression, accumulator, read) {
+        return true;
+    }
+    match &expression.kind {
+        ExpressionKind::Let { bindings, body } => {
+            bindings.iter().any(|binding| evaluates(&binding.value)) || evaluates(body)
+        }
+        ExpressionKind::Case { scrutinees, alternatives } => {
+            scrutinees.iter().any(evaluates)
+                || !alternatives.is_empty()
+                    && alternatives.iter().all(|alternative| {
+                        matches!(&alternative.body, Guarded::Unconditional(body) if evaluates(body))
+                    })
+        }
+        ExpressionKind::If { condition, then, otherwise } => {
+            evaluates(condition) || evaluates(then) && evaluates(otherwise)
+        }
+        ExpressionKind::Apply { function, arguments } => {
+            evaluates(function) || arguments.iter().any(evaluates)
+        }
+        ExpressionKind::Record(fields) => fields.iter().any(|(_, value)| evaluates(value)),
+        ExpressionKind::Construct { arguments, .. } => arguments.iter().any(evaluates),
+        ExpressionKind::Access { record, .. } | ExpressionKind::Update { record, .. } => {
+            evaluates(record)
+        }
+        _ => false,
+    }
+}
+
+fn replaced_state_reads(
+    expression: &mut Expression,
+    accumulator: LocalId,
+    read: LocalId,
+    state: &Local,
+) -> bool {
+    if is_state_read(expression, accumulator, read) {
+        *expression = state.expression().replacing(expression.position);
+        return true;
+    }
+    match &expression.kind {
+        ExpressionKind::Local(id) => return *id != accumulator,
+        ExpressionKind::Lambda { body, .. } => return !mentions_local(body, accumulator),
+        _ => {}
+    }
+    let mut replaced = true;
+    for_each_child_mut(expression, &mut |child| {
+        replaced &= replaced_state_reads(child, accumulator, read, state);
+    });
+    replaced
 }
 
 /// A constructor of one field, as a fold's state is built and matched with.

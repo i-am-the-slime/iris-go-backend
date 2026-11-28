@@ -164,11 +164,17 @@ where
         let result = apply_to(function.expression(), vec![current.expression()], step);
         let snocced = apply_to(apply, vec![snocs, result], accumulated);
         let step = self.lambda(vec![accumulator, current], snocced);
+        let mut fold_arguments = vec![step, initial, remaining];
         let fold = match self.monotypes.get(accumulated) {
             Monotype::Effect(_) => foreign::effect_fold(),
+            Monotype::Function(..) if reference.traversal == ArrayTraversal::Applicative => {
+                let traversed = (&function, &array);
+                let tree = self.balanced(scope, &traversal, arguments, accumulated, traversed)?;
+                fold_arguments.push(tree);
+                &foreign::TRAVERSAL_FOLD
+            }
             _ => foreign::array_fold(),
         };
-        let fold_arguments = vec![step, initial, remaining];
         let fold = ExpressionKind::Foreign { foreign: fold, arguments: fold_arguments };
         let fold = Expression::new(fold, accumulated);
         let Some(append) = append else {
@@ -203,13 +209,26 @@ where
     ) -> GoResult<Expression> {
         let function = self.closed_monotype(scope, traversal.function)?;
         let input = self.closed_monotype(scope, traversal.input)?;
-        let elements = self.closed_monotype(scope, traversal.elements)?;
-        let Monotype::Array(input_element) = *self.monotypes.get(input) else {
-            unreachable!("invariant violated: an array traversal traverses an array")
-        };
         let function = self.fresh_local(SmolStr::new_static("function"), function);
         let array = self.fresh_local(SmolStr::new_static("array"), input);
+        let traversed = (&function, &array);
+        let balanced = self.balanced(scope, traversal, arguments, accumulated, traversed)?;
+        let traverse = self.lambda(vec![function, array], balanced);
+        self.supplied(scope, traverse, reference, arguments)
+    }
 
+    fn balanced(
+        &mut self,
+        scope: &mut Scope,
+        traversal: &Traversal,
+        arguments: &[tree::ExpressionId],
+        accumulated: MonotypeId,
+        (function, array): (&Local, &Local),
+    ) -> GoResult<Expression> {
+        let elements = self.closed_monotype(scope, traversal.elements)?;
+        let Monotype::Array(input_element) = *self.monotypes.get(array.monotype) else {
+            unreachable!("invariant violated: an array traversal traverses an array")
+        };
         let pure = traversal.pure.expect("invariant violated: an applicative traversal has pure");
         let pure = self.rank_two_argument(scope, arguments[2], pure)?;
         let empty = Expression::new(ExpressionKind::Array(vec![]), elements);
@@ -220,7 +239,7 @@ where
             let inputs = (0..count)
                 .map(|_| self.fresh_local(SmolStr::new_static("element"), input_element))
                 .collect();
-            gathered.push(self.gathered(scope, traversal, arguments, &function, inputs)?);
+            gathered.push(self.gathered(scope, traversal, arguments, function, inputs)?);
         }
         let [one, two, three] = <[Expression; 3]>::try_from(gathered)
             .unwrap_or_else(|_| unreachable!("invariant violated: three leaf traversals"));
@@ -256,9 +275,7 @@ where
             foreign: &foreign::TRAVERSE_BALANCED,
             arguments: vec![array.expression(), none, one, two, three, map_half, join_halves],
         };
-        let balanced = Expression::new(balanced, accumulated);
-        let traverse = self.lambda(vec![function, array], balanced);
-        self.supplied(scope, traverse, reference, arguments)
+        Ok(Expression::new(balanced, accumulated))
     }
 
     /// JavaScript's `traverse1Impl`: `f` on the last element first, then each one before it

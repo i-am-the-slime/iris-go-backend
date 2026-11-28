@@ -48,6 +48,9 @@ impl<'m> Simplifier<'m> {
             Ok(unconsed) => return unconsed,
             Err(arguments) => arguments,
         };
+        if *foreign == crate::foreign::TRAVERSAL_FOLD {
+            return self.traversal_fold(arguments, monotype);
+        }
         let mut arguments = match self.sequenced_fold(foreign, arguments, monotype) {
             Ok(looped) => return looped,
             Err(arguments) => arguments,

@@ -24,6 +24,7 @@ use smol_str::SmolStr;
 use super::{Simplifier, substitute};
 use crate::foreign::{
     ARRAY_APPEND, ARRAY_REPLICATE, ARRAY_REVERSE, ARRAY_SORT_BY, Foreign, Iteration, Operator,
+    TRAVERSAL_FOLD,
 };
 use crate::monomorphic::traversal::{for_each_child_mut, visit};
 use crate::monomorphic::{Binding, Expression, ExpressionKind, FunctionId, Literal, Local};
@@ -634,10 +635,11 @@ fn works_out_literals(
     count: usize,
     sizes: &[usize],
 ) -> bool {
-    let iterates = matches!(foreign, Foreign::Call { boundary, .. } if matches!(
-        boundary.iteration,
-        Some(Iteration::FoldLeft | Iteration::FoldRight | Iteration::Map | Iteration::MapWithIndex)
-    ));
+    let iterates = *foreign == TRAVERSAL_FOLD
+        || matches!(foreign, Foreign::Call { boundary, .. } if matches!(
+            boundary.iteration,
+            Some(Iteration::FoldLeft | Iteration::FoldRight | Iteration::Map | Iteration::MapWithIndex)
+        ));
     let sorts = foreign.calls(ARRAY_SORT_BY) && arguments.iter().take(2).all(is_known_step);
     let copies = arguments.first().is_some_and(|callback| copies_fit(callback, count, sizes));
     sorts

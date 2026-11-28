@@ -279,6 +279,9 @@ pub const TRAVERSE_BALANCED: Foreign = direct_with(
     Boundary { uncurried: &[(3, 2), (4, 3), (6, 2)], lazy: &[1], ..PLAIN },
 );
 
+pub const TRAVERSAL_FOLD: Foreign =
+    direct_with("TraversalFold", 4, Boundary { uncurried: &[(0, 2)], ..PLAIN });
+
 pub const APPENDER: Foreign = perform_in(GoPackage::Direct, "Appender", 0, INSTANTIATE);
 
 pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
