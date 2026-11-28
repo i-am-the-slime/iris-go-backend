@@ -51,6 +51,7 @@ mod hash_map_operations;
 pub(crate) mod hash_maps;
 mod headers;
 mod immediate;
+mod in_place;
 mod index_arrays;
 mod inlining;
 mod inspection;

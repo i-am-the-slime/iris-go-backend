@@ -1,0 +1,5 @@
+-- each word scores the words that share each of its prefixes
+[5,4,3,2]
+[4]
+-- letters without a slot of their own are left out
+[2,3]

@@ -1,0 +1,189 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strings"
+)
+
+type Trie struct {
+	Children [26]*Trie
+	Passing  int
+}
+
+func JustTrie(just Trie) *Trie {
+	return &just
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []int {
+	trie := insertWord("b", insertWord("a", insertWord("ab", Trie{Passing: 0, Children: [26]*Trie{}})))
+	return []int{scoreAlongBorrowed("ab", &trie), scoreAlongBorrowed("a", &trie), scoreAlongBorrowed("b", &trie)}
+}
+
+func insertWord(word string, trie Trie) Trie {
+	switch word {
+	case "":
+		return trie
+	default:
+		fieldTail := prim.CodeUnitDrop(1, word)
+		updated := trie
+		children := trie.Children
+		charAt := prim.CharAt(0, word)
+		var result [26]*Trie
+		switch charAt {
+		case 'a':
+			updated2 := children
+			cell := updated2[0]
+			if cell != nil {
+				*cell = insertWordPassedThrough(children[0])
+				insertWordInPlace(fieldTail, cell)
+			} else {
+				cell = JustTrie(insertWordPassedThrough(children[0]))
+				updated2[0] = cell
+				insertWordInPlace(fieldTail, cell)
+			}
+			result = updated2
+		case 'b':
+			updated2 := children
+			cell := updated2[1]
+			if cell != nil {
+				*cell = insertWordPassedThrough(children[1])
+				insertWordInPlace(fieldTail, cell)
+			} else {
+				cell = JustTrie(insertWordPassedThrough(children[1]))
+				updated2[1] = cell
+				insertWordInPlace(fieldTail, cell)
+			}
+			result = updated2
+		default:
+			result = children
+		}
+		updated.Children = result
+		return updated
+	}
+}
+
+func insertWordPassedThrough(existing *Trie) Trie {
+	var child Trie
+	if existing == nil {
+		child = Trie{Passing: 0, Children: [26]*Trie{}}
+	} else {
+		child = *existing
+	}
+	child.Passing += 1
+	return child
+}
+
+func main() {
+	texts := make([]string, 0, len(main_))
+	for _, element := range main_ {
+		texts = append(texts, prim.ShowInt(element))
+	}
+	console.Print("[" + strings.Join(texts, " ") + "]")
+}
+
+func insertWordInPlace(word string, trie *Trie) {
+	switch word {
+	case "":
+	default:
+		fieldTail := prim.CodeUnitDrop(1, word)
+		charAt := prim.CharAt(0, word)
+		switch charAt {
+		case 'a':
+			cell := trie.Children[0]
+			if cell != nil {
+				insertWordPassedThroughInPlace(cell)
+				insertWordInPlaceAt(fieldTail, 0, cell)
+			} else {
+				cell = JustTrie(insertWordPassedThrough(trie.Children[0]))
+				trie.Children[0] = cell
+				insertWordInPlaceAt(fieldTail, 0, cell)
+			}
+		case 'b':
+			cell := trie.Children[1]
+			if cell != nil {
+				insertWordPassedThroughInPlace(cell)
+				insertWordInPlaceAt(fieldTail, 0, cell)
+			} else {
+				cell = JustTrie(insertWordPassedThrough(trie.Children[1]))
+				trie.Children[1] = cell
+				insertWordInPlaceAt(fieldTail, 0, cell)
+			}
+		default:
+		}
+	}
+}
+
+func insertWordInPlaceAt(word string, wordAt int, trie *Trie) {
+	if uint(wordAt) >= uint(len(word)) {
+	} else {
+		if word[wordAt] >= 128 {
+			insertWordInPlace(word[wordAt:], trie)
+			return
+		}
+		charAt := rune(word[wordAt])
+		switch charAt {
+		case 'a':
+			cell := trie.Children[0]
+			if cell != nil {
+				insertWordPassedThroughInPlace(cell)
+				insertWordInPlaceAt(word, wordAt+1, cell)
+			} else {
+				cell = JustTrie(insertWordPassedThrough(trie.Children[0]))
+				trie.Children[0] = cell
+				insertWordInPlaceAt(word, wordAt+1, cell)
+			}
+		case 'b':
+			cell := trie.Children[1]
+			if cell != nil {
+				insertWordPassedThroughInPlace(cell)
+				insertWordInPlaceAt(word, wordAt+1, cell)
+			} else {
+				cell = JustTrie(insertWordPassedThrough(trie.Children[1]))
+				trie.Children[1] = cell
+				insertWordInPlaceAt(word, wordAt+1, cell)
+			}
+		default:
+		}
+	}
+}
+
+func insertWordPassedThroughInPlace(existing *Trie) {
+	existing.Passing += 1
+}
+
+func scoreAlongBorrowed(word string, trie *Trie) int {
+	switch word {
+	case "":
+		return 0
+	default:
+		scrutinee := trie.Children[prim.IntModPositive(prim.ToCharCode(prim.CharAt(0, word))-prim.ToCharCode('a'), 26)]
+		if scrutinee == nil {
+			return 0
+		}
+		passing := (*scrutinee).Passing
+		return passing + scoreAlongBorrowedAt(prim.CodeUnitDrop(1, word), 0, scrutinee)
+	}
+}
+
+func scoreAlongBorrowedAt(word string, wordAt int, trie *Trie) int {
+	if uint(wordAt) >= uint(len(word)) {
+		return 0
+	} else {
+		if word[wordAt] >= 128 {
+			return scoreAlongBorrowed(word[wordAt:], trie)
+		}
+		scrutinee := trie.Children[prim.IntModPositive(prim.ToCharCode(rune(word[wordAt]))-prim.ToCharCode('a'), 26)]
+		if scrutinee == nil {
+			return 0
+		}
+		passing := (*scrutinee).Passing
+		return passing + scoreAlongBorrowedAt(word, wordAt+1, scrutinee)
+	}
+}

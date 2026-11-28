@@ -11,8 +11,8 @@ use super::{
     Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, blocks, branch_tests,
     branches, builders, cells, chunks, closures, code_points, composites, conditions, confined,
     constant_fields, deduplicate, diverging, divisions, equality, forwarders, fresh, groups,
-    guards, hash_maps, headers, immediate, index_arrays, inlining, intervals, invariants, joins,
-    known, labelled, lengths, lines, loads, maybe, merging, narrow_fields, prepends,
+    guards, hash_maps, headers, immediate, in_place, index_arrays, inlining, intervals, invariants,
+    joins, known, labelled, lengths, lines, loads, maybe, merging, narrow_fields, prepends,
     presized_objects, probes, ranges, references, reuse, scalars, scratch_keys, sharing,
     shorthands, singletons, string_walks, swaps, text, unpacked, unreferenced, updates, upsert,
     vector, wrappers,
@@ -200,6 +200,7 @@ where
         cells::forward_constructed_fields(declarations);
         cells::substitute_cell_aliases(declarations);
         aliases::substitute_aliases(declarations);
+        in_place::update_fixed_arrays_in_place(declarations, &structs);
         references::promote_references(declarations);
     }
 
