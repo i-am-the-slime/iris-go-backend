@@ -55,7 +55,7 @@ func markedOwning(board shared2.Board, position int) shared2.Board {
 		updated[position] = value
 		result = updated
 	} else {
-		result = board.Cells
+		result = elements
 	}
 	return shared2.Board{Cells: result, Moves: board.Moves + 1}
 }

@@ -1280,6 +1280,7 @@ impl<'m> Simplifier<'m> {
                 let called = occurrences_up_to(&body, binding.local.id, 1).total > 0;
                 body = self.evaluated_local_calls(&binding, body);
                 if !called || occurrences_up_to(&body, binding.local.id, 1).total > 0 {
+                    read_field_through(&mut body, &binding);
                     kept.push(binding);
                 }
             }
@@ -1659,6 +1660,25 @@ impl KnownFunctions for Simplifier<'_> {
     fn runs_effect_when_applied(&self, local: LocalId) -> bool {
         self.unsafely_effectful_locals.contains(&local)
     }
+}
+
+fn read_field_through(body: &mut Expression, binding: &Binding) {
+    let ExpressionKind::Access { record, label } = &binding.value.kind else { return };
+    let ExpressionKind::Local(record) = record.kind else { return };
+    replace_field_read(body, record, label, &binding.local);
+}
+
+fn replace_field_read(expression: &mut Expression, record: LocalId, label: &str, local: &Local) {
+    if let ExpressionKind::Access { record: read, label: read_label } = &expression.kind
+        && matches!(read.kind, ExpressionKind::Local(id) if id == record)
+        && read_label == label
+        && expression.monotype == local.monotype
+    {
+        let position = expression.position;
+        *expression = Expression { position, ..local.expression() };
+        return;
+    }
+    for_each_child_mut(expression, &mut |child| replace_field_read(child, record, label, local));
 }
 
 fn substitute(
