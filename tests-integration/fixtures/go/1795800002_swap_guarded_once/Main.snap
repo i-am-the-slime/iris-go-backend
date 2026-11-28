@@ -28,25 +28,15 @@ func reversed(array *[]int) {
 		j := size - 1 - i
 		var i2 int
 		var i3 int
-		if j >= 0 {
-			i2 = array2[i]
-			i3 = array2[j]
-			array2[i] = i3
-			array2[j] = i2
-		} else {
-			i2 = array2[i]
-			i3 = 0
-			array2[i] = i3
-		}
+		i2 = array2[i]
+		i3 = array2[j]
+		array2[i] = i3
+		array2[j] = i2
 	}
 	var i4 int
 	i4 = 0
-	if len(array2) > 0 {
-		array2[0] = i4
-	}
-	if len(array2) > 1 {
-		array2[1] = 0
-	}
+	array2[0] = i4
+	array2[1] = 0
 	*array = array2
 }
 

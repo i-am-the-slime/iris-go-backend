@@ -20,33 +20,32 @@ func initializeMain_() int {
 		element := 1000
 		built[index+1] = element
 	}
-	steps := array.ThawOwned(built)
-	elements := *steps
+	steps := *array.ThawOwned(built)
 	for stair := 1; stair < len(built); stair++ {
 		index := stair - 1
-		within := uint(index) < uint(len(elements))
+		within := uint(index) < uint(len(steps))
 		var fromBelow int
 		if within {
-			element := elements[index]
+			element := steps[index]
 			fromBelow = element + 1
 		} else {
 			fromBelow = 1000
 		}
 		index2 := stair - 3
-		within2 := uint(index2) < uint(len(elements))
+		within2 := uint(index2) < uint(len(steps))
 		var fromFurther int
 		if within2 {
-			element := elements[index2]
+			element := steps[index2]
 			fromFurther = element + 1
 		} else {
 			fromFurther = 1000
 		}
 		result := min(fromBelow, fromFurther)
-		if uint(stair) < uint(len(elements)) {
-			elements[stair] = result
+		if uint(stair) < uint(len(steps)) {
+			steps[stair] = result
 		}
 	}
-	performed := shared.Frozen(*steps)
+	performed := shared.Frozen(steps)
 	index3 := len(performed) - 1
 	var result2 int
 	if uint(index3) < uint(len(performed)) {

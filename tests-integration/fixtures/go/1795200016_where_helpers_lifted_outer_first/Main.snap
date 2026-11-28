@@ -18,41 +18,25 @@ func initializeMain_() []int {
 	result := *array.Thaw([]int{3, 1, 2})
 	size := len(result)
 	for i := 1; i < size; i++ {
-		within := i < len(result)
 		var current int
-		if within {
-			current = result[i]
-		} else {
-			current = 0
-		}
+		current = result[i]
 		var j int = i - 1
 	mainShiftDown:
 		for {
 			if j < 0 {
-				if len(result) > 0 {
-					result[0] = current
-				}
+				result[0] = current
 				break mainShiftDown
 			}
-			within2 := j < len(result)
 			var previous int
-			if within2 {
-				previous = result[j]
-			} else {
-				previous = 0
-			}
+			previous = result[j]
 			if previous > current {
 				index := j + 1
-				if index < len(result) {
-					result[index] = previous
-				}
+				result[index] = previous
 				j -= 1
 				continue
 			}
 			index2 := j + 1
-			if index2 < len(result) {
-				result[index2] = current
-			}
+			result[index2] = current
 			break mainShiftDown
 		}
 	}

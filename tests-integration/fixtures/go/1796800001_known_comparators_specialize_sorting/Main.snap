@@ -135,33 +135,28 @@ func sortByCompareSwap(array []int, i int, j int) {
 func sortByCompareQuicksort(array []int, low int, high int) {
 	for {
 		if low < high {
-			within := high < len(array)
 			var pivotIndex int
-			if within {
-				element := array[high]
-				var pivotIndex2 int
-				var i int = low
-				var j int = low
-			sortByIntComparePartitionFrom:
-				for {
-					if j < high {
-						element2 := array[j]
-						if element2 <= element {
-							sortByCompareSwap(array, i, j)
-							i, j = i+1, j+1
-							continue
-						}
-						j += 1
+			element := array[high]
+			var pivotIndex2 int
+			var i int = low
+			var j int = low
+		sortByIntComparePartitionFrom:
+			for {
+				if j < high {
+					element2 := array[j]
+					if element2 <= element {
+						sortByCompareSwap(array, i, j)
+						i, j = i+1, j+1
 						continue
 					}
-					pivotIndex2 = i
-					break sortByIntComparePartitionFrom
+					j += 1
+					continue
 				}
-				sortByCompareSwap(array, pivotIndex2, high)
-				pivotIndex = pivotIndex2
-			} else {
-				pivotIndex = low
+				pivotIndex2 = i
+				break sortByIntComparePartitionFrom
 			}
+			sortByCompareSwap(array, pivotIndex2, high)
+			pivotIndex = pivotIndex2
 			sortByCompareQuicksort(array, low, pivotIndex-1)
 			low = pivotIndex + 1
 			continue
@@ -173,33 +168,28 @@ func sortByCompareQuicksort(array []int, low int, high int) {
 func sortByDescendingQuicksort(array []int, low int, high int) {
 	for {
 		if low < high {
-			within := high < len(array)
 			var pivotIndex int
-			if within {
-				element := array[high]
-				var pivotIndex2 int
-				var i int = low
-				var j int = low
-			sortByIntDescendingPartitionFrom:
-				for {
-					if j < high {
-						element2 := array[j]
-						if element <= element2 {
-							sortByCompareSwap(array, i, j)
-							i, j = i+1, j+1
-							continue
-						}
-						j += 1
+			element := array[high]
+			var pivotIndex2 int
+			var i int = low
+			var j int = low
+		sortByIntDescendingPartitionFrom:
+			for {
+				if j < high {
+					element2 := array[j]
+					if element <= element2 {
+						sortByCompareSwap(array, i, j)
+						i, j = i+1, j+1
 						continue
 					}
-					pivotIndex2 = i
-					break sortByIntDescendingPartitionFrom
+					j += 1
+					continue
 				}
-				sortByCompareSwap(array, pivotIndex2, high)
-				pivotIndex = pivotIndex2
-			} else {
-				pivotIndex = low
+				pivotIndex2 = i
+				break sortByIntDescendingPartitionFrom
 			}
+			sortByCompareSwap(array, pivotIndex2, high)
+			pivotIndex = pivotIndex2
 			sortByDescendingQuicksort(array, low, pivotIndex-1)
 			low = pivotIndex + 1
 			continue
@@ -211,45 +201,40 @@ func sortByDescendingQuicksort(array []int, low int, high int) {
 func sortByOrderQuicksort(array []int, low int, high int) {
 	for {
 		if low < high {
-			within := high < len(array)
 			var pivotIndex int
-			if within {
-				element := array[high]
-				var pivotIndex2 int
-				var i int = low
-				var j int = low
-			sortByIntOrderPartitionFrom:
-				for {
-					if j < high {
-						element2 := array[j]
-						var i2 int
-						if element2 < 4 {
-							i2 = 4 - element2
-						} else {
-							i2 = element2 - 4
-						}
-						var i3 int
-						if element < 4 {
-							i3 = 4 - element
-						} else {
-							i3 = element - 4
-						}
-						if i2 <= i3 {
-							sortByCompareSwap(array, i, j)
-							i, j = i+1, j+1
-							continue
-						}
-						j += 1
+			element := array[high]
+			var pivotIndex2 int
+			var i int = low
+			var j int = low
+		sortByIntOrderPartitionFrom:
+			for {
+				if j < high {
+					element2 := array[j]
+					var i2 int
+					if element2 < 4 {
+						i2 = 4 - element2
+					} else {
+						i2 = element2 - 4
+					}
+					var i3 int
+					if element < 4 {
+						i3 = 4 - element
+					} else {
+						i3 = element - 4
+					}
+					if i2 <= i3 {
+						sortByCompareSwap(array, i, j)
+						i, j = i+1, j+1
 						continue
 					}
-					pivotIndex2 = i
-					break sortByIntOrderPartitionFrom
+					j += 1
+					continue
 				}
-				sortByCompareSwap(array, pivotIndex2, high)
-				pivotIndex = pivotIndex2
-			} else {
-				pivotIndex = low
+				pivotIndex2 = i
+				break sortByIntOrderPartitionFrom
 			}
+			sortByCompareSwap(array, pivotIndex2, high)
+			pivotIndex = pivotIndex2
 			sortByOrderQuicksort(array, low, pivotIndex-1)
 			low = pivotIndex + 1
 			continue
@@ -261,35 +246,30 @@ func sortByOrderQuicksort(array []int, low int, high int) {
 func sortByOrderQuicksort2(array []int, low int, high int) {
 	for {
 		if low < high {
-			within := high < len(array)
 			var pivotIndex int
-			if within {
-				element := array[high]
-				var pivotIndex2 int
-				var i int = low
-				var j int = low
-			sortByIntOrderPartitionFrom2:
-				for {
-					if j < high {
-						element2 := array[j]
-						i2 := -element2
-						i3 := -element
-						if i2 <= i3 {
-							sortByCompareSwap(array, i, j)
-							i, j = i+1, j+1
-							continue
-						}
-						j += 1
+			element := array[high]
+			var pivotIndex2 int
+			var i int = low
+			var j int = low
+		sortByIntOrderPartitionFrom2:
+			for {
+				if j < high {
+					element2 := array[j]
+					i2 := -element2
+					i3 := -element
+					if i2 <= i3 {
+						sortByCompareSwap(array, i, j)
+						i, j = i+1, j+1
 						continue
 					}
-					pivotIndex2 = i
-					break sortByIntOrderPartitionFrom2
+					j += 1
+					continue
 				}
-				sortByCompareSwap(array, pivotIndex2, high)
-				pivotIndex = pivotIndex2
-			} else {
-				pivotIndex = low
+				pivotIndex2 = i
+				break sortByIntOrderPartitionFrom2
 			}
+			sortByCompareSwap(array, pivotIndex2, high)
+			pivotIndex = pivotIndex2
 			sortByOrderQuicksort2(array, low, pivotIndex-1)
 			low = pivotIndex + 1
 			continue

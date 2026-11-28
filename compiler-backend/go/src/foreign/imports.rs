@@ -254,6 +254,8 @@ pub const ARRAY_THAW: Foreign = perform_in(GoPackage::Array, "Thaw", 1, PLAIN);
 
 pub const ARRAY_THAW_OWNED: Foreign = perform_in(GoPackage::Array, "ThawOwned", 1, PLAIN);
 
+pub const ARRAY_UNSAFE_THAW: Foreign = perform_in(GoPackage::Array, "UnsafeThaw", 1, PLAIN);
+
 pub const ARRAY_UNZIP: Foreign = array("Unzip", 1);
 
 pub const ARRAY_APPLY: Foreign = array("Apply", 2);
@@ -389,7 +391,7 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Array.NonEmpty.Internal", "foldl1Impl", uncurried(array("Foldl1", 2), &[(0, 2)])),
     ("Data.Array.ST", "new", Foreign::MutableArrayNew),
     ("Data.Array.ST", "unsafeFreezeImpl", perform_in(GoPackage::Array, "UnsafeFreeze", 1, PLAIN)),
-    ("Data.Array.ST", "unsafeThawImpl", perform_in(GoPackage::Array, "UnsafeThaw", 1, PLAIN)),
+    ("Data.Array.ST", "unsafeThawImpl", ARRAY_UNSAFE_THAW),
     ("Data.Array.ST", "thawImpl", ARRAY_THAW),
     ("Data.Array.ST", "freezeImpl", perform_in(GoPackage::Array, "Freeze", 1, PLAIN)),
     ("Data.Array.ST", "cloneImpl", perform_in(GoPackage::Array, "Clone", 1, PLAIN)),

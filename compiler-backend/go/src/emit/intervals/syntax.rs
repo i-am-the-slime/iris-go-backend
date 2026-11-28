@@ -1,4 +1,4 @@
-use crate::syntax::{GoBinaryOperator, GoBuiltin, GoExpression, GoUnaryOperator};
+use crate::syntax::{GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoUnaryOperator};
 
 /// A comparison, a combination of comparisons, or a constant.
 pub(super) fn is_test(value: &GoExpression) -> bool {
@@ -75,4 +75,18 @@ pub(super) fn each_subexpression(value: &GoExpression, visit: &mut impl FnMut(&G
         }
         _ => {}
     }
+}
+
+/// A runtime function whose array has the elements of its one argument.
+pub(super) fn keeps_the_length_of_its_argument(function: &GoExpression) -> bool {
+    ["Bounded", "Thaw", "UnsafeThaw", "ThawOwned"]
+        .into_iter()
+        .any(|name| function.is_qualified(GoPackage::Array, name))
+}
+
+/// A runtime function that makes a mutable array, a pointer to a slice.
+pub(super) fn makes_a_mutable_array(function: &GoExpression) -> bool {
+    ["Thaw", "UnsafeThaw", "ThawOwned"]
+        .into_iter()
+        .any(|name| function.is_qualified(GoPackage::Array, name))
 }

@@ -1,7 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::program::FunctionTable;
-use super::syntax::{each_subexpression, is_bounds_test, is_test};
+use super::syntax::{each_subexpression, is_bounds_test, is_test, makes_a_mutable_array};
 use super::written_field;
 use crate::emit::{aliases, headers};
 use crate::go_traversal::{self, Walk};
@@ -245,7 +245,13 @@ fn shape_of_expression(
         }
         GoExpression::Call { function, arguments } => match &**function {
             _ if function.is_builtin(GoBuiltin::Append) => Some(Shape::Fixed),
-            _ if function.is_qualified(GoPackage::Array, "Bounded") => Some(Shape::Fixed),
+            _ if makes_a_mutable_array(function) => Some(Shape::Pointer),
+            _ if ["Bounded", "Replicate"]
+                .into_iter()
+                .any(|name| function.is_qualified(GoPackage::Array, name)) =>
+            {
+                Some(Shape::Fixed)
+            }
             _ if function.is_builtin(GoBuiltin::Make) => match arguments.first() {
                 Some(GoExpression::Type(GoType::Slice(_))) => Some(Shape::Fixed),
                 _ => None,
@@ -298,12 +304,18 @@ impl Walk for Collect<'_> {
                         Some(GoExpression::Unary {
                             operator: GoUnaryOperator::Dereference,
                             operand,
-                        }) => {
-                            if let GoExpression::Identifier(source) = &**operand {
+                        }) => match &**operand {
+                            GoExpression::Identifier(source) => {
                                 self.copies.push((name.clone(), source.clone(), true));
+                                None
                             }
-                            None
-                        }
+                            GoExpression::Call { function, .. }
+                                if makes_a_mutable_array(function) =>
+                            {
+                                Some(Shape::Fixed)
+                            }
+                            _ => None,
+                        },
                         Some(value) => self.program.and_then(|program| {
                             shape_of_expression(value, &FxHashMap::default(), program)
                         }),

@@ -32,18 +32,15 @@ func initializeMain_() []int {
 	size2 := len(result2)
 	for i := 0; i < size2; i++ {
 		i2 := i - 1
-		within := uint(i2) < uint(len(result2))
+		within := i2 >= 0
 		var previous int
 		if within {
 			previous = result2[i2]
 		} else {
 			previous = 0
 		}
-		within2 := i < len(result2)
-		if within2 {
-			element := result2[i]
-			result2[i] = element + previous
-		}
+		element := result2[i]
+		result2[i] = element + previous
 	}
 	performed2 := shared.Frozen(result2)
 	return array.Append(performed, performed2)

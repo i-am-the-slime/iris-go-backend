@@ -1,6 +1,6 @@
 use crate::foreign::{
-    ARRAY_APPEND, ARRAY_REPLICATE, ARRAY_THAW, ARRAY_THAW_OWNED, Boundary, Foreign, Iteration,
-    Operator,
+    ARRAY_APPEND, ARRAY_REPLICATE, ARRAY_THAW, ARRAY_THAW_OWNED, ARRAY_UNSAFE_THAW, Boundary,
+    Foreign, Iteration, Operator,
 };
 use crate::monomorphic::traversal::{for_each_child, for_each_child_mut, mentions_local};
 use crate::monomorphic::{Expression, ExpressionKind, Local, LocalId};
@@ -14,6 +14,13 @@ struct Uses {
 
 pub(super) fn thaw_fresh_arrays_in_place(expression: &mut Expression, monotypes: &Monotypes) {
     for_each_child_mut(expression, &mut |child| thaw_fresh_arrays_in_place(child, monotypes));
+    if let ExpressionKind::Foreign { foreign, arguments } = &mut expression.kind
+        && is_thaw(foreign)
+        && matches!(arguments.as_slice(), [array] if is_fresh(array))
+    {
+        *foreign = &ARRAY_THAW_OWNED;
+        return;
+    }
     let ExpressionKind::Let { bindings, body } = &mut expression.kind else { return };
     for position in 0..bindings.len() {
         if !is_fresh(&bindings[position].value) {
@@ -111,9 +118,14 @@ fn runs_later(value: &Expression, monotypes: &Monotypes) -> bool {
 }
 
 fn is_thaw_of(foreign: &Foreign, arguments: &[Expression], local: LocalId) -> bool {
+    is_thaw(foreign) && matches!(arguments, [array] if is_local(array, local))
+}
+
+fn is_thaw(foreign: &Foreign) -> bool {
     let Foreign::Perform { function, .. } = foreign else { return false };
-    let Foreign::Perform { function: thaw, .. } = ARRAY_THAW else { return false };
-    *function == thaw && matches!(arguments, [array] if is_local(array, local))
+    [ARRAY_THAW, ARRAY_UNSAFE_THAW]
+        .into_iter()
+        .any(|thaw| matches!(thaw, Foreign::Perform { function: thaw, .. } if *function == thaw))
 }
 
 fn length_only_callback<'e>(

@@ -1,5 +1,6 @@
 use super::Analysis;
 use crate::emit::intervals::constraints::{Kind, State, Symbol, Typing, Value, ZERO, kind_of_type};
+use crate::emit::intervals::syntax::keeps_the_length_of_its_argument;
 use crate::syntax::{
     GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoType, GoUnaryOperator,
 };
@@ -405,6 +406,11 @@ impl Analysis<'_, '_, '_> {
     /// The length of a slice-valued expression.
     fn length_of(&mut self, value: &GoExpression, state: &mut State) -> Option<Value> {
         match value {
+            GoExpression::Unary { operator: GoUnaryOperator::Dereference, operand }
+                if matches!(**operand, GoExpression::Call { .. }) =>
+            {
+                self.length_of(operand, state)
+            }
             GoExpression::Identifier(_)
             | GoExpression::Unary { operator: GoUnaryOperator::Dereference, .. } => {
                 self.length(value, state)
@@ -415,8 +421,14 @@ impl Analysis<'_, '_, '_> {
                 .all(|(key, _)| key.is_none())
                 .then_some(Value::constant(fields.len() as i64)),
             GoExpression::Call { function, arguments } => match &**function {
-                _ if function.is_qualified(GoPackage::Array, "Bounded") && arguments.len() == 1 => {
+                _ if arguments.len() == 1 && keeps_the_length_of_its_argument(function) => {
                     self.length_of(&arguments[0], state)
+                }
+                _ if function.is_qualified(GoPackage::Array, "Replicate")
+                    && arguments.len() == 2 =>
+                {
+                    let count = [arguments[0].clone(), GoExpression::Integer(0)];
+                    self.extremum(false, &count, Kind::Int, state, None)
                 }
                 // `append` panics rather than wrap a length.
                 _ if function.is_builtin(GoBuiltin::Append) && !arguments.is_empty() => {

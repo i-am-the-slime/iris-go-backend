@@ -59,7 +59,7 @@ fn defined_cell(statement: &GoStatement) -> Option<(String, Cell)> {
 
 fn is_fresh_array(value: &GoExpression) -> bool {
     let GoExpression::Call { function, .. } = value else { return false };
-    matches!(function.name_in(GoPackage::Array), Some("Thaw" | "UnsafeThaw"))
+    matches!(function.name_in(GoPackage::Array), Some("Thaw" | "UnsafeThaw" | "ThawOwned"))
 }
 
 fn local(statement: GoStatement) -> GoStatement {

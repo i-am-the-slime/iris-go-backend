@@ -49,11 +49,7 @@ func initializeMain_() []int {
 	size := len(array2)
 	for i := 0; i < size; i++ {
 		var peeked maybe.Int
-		if i < len(array2) {
-			peeked = maybe.JustInt(array2[i])
-		} else {
-			peeked = maybe.NoInt
-		}
+		peeked = maybe.JustInt(array2[i])
 		var result int
 		switch peeked.Tag {
 		case maybe.TagNothing:
@@ -61,29 +57,17 @@ func initializeMain_() []int {
 		default: // maybe.TagJust
 			result = peeked.Just
 		}
-		if i < len(array2) {
-			array2[i] = 2 * result
-		}
+		array2[i] = 2 * result
 	}
 	size2 := len(array2)
 	last := array2[size2-1]
 	array2[size2-1] = last + 1
 	var poked bool
-	if uint(size2) < uint(len(array2)) {
-		array2[size2] = 0
-		poked = true
-	} else {
-		poked = false
-	}
+	poked = false
 	names := *array.Thaw([]string{"a", "b"})
-	within := len(names) > 1
 	var left maybe.String
-	if within {
-		element := names[1]
-		left = maybe.JustString("#" + element)
-	} else {
-		left = maybe.NoString
-	}
+	element := names[1]
+	left = maybe.JustString("#" + element)
 	elements := shared.Frozen(array2)
 	var result2 int
 	if poked {

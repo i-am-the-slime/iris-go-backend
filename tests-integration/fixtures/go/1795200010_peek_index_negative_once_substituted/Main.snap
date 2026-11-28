@@ -16,17 +16,12 @@ var main_ = initializeMain_()
 
 func initializeMain_() []int {
 	array2 := *array.Thaw([]int{10, 20, 30})
-	within := len(array2) > 1
 	var kept bool
-	if within {
-		element := array2[1]
-		var poked bool
-		array2[1] = element + 1
-		poked = true
-		kept = poked
-	} else {
-		kept = false
-	}
+	element := array2[1]
+	var poked bool
+	array2[1] = element + 1
+	poked = true
+	kept = poked
 	elements := shared.Frozen(array2)
 	var result int
 	if kept {

@@ -19,28 +19,17 @@ func initializeMain_() []int {
 	size := len(result)
 	for i := 0; i < size; i++ {
 		var i2 int
-		if i < len(result) {
-			i2 = result[i]
-			result[i] = i2 * 2
-		} else {
-			i2 = 0
-		}
+		i2 = result[i]
+		result[i] = i2 * 2
 	}
 	performed := shared.Frozen(result)
 	result2 := *array.Thaw([]int{4, 5, 6})
 	size2 := len(result2)
 	for i := 1; i < size2; i++ {
-		within := i < len(result2)
 		var i2 int
-		if within {
-			i2 = result2[i]
-		} else {
-			i2 = 0
-		}
+		i2 = result2[i]
 		index := i - 1
-		if index < len(result2) {
-			result2[index] = i2
-		}
+		result2[index] = i2
 	}
 	performed2 := shared.Frozen(result2)
 	size3 := len(performed)

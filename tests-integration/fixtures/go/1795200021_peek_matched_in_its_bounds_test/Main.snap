@@ -17,26 +17,13 @@ var main_ = initializeMain_()
 func initializeMain_() []int {
 	array2 := *array.Thaw([]int{10, 20, 30})
 	for i := 0; i < 3; i++ {
-		within := i < len(array2)
-		if within {
-			element := array2[i]
-			array2[i] = prim.IntModPositive(element, 7)
-		}
+		element := array2[i]
+		array2[i] = prim.IntModPositive(element, 7)
 	}
-	within2 := len(array2) > 0
 	var first int
-	if within2 {
-		first = array2[0]
-	} else {
-		first = 0
-	}
-	within3 := len(array2) > 5
+	first = array2[0]
 	var missing int
-	if within3 {
-		missing = array2[5]
-	} else {
-		missing = 0
-	}
+	missing = 0
 	elements := shared.Frozen(array2)
 	return array.Append(elements, []int{first, missing, -1})
 }

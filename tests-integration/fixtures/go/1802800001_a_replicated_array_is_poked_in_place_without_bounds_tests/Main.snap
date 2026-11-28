@@ -1,0 +1,40 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+)
+
+func main_(count int) shared.MainResult {
+	cells := *array.ThawOwned(array.Replicate(count, 0))
+	for position := 0; position < count; position++ {
+		cells[position] = position * position
+	}
+	performed := shared.Frozen(cells)
+	cells2 := *array.ThawOwned(array.Replicate(count, 0))
+	for position := 0; position < count; position++ {
+		cells2[position] = position * position
+	}
+	performed2 := shared.Frozen(cells2)
+	return shared.MainResult{Squares: performed, Thawed: performed2}
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	Squares []int
+	Thawed  []int
+}
+
+func Frozen[T any](elements []T) []T {
+	return elements[:len(elements):len(elements)]
+}
