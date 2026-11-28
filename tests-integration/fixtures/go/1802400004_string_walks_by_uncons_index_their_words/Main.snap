@@ -1,0 +1,102 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/prim"
+)
+
+func main_(words []string) shared.MainResult {
+	mapped := make([]int, len(words))
+	for index, element := range words {
+		mapped[index] = countVowels(0, element)
+	}
+	mapped2 := make([]int, len(words))
+	for index, element := range words {
+		mapped2[index] = sumOfCodes(element)
+	}
+	mapped3 := make([]string, len(words))
+	for index, element := range words {
+		mapped3[index] = afterFirstDash(element)
+	}
+	return shared.MainResult{Vowels: mapped, Codes: mapped2, AfterDashes: mapped3}
+}
+
+func countVowels(count int, word string) int {
+	for {
+		switch word {
+		case "":
+			return count
+		default:
+			var letter rune
+			if len(word) > 0 && word[0] < 128 {
+				letter = rune(word[0])
+			} else {
+				letter = prim.CharAt(0, word)
+			}
+			var result int
+			if letter == 'a' || (letter == 'e' || (letter == 'i' || (letter == 'o' || letter == 'u'))) {
+				result = count + 1
+			} else {
+				result = count
+			}
+			var wordRest string
+			if len(word) > 0 && word[0] < 128 {
+				wordRest = word[1:]
+			} else {
+				wordRest = prim.CodeUnitDrop(1, word)
+			}
+			count, word = result, wordRest
+			continue
+		}
+	}
+}
+
+func sumOfCodes(word string) int {
+	switch word {
+	case "":
+		return 0
+	default:
+		return prim.ToCharCode(prim.CharAt(0, word)) + sumOfCodes(prim.CodeUnitDrop(1, word))
+	}
+}
+
+func afterFirstDash(word string) string {
+	for {
+		switch word {
+		case "":
+			return ""
+		default:
+			var fieldTail string
+			var wordUnit rune
+			if len(word) > 0 && word[0] < 128 {
+				fieldTail = word[1:]
+				wordUnit = rune(word[0])
+			} else {
+				fieldTail = prim.CodeUnitDrop(1, word)
+				wordUnit = prim.CharAt(0, word)
+			}
+			if wordUnit == '-' {
+				return fieldTail
+			}
+			word = fieldTail
+			continue
+		}
+	}
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	AfterDashes []string
+	Codes       []int
+	Vowels      []int
+}

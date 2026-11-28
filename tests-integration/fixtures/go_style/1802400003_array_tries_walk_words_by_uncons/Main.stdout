@@ -1,0 +1,6 @@
+-- each word scores the words that share each of its prefixes
+[5,4,3,2]
+-- empty words pass through no letter
+[0,2,0,3]
+-- a letter without a slot ends the walk, ASCII or not
+[9,9,9,5,0,9]

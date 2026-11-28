@@ -1,0 +1,8 @@
+-- vowels counted by a tail call
+[0,1,3,1,1,1,3,0]
+-- code units added up after the call returns
+[0,97,609,664,112286,112519,1228,224875]
+-- every code unit, astral characters as two surrogates
+[[],[97],[98,97,110,97,110,97],[104,233,108,108,111],[55357,56832,97],[97,233,55357,56832],[110,97,239,118,101,32,99,97,102,233],[120,55357,56960,55357,56960,121]]
+-- the rest of a word after its first dash
+["","","cd","😀",""]
