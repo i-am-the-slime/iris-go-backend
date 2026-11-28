@@ -27,8 +27,8 @@ var main_ = initializeMain_()
 
 func initializeMain_() []int {
 	full := fullTreeIsBuiltFromOneChunk(4)
-	total2 := total(full)
-	return []int{total2, total(inspectedResultIsNotChunked(4)), total(insertCopiesItsPathCellByCellReusing(5, full)), total2}
+	argument := total(full)
+	return []int{argument, total(inspectedResultIsNotChunked(4)), total(insertCopiesItsPathCellByCell(5, full)), cells2(full)}
 }
 
 func fullTreeIsBuiltFromOneChunk(depth int) *Tree {
@@ -63,7 +63,7 @@ func inspectedResultIsNotChunked(depth int) *Tree {
 	return Node(sharedTreeLeaf, depth, sharedTreeLeaf)
 }
 
-func insertCopiesItsPathCellByCellReusing(value int, value2 *Tree) *Tree {
+func insertCopiesItsPathCellByCell(value int, value2 *Tree) *Tree {
 	if value2 == sharedTreeLeaf {
 		return Node(sharedTreeLeaf, value, sharedTreeLeaf)
 	}
@@ -71,13 +71,16 @@ func insertCopiesItsPathCellByCellReusing(value int, value2 *Tree) *Tree {
 	key := value2.Node1
 	right := value2.Node2
 	if value < key {
-		field := insertCopiesItsPathCellByCellReusing(value, left)
-		value2.Node0 = field
-		return value2
+		return Node(insertCopiesItsPathCellByCell(value, left), key, right)
 	}
-	field2 := insertCopiesItsPathCellByCellReusing(value, right)
-	value2.Node2 = field2
-	return value2
+	return Node(left, key, insertCopiesItsPathCellByCell(value, right))
+}
+
+func cells2(value *Tree) int {
+	if value == sharedTreeLeaf {
+		return 0
+	}
+	return cells2(value.Node0) + 1 + cells2(value.Node2)
 }
 
 func main() {

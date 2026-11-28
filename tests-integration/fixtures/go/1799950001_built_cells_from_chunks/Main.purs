@@ -28,11 +28,16 @@ total = case _ of
   Leaf -> 0
   Node left value right -> total left + value + total right
 
+cells :: Tree -> Int
+cells = case _ of
+  Leaf -> 0
+  Node left _ right -> cells left + 1 + cells right
+
 main :: Array Int
 main = do
   let full = fullTreeIsBuiltFromOneChunk 4
   [ total full
   , total (inspectedResultIsNotChunked 4)
   , total (insertCopiesItsPathCellByCell 5 full)
-  , total full
+  , cells full
   ]
