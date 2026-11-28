@@ -543,6 +543,9 @@ impl<'f> Counter<'f> {
                         Paths::event(Event::Shared)
                     }
                 }
+                _ if depth.is_some() && self.only_reads_case(shapes, field, expression) => {
+                    Paths::event(Event::Peek)
+                }
                 _ if depth.is_some() => Paths::event(Event::Consume),
                 _ => self.count(shapes, scrutinee),
             };
@@ -565,6 +568,15 @@ impl<'f> Counter<'f> {
         }
         let bodies = if alternatives.is_empty() { Paths::empty() } else { bodies };
         paths.then(guards).then(bodies)
+    }
+
+    fn only_reads_case(
+        &self,
+        shapes: &mut impl Shapes,
+        field: &[SmolStr],
+        expression: &Expression,
+    ) -> bool {
+        self.relatives.is_empty() && only_read(shapes, self.target, Some(field), expression)
     }
 
     /// The fields of a construction: a field that is a local only stores a reference to it once
