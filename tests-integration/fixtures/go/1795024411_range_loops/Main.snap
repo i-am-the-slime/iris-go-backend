@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
+assertion_line: 33
 ---
 // main.go
 package main
@@ -18,7 +19,7 @@ func initializeMain_() shared.MainResult {
 	step, count := array.RangeSteps(bound, 1)
 	for index := range count {
 		i := bound + index*step
-		seen = array.Append(seen, []int{i})
+		seen = append(seen, i)
 	}
 	step2, count2 := array.RangeSteps(1, bound)
 	accumulator := 0

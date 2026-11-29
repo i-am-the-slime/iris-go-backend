@@ -18,9 +18,20 @@
 //! until no call does. A tail call passes the place on to the same function, so a loop owns what
 //! its first call passes and every iteration keeps it. Iteration protocols pass places too: a
 //! fold's step gets the accumulator, an unfold's step its state, unique when the seed is and the
-//! step answers a version of it (`FreshIf` only its own place). A loop or a fold whose seed is not
-//! unique may buy it, copying it once on entry, when a write in another function needs it: never
-//! inside the loop.
+//! step answers a version of it (`FreshIf` only its own place).
+//!
+//! A cell that a body makes and only reads and writes in turn is a loop's state as well: a `foldM`
+//! in Effect or ST, or a `for_` that reads and writes or modifies a `Ref` or an `STRef`. Each read
+//! is written over before the cell is read again, on every path and every time round its loops,
+//! and a modification reads and writes at once, so the local a read is bound to, or the lambda a
+//! modification runs is passed, holds the only version when what the cell was made with and
+//! everything written into it is unique ([`CellSite`]). A read's local is used in the rest of the
+//! effect, whose binds run one after another ([`Uses::performed_use`]).
+//!
+//! A loop, a fold or a cell whose seed is not unique may buy it, copying it once on entry and
+//! never inside the loop: any place of it that only fields of records lead to, however deep, as
+//! Go keeps records by value. A loop or a fold buys it when a write in another function needs it,
+//! its own writes copying on their own; a cell whenever a write needs it.
 //!
 //! A write, `snoc`, an update, insertion or deletion of an array, an object or a hash map, is in
 //! place when its operand is fresh with every place it depends on owned.
@@ -33,9 +44,10 @@ use super::places::{Layout, Place, Step};
 use super::summaries::{Use, Uses};
 use crate::foreign::{self, Foreign, Iteration};
 use crate::graph::strongly_connected;
-use crate::monomorphic::traversal::{for_each_child, visit};
+use crate::monomorphic::traversal::{for_each_child, mentions_local, visit};
 use crate::monomorphic::{
     Expression, ExpressionKind, Function, FunctionId, Guarded, LocalId, Program, RecordUpdate,
+    Results,
 };
 use crate::monotype::{Monotype, MonotypeId, Monotypes};
 
@@ -179,6 +191,11 @@ enum Origin<'p> {
     Protocol {
         body: &'p Expression,
     },
+    /// Handed what a cell holds that only a loop's state goes through ([`CellSite`]).
+    Cell {
+        scope: &'p Expression,
+        performed: bool,
+    },
     /// Bound by a pattern, of a record or a product, to the place `steps` lead to in what the
     /// `case` that is its scope matches.
     Pattern {
@@ -233,6 +250,7 @@ struct Engine<'p, 'u> {
     results: Vec<Vec<(Place, Freshness)>>,
     calls: Vec<CallSite<'p>>,
     protocols: Vec<ProtocolSite<'p>>,
+    cells: Vec<CellSite<'p>>,
     writes: Vec<WriteSite<'p>>,
     /// The calls of each function, by their positions in `calls`.
     callers: FxHashMap<FunctionId, Vec<usize>>,
@@ -254,6 +272,7 @@ impl<'p, 'u> Engine<'p, 'u> {
             results: vec![vec![]; program.functions.len()],
             calls: vec![],
             protocols: vec![],
+            cells: vec![],
             writes: vec![],
             callers: FxHashMap::default(),
             escaping: FxHashSet::default(),
@@ -315,6 +334,14 @@ impl<'p, 'u> Engine<'p, 'u> {
             ExpressionKind::Function(id) => {
                 self.escaping.insert(*id);
             }
+            ExpressionKind::EffectBind { action, local, body } => {
+                if let ExpressionKind::Foreign { foreign: Foreign::ReferenceNew, arguments } =
+                    &action.kind
+                    && let [seed] = arguments.as_slice()
+                {
+                    self.cell(function, seed, local.id, body, origins);
+                }
+            }
             ExpressionKind::Case { scrutinees, alternatives } => {
                 for (position, scrutinee) in scrutinees.iter().enumerate() {
                     if !is_path(scrutinee) {
@@ -364,6 +391,33 @@ impl<'p, 'u> Engine<'p, 'u> {
             _ => {}
         }
         for_each_child(expression, &mut |child| self.collect(function, child, origins));
+    }
+
+    /// A cell made with `seed` that `body` only reads and writes in turn.
+    fn cell(
+        &mut self,
+        caller: FunctionId,
+        seed: &'p Expression,
+        cell: LocalId,
+        body: &'p Expression,
+        origins: &mut FxHashMap<LocalId, Origin<'p>>,
+    ) {
+        let mut walk =
+            CellWalk { cell, monotypes: self.monotypes, readers: vec![], written: vec![] };
+        if walk.walk(body, Contents::Unread, false).is_none() {
+            return;
+        }
+        let CellWalk { mut readers, mut written, .. } = walk;
+        readers.sort_by_key(|reader| reader.local);
+        readers.dedup_by_key(|reader| reader.local);
+        written.dedup_by(|left, right| {
+            std::ptr::eq(left.expression, right.expression) && left.prefix == right.prefix
+        });
+        for reader in &readers {
+            let origin = Origin::Cell { scope: reader.scope, performed: reader.performed };
+            origins.insert(reader.local, origin);
+        }
+        self.cells.push(CellSite { caller, seed, readers, written });
     }
 
     /// A fold or an unfold whose step is a function applied to its first arguments or a lambda.
@@ -642,6 +696,12 @@ impl<'p, 'u> Engine<'p, 'u> {
                 true => Freshness::only(owner()),
                 false => Freshness::Shared,
             },
+            Some(Origin::Cell { scope, performed }) => {
+                match self.is_used_linearly(function, local, path, scope, performed) {
+                    true => Freshness::only(owner()),
+                    false => Freshness::Shared,
+                }
+            }
             Some(Origin::Pattern { scrutinee, steps, scope }) => {
                 match self.is_linear(function, local, path, scope) {
                     true => {
@@ -669,11 +729,29 @@ impl<'p, 'u> Engine<'p, 'u> {
         path: &[Step],
         scope: &Expression,
     ) -> bool {
+        self.is_used_linearly(function, local, path, scope, false)
+    }
+
+    /// Whether `scope` uses the place of a local linearly; `performed` when the scope is an
+    /// effect performed once, whose binds use it one after another.
+    fn is_used_linearly(
+        &self,
+        function: FunctionId,
+        local: LocalId,
+        path: &[Step],
+        scope: &Expression,
+        performed: bool,
+    ) -> bool {
         let key = (function, local, Place(path.to_vec()));
         if let Some(&linear) = self.linear.borrow().get(&key) {
             return linear;
         }
-        let linear = self.uses.local_use(local, &Place(path.to_vec()), scope) <= Use::Linear;
+        let place = Place(path.to_vec());
+        let used = match performed {
+            true => self.uses.performed_use(local, &place, scope),
+            false => self.uses.local_use(local, &place, scope),
+        };
+        let linear = used <= Use::Linear;
         self.linear.borrow_mut().insert(key, linear);
         linear
     }
@@ -806,6 +884,19 @@ impl<'p, 'u> Engine<'p, 'u> {
                 }
             }
         }
+        for site in &self.cells {
+            for reader in &site.readers {
+                let layout = Layout::of(self.monotypes, reader.monotype);
+                let Layout::Tracked(places) = layout else { continue };
+                for place in places {
+                    let (local, scope) = (reader.local, reader.scope);
+                    if self.is_used_linearly(site.caller, local, &place.0, scope, reader.performed)
+                    {
+                        candidates.insert(Owner { function: site.caller, local, place });
+                    }
+                }
+            }
+        }
         candidates
     }
 
@@ -878,6 +969,21 @@ impl<'p, 'u> Engine<'p, 'u> {
             }
             return Some(bought);
         }
+        if let Some(site) = self.cell_of(owner) {
+            for written in &site.written {
+                if !self.written_freshness(site, written, &owner.place.0).holds(&self.owned) {
+                    return None;
+                }
+            }
+            let seeded = self.freshness(site.caller, site.seed, &owner.place.0);
+            if !seeded.holds(&self.owned) {
+                if !self.buys(owner, buying) {
+                    return None;
+                }
+                bought.push((owner.clone(), Bought::Seed(std::ptr::from_ref(site.seed))));
+            }
+            return Some(bought);
+        }
         let site = self.protocols.iter().find(|site| {
             matches!(site.step, Step_::Lambda { local, .. } if local == owner.local)
                 && site.caller == owner.function
@@ -895,16 +1001,35 @@ impl<'p, 'u> Engine<'p, 'u> {
         Some(bought)
     }
 
+    /// The cell whose contents an owner's local is handed.
+    fn cell_of(&self, owner: &Owner) -> Option<&CellSite<'p>> {
+        self.cells.iter().find(|site| {
+            site.caller == owner.function
+                && site.readers.iter().any(|reader| reader.local == owner.local)
+        })
+    }
+
+    /// The freshness of the place at `path` of what a write puts into a cell.
+    fn written_freshness(
+        &self,
+        site: &CellSite<'p>,
+        written: &Written<'p>,
+        path: &[Step],
+    ) -> Freshness {
+        let mut whole = written.prefix.clone();
+        whole.extend_from_slice(path);
+        self.freshness(site.caller, written.expression, &whole)
+    }
+
     fn calls_into(&self, callee: FunctionId) -> impl Iterator<Item = &CallSite<'p>> {
         let calls = self.callers.get(&callee).map_or(&[][..], Vec::as_slice);
         calls.iter().map(|&index| &self.calls[index])
     }
 
-    /// Whether a place may be bought: the value itself or a field of its record, which the loop
-    /// copies where it is entered.
+    /// Whether a place may be bought: the value itself or a field of its records, however deep,
+    /// which the loop copies where it is entered.
     fn buys(&self, owner: &Owner, buying: &Buying) -> bool {
-        let shallow = matches!(owner.place.0.as_slice(), [] | [Step::Field(_)]);
-        shallow && buying.allows(owner)
+        owner.place.labels().is_some() && buying.allows(owner)
     }
 
     /// Whether the function is a loop: it calls itself, and only in tail position, so that a
@@ -936,9 +1061,9 @@ impl<'p, 'u> Engine<'p, 'u> {
     }
 
     /// The purchases that a write in place depends on, through any chain of calls, in a function
-    /// other than where the copy is made: the loop's or the fold's own writes copy on their own.
-    /// Each with whether a write that depends on it overwrites elements, so that the copy must be
-    /// a copy, not a lent or clipped value.
+    /// other than where the copy is made: the loop's or the fold's own writes copy on their own,
+    /// a cell's do not. Each with whether a write that depends on it overwrites elements, so that
+    /// the copy must be a copy, not a lent or clipped value.
     fn needed_purchases(&self, purchases: &[(Owner, Bought)]) -> FxHashMap<Owner, bool> {
         let mut needed: FxHashMap<Owner, bool> = FxHashMap::default();
         for (write, freshness) in self.sites() {
@@ -950,11 +1075,13 @@ impl<'p, 'u> Engine<'p, 'u> {
                 }
                 let buyer = purchases.iter().find(|(bought, _)| *bought == owner);
                 if let Some((_, how)) = buyer {
-                    let copied_in = match how {
-                        Bought::OnEntry => owner.function,
-                        Bought::Seed(seed) => self.seed_caller(*seed),
+                    let copies_on_its_own = match how {
+                        Bought::OnEntry => owner.function == write.function,
+                        Bought::Seed(seed) => {
+                            !self.is_cell_seed(*seed) && self.seed_caller(*seed) == write.function
+                        }
                     };
-                    if copied_in != write.function {
+                    if !copies_on_its_own {
                         *needed.entry(owner.clone()).or_default() |= write.overwrites;
                     }
                 }
@@ -962,6 +1089,10 @@ impl<'p, 'u> Engine<'p, 'u> {
             }
         }
         needed
+    }
+
+    fn is_cell_seed(&self, seed: *const Expression) -> bool {
+        self.cells.iter().any(|site| std::ptr::eq(site.seed, seed))
     }
 
     fn seed_caller(&self, seed: *const Expression) -> FunctionId {
@@ -993,6 +1124,14 @@ impl<'p, 'u> Engine<'p, 'u> {
             if passes {
                 let seeded = self.freshness(site.caller, site.seed, &owner.place.0);
                 supports.extend(seeded.owners().iter().cloned());
+            }
+        }
+        if let Some(site) = self.cell_of(owner) {
+            let seeded = self.freshness(site.caller, site.seed, &owner.place.0);
+            supports.extend(seeded.owners().iter().cloned());
+            for written in &site.written {
+                let passed = self.written_freshness(site, written, &owner.place.0);
+                supports.extend(passed.owners().iter().cloned());
             }
         }
         supports
@@ -1191,5 +1330,244 @@ fn is_path(expression: &Expression) -> bool {
         ExpressionKind::Local(_) => true,
         ExpressionKind::Access { record, .. } => is_path(record),
         _ => false,
+    }
+}
+
+/// A cell a body makes and then only reads and writes, so that what it holds is a loop's state:
+/// each read is written over before the cell is read again, and a modification reads and writes
+/// at once. What it holds is unique when what it is made with and everything written into it is.
+struct CellSite<'p> {
+    caller: FunctionId,
+    seed: &'p Expression,
+    /// The locals its reads are bound to and the parameters of the lambdas that modify it.
+    readers: Vec<Reader<'p>>,
+    written: Vec<Written<'p>>,
+}
+
+/// A local that is handed what a cell holds.
+struct Reader<'p> {
+    local: LocalId,
+    monotype: MonotypeId,
+    scope: &'p Expression,
+    /// Whether the scope is the rest of an effect, performed once after the read.
+    performed: bool,
+}
+
+/// What a write puts into a cell: what `expression` evaluates to at `prefix`.
+struct Written<'p> {
+    expression: &'p Expression,
+    prefix: Vec<Step>,
+}
+
+/// Whether a cell has been read since it was last written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Contents {
+    Unread,
+    Read,
+}
+
+impl Contents {
+    fn join(self, other: Contents) -> Contents {
+        match (self, other) {
+            (Contents::Unread, Contents::Unread) => Contents::Unread,
+            _ => Contents::Read,
+        }
+    }
+}
+
+/// The reads and writes of one cell, found in the order they are performed.
+struct CellWalk<'p, 'm> {
+    cell: LocalId,
+    monotypes: &'m Monotypes,
+    readers: Vec<Reader<'p>>,
+    written: Vec<Written<'p>>,
+}
+
+impl<'p> CellWalk<'p, '_> {
+    /// What the cell holds after `expression` is performed with `contents` before; none where
+    /// the cell is used otherwise than read and written in turn. `discarded` says that what the
+    /// expression answers is not used.
+    fn walk(
+        &mut self,
+        expression: &'p Expression,
+        contents: Contents,
+        discarded: bool,
+    ) -> Option<Contents> {
+        if !mentions_local(expression, self.cell) {
+            return Some(contents);
+        }
+        match &expression.kind {
+            ExpressionKind::EffectBind { action, local, body } => {
+                if self.is_read(action) {
+                    (contents == Contents::Unread).then_some(())?;
+                    let reader = Reader {
+                        local: local.id,
+                        monotype: local.monotype,
+                        scope: body,
+                        performed: true,
+                    };
+                    self.readers.push(reader);
+                    return self.walk(body, Contents::Read, discarded);
+                }
+                let after = self.walk(action, contents, !mentions_local(body, local.id))?;
+                self.walk(body, after, discarded)
+            }
+            ExpressionKind::EffectEach { array, body, results, .. } => {
+                self.unmentioned(array)?;
+                self.repeated(body, contents, *results == Results::Discarded)
+            }
+            ExpressionKind::Let { bindings, body } => {
+                for binding in bindings {
+                    self.unmentioned(&binding.value)?;
+                }
+                self.walk(body, contents, discarded)
+            }
+            ExpressionKind::If { condition, then, otherwise } => {
+                self.unmentioned(condition)?;
+                let then = self.walk(then, contents, discarded)?;
+                Some(then.join(self.walk(otherwise, contents, discarded)?))
+            }
+            ExpressionKind::Case { scrutinees, alternatives } => {
+                for scrutinee in scrutinees {
+                    self.unmentioned(scrutinee)?;
+                }
+                let mut joined: Option<Contents> = None;
+                for alternative in alternatives {
+                    if let Guarded::Guards(branches) = &alternative.body {
+                        for guard in branches.iter().flat_map(|branch| &branch.guards) {
+                            self.unmentioned(guard.value())?;
+                        }
+                    }
+                    for body in guarded_bodies(&alternative.body) {
+                        let after = self.walk(body, contents, discarded)?;
+                        joined = Some(joined.map_or(after, |joined| joined.join(after)));
+                    }
+                }
+                Some(joined.unwrap_or(contents))
+            }
+            ExpressionKind::Foreign { foreign, arguments } => {
+                self.operation(foreign, arguments, contents, discarded)
+            }
+            _ => None,
+        }
+    }
+
+    fn operation(
+        &mut self,
+        foreign: &Foreign,
+        arguments: &'p [Expression],
+        contents: Contents,
+        discarded: bool,
+    ) -> Option<Contents> {
+        match (foreign, arguments) {
+            (Foreign::ReferenceRead, [cell]) if self.is_cell(cell) => {
+                (contents == Contents::Unread).then_some(Contents::Read)
+            }
+            (Foreign::ReferenceWrite | Foreign::ReferenceWriteThrough, [value, cell])
+                if self.is_cell(cell) =>
+            {
+                self.unmentioned(value)?;
+                // A write that answers what it writes hands it on twice.
+                let answered = matches!(foreign, Foreign::ReferenceWriteThrough) && !discarded;
+                (!answered || !self.is_tracked(value.monotype)).then_some(())?;
+                self.written.push(Written { expression: value, prefix: vec![] });
+                Some(Contents::Unread)
+            }
+            (Foreign::ReferenceModify, [modification, cell]) if self.is_cell(cell) => {
+                self.unmentioned(modification)?;
+                (contents == Contents::Unread).then_some(())?;
+                let ExpressionKind::Lambda { parameters, body } = &modification.kind else {
+                    return None;
+                };
+                let [parameter] = parameters.as_slice() else { return None };
+                let reader = Reader {
+                    local: parameter.id,
+                    monotype: parameter.monotype,
+                    scope: body,
+                    performed: false,
+                };
+                self.readers.push(reader);
+                let written = self.modified(body, discarded)?;
+                self.written.push(written);
+                Some(Contents::Unread)
+            }
+            (Foreign::EffectFor, [start, end, action]) => {
+                self.unmentioned(start)?;
+                self.unmentioned(end)?;
+                let ExpressionKind::Lambda { body, .. } = &action.kind else { return None };
+                self.repeated(body, contents, true)
+            }
+            _ => None,
+        }
+    }
+
+    /// What the cell holds after a loop's body is performed any number of times.
+    fn repeated(
+        &mut self,
+        body: &'p Expression,
+        contents: Contents,
+        discarded: bool,
+    ) -> Option<Contents> {
+        let mut entry = contents;
+        loop {
+            let exit = self.walk(body, entry, discarded)?;
+            match entry.join(exit) == entry {
+                true => return Some(entry),
+                false => entry = entry.join(exit),
+            }
+        }
+    }
+
+    /// What a modification writes: the `state` its lambda answers. Where what it answers as
+    /// its `value` is not used, a `state` and `value` that name one let-bound value write that
+    /// value, as `modify` answers what it writes.
+    fn modified(&self, body: &'p Expression, discarded: bool) -> Option<Written<'p>> {
+        let mut bindings = vec![];
+        let mut answered = body;
+        while let ExpressionKind::Let { bindings: more, body: inner } = &answered.kind {
+            bindings.extend(more);
+            answered = inner;
+        }
+        let ExpressionKind::Record(fields) = &answered.kind else { return None };
+        let field = |label: &str| fields.iter().find(|(field, _)| field == label).map(|(_, v)| v);
+        let (state, value) = (field("state")?, field("value")?);
+        if !discarded {
+            (!self.is_tracked(value.monotype)).then_some(())?;
+        }
+        let named = match (&state.kind, &value.kind) {
+            (ExpressionKind::Local(state), ExpressionKind::Local(value)) if state == value => {
+                Some(*state)
+            }
+            _ => None,
+        };
+        let shared_name = named.filter(|_| discarded).and_then(|name| {
+            let binding = bindings.iter().find(|binding| binding.local.id == name)?;
+            let mut uses = 0;
+            visit(body, &mut |node| {
+                uses += usize::from(matches!(node.kind, ExpressionKind::Local(id) if id == name));
+            });
+            (uses == 2).then_some(&binding.value)
+        });
+        Some(match shared_name {
+            Some(value) => Written { expression: value, prefix: vec![] },
+            None => Written { expression: body, prefix: vec![Step::Field("state".into())] },
+        })
+    }
+
+    fn is_read(&self, action: &Expression) -> bool {
+        matches!(&action.kind, ExpressionKind::Foreign { foreign: Foreign::ReferenceRead, arguments }
+            if matches!(arguments.as_slice(), [cell] if self.is_cell(cell)))
+    }
+
+    fn is_cell(&self, expression: &Expression) -> bool {
+        matches!(expression.kind, ExpressionKind::Local(id) if id == self.cell)
+    }
+
+    fn unmentioned(&self, expression: &Expression) -> Option<()> {
+        (!mentions_local(expression, self.cell)).then_some(())
+    }
+
+    fn is_tracked(&self, monotype: MonotypeId) -> bool {
+        Layout::of(self.monotypes, monotype).is_tracked()
     }
 }

@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
+assertion_line: 33
 ---
 // Data/Eq/eq.go
 package eq
@@ -138,7 +139,7 @@ func main() {
 //line Main.purs:49:44
 	}
 //line Main.purs:49:3
-	colours = array.Append(colours, []Colour{result})
+	colours = append(colours, result)
 //line Main.purs:51:3
 	if !array.Eq(eq, colours, []Colour{ColourGreen, ColourRed}) {
 //line Main.purs:52:5

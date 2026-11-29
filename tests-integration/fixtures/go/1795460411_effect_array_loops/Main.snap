@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
+assertion_line: 33
 ---
 // Data/Either/either.go
 package either
@@ -135,16 +136,16 @@ func main() {
 	journal.Log("st")
 	seen := []int{}
 	for _, i := range []int{3, 1, 2} {
-		seen = arraypkg.Append(seen, []int{i})
+		seen = append(seen, i)
 	}
 	for _, i := range []int{3, 1, 2} {
-		seen = arraypkg.Append(seen, []int{i * 100})
+		seen = append(seen, i*100)
 	}
 	journal.Log(show.ArrayInt(seen))
 	seen2 := []int{}
 	for index := 0; index < 3; index++ {
 		x := []int{10, 20, 30}[index]
-		seen2 = arraypkg.Append(seen2, []int{index + x})
+		seen2 = append(seen2, index+x)
 	}
 	journal.Log(show.ArrayInt(seen2))
 	counter := 0

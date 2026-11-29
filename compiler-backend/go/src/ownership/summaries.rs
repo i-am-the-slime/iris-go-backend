@@ -607,6 +607,10 @@ fn foreign_use(foreign: &Foreign, arguments: &[Expression], position: usize) -> 
             Use::Linear
         }
         Foreign::Unfoldr if position == 5 => Use::Linear,
+        // A cell hands what it is given on to its reads, which share it unless nothing but a
+        // loop's state goes through the cell ([`super::owned`]).
+        Foreign::ReferenceNew if position == 0 => Use::Linear,
+        Foreign::ReferenceWrite | Foreign::ReferenceWriteThrough if position == 0 => Use::Linear,
         Foreign::Snoc if position == 0 => Use::Linear,
         Foreign::ArrayUpdated | Foreign::ArrayInserted if position == 2 => Use::Linear,
         Foreign::ArrayDeleted if position == 1 => Use::Linear,
@@ -686,9 +690,22 @@ impl<'p> Uses<'p> {
     /// How `scope` uses the place of a local bound in it: a place only records lead to is
     /// followed on its own, any other as the local whole.
     pub(crate) fn local_use(&self, local: LocalId, place: &Place, scope: &Expression) -> Use {
+        self.use_in(local, place, scope, false)
+    }
+
+    /// How `scope`, an effect performed once, uses the place of a local bound in it: its binds
+    /// run one after another, so a use in one and a use in a later one are used in that order.
+    pub(crate) fn performed_use(&self, local: LocalId, place: &Place, scope: &Expression) -> Use {
+        self.use_in(local, place, scope, true)
+    }
+
+    fn use_in(&self, local: LocalId, place: &Place, scope: &Expression, performed: bool) -> Use {
         let seen = see_through_paths(scope);
         let scope = &seen;
-        let scope_of = Scope::Expression(scope);
+        let scope_of = match performed {
+            true => Scope::Run(scope),
+            false => Scope::Expression(scope),
+        };
         let Some(labels) = place.labels() else {
             let relatives = pattern_aliases(self.analysis.monotypes, scope, local);
             let mut shapes = self.analysis.shapes(local, None);

@@ -279,8 +279,10 @@ fn a_call_whose_result_runs_later_captures_what_it_is_passed() {
     assert_eq!(world.uses(f, 0), Use::Shared);
 }
 
+/// A cell hands on what is put into it: it is no longer the writer's, and what reads it shares
+/// it unless the cell is a loop's state.
 #[test]
-fn a_map_written_into_a_cell_is_shared() {
+fn a_map_written_into_a_cell_is_handed_on() {
     let mut world = World::new();
     let map = world.map();
     let cell = world.monotypes.intern(Monotype::Reference(map));
@@ -288,11 +290,11 @@ fn a_map_written_into_a_cell_is_shared() {
     let r = world.local("r", cell);
     let write = world.foreign(&Foreign::ReferenceWrite, vec![m.expression(), r.expression()]);
     let f = world.function("f", vec![m.clone(), r], MonotypeId::for_tests(), write);
-    assert_eq!(world.uses(f, 0), Use::Shared);
+    assert_eq!(world.uses(f, 0), Use::Linear);
     let n = world.local("n", map);
     let new = world.foreign(&Foreign::ReferenceNew, vec![n.expression()]);
     let g = world.function("g", vec![n], cell, new);
-    assert_eq!(world.uses(g, 0), Use::Shared);
+    assert_eq!(world.uses(g, 0), Use::Linear);
 }
 
 #[test]
@@ -947,6 +949,165 @@ fn a_record_of_more_places_than_a_mask_holds_owns_none_of_them() {
     let program = world.program();
     let ownership = Ownership::analyse(&program, &world.monotypes);
     assert!(!ownership.writes_in_place(snoc_operand(&program, f)));
+}
+
+/// `r <- new [1]; for_ [1] \x -> do s <- read r; write (snoc s x) r`: each read is written
+/// over before the next, so the cell is a loop's state and every step's read the only version.
+#[test]
+fn a_cell_read_then_written_each_time_round_hands_its_reads_the_only_state() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], world.int);
+    let body = world.cell_loop(array, |world, cell, s, x| {
+        let appended = world.typed_foreign(&Foreign::Snoc, vec![s.expression(), x], array);
+        let write = world.foreign(&Foreign::ReferenceWrite, vec![appended, cell]);
+        world.read_into(s, write)
+    });
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(ownership.writes_in_place(snoc_operand(&program, main)));
+}
+
+/// A second read before the write sees the version the first one changes.
+#[test]
+fn a_cell_read_twice_before_it_is_written_shares_what_it_holds() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], world.int);
+    let body = world.cell_loop(array, |world, cell, s, x| {
+        let t = world.local("t", array);
+        let appended = world.typed_foreign(&Foreign::Snoc, vec![s.expression(), x], array);
+        let write = world.foreign(&Foreign::ReferenceWrite, vec![appended, cell.clone()]);
+        let kept = world.read_into(t, write);
+        world.read_into(s, kept)
+    });
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, main)));
+}
+
+/// A step that writes the cell only on one branch leaves what it changed there on the other,
+/// where the next step reads it again.
+#[test]
+fn a_cell_written_on_one_branch_only_shares_what_it_holds() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], world.int);
+    let body = world.cell_loop(array, |world, cell, s, x| {
+        let appended = world.typed_foreign(&Foreign::Snoc, vec![s.expression(), x], array);
+        let write = world.foreign(&Foreign::ReferenceWrite, vec![appended, cell]);
+        let nothing = expression(ExpressionKind::EffectPure(Box::new(world.key())), world.int);
+        let sometimes = world.conditional(write, nothing);
+        world.read_into(s, sometimes)
+    });
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, main)));
+}
+
+/// `modify (\s -> { state: snoc s x, value: unit }) r` reads and writes at once.
+#[test]
+fn a_cell_modified_hands_its_lambda_the_only_state() {
+    for answered in [false, true] {
+        let mut world = World::new();
+        let array = world.array();
+        let main = world.declare("main", vec![], world.int);
+        let body = world.cell_loop(array, |world, cell, s, x| {
+            let appended = world.typed_foreign(&Foreign::Snoc, vec![s.expression(), x], array);
+            let value = match answered {
+                true => s.expression(),
+                false => world.key(),
+            };
+            let result = world.record(&[("state", array), ("value", value.monotype)]);
+            let fields = vec![("state".into(), appended), ("value".into(), value)];
+            let answer = expression(ExpressionKind::Record(fields), result);
+            let lambda = ExpressionKind::Lambda { parameters: vec![s], body: Box::new(answer) };
+            let lambda = expression(lambda, MonotypeId::for_tests());
+            world.foreign(&Foreign::ReferenceModify, vec![lambda, cell])
+        });
+        world.define(main, body);
+        let program = world.program();
+        let ownership = Ownership::analyse(&program, &world.monotypes);
+        assert_eq!(ownership.writes_in_place(snoc_operand(&program, main)), !answered);
+    }
+}
+
+/// A cell the body hands on may be read anywhere.
+#[test]
+fn a_cell_handed_on_is_no_loop_state() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], world.int);
+    let body = world.cell_loop(array, |world, cell, s, x| {
+        let appended = world.typed_foreign(&Foreign::Snoc, vec![s.expression(), x], array);
+        let write = world.foreign(&Foreign::ReferenceWrite, vec![appended, cell.clone()]);
+        let handed = world.foreign(&Foreign::ReferenceWrite, vec![cell.clone(), cell]);
+        let unit = world.local("unit", world.int);
+        let both = world.bind(unit, write, handed);
+        world.read_into(s, both)
+    });
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, main)));
+}
+
+impl World {
+    /// `r <- new [1]; for_ [1] \x -> step`, with `step` built from the cell, a local `s` for
+    /// what the cell holds and the element.
+    fn cell_loop(
+        &mut self,
+        array: MonotypeId,
+        step: impl FnOnce(&mut World, Expression, Local, Expression) -> Expression,
+    ) -> Expression {
+        let reference = self.monotypes.intern(Monotype::Reference(array));
+        let cell = self.local("r", reference);
+        let s = self.local("s", array);
+        let x = self.local("x", self.int);
+        let body = step(self, cell.expression(), s, x.expression());
+        let each = ExpressionKind::EffectEach {
+            array: Box::new(self.literal(array)),
+            element: x,
+            body: Box::new(body),
+            results: crate::monomorphic::Results::Discarded,
+        };
+        let each = expression(each, self.int);
+        let new = self.foreign(&Foreign::ReferenceNew, vec![self.literal(array)]);
+        self.bind(cell, new, each)
+    }
+
+    /// `s <- read r; body`, reading the cell the body's first write writes.
+    fn read_into(&self, s: Local, body: Expression) -> Expression {
+        let cell = find_cell(&body).expect("invariant violated: the body uses the cell");
+        let read = self.foreign(&Foreign::ReferenceRead, vec![cell]);
+        self.bind(s, read, body)
+    }
+
+    fn bind(&self, local: Local, action: Expression, body: Expression) -> Expression {
+        let monotype = body.monotype;
+        let bound =
+            ExpressionKind::EffectBind { action: Box::new(action), local, body: Box::new(body) };
+        expression(bound, monotype)
+    }
+}
+
+/// The cell a write or a modification writes.
+fn find_cell(expression: &Expression) -> Option<Expression> {
+    if let ExpressionKind::Foreign { foreign, arguments } = &expression.kind
+        && matches!(foreign, Foreign::ReferenceWrite | Foreign::ReferenceModify)
+    {
+        return arguments.get(1).cloned();
+    }
+    let mut found = None;
+    crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
+        if found.is_none() {
+            found = find_cell(child);
+        }
+    });
+    found
 }
 
 impl World {

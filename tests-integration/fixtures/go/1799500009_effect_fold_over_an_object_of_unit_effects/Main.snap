@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
+assertion_line: 33
 ---
 // main.go
 package main
@@ -14,7 +15,8 @@ func main() {
 	performed := object.Poke("a", func() {
 		journal.Log("cancel a")
 	}, object2)
-	performed = object.Insert("b", func() {
+	performed = object.Lend(performed)
+	performed = object.InsertOwned("b", func() {
 		journal.Log("cancel b")
 	}, performed)
 	object3 := performed

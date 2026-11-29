@@ -413,43 +413,58 @@ where
 
     /// The copies of the places of `name`, a value of `monotype`, that make them its own: an
     /// array whose elements a write overwrites is cloned, any other container lent, so that its
-    /// first write copies it.
+    /// first write copies it. A place lies in fields of records, however deep, which Go keeps by
+    /// value, so that writing it changes only `name`'s copy.
     pub(super) fn purchased(
         &mut self,
         name: &str,
         monotype: MonotypeId,
         purchases: &[crate::ownership::Purchase],
     ) -> Vec<GoStatement> {
-        let places = self.carried_places(monotype);
         let mut copies = vec![];
         for purchase in purchases {
-            let place = places.iter().find(|place| match (place, purchase.place.0.as_slice()) {
-                (Place::Whole, []) => true,
-                (Place::Field(label, _), [crate::ownership::Step::Field(bought)]) => {
-                    label == bought
+            let mut carried = identifier_expression(name);
+            let mut container = monotype;
+            for step in &purchase.place.0 {
+                let crate::ownership::Step::Field(label) = step else {
+                    unreachable!(
+                        "invariant violated: ownership bought a place the loop cannot copy"
+                    )
+                };
+                let Monotype::Record(fields) = self.monotypes.get(container) else {
+                    unreachable!("invariant violated: a bought field is a record's")
+                };
+                let field = fields.iter().find(|field| &field.label == label);
+                let Some(field) = field.map(|field| field.monotype) else {
+                    unreachable!("invariant violated: a bought field is a record's")
+                };
+                carried = super::field(carried, &self.record_field_name(container, label));
+                container = field;
+            }
+            let copy = match self.monotypes.get(container) {
+                Monotype::Array(_) if purchase.overwritten => {
+                    self.qualified(GoPackage::Slices, "Clone")
                 }
-                _ => false,
-            });
-            let Some(place) = place.cloned() else {
-                unreachable!("invariant violated: ownership bought a place the loop cannot copy")
+                _ => self.lend(container),
             };
-            let carried = self.carried_monotype(monotype, &place);
-            let array = carried
-                .is_some_and(|carried| matches!(self.monotypes.get(carried), Monotype::Array(_)));
-            copies.push(match purchase.overwritten && array {
-                true => self.copy(name, &place),
-                false => self.clip(name, &place, monotype),
+            copies.push(GoStatement::Assign {
+                targets: vec![carried.clone()],
+                values: vec![call(copy, vec![carried])],
             });
         }
         copies
     }
 
-    fn copy(&mut self, accumulator: &str, place: &Place) -> GoStatement {
-        let carried = carried_place(accumulator, place);
-        let clone = self.qualified(GoPackage::Slices, "Clone");
-        GoStatement::Assign {
-            targets: vec![carried.clone()],
-            values: vec![call(clone, vec![carried])],
+    /// What lends a container of the type: its first write copies it.
+    fn lend(&mut self, container: MonotypeId) -> GoExpression {
+        match self.monotypes.get(container).clone() {
+            Monotype::Object(_) => {
+                self.go_function(GoFunction { package: GoPackage::Object, name: "Lend" })
+            }
+            _ if self.is_native_hash_map(container) => {
+                self.go_function(crate::foreign::HASH_MAP_LEND)
+            }
+            _ => self.qualified(GoPackage::Slices, "Clip"),
         }
     }
 
@@ -461,13 +476,8 @@ where
     ) -> GoStatement {
         let carried = carried_place(accumulator, place);
         let clip = match self.carried_monotype(monotype, place) {
-            Some(carried) if matches!(self.monotypes.get(carried), Monotype::Object(_)) => {
-                self.go_function(GoFunction { package: GoPackage::Object, name: "Lend" })
-            }
-            Some(carried) if self.is_native_hash_map(carried) => {
-                self.go_function(crate::foreign::HASH_MAP_LEND)
-            }
-            _ => self.qualified(GoPackage::Slices, "Clip"),
+            Some(carried) => self.lend(carried),
+            None => self.qualified(GoPackage::Slices, "Clip"),
         };
         GoStatement::Assign {
             targets: vec![carried.clone()],

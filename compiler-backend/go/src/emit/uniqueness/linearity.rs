@@ -98,6 +98,7 @@ pub(crate) type Forced = FxHashMap<*const Expression, Vec<Branch>>;
 #[derive(Clone, Copy)]
 pub(crate) enum Scope<'e> {
     Expression(&'e Expression),
+    /// An effect that is performed once where it is written, its binds one after another.
     Run(&'e Expression),
     Guarded(&'e Guarded),
 }
@@ -294,9 +295,6 @@ impl<'f> Counter<'f> {
         paths.all_linear() && closures_see_it_unchanged
     }
     fn run(&self, shapes: &mut impl Shapes, expression: &Expression) -> Paths {
-        if !shapes.effects_only_peek() {
-            return self.count(shapes, expression);
-        }
         match &expression.kind {
             ExpressionKind::EffectBind { action, body, .. } => {
                 self.run(shapes, action).then(self.run(shapes, body))
