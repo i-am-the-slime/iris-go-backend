@@ -15,7 +15,7 @@ use iris_build::{
     BuildSession, BuildSessionConfig, BuildStage, ProjectConfig, SessionSnapshot, SourceKind,
 };
 
-pub use go::LineCoverage;
+pub use go::{LineCoverage, pass_list};
 
 pub struct GoConfig {
     pub package: Option<String>,

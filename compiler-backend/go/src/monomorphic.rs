@@ -52,7 +52,7 @@ impl Program {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Function {
     pub name: SmolStr,
     /// The module whose definition the function specializes, or whose

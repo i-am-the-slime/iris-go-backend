@@ -24,7 +24,8 @@ use crate::maps::KeptOperations;
 use crate::modules::{ModuleIndex, Modules};
 use crate::monomorphic::{FunctionId, Program};
 use crate::monotype::{DataType, MonotypeId, Monotypes};
-use crate::ownership::{Summaries, Writes};
+use crate::ownership::Summaries;
+use crate::passes::{PassId, Plan};
 use crate::syntax::{DeclarationNames, GoDeclaration, GoPackage};
 
 pub struct EmissionInputs<'a, Q> {
@@ -35,7 +36,7 @@ pub struct EmissionInputs<'a, Q> {
     pub modules: &'a Modules,
     pub module_path: &'a str,
     pub kept: &'a KeptOperations,
-    pub writes: Writes,
+    pub plan: &'a Plan,
 }
 
 pub fn emit_program<Q>(
@@ -45,6 +46,7 @@ pub fn emit_program<Q>(
 where
     Q: checking::ExternalQueries,
 {
+    let plan = inputs.plan;
     let lowered = inputs.lower(program)?;
     let (reused, copied_by_containers) = inputs.reuse_cells(&lowered)?;
     let program = &reused.program;
@@ -59,27 +61,29 @@ where
     emitter.materialized = reused.materialized;
     emitter.candidates = reused.candidates;
     emitter.closure_sets = lowered.closure_sets;
-    emitter.writes = inputs.writes;
+    emitter.writes = plan.writes();
     emitter.summaries = lowered.summaries;
     emitter.prepare()?;
     let mut declarations = emitter.declarations()?;
-    let mut lines_aside = emitter.await_fibers_and_set_lines_aside(&mut declarations);
-    emitter.simplify_statements(&mut declarations);
-    emitter.keep_cells_in_locals(&mut declarations);
+    let mut lines_aside = emitter.await_fibers_and_set_lines_aside(plan, &mut declarations);
+    emitter.simplify_statements(plan, &mut declarations);
+    emitter.keep_cells_in_locals(plan, &mut declarations);
     let effects = std::mem::take(&mut emitter.effects);
     let pure_helpers = headers::keeping_helpers(&mut emitter.type_declarations, &effects);
-    prove_bounds(&mut declarations, &effects, &pure_helpers);
-    emitter.hoist_and_allocate(&mut declarations, &mut lines_aside);
-    emitter.finish_statements(&mut declarations)?;
+    prove_bounds(plan, &mut declarations, &effects, &pure_helpers);
+    emitter.hoist_and_allocate(plan, &mut declarations, &mut lines_aside);
+    emitter.finish_statements(plan, &mut declarations)?;
     if let Some(aside) = lines_aside {
-        lines::restore(&mut declarations, aside);
+        plan.run(PassId::RestoreLines, &mut declarations, |declarations| {
+            lines::restore(declarations, aside)
+        });
     }
-    let (declarations, mut homes) = emitter.deduplicate(declarations, inputs.modules);
-    let all = emitter.complete_declarations(declarations, &effects, &pure_helpers)?;
+    let (declarations, mut homes) = emitter.deduplicate(plan, declarations, inputs.modules);
+    let all = emitter.complete_declarations(plan, declarations, &effects, &pure_helpers)?;
     let all = emitter.place_in_modules(all, &mut homes, inputs.modules)?;
     let mut files = emitter.split_into_packages(all, inputs.modules, inputs.module_path)?;
     vector::attach_kernels(&mut files, &emitter.vector_kernels);
-    if std::env::var_os("IRIS_GO_ANY_CENSUS").is_some() {
+    if plan.any_census() {
         report_any_census(&files);
     }
     Ok((files, emitter.notes))
@@ -97,33 +101,46 @@ where
     Q: checking::ExternalQueries,
 {
     fn lower(&mut self, mut program: Program) -> GoResult<Lowered> {
+        let plan = self.plan;
         let mut summaries = Summaries::default();
-        if self.writes.in_place() {
+        if plan.writes().in_place() {
             let operations = self.kept.find(&program, self.modules);
             summaries = Summaries::analyse(&program, self.monotypes, &operations);
-            hash_maps::choose_hash_maps(&mut program, self.monotypes, &operations, &summaries);
-            stacks::keep_stacks_newest_last(&mut program, self.monotypes);
+            plan.run(PassId::HashMaps, &mut program, |program| {
+                hash_maps::choose_hash_maps(program, self.monotypes, &operations, &summaries)
+            });
+            plan.run(PassId::StacksNewestLast, &mut program, |program| {
+                stacks::keep_stacks_newest_last(program, self.monotypes)
+            });
         }
         let arities = crate::arity::choose(&program, self.monotypes);
-        let closure_sets = closures::defunctionalize(
-            &mut program,
-            self.monotypes,
-            self.queries,
-            &arities,
-            self.eliminators,
-        )?;
+        let closure_sets = plan.run(PassId::Defunctionalize, &mut program, |program| {
+            closures::defunctionalize(
+                program,
+                self.monotypes,
+                self.queries,
+                &arities,
+                self.eliminators,
+            )
+        });
+        let closure_sets = closure_sets.transpose()?.unwrap_or_default();
         Ok(Lowered { program, summaries, arities, closure_sets })
     }
 
     fn reuse_cells(&mut self, lowered: &Lowered) -> GoResult<(Reused, FxHashSet<DataType>)> {
+        let plan = self.plan;
         let program = &lowered.program;
         let arities = lowered.arities.clone();
         let mut probe =
             Emitter::new(program, self.monotypes, self.queries, self.foreign_packages, arities);
         probe.copied_by_containers = probe.data_copied_by_containers()?;
-        let reused = match self.writes {
-            Writes::InPlace => reuse::reuse_cells(program, &mut probe),
-            Writes::Persistent => Reused {
+        let reused = match plan.enabled(PassId::ReuseCells) {
+            true => {
+                let reused = reuse::reuse_cells(program, &mut probe);
+                plan.record(PassId::ReuseCells, || reused.program.functions != program.functions);
+                reused
+            }
+            false => Reused {
                 program: Program { functions: program.functions.clone(), entry: program.entry },
                 materialized: FxHashSet::default(),
                 candidates: FxHashSet::default(),
@@ -178,6 +195,7 @@ where
 
     fn await_fibers_and_set_lines_aside(
         &mut self,
+        plan: &Plan,
         declarations: &mut [GoDeclaration],
     ) -> Option<SetAside> {
         let every_line = self
@@ -190,43 +208,48 @@ where
         {
             let await_ = GoFunction { package: GoPackage::EventLoop, name: "Await" };
             let await_ = self.performing(await_);
-            await_fibers(declarations, await_, every_line);
+            plan.run(PassId::AwaitFibers, declarations, |declarations| {
+                await_fibers(declarations, await_, every_line)
+            });
         }
-        every_line.then(|| lines::set_aside(declarations))
+        let set_aside = || plan.run(PassId::SetLinesAside, declarations, lines::set_aside);
+        every_line.then(set_aside).flatten()
     }
 
-    fn simplify_statements(&self, declarations: &mut Vec<GoDeclaration>) {
-        wrappers::inline_wrappers(declarations);
+    fn simplify_statements(&self, plan: &Plan, declarations: &mut Vec<GoDeclaration>) {
         let structs = scalars::structs_of(&self.type_declarations);
-        equality::compare_structs_whole(declarations, &structs);
-        labelled::unlabel_blocks(declarations);
-        known::drop_known_tests(declarations);
-        merging::merge_identical_branches(declarations);
-        fresh::drop_clips_of_fresh_slices(declarations);
-        presized_objects::presize_filled_objects(declarations);
-        references::promote_references(declarations);
-        composites::take_composites_apart(declarations);
-        immediate::reduce_immediate_calls(declarations);
-        conditions::assign_conditions(declarations, conditions::Arms::Literal);
-        singletons::run_bodies_of_chosen_singletons(declarations);
-        aliases::substitute_aliases(declarations);
-        updates::update_in_place(declarations);
-        scalars::split_struct_locals(declarations, &structs);
-        scalars::store_fields_in_place(declarations, &structs);
-        carried_maybes::carry_maybes_apart(declarations, &self.boxed_justs());
-        aliases::substitute_aliases(declarations);
-        inlining::inline_called_cell_loops(declarations, &structs);
-        inlining::inline_cell_constructors(declarations);
-        cells::forward_constructed_fields(declarations);
-        cells::substitute_cell_aliases(declarations);
-        aliases::substitute_aliases(declarations);
-        if self.writes.in_place() {
-            in_place::update_structs_in_place(declarations, &structs);
-        }
-        references::promote_references(declarations);
+        let boxed_justs = self.boxed_justs();
+        let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
+        run(PassId::InlineWrappers, &|d| wrappers::inline_wrappers(d));
+        run(PassId::CompareStructsWhole, &|d| equality::compare_structs_whole(d, &structs));
+        run(PassId::UnlabelBlocks, &|d| labelled::unlabel_blocks(d));
+        run(PassId::DropKnownTests, &|d| known::drop_known_tests(d));
+        run(PassId::MergeIdenticalBranches, &|d| merging::merge_identical_branches(d));
+        run(PassId::DropClipsOfFreshSlices, &|d| fresh::drop_clips_of_fresh_slices(d));
+        run(PassId::PresizeFilledObjects, &|d| presized_objects::presize_filled_objects(d));
+        run(PassId::PromoteReferences, &|d| references::promote_references(d));
+        run(PassId::TakeCompositesApart, &|d| composites::take_composites_apart(d));
+        run(PassId::ReduceImmediateCalls, &|d| immediate::reduce_immediate_calls(d));
+        run(PassId::AssignConditions, &|d| {
+            conditions::assign_conditions(d, conditions::Arms::Literal)
+        });
+        run(PassId::RunChosenSingletons, &|d| singletons::run_bodies_of_chosen_singletons(d));
+        run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
+        run(PassId::UpdateInPlace, &|d| updates::update_in_place(d));
+        run(PassId::SplitStructLocals, &|d| scalars::split_struct_locals(d, &structs));
+        run(PassId::StoreFieldsInPlace, &|d| scalars::store_fields_in_place(d, &structs));
+        run(PassId::CarryMaybesApart, &|d| carried_maybes::carry_maybes_apart(d, &boxed_justs));
+        run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
+        run(PassId::InlineCalledCellLoops, &|d| inlining::inline_called_cell_loops(d, &structs));
+        run(PassId::InlineCellConstructors, &|d| inlining::inline_cell_constructors(d));
+        run(PassId::ForwardConstructedFields, &|d| cells::forward_constructed_fields(d));
+        run(PassId::SubstituteCellAliases, &|d| cells::substitute_cell_aliases(d));
+        run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
+        run(PassId::UpdateStructsInPlace, &|d| in_place::update_structs_in_place(d, &structs));
+        run(PassId::PromoteReferences, &|d| references::promote_references(d));
     }
 
-    fn keep_cells_in_locals(&self, declarations: &mut [GoDeclaration]) {
+    fn keep_cells_in_locals(&self, plan: &Plan, declarations: &mut [GoDeclaration]) {
         let helpers: FxHashSet<String> = self.support_functions.values().cloned().collect();
         let type_declarations = self.type_declarations.iter();
         let constructors = type_declarations.filter_map(|declaration| match declaration {
@@ -234,63 +257,86 @@ where
             _ => None,
         });
         let safe_callees: FxHashSet<String> = helpers.iter().cloned().chain(constructors).collect();
-        array_parameters::promote_array_parameters(declarations, &safe_callees);
         let never_recovering = self.foreign_packages.packages_that_never_recover();
-        cells::keep_parameter_cells_in_locals(
-            declarations,
-            &helpers,
-            &self.effects,
-            &never_recovering,
-        );
-        confined::keep_confined_cells_in_locals(
-            declarations,
-            self.foreign_packages,
-            &helpers,
-            &self.effects,
-            &never_recovering,
-        );
-        joins::join_shared_updates(declarations);
-        ranges::read_elements_in_place(declarations);
-        swaps::swap_crosswise_pokes(declarations);
+        let mut run = |id, pass: &dyn Fn(&mut [GoDeclaration])| plan.run(id, declarations, pass);
+        run(PassId::PromoteArrayParameters, &|d| {
+            array_parameters::promote_array_parameters(d, &safe_callees)
+        });
+        run(PassId::KeepParameterCells, &|d| {
+            cells::keep_parameter_cells_in_locals(d, &helpers, &self.effects, &never_recovering)
+        });
+        run(PassId::KeepConfinedCells, &|d| {
+            confined::keep_confined_cells_in_locals(
+                d,
+                self.foreign_packages,
+                &helpers,
+                &self.effects,
+                &never_recovering,
+            )
+        });
+        run(PassId::JoinSharedUpdates, &|d| joins::join_shared_updates(d));
+        run(PassId::ReadElementsInPlace, &|d| ranges::read_elements_in_place(d));
+        run(PassId::SwapCrosswisePokes, &|d| swaps::swap_crosswise_pokes(d));
     }
 
     fn hoist_and_allocate(
         &mut self,
+        plan: &Plan,
         declarations: &mut Vec<GoDeclaration>,
         lines_aside: &mut Option<SetAside>,
     ) {
-        code_points::read_code_points_once(declarations);
-        lengths::count_lengths_up_to_comparisons(declarations);
+        plan.run(PassId::ReadCodePointsOnce, declarations, |declarations| {
+            code_points::read_code_points_once(declarations)
+        });
+        plan.run(PassId::CountLengthsUpToComparisons, declarations, |declarations| {
+            lengths::count_lengths_up_to_comparisons(declarations)
+        });
         let names = declarations.iter_mut().map(GoDeclaration::declared_names);
         let mut names: Vec<DeclarationNames> = names.collect();
-        self.walk_strings_by_offset(declarations, &mut names, lines_aside);
+        self.walk_strings_by_offset(plan, declarations, &mut names, lines_aside);
         let global_names = &self.global_names;
         let taken = |name: &str| global_names.contains(name) || IMPORTED_PACKAGES.contains(&name);
         if self.imports.contains(GoPackage::Direct.path()) {
             self.imports.insert(GoPackage::Prim.path().into());
         }
-        lengths::hoist_loop_invariant_lengths(declarations, &mut names, &taken);
-        invariants::hoist_loop_invariants(declarations, &mut names, &taken);
-        ascii_heads::read_ascii_heads(declarations, &mut names, &taken);
-        let chunked = chunks::allocate_linked_cells_in_chunks(declarations, &mut names, &taken);
-        let workers = builders::allocate_built_cells_in_chunks(declarations, &mut names, &taken);
-        if chunked || !workers.is_empty() {
+        plan.run(PassId::HoistLoopInvariantLengths, declarations, |declarations| {
+            lengths::hoist_loop_invariant_lengths(declarations, &mut names, &taken)
+        });
+        plan.run(PassId::HoistLoopInvariants, declarations, |declarations| {
+            invariants::hoist_loop_invariants(declarations, &mut names, &taken)
+        });
+        plan.run(PassId::ReadAsciiHeads, declarations, |declarations| {
+            ascii_heads::read_ascii_heads(declarations, &mut names, &taken)
+        });
+        let chunked = plan.run(PassId::AllocateLinkedCellsInChunks, declarations, |declarations| {
+            chunks::allocate_linked_cells_in_chunks(declarations, &mut names, &taken)
+        });
+        let workers = plan.run(PassId::AllocateBuiltCellsInChunks, declarations, |declarations| {
+            builders::allocate_built_cells_in_chunks(declarations, &mut names, &taken)
+        });
+        let workers = workers.unwrap_or_default();
+        if chunked == Some(true) || !workers.is_empty() {
             self.imports.insert(GoPackage::Alloc.path().into());
         }
-        blocks::allocate_nested_cells_together(declarations, &mut names, &taken);
+        plan.run(PassId::AllocateNestedCellsTogether, declarations, |declarations| {
+            blocks::allocate_nested_cells_together(declarations, &mut names, &taken)
+        });
         self.adopt_workers(workers, lines_aside);
     }
 
     fn walk_strings_by_offset(
         &mut self,
+        plan: &Plan,
         declarations: &mut Vec<GoDeclaration>,
         names: &mut Vec<DeclarationNames>,
         lines_aside: &mut Option<SetAside>,
     ) {
         let global_names = &self.global_names;
         let taken = |name: &str| global_names.contains(name) || IMPORTED_PACKAGES.contains(&name);
-        let walkers = string_walks::walk_strings_by_offset(declarations, names, &taken);
-        self.adopt_workers(walkers, lines_aside);
+        let walkers = plan.run(PassId::WalkStringsByOffset, declarations, |declarations| {
+            string_walks::walk_strings_by_offset(declarations, names, &taken)
+        });
+        self.adopt_workers(walkers.unwrap_or_default(), lines_aside);
     }
 
     fn adopt_workers(&mut self, workers: Vec<Worker>, lines_aside: &mut Option<SetAside>) {
@@ -305,41 +351,70 @@ where
         }
     }
 
-    fn finish_statements(&mut self, declarations: &mut Vec<GoDeclaration>) -> GoResult<()> {
-        diverging::end_blocks_at_divergence(declarations);
-        loads::reuse_field_reads(declarations);
-        branches::simplify_branches(declarations);
-        aliases::substitute_aliases(declarations);
-        constant_fields::read_constant_fields(declarations);
-        merging::join_repeated_tests(declarations);
-        unpacked::read_found_answers(declarations);
-        conditions::assign_conditions(declarations, conditions::Arms::Valued);
-        maybe::compare_chars_whole(declarations, &self.char_nothings());
-        branch_tests::test_in_each_branch(declarations);
+    fn finish_statements(
+        &mut self,
+        plan: &Plan,
+        declarations: &mut Vec<GoDeclaration>,
+    ) -> GoResult<()> {
+        let char_nothings = self.char_nothings();
         let global_names = &self.global_names;
         let global = |name: &str| global_names.contains(name) || IMPORTED_PACKAGES.contains(&name);
-        upsert::look_up_and_write_once(declarations, &global);
-        probes::probe_once(declarations, &global);
-        index_arrays::count_instead_of_listing_indices(declarations);
-        scratch_keys::build_looked_up_keys_in_scratch(declarations, &global);
-        let mut record_value_name = |type_name: &str| {
-            let (&monotype, _) = self.record_names.iter().find(|(_, name)| *name == type_name)?;
-            Some(self.value_base(monotype))
-        };
-        sharing::share_repeated_constructions(declarations, &mut record_value_name);
         let forwarders = forwarders::Forwarders::new(self.foreign_packages);
-        forwarders.call_forwarded(declarations);
-        unreferenced::drop_calls_of_empty_functions(declarations);
-        unreferenced::drop_unreferenced_definitions(declarations);
-        constant_fields::drop_calls_of_constant_functions(declarations);
-        self.return_failures_apart(declarations)?;
-        conditions::test_bounds_unsigned(declarations);
+        let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
+        run(PassId::EndBlocksAtDivergence, &|d| diverging::end_blocks_at_divergence(d));
+        run(PassId::ReuseFieldReads, &|d| loads::reuse_field_reads(d));
+        run(PassId::SimplifyBranches, &|d| branches::simplify_branches(d));
+        run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
+        run(PassId::ReadConstantFields, &|d| constant_fields::read_constant_fields(d));
+        run(PassId::JoinRepeatedTests, &|d| merging::join_repeated_tests(d));
+        run(PassId::ReadFoundAnswers, &|d| unpacked::read_found_answers(d));
+        run(PassId::AssignConditions, &|d| {
+            conditions::assign_conditions(d, conditions::Arms::Valued)
+        });
+        run(PassId::CompareCharsWhole, &|d| maybe::compare_chars_whole(d, &char_nothings));
+        run(PassId::TestInEachBranch, &|d| branch_tests::test_in_each_branch(d));
+        run(PassId::LookUpAndWriteOnce, &|d| upsert::look_up_and_write_once(d, &global));
+        run(PassId::ProbeOnce, &|d| probes::probe_once(d, &global));
+        run(PassId::CountInsteadOfListingIndices, &|d| {
+            index_arrays::count_instead_of_listing_indices(d)
+        });
+        run(PassId::BuildLookedUpKeysInScratch, &|d| {
+            scratch_keys::build_looked_up_keys_in_scratch(d, &global)
+        });
+        plan.run(PassId::ShareRepeatedConstructions, declarations, |declarations| {
+            let mut record_value_name = |type_name: &str| {
+                let (&monotype, _) =
+                    self.record_names.iter().find(|(_, name)| *name == type_name)?;
+                Some(self.value_base(monotype))
+            };
+            sharing::share_repeated_constructions(declarations, &mut record_value_name)
+        });
+        let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
+        run(PassId::CallForwarded, &|d| forwarders.call_forwarded(d));
+        run(PassId::DropCallsOfEmptyFunctions, &|d| unreferenced::drop_calls_of_empty_functions(d));
+        run(PassId::DropUnreferencedDefinitions, &|d| {
+            unreferenced::drop_unreferenced_definitions(d)
+        });
+        run(PassId::DropCallsOfConstantFunctions, &|d| {
+            constant_fields::drop_calls_of_constant_functions(d)
+        });
+        plan.run(PassId::ReturnFailuresApart, declarations, |declarations| {
+            self.return_failures_apart(declarations)
+        })
+        .transpose()?;
+        plan.run(PassId::TestBoundsUnsigned, declarations, |declarations| {
+            conditions::test_bounds_unsigned(declarations)
+        });
         // Last, so that every pass before reads the constructions' fields in their literals.
-        self.call_constructor_functions(declarations)
+        plan.run(PassId::CallConstructorFunctions, declarations, |declarations| {
+            self.call_constructor_functions(declarations)
+        })
+        .unwrap_or(Ok(()))
     }
 
     fn deduplicate(
         &mut self,
+        plan: &Plan,
         declarations: Vec<GoDeclaration>,
         modules: &Modules,
     ) -> (Vec<GoDeclaration>, FxHashMap<String, ModuleIndex>) {
@@ -356,7 +431,10 @@ where
                 .or_insert_with(|| vec![homes.get(into).copied()])
                 .extend(from_homes);
         };
-        let distinct = deduplicate::merge_identical_declarations(declarations, &mut merge_homes);
+        let distinct =
+            plan.transform(PassId::MergeIdenticalDeclarations, declarations, |declarations| {
+                deduplicate::merge_identical_declarations(declarations, &mut merge_homes)
+            });
         for (name, merged_homes) in merged {
             match modules.common_home(&merged_homes) {
                 Some(home) => homes.insert(name, home),
@@ -368,25 +446,32 @@ where
 
     fn complete_declarations(
         &mut self,
+        plan: &Plan,
         mut declarations: Vec<GoDeclaration>,
         effects: &Effects,
         pure_helpers: &FxHashSet<String>,
     ) -> GoResult<Vec<GoDeclaration>> {
         let spans = std::mem::take(&mut self.spans);
-        lines::attribute_spans(&mut declarations, spans);
-        self.settle_array_boxes()?;
-        self.settle_round_trips();
-        self.spell_out_generic_alias_arguments();
+        plan.run(PassId::AttributeSpans, &mut declarations, |declarations| {
+            lines::attribute_spans(declarations, spans)
+        });
+        if plan.enabled(PassId::SettleTypes) {
+            self.settle_array_boxes()?;
+            self.settle_round_trips();
+            self.spell_out_generic_alias_arguments();
+        }
         let mut all = std::mem::take(&mut self.type_declarations);
         all.extend(declarations);
-        text::drop_unreached_functions(&mut all);
+        plan.run(PassId::DropUnreachedFunctions, &mut all, text::drop_unreached_functions);
         let data_structs: FxHashSet<String> = self
             .data_layouts
             .values()
             .filter(|layout| layout.maybe.is_none())
             .map(|layout| layout.name.clone())
             .collect();
-        narrow_fields::narrow_int_fields(&mut all, &data_structs, effects, pure_helpers);
+        plan.run(PassId::NarrowIntFields, &mut all, |all| {
+            narrow_fields::narrow_int_fields(all, &data_structs, effects, pure_helpers)
+        });
         Ok(all)
     }
 
@@ -444,18 +529,24 @@ where
 }
 
 fn prove_bounds(
+    plan: &Plan,
     declarations: &mut [GoDeclaration],
     effects: &Effects,
     pure_helpers: &FxHashSet<String>,
 ) {
-    unpacked::test_packed_tags_by_their_tests(declarations);
-    headers::read_headers_once(declarations, effects, pure_helpers);
-    headers::drop_repeated_bounds_tests(declarations, effects, pure_helpers);
-    guards::guard_accesses_together(declarations, effects, pure_helpers);
-    intervals::prove_bounds(declarations, effects, pure_helpers);
-    unpacked::read_proven_tests(declarations);
-    divisions::reduce_constant_divisions(declarations);
-    shorthands::use_shorthands(declarations);
+    let mut run = |id, pass: &dyn Fn(&mut [GoDeclaration])| plan.run(id, declarations, pass);
+    run(PassId::TestPackedTags, &|d| unpacked::test_packed_tags_by_their_tests(d));
+    run(PassId::ReadHeadersOnce, &|d| headers::read_headers_once(d, effects, pure_helpers));
+    run(PassId::DropRepeatedBoundsTests, &|d| {
+        headers::drop_repeated_bounds_tests(d, effects, pure_helpers)
+    });
+    run(PassId::GuardAccessesTogether, &|d| {
+        guards::guard_accesses_together(d, effects, pure_helpers)
+    });
+    run(PassId::ProveBounds, &|d| intervals::prove_bounds(d, effects, pure_helpers));
+    run(PassId::ReadProvenTests, &|d| unpacked::read_proven_tests(d));
+    run(PassId::ReduceConstantDivisions, &|d| divisions::reduce_constant_divisions(d));
+    run(PassId::UseShorthands, &|d| shorthands::use_shorthands(d));
 }
 
 fn report_any_census(files: &[GoSourceFile]) {

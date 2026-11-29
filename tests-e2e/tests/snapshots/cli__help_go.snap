@@ -27,5 +27,7 @@ Flags:
                                  default.pgo and build again optimised for it. Later builds use it until --pgo off.
   -v, --verbose                  With DIR, also print how many functions were compiled and what loading and compiling
                                  took.
+      --list-passes              Print the passes the compiler runs, in order, with whether IRIS_GO_DISABLE may turn
+                                 each one off, and compile nothing.
   -h, --help                     Print help
 --- stderr

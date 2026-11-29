@@ -344,7 +344,7 @@ impl GoDefault {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum GoDeclaration {
     /// Fixed support code that generated programs share, declaring `name`
     /// where its template says `{name}`.

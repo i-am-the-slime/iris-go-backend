@@ -1,0 +1,655 @@
+//! The pass registry: every rewrite the backend makes after specialization, by name, in the order
+//! it runs, with the switches that turn the optional ones off and count what each one does.
+//!
+//! A pass is a step that takes the program, the monomorphic one or the Go syntax tree, and gives
+//! it back rewritten. Each call site runs it through [`Plan::run`], [`Plan::transform`] or
+//! [`Plan::enabled`] with its [`PassId`]; the order is still the order of those calls in
+//! `lib.rs`, `emit/pipeline.rs` and the lowering in between, and nothing here schedules them.
+//! Analyses, which only read the program, are not passes and always run.
+//!
+//! # Where a new rewrite goes
+//!
+//! - A representation or calling-convention decision goes in `lower/`, as an annotation on the
+//!   monomorphic IR that the emitter reads, not as a Go rewrite that recognises what the emitter
+//!   wrote.
+//! - Value algebra, a rule that holds of PureScript values whatever Go makes of them, is a
+//!   `simplify` rule.
+//! - A rewrite for Go's cost model goes in `go/passes`, with an entry here.
+//! - No new top-level module.
+//!
+//! The two most recent landings break this rule and are its first test cases: `unfold_loops.rs`,
+//! a top-level module, and `update_structs_in_place`, a representation decision made on the Go
+//! syntax tree.
+//!
+//! # A pass's contract
+//!
+//! The module doc of every pass says, under these headings:
+//!
+//! - **Shape in**: the code it looks for.
+//! - **Shape out**: what it leaves instead.
+//! - **Why not earlier**: why the rewrite cannot be made on an earlier IR or emitted directly.
+//! - **Relies on**: the passes before it whose output it reads, and the facts it trusts.
+//! - **Leaves for**: what it leaves untidy for a later pass to clean up.
+//! - **Pays on**: the benchmark it speeds up, and by how much, as `<benchmark, %>`.
+//! - **Fires on**: the fixtures whose output it changes.
+//!
+//! # Kinds
+//!
+//! A [`Kind::Required`] pass is one without which the output would not build or would not do
+//! what the PureScript says; [`Kind::Optional`] passes only make it faster or tidier, so the
+//! output must print the same without any of them. Which passes are required is decided here
+//! by reading what each one does; step S2 of the cleanup plan (issue 87) checks it by switching
+//! each pass off and vetting the fixtures.
+//!
+//! # Switches
+//!
+//! [`Settings::from_environment`] reads them once per compilation:
+//!
+//! - `IRIS_GO_DISABLE=name,name,…` skips the named optional passes. `@in-place` names the passes
+//!   that change values in place and also keeps every value persistent everywhere else, as
+//!   [`Writes::Persistent`] says. Naming a required pass, or one that does not exist, is an
+//!   error.
+//! - `IRIS_GO_PERSISTENT=1` is `IRIS_GO_DISABLE=@in-place`, the differential oracle for the
+//!   in-place decisions.
+//! - `IRIS_GO_PASS_STATS=path` writes to `path`, for each pass, how often it ran and how often
+//!   that changed the program, as tab-separated `pass kind runs changed`. A change is a
+//!   difference by `PartialEq`, which sees every flavour of Go's `any` as the same type and
+//!   ignores where a monomorphic expression was written; a pass counted only by
+//!   [`Plan::enabled`] writes `-` for its changes. Without the variable nothing is compared.
+//! - `IRIS_GO_ANY_CENSUS` prints, to standard error, why each `any` in the output is there.
+//!
+//! `googoo go --list-passes` prints the registry.
+
+use std::cell::RefCell;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
+use crate::monomorphic::Program;
+use crate::ownership::Writes;
+
+/// Whether the output needs a pass to build and do what the PureScript says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Required,
+    Optional,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Required => "required",
+            Kind::Optional => "optional",
+        }
+    }
+}
+
+/// Whether a pass changes values in place, and so is off where every value stays persistent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Writing {
+    InPlace,
+    Persistent,
+}
+
+macro_rules! passes {
+    ($($(#[doc = $doc:literal])+ $id:ident = $name:literal, $kind:ident, $writing:ident;)+) => {
+        /// A pass, in the order of its first run.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub(crate) enum PassId {
+            $($(#[doc = $doc])+ $id,)+
+        }
+
+        impl PassId {
+            pub(crate) const ALL: &[PassId] = &[$(PassId::$id,)+];
+
+            pub(crate) fn name(self) -> &'static str {
+                match self {
+                    $(PassId::$id => $name,)+
+                }
+            }
+
+            pub(crate) fn kind(self) -> Kind {
+                match self {
+                    $(PassId::$id => Kind::$kind,)+
+                }
+            }
+
+            fn writing(self) -> Writing {
+                match self {
+                    $(PassId::$id => Writing::$writing,)+
+                }
+            }
+
+            fn summary(self) -> &'static str {
+                match self {
+                    $(PassId::$id => concat!($($doc),+).trim_ascii(),)+
+                }
+            }
+        }
+    };
+}
+
+passes! {
+    /// Lets a Go map do the `Data.Map` operations of maps nothing else sees, as HASHED variants.
+    HashMaps = "hash-maps", Optional, InPlace;
+    /// Folds a set by walking its map's tree in order instead of consing its keys into a list.
+    SetFolds = "set-folds", Optional, Persistent;
+    /// Turns self-recursive tail calls into loops.
+    TailLoops = "tail-loops", Optional, Persistent;
+    /// Turns an `unfoldr` whose state holds a `Data.Map` into a loop that appends each step.
+    UnfoldLoops = "unfold-loops", Optional, InPlace;
+    /// Simplifies the monomorphic program; required, as emission knows only the shapes it leaves.
+    Simplify = "simplify", Required, Persistent;
+    /// Merges monomorphic functions with identical bodies.
+    MergeFunctions = "merge-functions", Optional, Persistent;
+    /// Keeps arrays the program only uses as stacks newest last, so a push appends.
+    StacksNewestLast = "stacks-newest-last", Optional, InPlace;
+    /// Turns closed function types into tagged cells instead of Go closures.
+    Defunctionalize = "defunctionalize", Optional, Persistent;
+    /// Adds function variants that reuse the cells of arguments nothing else sees.
+    ReuseCells = "reuse-cells", Optional, InPlace;
+    /// Waits for the fibers an `Aff` main starts; required, or main returns before they finish.
+    AwaitFibers = "await-fibers", Required, Persistent;
+    /// Takes every-line directives out of the code; required, as restore-lines puts them back.
+    SetLinesAside = "set-lines-aside", Required, Persistent;
+    /// Replaces calls of functions that only hand their parameters on by what they do.
+    InlineWrappers = "inline-wrappers", Optional, Persistent;
+    /// Compares structs with `==` instead of field by field.
+    CompareStructsWhole = "compare-structs-whole", Optional, Persistent;
+    /// Turns labelled loops that never loop into the `if`/`else` they stand for.
+    UnlabelBlocks = "unlabel-blocks", Optional, Persistent;
+    /// Drops tests whose outcome the code before them already settled.
+    DropKnownTests = "drop-known-tests", Optional, Persistent;
+    /// Merges the branches of an `if` chain that do the same thing.
+    MergeIdenticalBranches = "merge-identical-branches", Optional, Persistent;
+    /// Drops the clip of a slice just made empty, which has no spare capacity.
+    DropClipsOfFreshSlices = "drop-clips-of-fresh-slices", Optional, Persistent;
+    /// Makes an object that a loop over an array fills for as many entries.
+    PresizeFilledObjects = "presize-filled-objects", Optional, Persistent;
+    /// Keeps a reference cell's value in a local where nothing else shares the cell.
+    PromoteReferences = "promote-references", Optional, Persistent;
+    /// Takes apart composite literals that are only read field by field.
+    TakeCompositesApart = "take-composites-apart", Optional, Persistent;
+    /// Reduces function literals called where they are made to what they return.
+    ReduceImmediateCalls = "reduce-immediate-calls", Optional, Persistent;
+    /// Defines a boolean that an `if` chain of pure tests assigns as one expression.
+    AssignConditions = "assign-conditions", Optional, Persistent;
+    /// Runs the bodies of the alternatives of a singleton type directly.
+    RunChosenSingletons = "run-chosen-singletons", Optional, Persistent;
+    /// Substitutes locals that only rename another value.
+    SubstituteAliases = "substitute-aliases", Optional, Persistent;
+    /// Makes a copy's source the copy where only the copy's field updates read the source.
+    UpdateInPlace = "update-in-place", Optional, Persistent;
+    /// Keeps a struct local as one Go local per field.
+    SplitStructLocals = "split-struct-locals", Optional, Persistent;
+    /// Stores the changed fields of a struct local instead of building it again.
+    StoreFieldsInPlace = "store-fields-in-place", Optional, Persistent;
+    /// Carries a local `Maybe` of a record as whether it is a `Just` and the record.
+    CarryMaybesApart = "carry-maybes-apart", Optional, Persistent;
+    /// Inlines the loops over cells that a function calls.
+    InlineCalledCellLoops = "inline-called-cell-loops", Optional, Persistent;
+    /// Inlines the functions that construct cells.
+    InlineCellConstructors = "inline-cell-constructors", Optional, Persistent;
+    /// Forwards the fields of a constructed cell to their readers.
+    ForwardConstructedFields = "forward-constructed-fields", Optional, Persistent;
+    /// Substitutes locals that only rename a cell.
+    SubstituteCellAliases = "substitute-cell-aliases", Optional, Persistent;
+    /// Writes a large record stepped through a loop in place through a pointer.
+    UpdateStructsInPlace = "update-structs-in-place", Optional, InPlace;
+    /// Passes arrays a function only reads and writes by pointer.
+    PromoteArrayParameters = "promote-array-parameters", Optional, Persistent;
+    /// Keeps the cells of parameters in locals.
+    KeepParameterCells = "keep-parameter-cells", Optional, Persistent;
+    /// Keeps cells that never leave a function in locals.
+    KeepConfinedCells = "keep-confined-cells", Optional, Persistent;
+    /// Joins updates of a value shared between branches.
+    JoinSharedUpdates = "join-shared-updates", Optional, Persistent;
+    /// Reads the fields of a range loop's element in place instead of copying it.
+    ReadElementsInPlace = "read-elements-in-place", Optional, Persistent;
+    /// Turns two found peeks poked back crosswise at the same indices into a swap.
+    SwapCrosswisePokes = "swap-crosswise-pokes", Optional, Persistent;
+    /// Tests a packed `Maybe`'s tag by the test it was packed from.
+    TestPackedTags = "test-packed-tags", Optional, Persistent;
+    /// Reads a mutable array through one load of its slice.
+    ReadHeadersOnce = "read-headers-once", Optional, Persistent;
+    /// Drops bounds tests that an earlier one already made.
+    DropRepeatedBoundsTests = "drop-repeated-bounds-tests", Optional, Persistent;
+    /// Guards accesses to the same array by one combined bounds test.
+    GuardAccessesTogether = "guard-accesses-together", Optional, Persistent;
+    /// Drops the bounds tests that the ranges of the indices prove.
+    ProveBounds = "prove-bounds", Optional, Persistent;
+    /// Reads a tag test that the bounds proved as its constant.
+    ReadProvenTests = "read-proven-tests", Optional, Persistent;
+    /// Computes Euclidean `div` and `mod` by Go's operators or cheaper helpers where they agree.
+    ReduceConstantDivisions = "reduce-constant-divisions", Optional, Persistent;
+    /// Writes shorter Go for what emission spells out, such as `max` and `min`.
+    UseShorthands = "use-shorthands", Optional, Persistent;
+    /// Reads a string's code points once instead of at every test.
+    ReadCodePointsOnce = "read-code-points-once", Optional, Persistent;
+    /// Counts a string's length only as far as a comparison needs.
+    CountLengthsUpToComparisons = "count-lengths-up-to-comparisons", Optional, Persistent;
+    /// Walks a string by byte offset instead of by code point index.
+    WalkStringsByOffset = "walk-strings-by-offset", Optional, Persistent;
+    /// Views the strings a loop indexes, and counts the lengths it keeps, once before it.
+    HoistLoopInvariantLengths = "hoist-loop-invariant-lengths", Optional, Persistent;
+    /// Hoists values that a loop does not change out of it.
+    HoistLoopInvariants = "hoist-loop-invariants", Optional, Persistent;
+    /// Reads a string's head as a byte where it is ASCII.
+    ReadAsciiHeads = "read-ascii-heads", Optional, Persistent;
+    /// Allocates the cells a loop links into a growing structure in chunks.
+    AllocateLinkedCellsInChunks = "allocate-linked-cells-in-chunks", Optional, Persistent;
+    /// Allocates the cells a recursive function builds into its result in chunks.
+    AllocateBuiltCellsInChunks = "allocate-built-cells-in-chunks", Optional, Persistent;
+    /// Allocates the cells of one type that one expression nests together.
+    AllocateNestedCellsTogether = "allocate-nested-cells-together", Optional, Persistent;
+    /// Ends each block at its first diverging statement.
+    EndBlocksAtDivergence = "end-blocks-at-divergence", Optional, Persistent;
+    /// Reuses an earlier read of a field that is still in scope.
+    ReuseFieldReads = "reuse-field-reads", Optional, Persistent;
+    /// Simplifies branches whose tests or bodies say the same.
+    SimplifyBranches = "simplify-branches", Optional, Persistent;
+    /// Reads a field that a function always builds with one constant as that constant.
+    ReadConstantFields = "read-constant-fields", Optional, Persistent;
+    /// Joins neighbouring `if`s that test the same thing into one.
+    JoinRepeatedTests = "join-repeated-tests", Optional, Persistent;
+    /// Reads a found call's answers instead of the `Maybe` packed from them.
+    ReadFoundAnswers = "read-found-answers", Optional, Persistent;
+    /// Compares `Maybe Char`s whole instead of by tag and value.
+    CompareCharsWhole = "compare-chars-whole", Optional, Persistent;
+    /// Moves a test into each branch it is followed by.
+    TestInEachBranch = "test-in-each-branch", Optional, Persistent;
+    /// Hashes once for an object's lookup and write of one key.
+    LookUpAndWriteOnce = "look-up-and-write-once", Optional, Persistent;
+    /// Hashes once for a Go map's membership test and the read of the entry it found.
+    ProbeOnce = "probe-once", Optional, Persistent;
+    /// Turns an array of an array's own indices that only a loop reads into its counter.
+    CountInsteadOfListingIndices = "count-instead-of-listing-indices", Optional, Persistent;
+    /// Builds a concatenated key that is only looked up in a scratch buffer.
+    BuildLookedUpKeysInScratch = "build-looked-up-keys-in-scratch", Optional, Persistent;
+    /// Shares constructions repeated with the same constant fields.
+    ShareRepeatedConstructions = "share-repeated-constructions", Optional, Persistent;
+    /// Calls the Go functions that foreign forwarders forward to directly.
+    CallForwarded = "call-forwarded", Optional, Persistent;
+    /// Drops calls of local functions that do nothing.
+    DropCallsOfEmptyFunctions = "drop-calls-of-empty-functions", Optional, Persistent;
+    /// Drops definitions left without a reference; required, as Go rejects an unused local.
+    DropUnreferencedDefinitions = "drop-unreferenced-definitions", Required, Persistent;
+    /// Drops calls, whose result is dropped, of functions that build only constants.
+    DropCallsOfConstantFunctions = "drop-calls-of-constant-functions", Optional, Persistent;
+    /// Returns an `Either` as Go's `(A, EFailure)` instead of a struct.
+    ReturnFailuresApart = "return-failures-apart", Optional, Persistent;
+    /// Tests `0 <= i && i < n` as one unsigned comparison.
+    TestBoundsUnsigned = "test-bounds-unsigned", Optional, Persistent;
+    /// Calls a constructor's function where a composite literal of its fields builds it.
+    CallConstructorFunctions = "call-constructor-functions", Optional, Persistent;
+    /// Puts the directives set-lines-aside took out back; required, or the lines are lost.
+    RestoreLines = "restore-lines", Required, Persistent;
+    /// Merges Go declarations that read the same apart from their names.
+    MergeIdenticalDeclarations = "merge-identical-declarations", Optional, Persistent;
+    /// Puts the line directives in front of their code; required for the lines the flags ask for.
+    AttributeSpans = "attribute-spans", Required, Persistent;
+    /// Settles array boxes, round trips and generic aliases; required, or types are left unsettled.
+    SettleTypes = "settle-types", Required, Persistent;
+    /// Drops the functions that no code reaches.
+    DropUnreachedFunctions = "drop-unreached-functions", Optional, Persistent;
+    /// Narrows integer fields to the smallest width their values fit.
+    NarrowIntFields = "narrow-int-fields", Optional, Persistent;
+}
+
+/// What a compilation is told by its environment: which passes to skip, whether values may
+/// change in place, and what to report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Settings {
+    pub(crate) writes: Writes,
+    disabled: Vec<PassId>,
+    stats: Option<PathBuf>,
+    pub(crate) any_census: bool,
+}
+
+/// The name in `IRIS_GO_DISABLE` of the passes that change values in place.
+const IN_PLACE_GROUP: &str = "@in-place";
+
+impl Settings {
+    /// Every pass on, values changed in place where that is proven safe, nothing reported.
+    #[cfg(test)]
+    pub(crate) fn all_on() -> Settings {
+        Settings { writes: Writes::InPlace, disabled: vec![], stats: None, any_census: false }
+    }
+
+    /// The settings `IRIS_GO_DISABLE`, `IRIS_GO_PERSISTENT`, `IRIS_GO_PASS_STATS` and
+    /// `IRIS_GO_ANY_CENSUS` give.
+    pub(crate) fn from_environment() -> Result<Settings, String> {
+        let variable = |name: &str| std::env::var_os(name);
+        let persistent = variable("IRIS_GO_PERSISTENT").is_some_and(|value| value == "1");
+        let disable = variable("IRIS_GO_DISABLE");
+        let disable = disable.as_ref().map(|value| value.to_string_lossy());
+        let mut settings = Settings::parse(disable.as_deref().unwrap_or(""), persistent)?;
+        settings.stats =
+            variable("IRIS_GO_PASS_STATS").filter(|path| !path.is_empty()).map(PathBuf::from);
+        settings.any_census = variable("IRIS_GO_ANY_CENSUS").is_some();
+        Ok(settings)
+    }
+
+    /// The settings that skip the comma-separated passes of `disable`, and keep every value
+    /// persistent when `persistent` says so.
+    fn parse(disable: &str, persistent: bool) -> Result<Settings, String> {
+        let names = disable.split(',').map(str::trim).filter(|name| !name.is_empty());
+        let mut persistent = persistent;
+        let mut disabled = vec![];
+        for name in names {
+            if name == IN_PLACE_GROUP {
+                persistent = true;
+                continue;
+            }
+            disabled.push(optional_pass(name)?);
+        }
+        let writes = if persistent { Writes::Persistent } else { Writes::InPlace };
+        if persistent {
+            let in_place = PassId::ALL.iter().filter(|id| id.writing() == Writing::InPlace);
+            disabled.extend(in_place);
+        }
+        Ok(Settings { writes, disabled, stats: None, any_census: false })
+    }
+}
+
+/// The optional pass `name` names, or why it names none.
+fn optional_pass(name: &str) -> Result<PassId, String> {
+    let Some(&id) = PassId::ALL.iter().find(|id| id.name() == name) else {
+        return Err(format!(
+            "IRIS_GO_DISABLE names `{name}`, which is not a pass; `googoo go --list-passes` lists them"
+        ));
+    };
+    match id.kind() {
+        Kind::Optional => Ok(id),
+        Kind::Required => Err(format!(
+            "IRIS_GO_DISABLE cannot turn off `{name}`, which is required: {}",
+            id.summary()
+        )),
+    }
+}
+
+/// The table `googoo go --list-passes` prints: each pass's name, kind and what it does.
+pub fn pass_list() -> String {
+    let width = PassId::ALL.iter().map(|id| id.name().len()).max().unwrap_or(0);
+    let mut list = String::new();
+    for id in PassId::ALL {
+        let in_place = match id.writing() {
+            Writing::InPlace => " @in-place",
+            Writing::Persistent => "",
+        };
+        let kind = id.kind().name();
+        let _ = writeln!(list, "{:width$}  {kind}{in_place:10}  {}", id.name(), id.summary());
+    }
+    list
+}
+
+/// The passes a compilation runs, and what they did, when it is asked to count.
+pub(crate) struct Plan {
+    settings: Settings,
+    counts: Option<RefCell<Vec<Count>>>,
+}
+
+/// How often a pass ran, and how often that changed the program, if that was compared.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Count {
+    runs: u32,
+    changed: Option<u32>,
+}
+
+impl Plan {
+    pub(crate) fn new(settings: Settings) -> Plan {
+        let counts = settings
+            .stats
+            .is_some()
+            .then(|| RefCell::new(vec![Count::default(); PassId::ALL.len()]));
+        Plan { settings, counts }
+    }
+
+    pub(crate) fn writes(&self) -> Writes {
+        self.settings.writes
+    }
+
+    pub(crate) fn any_census(&self) -> bool {
+        self.settings.any_census
+    }
+
+    /// Whether the pass is turned off, for an analysis that only a turned-off pass would read;
+    /// nothing is counted.
+    pub(crate) fn turned_off(&self, id: PassId) -> bool {
+        self.settings.disabled.contains(&id)
+    }
+
+    /// Whether the pass runs, counting a run if it does, for a call site that neither `run`
+    /// nor `transform` fits.
+    pub(crate) fn enabled(&self, id: PassId) -> bool {
+        let enabled = !self.settings.disabled.contains(&id);
+        if enabled && let Some(counts) = &self.counts {
+            counts.borrow_mut()[id as usize].runs += 1;
+        }
+        enabled
+    }
+
+    /// Runs the pass on `target` unless it is turned off, giving back what it returns.
+    pub(crate) fn run<T: Observed + ?Sized, R>(
+        &self,
+        id: PassId,
+        target: &mut T,
+        pass: impl FnOnce(&mut T) -> R,
+    ) -> Option<R> {
+        if self.settings.disabled.contains(&id) {
+            return None;
+        }
+        let Some(counts) = &self.counts else { return Some(pass(target)) };
+        let before = target.snapshot();
+        let result = pass(target);
+        count(counts, id, !target.same_as(&before));
+        Some(result)
+    }
+
+    /// The pass's rewrite of `value`, or `value` itself where the pass is turned off.
+    pub(crate) fn transform<T: Observed>(
+        &self,
+        id: PassId,
+        value: T,
+        pass: impl FnOnce(T) -> T,
+    ) -> T {
+        if self.settings.disabled.contains(&id) {
+            return value;
+        }
+        let Some(counts) = &self.counts else { return pass(value) };
+        let before = value.snapshot();
+        let value = pass(value);
+        count(counts, id, !value.same_as(&before));
+        value
+    }
+
+    /// Counts a run of a pass that `enabled` let run, which `changed` says changed the program.
+    pub(crate) fn record(&self, id: PassId, changed: impl FnOnce() -> bool) {
+        if let Some(counts) = &self.counts {
+            let count = &mut counts.borrow_mut()[id as usize];
+            *count.changed.get_or_insert(0) += u32::from(changed());
+        }
+    }
+
+    /// Writes the counts to the `IRIS_GO_PASS_STATS` file, if there is one.
+    pub(crate) fn write_stats(&self) -> std::io::Result<()> {
+        let (Some(path), Some(counts)) = (&self.settings.stats, &self.counts) else {
+            return Ok(());
+        };
+        std::fs::write(path, stats_table(&counts.borrow()))
+    }
+}
+
+fn count(counts: &RefCell<Vec<Count>>, id: PassId, changed: bool) {
+    let count = &mut counts.borrow_mut()[id as usize];
+    count.runs += 1;
+    *count.changed.get_or_insert(0) += u32::from(changed);
+}
+
+fn stats_table(counts: &[Count]) -> String {
+    let mut table = String::from("pass\tkind\truns\tchanged\n");
+    for (id, count) in PassId::ALL.iter().zip(counts) {
+        let changed = count.changed.map_or("-".to_string(), |changed| changed.to_string());
+        let _ = writeln!(table, "{}\t{}\t{}\t{changed}", id.name(), id.kind().name(), count.runs);
+    }
+    table
+}
+
+/// What a pass rewrites, as far as telling whether it changed anything.
+pub(crate) trait Observed {
+    type Snapshot;
+    fn snapshot(&self) -> Self::Snapshot;
+    fn same_as(&self, snapshot: &Self::Snapshot) -> bool;
+}
+
+impl<T: Clone + PartialEq> Observed for [T] {
+    type Snapshot = Vec<T>;
+
+    fn snapshot(&self) -> Vec<T> {
+        self.to_vec()
+    }
+
+    fn same_as(&self, snapshot: &Vec<T>) -> bool {
+        self == snapshot.as_slice()
+    }
+}
+
+impl<T: Clone + PartialEq> Observed for Vec<T> {
+    type Snapshot = Vec<T>;
+
+    fn snapshot(&self) -> Vec<T> {
+        self.clone()
+    }
+
+    fn same_as(&self, snapshot: &Vec<T>) -> bool {
+        self == snapshot
+    }
+}
+
+impl Observed for Program {
+    type Snapshot = Program;
+
+    fn snapshot(&self) -> Program {
+        Program { functions: self.functions.clone(), entry: self.entry }
+    }
+
+    fn same_as(&self, snapshot: &Program) -> bool {
+        self.entry == snapshot.entry && self.functions == snapshot.functions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn disabled(disable: &str) -> Vec<PassId> {
+        Settings::parse(disable, false).expect("the passes are optional").disabled
+    }
+
+    #[test]
+    fn disabling_names_the_optional_passes_to_skip() {
+        assert_eq!(
+            disabled("prove-bounds, tail-loops,,"),
+            [PassId::ProveBounds, PassId::TailLoops]
+        );
+        assert_eq!(disabled(""), []);
+    }
+
+    #[test]
+    fn disabling_a_required_pass_says_why_it_is_required() {
+        let error = Settings::parse("simplify", false).expect_err("simplify is required");
+        assert!(error.contains("`simplify`, which is required"), "{error}");
+        assert!(error.contains("emission knows only the shapes it leaves"), "{error}");
+    }
+
+    #[test]
+    fn disabling_an_unknown_pass_is_an_error() {
+        let error = Settings::parse("prove-bound", false).expect_err("no such pass");
+        assert!(error.contains("`prove-bound`, which is not a pass"), "{error}");
+    }
+
+    #[test]
+    fn the_in_place_group_is_persistent_writes() {
+        let group = Settings::parse("@in-place", false).expect("a group");
+        let persistent = Settings::parse("", true).expect("persistent");
+        assert_eq!(group, persistent);
+        assert_eq!(group.writes, Writes::Persistent);
+        for id in [PassId::HashMaps, PassId::UnfoldLoops, PassId::StacksNewestLast] {
+            assert!(group.disabled.contains(&id), "{id:?}");
+        }
+        assert!(!group.disabled.contains(&PassId::ProveBounds));
+        assert_eq!(Settings::parse("", false).expect("default").writes, Writes::InPlace);
+    }
+
+    #[test]
+    fn every_pass_has_a_distinct_kebab_case_name_and_a_summary() {
+        for (position, id) in PassId::ALL.iter().enumerate() {
+            assert_eq!(*id as usize, position);
+            let kebab = id
+                .name()
+                .chars()
+                .all(|character| character.is_ascii_lowercase() || character == '-');
+            assert!(kebab, "{}", id.name());
+            assert!(!id.summary().is_empty(), "{}", id.name());
+            assert_eq!(PassId::ALL.iter().filter(|other| other.name() == id.name()).count(), 1);
+        }
+    }
+
+    #[test]
+    fn the_pass_list_names_each_pass_with_its_kind() {
+        let list = pass_list();
+        assert_eq!(list.lines().count(), PassId::ALL.len());
+        let hash_maps = list.lines().find(|line| line.starts_with("hash-maps ")).expect("listed");
+        assert!(hash_maps.contains("optional @in-place"), "{hash_maps}");
+        let simplify = list.lines().find(|line| line.starts_with("simplify ")).expect("listed");
+        assert!(simplify.contains("required"), "{simplify}");
+    }
+
+    fn counting(disable: &str) -> Plan {
+        let mut settings = Settings::parse(disable, false).expect("optional passes");
+        settings.stats = Some(PathBuf::from("unused"));
+        Plan::new(settings)
+    }
+
+    #[test]
+    fn a_turned_off_pass_leaves_its_target_alone() {
+        let plan = counting("tail-loops");
+        let mut numbers = vec![1, 2];
+        assert_eq!(plan.run(PassId::TailLoops, &mut numbers, |numbers| numbers.push(3)), None);
+        assert_eq!(plan.transform(PassId::TailLoops, numbers.clone(), |_| vec![]), [1, 2]);
+        assert!(!plan.enabled(PassId::TailLoops));
+        assert_eq!(numbers, [1, 2]);
+    }
+
+    #[test]
+    fn stats_count_the_runs_and_the_runs_that_changed_something() {
+        let plan = counting("");
+        let mut numbers = vec![1, 2];
+        plan.run(PassId::ProveBounds, numbers.as_mut_slice(), |numbers| numbers[0] = 5);
+        plan.run(PassId::ProveBounds, numbers.as_mut_slice(), |numbers| numbers[0] = 5);
+        let numbers = plan.transform(PassId::TailLoops, numbers, |numbers| numbers);
+        if plan.enabled(PassId::SettleTypes) {
+            plan.enabled(PassId::ReuseCells);
+            plan.record(PassId::ReuseCells, || true);
+        }
+        assert_eq!(numbers, [5, 2]);
+        let table = stats_table(&plan.counts.as_ref().expect("counting").borrow());
+        let row = |name: &str| {
+            table.lines().find(|line| line.starts_with(&format!("{name}\t"))).map(str::to_string)
+        };
+        assert_eq!(row("prove-bounds").as_deref(), Some("prove-bounds\toptional\t2\t1"));
+        assert_eq!(row("tail-loops").as_deref(), Some("tail-loops\toptional\t1\t0"));
+        assert_eq!(row("settle-types").as_deref(), Some("settle-types\trequired\t1\t-"));
+        assert_eq!(row("reuse-cells").as_deref(), Some("reuse-cells\toptional\t1\t1"));
+        assert_eq!(row("narrow-int-fields").as_deref(), Some("narrow-int-fields\toptional\t0\t-"));
+        assert!(table.starts_with("pass\tkind\truns\tchanged\n"));
+    }
+
+    #[test]
+    fn without_stats_nothing_is_compared() {
+        let plan = Plan::new(Settings::all_on());
+        let mut numbers = vec![1];
+        assert_eq!(plan.run(PassId::ProveBounds, &mut numbers, |numbers| numbers.len()), Some(1));
+        assert!(plan.counts.is_none());
+        assert!(plan.write_stats().is_ok());
+    }
+}

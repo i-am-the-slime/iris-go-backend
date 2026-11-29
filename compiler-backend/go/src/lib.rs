@@ -24,6 +24,7 @@ mod monotype;
 mod naming;
 mod numeric;
 mod ownership;
+mod passes;
 mod primitives;
 mod purity;
 mod scheme;
@@ -44,8 +45,10 @@ pub use foreign::{
     foreign_declarations, foreign_files, foreign_forwarders, foreign_opacity, foreign_source,
     foreign_structs, recovers, uses_event_loop,
 };
+pub use passes::pass_list;
 pub use work::Work;
 
+use crate::passes::{PassId, Plan};
 use crate::specialize::Specializer;
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -65,6 +68,8 @@ pub fn compile_program(
     foreign_packages: &ForeignPackages,
     module_path: &str,
 ) -> GoResult<GoProgram> {
+    let settings = passes::Settings::from_environment().map_err(GoError::Settings)?;
+    let plan = Plan::new(settings);
     let qualified = format!("{entry_module}.{entry_name}");
     let file_id = queries
         .module_file(entry_module)
@@ -94,46 +99,43 @@ pub fn compile_program(
     let (functions, mut monotypes, mut next_local, thunk_parameters) = specializer.finish();
     monotypes.erased_newtypes = erased_newtypes;
     let mut program = monomorphic::Program { functions, entry };
-    let writes = ownership::Writes::from_environment();
+    let writes = plan.writes();
     let coverage = foreign_packages.line_directives.as_ref().map(|directives| directives.coverage);
-    // A persistent program keeps every `Data.Map` a tree, so none of its operations is kept for a Go map.
-    let hash_operations = match writes {
-        ownership::Writes::InPlace => {
-            maps::hash_operations(&program, &monotypes, &modules, &mut context)
-        }
-        ownership::Writes::Persistent => FxHashMap::default(),
+    // Without hash maps, as in a persistent program, every `Data.Map` stays a tree, so none of its
+    // operations is kept for a Go map.
+    let hash_operations = match plan.turned_off(PassId::HashMaps) {
+        true => FxHashMap::default(),
+        false => maps::hash_operations(&program, &monotypes, &modules, &mut context),
     };
     // A set's walks only read its tree in order, which tells nothing of how it is balanced, so
     // they are written after the maps whose trees the program takes apart itself were found.
-    set_folds::walk_set_folds(
-        &mut program,
-        &mut monotypes,
-        &modules,
-        &mut context,
-        &mut next_local,
-    );
-    tail_loops::loop_tail_recursions(
-        &mut program,
-        &mut monotypes,
-        &modules,
-        &mut context,
-        &mut next_local,
-    );
-    if writes.in_place() {
-        unfold_loops::loop_unfolds(
-            &mut program,
+    plan.run(PassId::SetFolds, &mut program, |program| {
+        set_folds::walk_set_folds(program, &mut monotypes, &modules, &mut context, &mut next_local)
+    });
+    plan.run(PassId::TailLoops, &mut program, |program| {
+        tail_loops::loop_tail_recursions(
+            program,
             &mut monotypes,
             &modules,
             &mut context,
             &mut next_local,
-        );
-    }
+        )
+    });
+    plan.run(PassId::UnfoldLoops, &mut program, |program| {
+        unfold_loops::loop_unfolds(program, &mut monotypes, &modules, &mut context, &mut next_local)
+    });
     let eliminators = emit::Eliminators::find(&program, &monotypes);
     let mut kept = maps::KeptOperations::new(&program, &hash_operations);
     let tree_operations = maps::tree_operations(&program, &monotypes, &modules);
     let specialized = Specialized { program, next_local, thunk_parameters };
-    let simplification =
-        Simplification { coverage, writes, modules: &modules, hash_operations, tree_operations };
+    let simplification = Simplification {
+        plan: &plan,
+        coverage,
+        writes,
+        modules: &modules,
+        hash_operations,
+        tree_operations,
+    };
     let program = simplification.simplify(specialized, &mut monotypes, &mut kept);
     let functions = program.functions.len();
     let inputs = emit::EmissionInputs {
@@ -144,7 +146,7 @@ pub fn compile_program(
         modules: &modules,
         module_path,
         kept: &kept,
-        writes,
+        plan: &plan,
     };
     let (files, notes) = emit::emit_program(program, inputs)?;
     let go_path = |path: &str| {
@@ -158,6 +160,8 @@ pub fn compile_program(
     });
     let mut files: Vec<(String, String)> = files.collect();
     files.sort();
+    plan.write_stats()
+        .map_err(|error| GoError::Settings(format!("IRIS_GO_PASS_STATS: {error}")))?;
     let notes = runtime_dictionary_notes.into_iter().chain(notes).collect();
     Ok(GoProgram { files, functions, notes })
 }
@@ -180,6 +184,7 @@ impl Clone for Specialized {
 }
 
 struct Simplification<'a> {
+    plan: &'a Plan,
     coverage: Option<LineCoverage>,
     writes: ownership::Writes,
     modules: &'a modules::Modules,
@@ -228,16 +233,21 @@ impl Simplification<'_> {
         kept: &maps::KeptOperations,
     ) -> monomorphic::Program {
         let Specialized { program, next_local, thunk_parameters } = specialized;
-        let program = simplify::simplify(
-            program,
-            monotypes,
-            next_local,
-            thunk_parameters,
-            simplify::Settings { coverage: self.coverage, writes: self.writes },
-            calls_kept,
-            &self.tree_operations,
-        );
-        merge::merge_identical_functions(program, self.modules, monotypes, kept)
+        let settings = simplify::Settings { coverage: self.coverage, writes: self.writes };
+        let program = self.plan.transform(PassId::Simplify, program, |program| {
+            simplify::simplify(
+                program,
+                monotypes,
+                next_local,
+                thunk_parameters,
+                settings,
+                calls_kept,
+                &self.tree_operations,
+            )
+        });
+        self.plan.transform(PassId::MergeFunctions, program, |program| {
+            merge::merge_identical_functions(program, self.modules, monotypes, kept)
+        })
     }
 }
 

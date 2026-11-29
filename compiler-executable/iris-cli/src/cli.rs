@@ -94,6 +94,11 @@ pub struct GoOptions {
     #[usage(short, long)]
     verbose: bool,
 
+    /// Print the passes the compiler runs, in order, with whether IRIS_GO_DISABLE may turn
+    /// each one off, and compile nothing.
+    #[usage(long)]
+    list_passes: bool,
+
     /// Arguments for the --profile run. Defaults to run.execArgs.
     #[usage(double_dash = "required", requires("--profile"))]
     arguments: Vec<String>,
@@ -139,11 +144,15 @@ pub enum LineDirectiveChoice {
 pub enum GoTarget {
     Sources(iris_go::GoConfig),
     Executable(iris_go::ProgramConfig),
+    PassList,
 }
 
 impl GoOptions {
     pub fn into_target(self) -> Result<GoTarget, String> {
         let version = crate::VERSION.to_string();
+        if self.list_passes {
+            return Ok(GoTarget::PassList);
+        }
         if self.destination.is_some() && self.optimisation.chosen() {
             return Err("--pgo and --profile build the executable, so they take no DIR; build \
                         the Go in DIR with `go build -pgo` yourself"
@@ -940,6 +949,14 @@ mod tests {
     fn tests_on_go_unless_node_is_asked_for() {
         assert!(matches!(test(&["test"]).into_test(), Test::Go { .. }));
         assert!(matches!(test(&["test", "--js"]).into_test(), Test::Node(_)));
+    }
+
+    #[test]
+    fn go_lists_the_passes_instead_of_compiling() {
+        let Command::Go(options) = parse(&["go", "--list-passes", "out"]).command else {
+            panic!("invariant violated: expected go command");
+        };
+        assert!(matches!(options.into_target(), Ok(GoTarget::PassList)));
     }
 
     fn build(arguments: &[&str]) -> BuildOptions {

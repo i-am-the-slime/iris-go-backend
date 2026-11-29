@@ -570,6 +570,7 @@ fn compile_entry(engine: &QueryEngine, entry: &Entry, out: &Path) -> Outcome {
                 go::GoError::EntryImported { .. } => "entry-imported",
                 go::GoError::SharedRecordStruct { .. } => "shared-record-struct",
                 go::GoError::RepresentationChange(_) => "representation-change",
+                go::GoError::Settings(_) => "settings-error",
                 go::GoError::Blocked(_) | go::GoError::SourceErrors { .. } => unreachable!(),
             };
             outcome_for(entry, status, error.to_string())

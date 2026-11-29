@@ -5,8 +5,8 @@
 //! change it in place instead of copying it, and the backend decides where that is so in a few
 //! places: Go maps for `Data.Map`, owned writes into arrays, objects and hash maps, reused cells,
 //! thawed arrays and recycled buffers. [`Writes::Persistent`] turns every one of those decisions
-//! off, so that a program compiled with `IRIS_GO_PERSISTENT=1` must print what it prints
-//! otherwise: a differential oracle for them.
+//! off, so that a program compiled with `IRIS_GO_PERSISTENT=1`, or `IRIS_GO_DISABLE=@in-place` as
+//! [`crate::passes`] says, must print what it prints otherwise: a differential oracle for them.
 
 /// Whether the backend changes values in place where it proves nothing else sees them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,14 +16,6 @@ pub(crate) enum Writes {
 }
 
 impl Writes {
-    /// `IRIS_GO_PERSISTENT=1` keeps every value persistent.
-    pub(crate) fn from_environment() -> Writes {
-        match std::env::var_os("IRIS_GO_PERSISTENT") {
-            Some(value) if value == "1" => Writes::Persistent,
-            _ => Writes::InPlace,
-        }
-    }
-
     pub(crate) fn in_place(self) -> bool {
         self == Writes::InPlace
     }

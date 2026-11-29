@@ -40,6 +40,10 @@ pub fn run() -> i32 {
                     1
                 }
             },
+            Ok(cli::GoTarget::PassList) => {
+                print!("{}", iris_go::pass_list());
+                0
+            }
         },
         cli::Command::New(options) => match iris_package::create(options.into_config()) {
             Ok(package) => {

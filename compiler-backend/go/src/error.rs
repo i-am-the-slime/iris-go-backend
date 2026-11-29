@@ -24,6 +24,9 @@ pub enum GoError {
         "the Go structs {first} and {second} both represent records with the same fields; a record can have one Go struct"
     )]
     SharedRecordStruct { first: String, second: String },
+    /// An `IRIS_GO_*` switch that names no pass, or a pass that cannot be switched off.
+    #[error("{0}")]
+    Settings(String),
     #[error(transparent)]
     RepresentationChange(Box<RepresentationChange>),
 }
