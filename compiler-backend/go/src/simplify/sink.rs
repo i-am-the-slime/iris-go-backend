@@ -3,7 +3,7 @@
 //! binding gets its own copy, placed as deep as the paths that do not use it allow, and a path
 //! that never uses it builds nothing.
 //!
-//! Only a value that may be evaluated later or not at all moves ([`is_deferrable`], running no
+//! Only a value that may be evaluated later or not at all moves ([`is_movable_along_its_path`], running no
 //! effect and calling no function that might), and it moves across nothing that runs an effect
 //! (an effect's sequence, a binding or a condition that runs one), so no effect is reordered.
 
@@ -12,7 +12,7 @@ use rustc_hash::FxHashMap;
 use super::Simplifier;
 use crate::monomorphic::traversal::{for_each_child_mut, mentions_local, rename_local};
 use crate::monomorphic::{Binding, Expression, ExpressionKind, Guarded, LocalId};
-use crate::purity::{KnownFunctions, is_deferrable, is_within_size, runs_effect};
+use crate::purity::{KnownFunctions, is_movable_along_its_path, is_within_size, runs_effect};
 
 /// A value copied into more than one branch is at most this many nodes.
 const COPIED_SIZE: usize = 40;
@@ -53,7 +53,7 @@ impl Simplifier<'_> {
         let id = binding.local.id;
         mentions_local(body, id)
             && !needed_on_every_path(self, body, id)
-            && is_deferrable(&binding.value)
+            && is_movable_along_its_path(&binding.value)
             && calls_only_deferrable_functions(self, &binding.value, 4)
             && (places(self, body, id) == 1 || is_within_size(&binding.value, COPIED_SIZE))
     }
@@ -191,7 +191,8 @@ fn places(known: &impl KnownFunctions, expression: &Expression, id: LocalId) -> 
 }
 
 /// Whether every function the value calls may itself be evaluated later or not at all, looked into
-/// `depth` calls deep. A call of a local, or of a recursive function, might not return.
+/// `depth` calls deep. A call of a local, or of a recursive function other than a library
+/// operation known to return, might not return.
 fn calls_only_deferrable_functions(
     known: &impl KnownFunctions,
     expression: &Expression,
@@ -202,11 +203,12 @@ fn calls_only_deferrable_functions(
         if let ExpressionKind::Apply { function, .. } = &node.kind {
             deferrable &= match &function.kind {
                 ExpressionKind::Lambda { .. } => true,
+                ExpressionKind::Function(id) if known.is_total_library_operation(*id) => true,
                 ExpressionKind::Function(id) => {
                     depth > 0
                         && !known.is_recursive(*id)
                         && known.known(*id).is_some_and(|callee| {
-                            is_deferrable(&callee.body)
+                            is_movable_along_its_path(&callee.body)
                                 && calls_only_deferrable_functions(known, &callee.body, depth - 1)
                         })
                 }

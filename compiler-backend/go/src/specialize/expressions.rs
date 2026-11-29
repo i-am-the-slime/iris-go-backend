@@ -579,7 +579,7 @@ where
                 parameter_type = result;
             }
             if let Some(parameter) = callee.ignores(&self.monotypes, position) {
-                let ignored = SmolStr::new_static("ignored foreign argument");
+                let ignored = SmolStr::new_static(crate::monomorphic::IGNORED_FOREIGN_ARGUMENT);
                 converted.push(Expression::new(ExpressionKind::Fail(ignored), parameter));
                 continue;
             }

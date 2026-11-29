@@ -1,0 +1,7 @@
+-- a refusal records itself in the map, every other step leaves the refusal unbuilt
+[(Tuple "a" 3),(Tuple "b" 1),(Tuple "refused" 2)] refused 2
+-- the same with an ordered map
+[(Tuple "a" 3),(Tuple "b" 1),(Tuple "refused" 2)] refused 2
+-- the book before a refusal is still the one the next step sees
+[(Tuple "a" 5),(Tuple "b" 3),(Tuple "refused" 1)] refused 1
+[(Tuple "a" 5),(Tuple "b" 3)] refused 0

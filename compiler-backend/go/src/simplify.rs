@@ -1684,6 +1684,10 @@ impl KnownFunctions for Simplifier<'_> {
     fn runs_effect_when_applied(&self, local: LocalId) -> bool {
         self.unsafely_effectful_locals.contains(&local)
     }
+
+    fn is_total_library_operation(&self, id: FunctionId) -> bool {
+        self.keeps_calls(id)
+    }
 }
 
 fn read_field_through(body: &mut Expression, binding: &Binding) {

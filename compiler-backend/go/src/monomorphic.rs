@@ -275,6 +275,9 @@ impl std::hash::Hash for Alternative {
 
 pub const PATTERN_MATCH_FAILURE: &str = "Failed pattern match";
 
+/// What stands in for an argument the foreign it is passed to ignores. It is never evaluated.
+pub const IGNORED_FOREIGN_ARGUMENT: &str = "ignored foreign argument";
+
 impl Guard {
     /// The expression the guard evaluates.
     pub fn value(&self) -> &Expression {

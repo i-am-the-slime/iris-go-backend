@@ -3,7 +3,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::foreign::{Foreign, Operator};
 use crate::monomorphic::traversal::{for_each_child, visit};
 use crate::monomorphic::{
-    Binding, Expression, ExpressionKind, Function, FunctionId, Local, LocalId,
+    Binding, Expression, ExpressionKind, Function, FunctionId, IGNORED_FOREIGN_ARGUMENT, Local,
+    LocalId,
 };
 use crate::monotype::{Monotype, Monotypes};
 
@@ -180,9 +181,28 @@ pub(crate) fn is_discardable(expression: &Expression) -> bool {
 /// performs no effect, cannot fail and reuses no cell in place. A pure argument a foreign uses on
 /// one path only can then be built on that path.
 pub(crate) fn is_deferrable(expression: &Expression) -> bool {
+    is_deferrable_allowing(expression, RecordUpdates::Kept)
+}
+
+/// Whether the expression may be evaluated further along the same path, or not at all: as
+/// [`is_deferrable`], but a record update may move too. Whether it writes in place is settled after
+/// the move, from the path it ends up on; a closure would run it at a point that analysis does not
+/// see.
+pub(crate) fn is_movable_along_its_path(expression: &Expression) -> bool {
+    is_deferrable_allowing(expression, RecordUpdates::Moved)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RecordUpdates {
+    Kept,
+    Moved,
+}
+
+fn is_deferrable_allowing(expression: &Expression, updates: RecordUpdates) -> bool {
     let mut deferrable = true;
     visit(expression, &mut |node| {
         deferrable &= match &node.kind {
+            ExpressionKind::Fail(message) => message == IGNORED_FOREIGN_ARGUMENT,
             ExpressionKind::Foreign { foreign, .. } => {
                 !matches!(
                     foreign,
@@ -194,13 +214,12 @@ pub(crate) fn is_deferrable(expression: &Expression) -> bool {
                         | Foreign::HashMap(_)
                 ) && !foreign.is_effectful()
             }
+            ExpressionKind::Update { .. } => updates == RecordUpdates::Moved,
             ExpressionKind::Reuse { .. }
             | ExpressionKind::UniqueEdges { .. }
-            | ExpressionKind::Update { .. }
             | ExpressionKind::EffectPure(_)
             | ExpressionKind::EffectBind { .. }
-            | ExpressionKind::EffectEach { .. }
-            | ExpressionKind::Fail(_) => false,
+            | ExpressionKind::EffectEach { .. } => false,
             _ => true,
         }
     });
@@ -212,6 +231,12 @@ pub(crate) trait KnownFunctions {
     fn is_recursive(&self, id: FunctionId) -> bool;
 
     fn runs_effect_when_applied(&self, _local: LocalId) -> bool {
+        false
+    }
+
+    /// Whether the function is a library operation that always returns and runs no effect, such as
+    /// a `Data.Map` insert: a call of it may be made later or not at all even though it recurses.
+    fn is_total_library_operation(&self, _id: FunctionId) -> bool {
         false
     }
 }
