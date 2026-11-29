@@ -1,0 +1,4 @@
+[(Tuple 1 { count: 1, last: 4, total: 4 }),(Tuple 3 { count: 2, last: 7, total: 17 })]
+[(Tuple 1 { count: 2, last: 9, total: 13 }),(Tuple 2 { count: 1, last: 1, total: 1 }),(Tuple 3 { count: 3, last: 2, total: 19 })]
+[(Tuple 1 { count: 2, last: 100, total: 104 }),(Tuple 3 { count: 2, last: 7, total: 17 })]
+[(Tuple 1 { count: 2, last: 9, total: 0 }),(Tuple 2 { count: 1, last: 1, total: 1 }),(Tuple 3 { count: 3, last: 2, total: 19 })]

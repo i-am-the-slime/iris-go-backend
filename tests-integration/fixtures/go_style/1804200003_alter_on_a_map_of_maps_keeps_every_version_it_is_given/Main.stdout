@@ -1,0 +1,4 @@
+[(Tuple "a" [(Tuple "b" 1),(Tuple "c" 1)]),(Tuple "b" [(Tuple "a" 1)])]
+[(Tuple "a" [(Tuple "b" 2),(Tuple "c" 1)]),(Tuple "b" [(Tuple "a" 2),(Tuple "b" 1)]),(Tuple "c" [(Tuple "a" 1)])]
+[(Tuple "a" [(Tuple "b" 1),(Tuple "c" 1)]),(Tuple "b" [(Tuple "a" 1)]),(Tuple "c" [(Tuple "c" 1)])]
+[(Tuple "a" [(Tuple "b" 3),(Tuple "c" 1)]),(Tuple "b" [(Tuple "a" 3),(Tuple "b" 1)]),(Tuple "c" [(Tuple "a" 1)])]
