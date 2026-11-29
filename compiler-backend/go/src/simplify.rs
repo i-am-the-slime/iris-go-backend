@@ -10,7 +10,8 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::foreign::{Boundary, Foreign, LineCoverage};
 use crate::graph::{on_cycles, strongly_connected};
 use crate::monomorphic::traversal::{
-    for_each_binder_mut, for_each_child_mut, free_locals, prune_unreachable, reference_graph, visit,
+    for_each_binder_mut, for_each_child, for_each_child_mut, free_locals, prune_unreachable,
+    reference_graph, visit,
 };
 use crate::monomorphic::{
     Alternative, Binding, Expression, ExpressionKind, Function, FunctionId, Guard, Guarded,
@@ -1326,6 +1327,7 @@ impl<'m> Simplifier<'m> {
                 && matches!(&body.kind, ExpressionKind::EffectBind { action, .. }
                     if matches!(action.kind, ExpressionKind::Local(id) if id == binding.local.id));
             if self.is_small_applied_lambda(&binding, &body)
+                || self.is_small_run_action(&binding, &body)
                 || self.is_coerced_helper(&binding, &body)
                 || (self.is_closed_tiny_lambda(&binding.value)
                     && passed_whole_at_most_once(&body, binding.local.id))
@@ -1461,6 +1463,21 @@ impl<'m> Simplifier<'m> {
             && !can_fail(&binding.value)
             && !runs_any_effect(&binding.value)
             && only_called(body, binding.local.id, parameters.len())
+    }
+
+    fn is_small_run_action(&self, binding: &Binding, body: &Expression) -> bool {
+        let action = matches!(self.monotypes.get(binding.local.monotype), Monotype::Effect(_));
+        let cell = |monotype: &Monotype| {
+            matches!(monotype, Monotype::MutableArray(_) | Monotype::Reference(_))
+        };
+        action
+            && self.fuel > 0
+            && is_within_size(&binding.value, INLINE_SIZE)
+            && captures_free(&binding.value, self.monotypes, cell)
+            && only_reads_arrays(&binding.value)
+            && !can_fail(&binding.value)
+            && !runs_any_effect(&binding.value)
+            && only_run(body, binding.local.id)
     }
 
     /// A tiny lambda that captures nothing, such as a `where` helper `square n = n * n`, is
@@ -1862,6 +1879,20 @@ fn runs_own_loop(expression: &Expression) -> bool {
 }
 
 /// Whether every action the expression performs on a mutable array reads it.
+fn only_run(expression: &Expression, local: LocalId) -> bool {
+    match &expression.kind {
+        ExpressionKind::Local(id) => *id != local,
+        ExpressionKind::EffectBind { action, body, .. } if matches!(action.kind, ExpressionKind::Local(id) if id == local) => {
+            only_run(body, local)
+        }
+        _ => {
+            let mut run = true;
+            for_each_child(expression, &mut |child| run &= only_run(child, local));
+            run
+        }
+    }
+}
+
 fn only_reads_arrays(expression: &Expression) -> bool {
     let mut reads_only = true;
     visit(expression, &mut |node| {

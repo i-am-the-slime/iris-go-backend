@@ -1,0 +1,173 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+)
+
+type Instruction struct {
+	Field0 int32
+	Tag    uint8
+}
+
+const (
+	InstructionAdd = iota
+	InstructionMove
+	InstructionOutput
+	InstructionJumpIfZero
+	InstructionJumpUnlessZero
+)
+
+func Add(field0 int) Instruction {
+	return Instruction{Tag: InstructionAdd, Field0: int32(field0)}
+}
+
+func JumpIfZero(field0 int) Instruction {
+	return Instruction{Tag: InstructionJumpIfZero, Field0: int32(field0)}
+}
+
+func Move(field0 int) Instruction {
+	return Instruction{Tag: InstructionMove, Field0: int32(field0)}
+}
+
+func JumpUnlessZero(field0 int) Instruction {
+	return Instruction{Tag: InstructionJumpUnlessZero, Field0: int32(field0)}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() shared.MainResult {
+	return shared.MainResult{Checksum: run([]Instruction{Add(3), JumpIfZero(7), Move(1), Add(2), {Tag: InstructionOutput}, Move(-1), Add(-1), JumpUnlessZero(1)}).Checksum, Digits: mainLoopState(9071503, 0)}
+}
+
+func run(program []Instruction) shared.Machine {
+	tape := array.ThawOwned(make([]int, max(300, 0)))
+	return runLoop(program, tape, shared.Machine{Counter: 0, Pointer: 0, Executed: 0, Outputs: 0, Checksum: 0})
+}
+
+func mainLoopState(rest int, sum int) int {
+	for {
+		if rest == 0 {
+			return sum
+		}
+		rest, sum = rest/10, sum+rest%10
+	}
+}
+
+func runLoop(program []Instruction, tape *[]int, machine shared.Machine) shared.Machine {
+	tapeElements := *tape
+	machineChecksum := machine.Checksum
+	machineCounter := machine.Counter
+	machineExecuted := machine.Executed
+	machineOutputs := machine.Outputs
+	machinePointer := machine.Pointer
+	for {
+		if uint(machineCounter) < uint(len(program)) {
+			updatedCounter := machineCounter + 1
+			updatedExecuted := machineExecuted + 1
+			scrutinee := program[machineCounter]
+			var machineChecksum2 int
+			var machineCounter2 int
+			var machineExecuted2 int
+			var machineOutputs2 int
+			var machinePointer2 int
+			switch scrutinee.Tag {
+			case InstructionAdd:
+				within := uint(machinePointer) < uint(len(tapeElements))
+				if within {
+					cell := tapeElements[machinePointer]
+					if uint(machinePointer) < uint(len(tapeElements)) {
+						tapeElements[machinePointer] = (cell + int(scrutinee.Field0)) & 255
+					}
+				}
+				machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2 = machineChecksum, updatedCounter, updatedExecuted, machineOutputs, machinePointer
+			case InstructionMove:
+				updatedPointer := machinePointer + int(scrutinee.Field0)
+				machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2 = machineChecksum, updatedCounter, updatedExecuted, machineOutputs, updatedPointer
+			case InstructionOutput:
+				within := uint(machinePointer) < uint(len(tapeElements))
+				var cell int
+				if within {
+					cell = tapeElements[machinePointer]
+				} else {
+					cell = 0
+				}
+				updatedOutputs := machineOutputs + 1
+				updatedChecksum := machineChecksum*31 + cell
+				machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2 = updatedChecksum, updatedCounter, updatedExecuted, updatedOutputs, machinePointer
+			case InstructionJumpIfZero:
+				within := uint(machinePointer) < uint(len(tapeElements))
+				var cell int
+				if within {
+					cell = tapeElements[machinePointer]
+				} else {
+					cell = 0
+				}
+				var resultChecksum int
+				var resultCounter int
+				var resultExecuted int
+				var resultOutputs int
+				var resultPointer int
+				if cell == 0 {
+					updatedCounter2 := int(scrutinee.Field0) + 1
+					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter2, updatedExecuted, machineOutputs, machinePointer
+				} else {
+					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter, updatedExecuted, machineOutputs, machinePointer
+				}
+				resultChecksum = machineChecksum
+				machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2 = resultChecksum, resultCounter, resultExecuted, resultOutputs, resultPointer
+			default: // InstructionJumpUnlessZero
+				within := uint(machinePointer) < uint(len(tapeElements))
+				var cell int
+				if within {
+					cell = tapeElements[machinePointer]
+				} else {
+					cell = 0
+				}
+				var resultChecksum int
+				var resultCounter int
+				var resultExecuted int
+				var resultOutputs int
+				var resultPointer int
+				if cell != 0 {
+					updatedCounter2 := int(scrutinee.Field0) + 1
+					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter2, updatedExecuted, machineOutputs, machinePointer
+				} else {
+					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter, updatedExecuted, machineOutputs, machinePointer
+				}
+				resultChecksum = machineChecksum
+				machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2 = resultChecksum, resultCounter, resultExecuted, resultOutputs, resultPointer
+			}
+			machineChecksum, machineCounter, machineExecuted, machineOutputs, machinePointer = machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2
+			continue
+		}
+		*tape = tapeElements
+		return shared.Machine{Checksum: machineChecksum, Counter: machineCounter, Executed: machineExecuted, Outputs: machineOutputs, Pointer: machinePointer}
+	}
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	Checksum int
+	Digits   int
+}
+
+type Machine struct {
+	Checksum int
+	Counter  int
+	Executed int
+	Outputs  int
+	Pointer  int
+}
+
+// note: the entry's value of type { checksum, digits } is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)
