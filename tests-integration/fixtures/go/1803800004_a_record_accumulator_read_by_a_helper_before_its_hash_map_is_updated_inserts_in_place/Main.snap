@@ -13,12 +13,6 @@ type Int struct {
 	Tag  uint8
 }
 
-var NoInt = Int{Tag: TagNothing}
-
-func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
-}
-
 // Data/Ordering/ordering.go
 package ordering
 
@@ -74,7 +68,6 @@ func Compare(left Tuple, right Tuple) ordering.Ordering {
 package main
 
 import (
-	"fixture/Data/Maybe"
 	"fixture/Data/Ordering"
 	"fixture/Data/Tuple"
 	"fixture/shared"
@@ -157,15 +150,9 @@ func audit(audit shared.Audit, entry Entry) shared.Audit {
 	current := audit.Current
 	refusals := audit.Refusals
 	if entry.Tag == EntryTake {
-		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, entry.Field0, nil, current.Balances)
-		var result int
-		switch nativeLookup.Tag {
-		case maybe.TagNothing:
+		result, found := hashmap.NativeGet(nil, entry.Field0, nil, current.Balances)
+		if !found {
 			result = 0
-		default: // maybe.TagJust
-			result = nativeLookup.Just
 		}
 		if result < entry.Field1 {
 			updated := current
@@ -174,15 +161,9 @@ func audit(audit shared.Audit, entry Entry) shared.Audit {
 		}
 	}
 	if entry.Tag == EntryMove {
-		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, entry.Move0, nil, current.Balances)
-		var result int
-		switch nativeLookup.Tag {
-		case maybe.TagNothing:
+		result, found := hashmap.NativeGet(nil, entry.Move0, nil, current.Balances)
+		if !found {
 			result = 0
-		default: // maybe.TagJust
-			result = nativeLookup.Just
 		}
 		if result < entry.Move2 {
 			updated := current
@@ -193,15 +174,9 @@ func audit(audit shared.Audit, entry Entry) shared.Audit {
 	if entry.Tag == EntryPay {
 		who := entry.Field0
 		updated := current
-		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, who, nil, current.Balances)
-		var result int
-		switch nativeLookup.Tag {
-		case maybe.TagNothing:
+		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
+		if !found {
 			result = 0
-		default: // maybe.TagJust
-			result = nativeLookup.Just
 		}
 		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+entry.Field1, current.Balances)
 		return shared.Audit{Current: updated, Refusals: refusals}
@@ -209,15 +184,9 @@ func audit(audit shared.Audit, entry Entry) shared.Audit {
 	if entry.Tag == EntryTake {
 		who := entry.Field0
 		updated := current
-		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, who, nil, current.Balances)
-		var result int
-		switch nativeLookup.Tag {
-		case maybe.TagNothing:
+		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
+		if !found {
 			result = 0
-		default: // maybe.TagJust
-			result = nativeLookup.Just
 		}
 		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-entry.Field1, current.Balances)
 		return shared.Audit{Current: updated, Refusals: refusals}
@@ -226,27 +195,15 @@ func audit(audit shared.Audit, entry Entry) shared.Audit {
 	to := entry.Move1
 	cents := entry.Move2
 	updated2 := current
-	nativeLookup2 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-		return maybe.JustInt(payload)
-	}, nil, from, nil, current.Balances)
-	var result2 int
-	switch nativeLookup2.Tag {
-	case maybe.TagNothing:
+	result2, found2 := hashmap.NativeGet(nil, from, nil, current.Balances)
+	if !found2 {
 		result2 = 0
-	default: // maybe.TagJust
-		result2 = nativeLookup2.Just
 	}
 	updated2.Balances = hashmap.NativeInsert(nil, nil, from, result2+-cents, current.Balances)
 	updated3 := updated2
-	nativeLookup3 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-		return maybe.JustInt(payload)
-	}, nil, to, nil, updated2.Balances)
-	var result3 int
-	switch nativeLookup3.Tag {
-	case maybe.TagNothing:
+	result3, found3 := hashmap.NativeGet(nil, to, nil, updated2.Balances)
+	if !found3 {
 		result3 = 0
-	default: // maybe.TagJust
-		result3 = nativeLookup3.Just
 	}
 	updated3.Balances = hashmap.NativeInsert(nil, nil, to, result3+cents, updated2.Balances)
 	return shared.Audit{Current: updated3, Refusals: refusals}
@@ -270,15 +227,9 @@ func bookOwning(state shared.Book, entry Entry) shared.Book {
 	if entry.Tag == EntryPay {
 		who := entry.Field0
 		updated := state
-		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, who, nil, state.Balances)
-		var result int
-		switch nativeLookup.Tag {
-		case maybe.TagNothing:
+		result, found := hashmap.NativeGet(nil, who, nil, state.Balances)
+		if !found {
 			result = 0
-		default: // maybe.TagJust
-			result = nativeLookup.Just
 		}
 		updated.Balances = hashmap.NativeInsertOwned(nil, nil, who, result+entry.Field1, state.Balances)
 		return updated
@@ -286,15 +237,9 @@ func bookOwning(state shared.Book, entry Entry) shared.Book {
 	if entry.Tag == EntryTake {
 		who := entry.Field0
 		cents := entry.Field1
-		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, who, nil, state.Balances)
-		var result int
-		switch nativeLookup.Tag {
-		case maybe.TagNothing:
+		result, found := hashmap.NativeGet(nil, who, nil, state.Balances)
+		if !found {
 			result = 0
-		default: // maybe.TagJust
-			result = nativeLookup.Just
 		}
 		if result < cents {
 			updated := state
@@ -302,15 +247,9 @@ func bookOwning(state shared.Book, entry Entry) shared.Book {
 			return updated
 		}
 		updated2 := state
-		nativeLookup2 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, who, nil, state.Balances)
-		var result2 int
-		switch nativeLookup2.Tag {
-		case maybe.TagNothing:
+		result2, found2 := hashmap.NativeGet(nil, who, nil, state.Balances)
+		if !found2 {
 			result2 = 0
-		default: // maybe.TagJust
-			result2 = nativeLookup2.Just
 		}
 		updated2.Balances = hashmap.NativeInsertOwned(nil, nil, who, result2+-cents, state.Balances)
 		return updated2
@@ -318,15 +257,9 @@ func bookOwning(state shared.Book, entry Entry) shared.Book {
 	from := entry.Move0
 	to := entry.Move1
 	cents2 := entry.Move2
-	nativeLookup3 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-		return maybe.JustInt(payload)
-	}, nil, from, nil, state.Balances)
-	var result3 int
-	switch nativeLookup3.Tag {
-	case maybe.TagNothing:
+	result3, found3 := hashmap.NativeGet(nil, from, nil, state.Balances)
+	if !found3 {
 		result3 = 0
-	default: // maybe.TagJust
-		result3 = nativeLookup3.Just
 	}
 	if result3 < cents2 {
 		updated := state
@@ -334,27 +267,15 @@ func bookOwning(state shared.Book, entry Entry) shared.Book {
 		return updated
 	}
 	updated3 := state
-	nativeLookup4 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-		return maybe.JustInt(payload)
-	}, nil, from, nil, state.Balances)
-	var result4 int
-	switch nativeLookup4.Tag {
-	case maybe.TagNothing:
+	result4, found4 := hashmap.NativeGet(nil, from, nil, state.Balances)
+	if !found4 {
 		result4 = 0
-	default: // maybe.TagJust
-		result4 = nativeLookup4.Just
 	}
 	updated3.Balances = hashmap.NativeInsertOwned(nil, nil, from, result4+-cents2, state.Balances)
 	updated4 := updated3
-	nativeLookup5 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-		return maybe.JustInt(payload)
-	}, nil, to, nil, updated3.Balances)
-	var result5 int
-	switch nativeLookup5.Tag {
-	case maybe.TagNothing:
+	result5, found5 := hashmap.NativeGet(nil, to, nil, updated3.Balances)
+	if !found5 {
 		result5 = 0
-	default: // maybe.TagJust
-		result5 = nativeLookup5.Just
 	}
 	updated4.Balances = hashmap.NativeInsertOwned(nil, nil, to, result5+cents2, updated3.Balances)
 	return updated4

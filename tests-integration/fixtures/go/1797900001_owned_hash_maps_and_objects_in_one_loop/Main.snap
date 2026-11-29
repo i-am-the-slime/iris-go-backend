@@ -13,12 +13,6 @@ type Int struct {
 	Tag  uint8
 }
 
-var NoInt = Int{Tag: TagNothing}
-
-func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
-}
-
 // Data/Semiring/semiring.go
 package semiring
 
@@ -68,7 +62,6 @@ func ArrayTupleStringInt(array []Tuple) string {
 package main
 
 import (
-	"fixture/Data/Maybe"
 	"fixture/Data/Semiring"
 	"fixture/Data/Tuple"
 	"fixture/shared"
@@ -92,15 +85,9 @@ func initializeMain_() []string {
 	accumulator.Lengths = hashmap.Lend(accumulator.Lengths)
 	for _, word := range array {
 		counts := accumulator
-		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-			return maybe.JustInt(payload)
-		}, nil, word, nil, counts.ByWord)
-		var seen int
-		switch nativeLookup.Tag {
-		case maybe.TagNothing:
+		seen, found := hashmap.NativeGet(nil, word, nil, counts.ByWord)
+		if !found {
 			seen = 0
-		default: // maybe.TagJust
-			seen = nativeLookup.Just
 		}
 		counts.ByFirst[word] = seen + 1
 		var result int
@@ -111,14 +98,11 @@ func initializeMain_() []string {
 		}
 		accumulator = shared.Counts{ByWord: hashmap.NativeInsertOwned(nil, nil, word, seen+1, counts.ByWord), ByFirst: counts.ByFirst, Lengths: hashmap.NativeInsertWithOwned(nil, nil, semiring.Add, result, 1, counts.Lengths)}
 	}
-	nativeLookup2 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
-		return maybe.JustInt(payload)
-	}, nil, 1, nil, accumulator.Lengths)
+	x, found2 := hashmap.NativeGet(nil, 1, nil, accumulator.Lengths)
 	var result2 string
-	switch nativeLookup2.Tag {
-	case maybe.TagJust:
-		result2 = "(Just " + strconv.Itoa(nativeLookup2.Just) + ")"
-	default: // maybe.TagNothing
+	if found2 {
+		result2 = "(Just " + strconv.Itoa(x) + ")"
+	} else {
 		result2 = "Nothing"
 	}
 	field := hashmap.NativeInsert(nil, nil, 2, 2, hashmap.NativeInsert(nil, nil, 1, 1, hashmap.NativeEmpty[int, int]()))

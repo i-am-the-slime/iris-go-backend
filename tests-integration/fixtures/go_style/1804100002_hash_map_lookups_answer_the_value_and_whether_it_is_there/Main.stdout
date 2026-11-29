@@ -1,0 +1,17 @@
+-- fromMaybe takes the default only for a missing key
+apple: 3 then 3
+pear: 0 then -1
+plum: -1 then 7
+-- a case over a lookup binds the value or takes the other branch
+apple: 3 on a1 then 3 on a1
+pear: none on b2 then not stocked
+plum: not stocked then 7 on c3
+-- member and isJust only ask whether the key is there
+apple: true true
+pear: true false
+plum: false true
+-- a lookup kept as a Maybe is still one
+(Just "c3") Nothing
+-- an Int-keyed map counts by looking up the running total
+[(Tuple 1 2),(Tuple 2 1),(Tuple 3 3)]
+3 0

@@ -1,4 +1,4 @@
-use super::{Boundary, Foreign, GoFunction, MaybeConstructors, PLAIN};
+use super::{Boundary, Foreign, GoFunction, MaybeConstructors, PLAIN, found};
 use crate::syntax::GoPackage;
 
 const fn hash_map(name: &'static str, arity: usize, boundary: Boundary) -> Foreign {
@@ -22,8 +22,10 @@ const INSTANTIATE: Boundary = Boundary { instantiate: true, ..PLAIN };
 const LOOKUP_MAYBE: Option<MaybeConstructors> =
     Some(MaybeConstructors { just: 1, nothing: 0, witness: None, elements: false });
 
+/// A lookup answers the value and whether it is there, as a Go map does, so that a case over it
+/// tests `found` and builds no `Just`.
 const NATIVE_LOOKUP: Foreign =
-    hash_map("NativeLookup", 6, Boundary { maybe: LOOKUP_MAYBE, ignored: &[2, 4], ..PLAIN });
+    hash_map("NativeGet", 6, Boundary { ignored: &[2, 4], ..found(1, 0) });
 
 const NATIVE_SIZE: Foreign = hash_map("NativeSize", 1, PLAIN);
 
