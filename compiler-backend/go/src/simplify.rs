@@ -41,6 +41,7 @@ mod call_patterns;
 mod choice;
 mod coerced;
 mod constants;
+mod continuations;
 mod coverage;
 mod effects;
 mod find;
@@ -1277,6 +1278,10 @@ impl<'m> Simplifier<'m> {
             return self.float_let(bindings, position, body);
         }
         if recursive {
+            let (mut bindings, mut body) = (bindings, body);
+            if self.inline_continuation_helper(&mut bindings, &mut body) {
+                return self.let_bindings(bindings, body);
+            }
             let (bindings, body) = self.specialize_local_calls(bindings, body);
             let (bindings, body) = self.specialize_call_patterns(bindings, body);
             bindings.iter().for_each(|binding| self.remember_unsafely_effectful(binding));
@@ -1331,6 +1336,7 @@ impl<'m> Simplifier<'m> {
                     if matches!(action.kind, ExpressionKind::Local(id) if id == binding.local.id));
             if self.is_small_applied_lambda(&binding, &body)
                 || self.is_small_run_action(&binding, &body)
+                || self.is_continuation_helper(&binding, &[&body])
                 || self.is_coerced_helper(&binding, &body)
                 || (self.is_closed_tiny_lambda(&binding.value)
                     && passed_whole_at_most_once(&body, binding.local.id))

@@ -1,0 +1,52 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"strconv"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	machine := shared.Machine{Stack: []int{1, 2, 3}, Total: 0}
+	array2 := machine.Stack
+	var machine2 shared.Machine
+	if len(array2) == 0 {
+		machine2 = machine
+	} else {
+		updated := machine
+		updated.Stack = array.Tail(array2)
+		updated.Total += array2[0]
+		machine2 = updated
+	}
+	array3 := machine2.Stack
+	var result shared.Machine
+	if len(array3) == 0 {
+		result = machine2
+	} else {
+		updated := machine2
+		updated.Stack = array.Tail(array3)
+		updated.Total += array3[0]
+		result = updated
+	}
+	return []string{strconv.Itoa(result.Total)}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+type Machine struct {
+	Stack []int
+	Total int
+}
