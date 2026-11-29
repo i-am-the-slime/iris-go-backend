@@ -95,10 +95,14 @@ struct Summary {
     parameters: Vec<Parameter>,
 }
 
-/// Every function's summary, by its name.
+/// Every function's summary, by its name, and by its first parameter for the functions whose
+/// names say nothing.
 #[derive(Default)]
 pub(crate) struct Summaries {
     by_name: FxHashMap<SmolStr, Summary>,
+    /// The summaries of the functions that share a name, by the local of their first parameter:
+    /// it is no other function's, and a copy of the function keeps it.
+    by_first_parameter: FxHashMap<LocalId, Summary>,
     /// Names that more than one function of the analysed program has, which say nothing.
     ambiguous: FxHashSet<SmolStr>,
 }
@@ -152,11 +156,14 @@ impl Summaries {
     }
 
     /// The summary of a function, found by its name, or for a variant `callers::specialise` made
-    /// of it, by the name of the function it copies. A name the analysed program gives to two
-    /// functions, or that a variant and a function of the analysed program share, has none.
+    /// of it, by the name of the function it copies. A function whose name the analysed program
+    /// gives to another as well is found by its first parameter; a name that a variant and a
+    /// function of the analysed program share says nothing.
     fn summary(&self, program: &Program, function: FunctionId) -> Option<&Summary> {
         let function = program.function(function);
-        let summary = self.named(&function.name)?;
+        let by_parameter =
+            function.parameters.first().and_then(|first| self.by_first_parameter.get(&first.id));
+        let summary = by_parameter.or_else(|| self.named(&function.name))?;
         (summary.parameters.len() == function.parameters.len()).then_some(summary)
     }
 
@@ -326,16 +333,20 @@ impl<'p> Analysis<'p> {
 
     fn into_summaries(self, program: &Program) -> Summaries {
         let mut summaries = Summaries::default();
+        let mut named: FxHashMap<SmolStr, usize> = FxHashMap::default();
+        for function in &program.functions {
+            *named.entry(function.name.clone()).or_default() += 1;
+        }
         for (function, parameters) in program.functions.iter().zip(self.parameters) {
-            let name = function.name.clone();
-            if summaries.ambiguous.contains(&name) {
+            let summary = Summary { parameters };
+            if named[&function.name] == 1 {
+                summaries.by_name.insert(function.name.clone(), summary);
                 continue;
             }
-            if summaries.by_name.remove(&name).is_some() {
-                summaries.ambiguous.insert(name);
-                continue;
+            summaries.ambiguous.insert(function.name.clone());
+            if let Some(first) = function.parameters.first() {
+                summaries.by_first_parameter.insert(first.id, summary);
             }
-            summaries.by_name.insert(name, Summary { parameters });
         }
         summaries
     }

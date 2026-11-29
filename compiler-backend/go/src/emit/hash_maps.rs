@@ -989,8 +989,8 @@ impl<'p> Webs<'p> {
             program: self.program,
             operations: self.operations,
             readers: self.readers,
-            holds: Some(&mut holds),
-            copies: Some(&mut self.copies),
+            holds: &mut holds,
+            copies: &mut self.copies,
         };
         let mut nonlinear = vec![];
         for (&node, path) in slots.iter().zip(&layout.paths) {
@@ -2457,12 +2457,8 @@ struct Readers {
     taken: FxHashSet<*const Expression>,
 }
 
-/// The parameters that passing a map, or a record holding maps, to is a read of it:
-///
-/// - those their functions borrow ([`Summaries`]), keeping nothing of what they are passed;
-/// - the map parameters their functions only read, through map operations that read and other
-///   such parameters. A tree operation reads a tree this way even though its result shares the
-///   tree's cells, as a Go map passed to it is converted to a tree of its own.
+/// The parameters that passing a map, or a record holding maps, to is a read of it: those their
+/// functions borrow ([`Summaries`]), keeping nothing of what they are passed.
 ///
 /// Where maps hold maps, a function that answers maps may answer one held in a map it borrows,
 /// which is no read of it.
@@ -2495,238 +2491,7 @@ fn readers(
             }
         }
     }
-    loop {
-        let mut found = vec![];
-        for (index, function) in program.functions.iter().enumerate() {
-            if operations.contains_key(&FunctionId(index as u32)) {
-                continue;
-            }
-            for parameter in &function.parameters {
-                if !shapes.contains_key(&parameter.monotype)
-                    || readers.parameters.contains(&parameter.id)
-                {
-                    continue;
-                }
-                let readers = &readers;
-                let mut reads = Reads { program, operations, readers, holds: None, copies: None };
-                let scope = Scope::Expression(&function.body);
-                if uniqueness::is_only_read(&mut reads, parameter.id, scope) {
-                    found.push(parameter.id);
-                }
-            }
-        }
-        if found.is_empty() {
-            break;
-        }
-        readers.parameters.extend(found);
-    }
-    let knotted = knot_readers(program, monotypes, operations, shapes, &mut layouts, &readers);
-    readers.parameters.extend(knotted);
     readers
-}
-
-fn knot_readers(
-    program: &Program,
-    monotypes: &Monotypes,
-    operations: &FxHashMap<FunctionId, MapOperation>,
-    shapes: &FxHashMap<MonotypeId, MapShape>,
-    layouts: &mut Layouts,
-    readers: &Readers,
-) -> FxHashSet<LocalId> {
-    let mut candidates = vec![];
-    for (index, function) in program.functions.iter().enumerate() {
-        if operations.contains_key(&FunctionId(index as u32))
-            || layouts.layout(monotypes, shapes, function.result).width > 0
-        {
-            continue;
-        }
-        for parameter in &function.parameters {
-            let layout = layouts.layout(monotypes, shapes, parameter.monotype);
-            if layout.width > 0 && layout.is_knotted() {
-                candidates.push((index, parameter.id));
-            }
-        }
-    }
-    let mut assumed: FxHashSet<LocalId> = candidates.iter().map(|&(_, id)| id).collect();
-    loop {
-        let failing = candidates.iter().filter(|&&(index, parameter)| {
-            let mut reading = Reading {
-                program,
-                monotypes,
-                operations,
-                shapes,
-                layouts: &mut *layouts,
-                readers,
-                assumed: &assumed,
-                derived: FxHashSet::from_iter([parameter]),
-            };
-            !reading.only_reads(&program.functions[index].body)
-        });
-        let failing: Vec<LocalId> = failing.map(|&(_, parameter)| parameter).collect();
-        if failing.is_empty() {
-            return assumed;
-        }
-        for parameter in failing {
-            assumed.remove(&parameter);
-        }
-        candidates.retain(|(_, parameter)| assumed.contains(parameter));
-    }
-}
-
-struct Reading<'a> {
-    program: &'a Program,
-    monotypes: &'a Monotypes,
-    operations: &'a FxHashMap<FunctionId, MapOperation>,
-    shapes: &'a FxHashMap<MonotypeId, MapShape>,
-    layouts: &'a mut Layouts,
-    readers: &'a Readers,
-    assumed: &'a FxHashSet<LocalId>,
-    derived: FxHashSet<LocalId>,
-}
-
-impl Reading<'_> {
-    fn holds_maps(&mut self, monotype: MonotypeId) -> bool {
-        self.layouts.layout(self.monotypes, self.shapes, monotype).width > 0
-    }
-
-    fn is_derived(&self, expression: &Expression) -> bool {
-        match &expression.kind {
-            ExpressionKind::Local(id) => self.derived.contains(id),
-            ExpressionKind::Access { record: inner, .. } | ExpressionKind::Coerce(inner) => {
-                self.is_derived(inner)
-            }
-            ExpressionKind::Foreign { foreign, arguments } => {
-                ArrayOperation::of(foreign, arguments).is_some_and(|operation| {
-                    operation.reads_entries()
-                        && self.is_derived(&arguments[operation.array_position()])
-                })
-            }
-            ExpressionKind::Apply { function, arguments } => {
-                map_operation(self.operations, function, arguments).is_some_and(|operation| {
-                    operation.reads_entries()
-                        && operation
-                            .map_position()
-                            .is_some_and(|position| self.is_derived(&arguments[position]))
-                })
-            }
-            _ => false,
-        }
-    }
-
-    fn reads_off(&mut self, pattern: &Pattern) {
-        let mut locals = vec![];
-        pattern_locals(pattern, &mut locals);
-        for local in locals {
-            if self.holds_maps(local.monotype) {
-                self.derived.insert(local.id);
-            }
-        }
-    }
-
-    fn only_reads(&mut self, expression: &Expression) -> bool {
-        if self.is_derived(expression) {
-            return !self.holds_maps(expression.monotype);
-        }
-        match &expression.kind {
-            ExpressionKind::Case { scrutinees, alternatives } => {
-                for (position, scrutinee) in scrutinees.iter().enumerate() {
-                    if self.is_derived(scrutinee) {
-                        for alternative in alternatives {
-                            self.reads_off(&alternative.patterns[position]);
-                        }
-                    } else if !self.only_reads(scrutinee) {
-                        return false;
-                    }
-                }
-                alternatives.iter().all(|alternative| self.guarded(&alternative.body))
-            }
-            ExpressionKind::Let { bindings, body } => {
-                for binding in bindings {
-                    if self.is_derived(&binding.value) {
-                        self.derived.insert(binding.local.id);
-                    } else if !self.only_reads(&binding.value) {
-                        return false;
-                    }
-                }
-                self.only_reads(body)
-            }
-            ExpressionKind::Apply { function, arguments } => {
-                if let Some(operation) = map_operation(self.operations, function, arguments) {
-                    let map = operation.map_position();
-                    return arguments.iter().enumerate().all(|(position, argument)| {
-                        if Some(position) == map && self.is_derived(argument) {
-                            operation.reads()
-                        } else {
-                            self.only_reads(argument)
-                        }
-                    });
-                }
-                if let ExpressionKind::Function(id) = function.kind
-                    && let parameters = &self.program.function(id).parameters
-                    && parameters.len() == arguments.len()
-                {
-                    return arguments.iter().zip(parameters).all(|(argument, parameter)| {
-                        if self.is_derived(argument) {
-                            self.assumed.contains(&parameter.id)
-                                || self.readers.parameters.contains(&parameter.id)
-                        } else {
-                            self.only_reads(argument)
-                        }
-                    });
-                }
-                self.only_reads(function)
-                    && arguments.iter().all(|argument| self.only_reads(argument))
-            }
-            ExpressionKind::Foreign { foreign, arguments }
-                if let Some(operation) = ArrayOperation::of(foreign, arguments) =>
-            {
-                let array = operation.array_position();
-                arguments.iter().enumerate().all(|(position, argument)| {
-                    if position == array && self.is_derived(argument) {
-                        operation.reads()
-                    } else {
-                        self.only_reads(argument)
-                    }
-                })
-            }
-            ExpressionKind::Lambda { body, .. } => !self.mentions_derived(body),
-            _ => {
-                let mut children = vec![];
-                for_each_child(expression, &mut |child| children.push(child));
-                children.into_iter().all(|child| self.only_reads(child))
-            }
-        }
-    }
-
-    fn guarded(&mut self, guarded: &Guarded) -> bool {
-        match guarded {
-            Guarded::Unconditional(body) => self.only_reads(body),
-            Guarded::Guards(branches) => branches.iter().all(|branch| {
-                let guards = branch.guards.iter().all(|guard| match guard {
-                    Guard::Boolean(condition) => self.only_reads(condition),
-                    Guard::Pattern { pattern, value } => {
-                        if self.is_derived(value) {
-                            self.reads_off(pattern);
-                            true
-                        } else {
-                            self.only_reads(value)
-                        }
-                    }
-                });
-                guards && self.only_reads(&branch.body)
-            }),
-        }
-    }
-
-    fn mentions_derived(&self, expression: &Expression) -> bool {
-        let mut mentions = false;
-        visit(expression, &mut |inner| {
-            if let ExpressionKind::Local(id) = inner.kind {
-                mentions |= self.derived.contains(&id);
-            }
-        });
-        mentions
-    }
 }
 
 fn pattern_locals<'p>(pattern: &'p Pattern, locals: &mut Vec<&'p Local>) {
@@ -2826,12 +2591,10 @@ struct Reads<'o> {
     program: &'o Program,
     operations: &'o FxHashMap<FunctionId, MapOperation>,
     readers: &'o Readers,
-    /// Which types hold maps, where a closure that only reads a local peeks at it. A parameter
-    /// that such a closure reads is no reader: the closure may outlive the call and read the map
-    /// after its caller changed it.
-    holds: Option<&'o mut dyn FnMut(MonotypeId) -> bool>,
+    /// Which types hold maps, where a closure that only reads a local peeks at it.
+    holds: &'o mut dyn FnMut(MonotypeId) -> bool,
     /// The seeds of folds such a closure reads, which the folds copy.
-    copies: Option<&'o mut FxHashSet<*const Expression>>,
+    copies: &'o mut FxHashSet<*const Expression>,
 }
 
 impl Shapes for Reads<'_> {
@@ -2860,21 +2623,19 @@ impl Shapes for Reads<'_> {
     }
 
     fn closures_only_read(&self) -> bool {
-        self.holds.is_some()
+        true
     }
 
     fn only_reads(&mut self, call: &Expression, argument: &Expression) -> bool {
         if seeds(call, argument) {
-            if let Some(copies) = self.copies.as_mut() {
-                copies.insert(std::ptr::from_ref(argument));
-            }
+            self.copies.insert(std::ptr::from_ref(argument));
             return true;
         }
         read_by(self.program, self.operations, self.readers, call, argument)
     }
 
     fn holds_cells(&mut self, monotype: MonotypeId) -> bool {
-        self.holds.as_mut().is_none_or(|holds| holds(monotype))
+        (self.holds)(monotype)
     }
 }
 

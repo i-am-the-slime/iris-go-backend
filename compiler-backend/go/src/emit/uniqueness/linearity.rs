@@ -131,19 +131,6 @@ pub(crate) fn is_unique(
     counter.is_linear(paths)
 }
 
-/// Whether `target` is only ever read in `scope`: no order consumes it.
-pub(crate) fn is_only_read(shapes: &mut impl Shapes, target: LocalId, scope: Scope<'_>) -> bool {
-    let relatives = FxHashSet::default();
-    let forced = Forced::default();
-    let counter = Counter::new(target, None, &relatives, &forced);
-    let paths = match scope {
-        Scope::Expression(expression) => counter.count(shapes, expression),
-        Scope::Run(expression) => counter.run(shapes, expression),
-        Scope::Guarded(guarded) => counter.guarded(shapes, guarded),
-    };
-    paths.never_consumed()
-}
-
 /// Whether the field `label` of the record `record` is unique in `scope`: on every path the
 /// field is consumed at most once, by reading it (`record.label`) or by passing on the whole
 /// record or an update of it that keeps the field, and read only before that.

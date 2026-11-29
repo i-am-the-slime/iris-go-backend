@@ -20,6 +20,6 @@ mod paths;
 
 pub(super) use iteration::{TailLoop, next_iterations};
 pub(crate) use linearity::{
-    Branch, Forced, Scope, Shapes, Usage, guarded_expressions, is_only_read, is_unique,
-    is_unique_field, is_unique_path, relatives, usage,
+    Branch, Forced, Scope, Shapes, Usage, guarded_expressions, is_unique, is_unique_field,
+    is_unique_path, relatives, usage,
 };

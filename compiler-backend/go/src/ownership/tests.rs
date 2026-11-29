@@ -443,6 +443,27 @@ fn a_variant_named_like_a_function_of_the_analysed_program_borrows_nothing() {
     assert!(!summaries.borrows(&world.program(), named, 0));
 }
 
+/// Lifted helpers of different functions may share a name, `go` of two folds: each is known by
+/// its own parameters.
+#[test]
+fn functions_that_share_a_name_are_each_known_by_their_parameters() {
+    let mut world = World::new();
+    let map = world.map();
+    let lookup = world.lookup();
+    let read = world.local("m", map);
+    let looked_up = world.call(lookup, vec![world.key(), read.expression()]);
+    let reads = world.function("go", vec![read.clone()], world.int, looked_up.clone());
+    let kept = world.local("m", map);
+    let keeps = world.function("go", vec![kept.clone()], map, kept.expression());
+    let summaries = world.summaries();
+    world.function(&format!("go{HASHED}"), vec![read], world.int, looked_up);
+    let variant = FunctionId(world.functions.len() as u32 - 1);
+    let program = world.program();
+    assert!(summaries.borrows(&program, reads, 0));
+    assert_eq!(summaries.parameter_use(&program, keeps, 0, &Place::whole()), Use::Linear);
+    assert!(summaries.borrows(&program, variant, 0));
+}
+
 #[test]
 fn a_function_the_summaries_do_not_know_shares() {
     let mut world = World::new();
