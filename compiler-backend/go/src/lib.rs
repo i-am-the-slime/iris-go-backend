@@ -23,6 +23,7 @@ mod monomorphic;
 mod monotype;
 mod naming;
 mod numeric;
+mod ownership;
 mod primitives;
 mod purity;
 mod scheme;
@@ -91,8 +92,15 @@ pub fn compile_program(
     let (functions, mut monotypes, mut next_local, thunk_parameters) = specializer.finish();
     monotypes.erased_newtypes = erased_newtypes;
     let mut program = monomorphic::Program { functions, entry };
+    let writes = ownership::Writes::from_environment();
     let coverage = foreign_packages.line_directives.as_ref().map(|directives| directives.coverage);
-    let hash_operations = maps::hash_operations(&program, &monotypes, &modules, &mut context);
+    // A persistent program keeps every `Data.Map` a tree, so none of its operations is kept for a Go map.
+    let hash_operations = match writes {
+        ownership::Writes::InPlace => {
+            maps::hash_operations(&program, &monotypes, &modules, &mut context)
+        }
+        ownership::Writes::Persistent => FxHashMap::default(),
+    };
     // A set's walks only read its tree in order, which tells nothing of how it is balanced, so
     // they are written after the maps whose trees the program takes apart itself were found.
     set_folds::walk_set_folds(
@@ -107,7 +115,7 @@ pub fn compile_program(
     let tree_operations = maps::tree_operations(&program, &monotypes, &modules);
     let specialized = Specialized { program, next_local, thunk_parameters };
     let simplification =
-        Simplification { coverage, modules: &modules, hash_operations, tree_operations };
+        Simplification { coverage, writes, modules: &modules, hash_operations, tree_operations };
     let program = simplification.simplify(specialized, &mut monotypes, &mut kept);
     let functions = program.functions.len();
     let inputs = emit::EmissionInputs {
@@ -118,6 +126,7 @@ pub fn compile_program(
         modules: &modules,
         module_path,
         kept: &kept,
+        writes,
     };
     let (files, notes) = emit::emit_program(program, inputs)?;
     let go_path = |path: &str| {
@@ -154,6 +163,7 @@ impl Clone for Specialized {
 
 struct Simplification<'a> {
     coverage: Option<LineCoverage>,
+    writes: ownership::Writes,
     modules: &'a modules::Modules,
     hash_operations: FxHashMap<monomorphic::FunctionId, maps::MapOperation>,
     tree_operations: FxHashSet<monomorphic::FunctionId>,
@@ -203,7 +213,7 @@ impl Simplification<'_> {
             monotypes,
             next_local,
             thunk_parameters,
-            self.coverage,
+            simplify::Settings { coverage: self.coverage, writes: self.writes },
             calls_kept,
             &self.tree_operations,
         );

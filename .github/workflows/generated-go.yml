@@ -23,6 +23,10 @@ on:
         description: Build and run iris-go's examples
         default: true
         type: boolean
+      persistent:
+        description: Compile with IRIS_GO_PERSISTENT=1, which changes no value in place
+        default: false
+        type: boolean
     outputs:
       examples:
         description: The examples' summary line
@@ -34,10 +38,11 @@ env:
   IRIS_GO_FIXTURE_BUILD: require
   GOEXPERIMENT: simd
   GOFLAGS: -buildvcs=false
+  IRIS_GO_PERSISTENT: ${{ inputs.persistent && '1' || '' }}
 
 jobs:
   fixtures:
-    name: Integration tests (${{ matrix.partition }})
+    name: Integration tests${{ inputs.persistent && ', persistent' || '' }} (${{ matrix.partition }})
     if: inputs.fixtures
     permissions:
       contents: read

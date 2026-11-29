@@ -318,6 +318,9 @@ where
         function: &'e Function,
         position: usize,
     ) -> Vec<(ownership::Place, Vec<&'e Expression>)> {
+        if !self.writes.in_place() {
+            return vec![];
+        }
         let parameter = &function.parameters[position];
         let snocs = self.carried_places(parameter.monotype).into_iter().filter_map(|place| {
             let carried = ownership::Carried::updating(parameter.id, &place);
@@ -344,6 +347,9 @@ where
         function: &Function,
         performed: bool,
     ) -> Vec<(usize, ownership::Place, Vec<*const Expression>)> {
+        if !self.writes.in_place() {
+            return vec![];
+        }
         let arity = function.parameters.len();
         let mut owned = vec![];
         for (position, parameter) in function.parameters.iter().enumerate() {

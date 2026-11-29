@@ -79,16 +79,24 @@ const COPIED_LOOP_BODY: usize = 8;
 const MADE_UP_NAMES: &[&str] = &["argument", "binding", "element", "field", "scrutinee", "value"];
 const INLINE_FUEL: usize = 2_000;
 
+/// What a simplification is asked to do besides simplifying: the lines to attribute code to, and
+/// whether it may thaw fresh arrays in place.
+pub struct Settings {
+    pub coverage: Option<LineCoverage>,
+    pub writes: crate::ownership::Writes,
+}
+
 pub fn simplify(
     program: Program,
     monotypes: &mut Monotypes,
     next_local: u32,
     thunk_parameters: FxHashSet<LocalId>,
-    coverage: Option<LineCoverage>,
+    settings: Settings,
     calls_kept: &FxHashSet<FunctionId>,
     tree_operations: &FxHashSet<FunctionId>,
 ) -> Program {
     let suspension = Suspension::analyse(&program, monotypes);
+    let Settings { coverage, writes } = settings;
     let Program { functions, entry } = program;
     let entry_file = functions[entry.0 as usize].origin;
     let entry_file = entry_file.filter(|_| coverage == Some(LineCoverage::Every));
@@ -176,7 +184,9 @@ pub fn simplify(
         simplifier.settle_records(&mut current.body);
         simplifier.sink_lets(&mut current.body);
         simplifier.share_repeated_calls(&mut current.body);
-        thaw::thaw_fresh_arrays_in_place(&mut current.body, simplifier.monotypes);
+        if writes.in_place() {
+            thaw::thaw_fresh_arrays_in_place(&mut current.body, simplifier.monotypes);
+        }
         simplifier.sizes[index] = size(&current.body);
         simplifier.functions[index] = Some(current);
     }

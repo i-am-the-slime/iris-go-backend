@@ -45,7 +45,7 @@ where
         monotype: MonotypeId,
     ) -> Vec<&'e Expression> {
         let Callback::Inline { parameters, body } = callback else { return vec![] };
-        if !matches!(self.monotypes.get(monotype), Monotype::String) {
+        if !self.writes.in_place() || !matches!(self.monotypes.get(monotype), Monotype::String) {
             return vec![];
         }
         let carried = Carried::new(parameters[accumulator_position].id, &Place::Whole);
@@ -60,6 +60,9 @@ where
         function: &Function,
         captured: &[usize],
     ) -> Vec<(usize, Vec<*const Expression>)> {
+        if !self.writes.in_place() {
+            return vec![];
+        }
         let arity = function.parameters.len();
         let mut owned = vec![];
         for (position, parameter) in function.parameters.iter().enumerate() {

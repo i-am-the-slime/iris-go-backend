@@ -363,6 +363,9 @@ where
         monotype: MonotypeId,
     ) -> Vec<(Place, Vec<&'e Expression>)> {
         let Callback::Inline { parameters, body } = callback else { return vec![] };
+        if !self.writes.in_place() {
+            return vec![];
+        }
         let accumulator = parameters[accumulator_position].id;
         let body: &'e Expression = body;
         let places = self.carried_places(monotype).into_iter().filter_map(|place| {

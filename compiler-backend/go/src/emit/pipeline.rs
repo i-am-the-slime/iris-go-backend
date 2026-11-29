@@ -24,6 +24,7 @@ use crate::maps::KeptOperations;
 use crate::modules::{ModuleIndex, Modules};
 use crate::monomorphic::{FunctionId, Program};
 use crate::monotype::{DataType, MonotypeId, Monotypes};
+use crate::ownership::Writes;
 use crate::syntax::{DeclarationNames, GoDeclaration, GoPackage};
 
 pub struct EmissionInputs<'a, Q> {
@@ -34,6 +35,7 @@ pub struct EmissionInputs<'a, Q> {
     pub modules: &'a Modules,
     pub module_path: &'a str,
     pub kept: &'a KeptOperations,
+    pub writes: Writes,
 }
 
 pub fn emit_program<Q>(
@@ -57,6 +59,7 @@ where
     emitter.materialized = reused.materialized;
     emitter.candidates = reused.candidates;
     emitter.closure_sets = lowered.closure_sets;
+    emitter.writes = inputs.writes;
     emitter.prepare()?;
     let mut declarations = emitter.declarations()?;
     let mut lines_aside = emitter.await_fibers_and_set_lines_aside(&mut declarations);
@@ -92,9 +95,11 @@ where
     Q: checking::ExternalQueries,
 {
     fn lower(&mut self, mut program: Program) -> GoResult<Lowered> {
-        let operations = self.kept.find(&program, self.modules);
-        hash_maps::choose_hash_maps(&mut program, self.monotypes, &operations);
-        prepends::append_prepending_folds(&mut program, self.monotypes);
+        if self.writes.in_place() {
+            let operations = self.kept.find(&program, self.modules);
+            hash_maps::choose_hash_maps(&mut program, self.monotypes, &operations);
+            prepends::append_prepending_folds(&mut program, self.monotypes);
+        }
         let arities = crate::arity::choose(&program, self.monotypes);
         let closure_sets = closures::defunctionalize(
             &mut program,
@@ -112,7 +117,14 @@ where
         let mut probe =
             Emitter::new(program, self.monotypes, self.queries, self.foreign_packages, arities);
         probe.copied_by_containers = probe.data_copied_by_containers()?;
-        let reused = reuse::reuse_cells(program, &mut probe);
+        let reused = match self.writes {
+            Writes::InPlace => reuse::reuse_cells(program, &mut probe),
+            Writes::Persistent => Reused {
+                program: Program { functions: program.functions.clone(), entry: program.entry },
+                materialized: FxHashSet::default(),
+                candidates: FxHashSet::default(),
+            },
+        };
         Ok((reused, probe.copied_by_containers))
     }
 }
@@ -201,7 +213,9 @@ where
         cells::forward_constructed_fields(declarations);
         cells::substitute_cell_aliases(declarations);
         aliases::substitute_aliases(declarations);
-        in_place::update_fixed_arrays_in_place(declarations, &structs);
+        if self.writes.in_place() {
+            in_place::update_fixed_arrays_in_place(declarations, &structs);
+        }
         references::promote_references(declarations);
     }
 

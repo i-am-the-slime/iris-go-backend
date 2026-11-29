@@ -55,6 +55,19 @@ jobs:
       tests: --test go --test go_style
       partitions: '["1/2","2/2"]'
 
+  # The same programs with every in-place decision off must print the same: a differential
+  # oracle for ownership.
+  generated_go_persistent:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/generated-go.yml
+    with:
+      runtime-ref: main
+      tests: --test go --test go_style
+      partitions: '["1/2","2/2"]'
+      examples: false
+      persistent: true
+
   compatibility:
     name: Package compatibility
     if: github.event_name == 'pull_request'

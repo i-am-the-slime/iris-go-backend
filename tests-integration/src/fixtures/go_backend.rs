@@ -20,6 +20,11 @@ pub fn go(path: &Path) -> FixtureResult {
     if let Ok(program) = &compiled {
         build_go_fixture(&program.files, &vendored)?;
     }
+    // The snapshots show the Go that changes values in place; a persistent compile only has to
+    // build, and the style programs compare what it prints.
+    if env::var_os(PERSISTENT_VARIABLE).is_some_and(|value| value == "1") {
+        return Ok(());
+    }
     let output = rendered_go_fixture(compiled)?;
     let mut settings = insta::Settings::clone_current();
     settings.set_snapshot_path(snapshot_path(folder));
@@ -165,6 +170,9 @@ fn vendored_foreign_file(
 /// Whether the Go fixtures build their Go: `require` fails a run that cannot, `skip` never builds,
 /// and by default a run without Go warns and only compares snapshots.
 const GO_BUILD_VARIABLE: &str = "IRIS_GO_FIXTURE_BUILD";
+
+/// Whether the backend keeps every value persistent, never changing one in place.
+const PERSISTENT_VARIABLE: &str = "IRIS_GO_PERSISTENT";
 
 /// The iris-go checkout the fixtures build against, by default `iris-go` beside this repository.
 const GO_RUNTIME_VARIABLE: &str = "IRIS_GO";

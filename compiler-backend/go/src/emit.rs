@@ -215,6 +215,7 @@ where
             tail_groups: vec![],
             tail_group_of: FxHashMap::default(),
             referenced: Default::default(),
+            writes: crate::ownership::Writes::InPlace,
             owned_snocs: FxHashSet::default(),
             owned_updates: FxHashMap::default(),
             copied_flags: FxHashSet::default(),
@@ -410,6 +411,8 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// The functions that emitted code names, so that an unused group entry can be dropped.
     referenced: std::cell::RefCell<FxHashSet<FunctionId>>,
     current: Option<FunctionId>,
+    /// Whether values may change in place where nothing else sees them.
+    writes: crate::ownership::Writes,
     owned_snocs: FxHashSet<*const Expression>,
     owned_updates: FxHashMap<*const Expression, foreign_values::Updated>,
     copied_flags: FxHashSet<String>,

@@ -58,6 +58,9 @@ where
         function: &Function,
         position: usize,
     ) -> Option<Vec<*const Expression>> {
+        if !self.writes.in_place() {
+            return None;
+        }
         let parameter = &function.parameters[position];
         let Monotype::Array(element) = *self.monotypes.get(parameter.monotype) else {
             return None;
