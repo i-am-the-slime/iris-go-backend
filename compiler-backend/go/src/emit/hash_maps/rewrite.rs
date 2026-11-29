@@ -95,18 +95,24 @@ impl<'r> Rewrite<'r> {
     }
 
     pub(super) fn rewrite(mut self) {
+        // The analysis knows each body by where it stood before anything moved: the functions
+        // move out to be rewritten, and the conversions that rewriting adds as functions may
+        // move the vector that holds the others.
+        let bodies: Vec<*const Expression> = self
+            .program
+            .functions
+            .iter()
+            .map(|function| std::ptr::from_ref(&function.body))
+            .collect();
         self.tie_knots();
         let mut retyped = FxHashSet::default();
         let original = self.program.functions.len();
-        for index in 0..original {
+        for (index, &body) in bodies.iter().enumerate() {
             let id = FunctionId(index as u32);
             if self.operations.contains_key(&id) {
                 continue;
             }
             let unit = self.unit();
-            // The analysis knows the body by where it stood, and the function moves out to be
-            // rewritten.
-            let body = std::ptr::from_ref(&self.program.functions[index].body);
             let placeholder = placeholder_function(unit);
             let mut function = std::mem::replace(&mut self.program.functions[index], placeholder);
             for parameter in &mut function.parameters {
