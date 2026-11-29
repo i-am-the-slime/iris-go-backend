@@ -1,68 +1,30 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Control/Monad/Rec/Class/class.go
-package class
-
-type Step struct {
-	Done struct{}
-	Loop int32
-	Tag  uint8
-}
-
-const (
-	StepLoop = iota
-	StepDone
-)
-
-func Loop(loop int) Step {
-	return Step{Tag: StepLoop, Loop: int32(loop)}
-}
-
-func Done(done struct{}) Step {
-	return Step{Tag: StepDone, Done: done}
-}
-
 // main.go
 package main
 
-import (
-	"fixture/Control/Monad/Rec/Class"
-	"fixture/shared"
-)
+import "fixture/shared"
 
 var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
-	total := 0
-	total += 1
-	ref := class.Loop(2)
+	total := &shared.Ref[int]{Value: 0}
+	mainLoop(total, 1)
+	performed := total.Value
+	return shared.MainResult{Total: performed, Scaled: []int{41, 42}}
+}
+
+func mainLoop(total *shared.Ref[int], state int) {
+	totalValue := total.Value
 	for {
-		var result bool
-		switch ref.Tag {
-		case class.StepLoop:
-			result = true
-		default:
-			result = false
+		if state > 10 {
+			total.Value = totalValue
+			return
 		}
-		if !result {
-			break
-		}
-		switch ref.Tag {
-		case class.StepLoop:
-			a_ := int(ref.Loop)
-			var step class.Step
-			if a_ > 10 {
-				step = class.Done(struct{}{})
-			} else {
-				total += a_
-				step = class.Loop(a_ + 1)
-			}
-			ref = step
-		default: // class.StepDone
-		}
+		totalValue += state
+		state += 1
 	}
-	return shared.MainResult{Total: total, Scaled: []int{41, 42}}
 }
 
 func main() {

@@ -1,0 +1,10 @@
+-- a step that is a named top-level function
+4950
+-- the same named step run by two loops
+235
+-- a step that a function passes on to tailRecM
+96
+-- tailRecM2 over two arguments, filling an array
+[0,1,1,2,3,5,8,13,21,34,55,89,144,233,377]
+-- a step that is not known where tailRecM runs it
+[5,41,401]

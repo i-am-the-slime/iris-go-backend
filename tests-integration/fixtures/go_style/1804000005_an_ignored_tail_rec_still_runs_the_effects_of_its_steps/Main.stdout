@@ -1,0 +1,2 @@
+-- an ignored tailRec whose step runs an effect still runs it on every step
+3

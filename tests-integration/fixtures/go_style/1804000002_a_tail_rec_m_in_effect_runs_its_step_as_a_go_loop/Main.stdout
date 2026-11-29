@@ -1,0 +1,12 @@
+-- an Effect loop that logs and counts in a Ref, its Done carrying the answer
+passing 7
+passing 14
+passing 21
+found 25 after 25 visits
+-- several Loop sites, and binds nested inside the branches
+turning at -5
+turning at -5
+walked 4 turns to -4
+52
+-- ten million steps run in constant stack
+30000000

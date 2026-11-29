@@ -32,6 +32,7 @@ mod simplify;
 mod specialize;
 mod suspension;
 mod syntax;
+mod tail_loops;
 mod types;
 mod work;
 
@@ -104,6 +105,13 @@ pub fn compile_program(
     // A set's walks only read its tree in order, which tells nothing of how it is balanced, so
     // they are written after the maps whose trees the program takes apart itself were found.
     set_folds::walk_set_folds(
+        &mut program,
+        &mut monotypes,
+        &modules,
+        &mut context,
+        &mut next_local,
+    );
+    tail_loops::loop_tail_recursions(
         &mut program,
         &mut monotypes,
         &modules,

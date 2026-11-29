@@ -1,0 +1,8 @@
+-- a step that reads and writes an STArray, with a Loop in each of its branches
+11 1 23 193
+0 0 0 0
+-- Done carries the value the loop computes
+45
+111
+-- ten million steps run in constant stack
+20000000

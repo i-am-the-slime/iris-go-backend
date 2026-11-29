@@ -1,0 +1,9 @@
+-- tailRec with several Loop sites and a Done that carries a record
+7 digits, sum 25, 5 odd
+1 digits, sum 0, 0 odd
+-- tailRecM in Identity
+21
+1
+-- ten million steps run in constant stack
+465
+10000000
