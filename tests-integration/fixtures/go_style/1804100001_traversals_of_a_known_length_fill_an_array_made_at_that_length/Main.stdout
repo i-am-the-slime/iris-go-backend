@@ -1,0 +1,18 @@
+-- mapAccumL threads its accumulator and keeps every value
+[1,4,13,40,121,364] 1093
+[0,1,3] 6
+14 48405
+-- a traversal in State labels each element with the count so far
+(Tuple [1,12,33,64,105,156] 21)
+-- a traversal in Effect keeps each result
+[2,4,6,8,10,12] 21
+-- Maybe and Either stop at the first failure
+Nothing
+(Just [1,4,9,16,25,36])
+(Left "three at 3")
+(Right [2,3,4,5,6,7])
+-- an empty array traverses to an empty array
+[] 7
+(Tuple [] 0)
+[]
+(Just []) (Right [])

@@ -1,4 +1,5 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
+use smol_str::SmolStr;
 
 use super::Simplifier;
 use super::choice::operation;
@@ -234,6 +235,36 @@ impl Simplifier<'_> {
         Ok(Expression::new(kind, monotype))
     }
 
+    /// The step of a state traversal with the appender it threads as a `snoc` of the array the
+    /// state carries. The step is simplified once more, so that the appender, partly applied to
+    /// the state's array where the traversal maps over the state, meets the element it appends;
+    /// the loop then owns the array it extends.
+    fn state_appends_as_snocs(&mut self, mut body: Expression, state: &Local) -> Expression {
+        if !self.appenders.iter().any(|&appender| mentions_local(&body, appender)) {
+            return body;
+        }
+        cases_of_single_cases(&mut body);
+        records_bound(&mut body);
+        let fuel = std::mem::replace(&mut self.fuel, super::INLINE_FUEL);
+        let mut body = self.expression(body);
+        self.fuel = fuel;
+        let fields = state_fields(&body, state.id);
+        let carried = |values: &Expression| match &values.kind {
+            ExpressionKind::Local(id) => match fields.get(id) {
+                Some(Some(label)) => Some(state_field(state, label.clone(), values)),
+                Some(None) => Some(values.clone()),
+                None => (*id == state.id).then(|| values.clone()),
+            },
+            ExpressionKind::Access { record, .. } if is_local(record, state.id) => {
+                Some(values.clone())
+            }
+            _ => None,
+        };
+        snoc_appends(&mut body, &self.appenders, &carried);
+        state_fields_read(&mut body, state);
+        body
+    }
+
     fn state_fold(
         &mut self,
         arguments: Vec<Expression>,
@@ -261,6 +292,7 @@ impl Simplifier<'_> {
         };
         let step_monotype = self.monotypes.function(element.monotype, result);
         let step_monotype = self.monotypes.function(result, step_monotype);
+        let body = self.state_appends_as_snocs(body, &state);
         let parameters = vec![state, element];
         let step = ExpressionKind::Lambda { parameters, body: Box::new(body) };
         let step = Expression::new(step, step_monotype);
@@ -287,7 +319,10 @@ impl Simplifier<'_> {
         let integer = self.monotypes.intern(Monotype::Int);
         let boolean = self.monotypes.intern(Monotype::Boolean);
         let literal = |value| int(value, integer);
-        snoc_appends(&mut step, &self.appenders, value.id);
+        let value_id = value.id;
+        snoc_appends(&mut step, &self.appenders, &|values| {
+            is_local(values, value_id).then(|| values.clone())
+        });
         let pure_step = without_effects(&step, state.monotype);
         let is_pure = pure_step.is_some();
         let looped = if is_pure { state.monotype } else { performed };
@@ -819,7 +854,11 @@ fn single_field(alternative: &Alternative) -> Option<(Constructed, Local, &Expre
 }
 /// The step with the appender a traversal threads, `append values x`, as `snoc values x`: the
 /// loop owns the values it carries, so the append extends them in place.
-fn snoc_appends(expression: &mut Expression, appenders: &FxHashSet<LocalId>, carried: LocalId) {
+fn snoc_appends(
+    expression: &mut Expression,
+    appenders: &FxHashSet<LocalId>,
+    carried: &dyn Fn(&Expression) -> Option<Expression>,
+) {
     for_each_child_mut(expression, &mut |child| snoc_appends(child, appenders, carried));
     let ExpressionKind::Apply { function, arguments } = &expression.kind else { return };
     let is_appender = |expression: &Expression| matches!(expression.kind, ExpressionKind::Local(id) if appenders.contains(&id));
@@ -832,10 +871,8 @@ fn snoc_appends(expression: &mut Expression, appenders: &FxHashSet<LocalId>, car
         }
         _ => return,
     };
-    if !matches!(values.kind, ExpressionKind::Local(id) if id == carried) {
-        return;
-    }
-    let arguments = vec![values.clone(), element.clone()];
+    let Some(values) = carried(values) else { return };
+    let arguments = vec![values, element.clone()];
     let kind = ExpressionKind::Foreign { foreign: &Foreign::Snoc, arguments };
     *expression = Expression::new(kind, expression.monotype).replacing(expression.position);
 }
@@ -906,4 +943,144 @@ fn leading_bindings(body: &Expression) -> (Vec<Binding>, &Expression) {
         body = inner;
     }
     (leading, body)
+}
+
+fn is_local(expression: &Expression, local: LocalId) -> bool {
+    matches!(expression.kind, ExpressionKind::Local(id) if id == local)
+}
+
+/// `state.label`, read where a pattern on the state bound `local` to the field.
+fn state_field(state: &Local, label: SmolStr, local: &Expression) -> Expression {
+    let access = ExpressionKind::Access { record: Box::new(state.expression()), label };
+    Expression::new(access, local.monotype).replacing(local.position)
+}
+
+/// `case (case s of p -> r) of alternatives` as `case s of p -> case r of alternatives`, as a
+/// traversal mapping over its state builds it: the outer case then matches the record `r` builds.
+fn cases_of_single_cases(expression: &mut Expression) {
+    for_each_child_mut(expression, &mut cases_of_single_cases);
+    let ExpressionKind::Case { scrutinees, .. } = &expression.kind else { return };
+    let [inner] = scrutinees.as_slice() else { return };
+    let ExpressionKind::Case { alternatives: inner_alternatives, .. } = &inner.kind else { return };
+    let [only] = inner_alternatives.as_slice() else { return };
+    if !matches!(only.body, Guarded::Unconditional(_)) {
+        return;
+    }
+    let (monotype, position) = (expression.monotype, expression.position);
+    let kind = std::mem::replace(&mut expression.kind, ExpressionKind::Unit);
+    let ExpressionKind::Case { mut scrutinees, alternatives } = kind else {
+        unreachable!("invariant violated: the expression was just matched as a case")
+    };
+    let inner = scrutinees.remove(0);
+    let ExpressionKind::Case { scrutinees: inner_scrutinees, alternatives: mut inner_alternatives } =
+        inner.kind
+    else {
+        unreachable!("invariant violated: the scrutinee was just matched as a case")
+    };
+    let mut only = inner_alternatives.remove(0);
+    let Guarded::Unconditional(matched) = only.body else {
+        unreachable!("invariant violated: the inner alternative was just matched as unconditional")
+    };
+    let outer = ExpressionKind::Case { scrutinees: vec![matched], alternatives };
+    let mut outer = Expression::new(outer, monotype);
+    cases_of_single_cases(&mut outer);
+    only.body = Guarded::Unconditional(outer);
+    let floated = ExpressionKind::Case { scrutinees: inner_scrutinees, alternatives: vec![only] };
+    *expression = Expression::new(floated, monotype);
+    expression.position = position;
+}
+
+/// `case {a: x, b: y} of {a, b} -> body` as `let a = x; b = y in body`.
+fn records_bound(expression: &mut Expression) {
+    for_each_child_mut(expression, &mut records_bound);
+    let ExpressionKind::Case { scrutinees, alternatives } = &expression.kind else { return };
+    let [scrutinee] = scrutinees.as_slice() else { return };
+    let ExpressionKind::Record(values) = &scrutinee.kind else { return };
+    let [alternative] = alternatives.as_slice() else { return };
+    let Guarded::Unconditional(body) = &alternative.body else { return };
+    let [pattern] = alternative.patterns.as_slice() else { return };
+    let PatternKind::Record(fields) = &pattern.kind else { return };
+    let mut bindings = vec![];
+    for (label, value) in values {
+        let field =
+            fields.iter().find(|(field, _)| field == label).map(|(_, pattern)| &pattern.kind);
+        match field {
+            Some(PatternKind::Variable(local)) => {
+                bindings.push(Binding { local: local.clone(), value: value.clone() });
+            }
+            Some(PatternKind::Wildcard) | None if is_discardable_value(value) => {}
+            _ => return,
+        }
+    }
+    let kind = ExpressionKind::Let { bindings, body: Box::new(body.clone()) };
+    *expression = Expression::new(kind, expression.monotype).replacing(expression.position);
+}
+
+fn is_discardable_value(value: &Expression) -> bool {
+    matches!(
+        value.kind,
+        ExpressionKind::Local(_) | ExpressionKind::Literal(_) | ExpressionKind::Unit
+    )
+}
+
+/// The locals that a pattern on the state binds to its fields, with the label of a record's.
+fn state_fields(body: &Expression, state: LocalId) -> FxHashMap<LocalId, Option<SmolStr>> {
+    let mut fields = FxHashMap::default();
+    crate::monomorphic::traversal::visit(body, &mut |node| {
+        let ExpressionKind::Case { scrutinees, alternatives } = &node.kind else { return };
+        let [scrutinee] = scrutinees.as_slice() else { return };
+        if !is_local(scrutinee, state) {
+            return;
+        }
+        for alternative in alternatives {
+            let [pattern] = alternative.patterns.as_slice() else { continue };
+            match &pattern.kind {
+                PatternKind::Record(record) => {
+                    for (label, field) in record {
+                        if let PatternKind::Variable(local) = &field.kind {
+                            fields.insert(local.id, Some(label.clone()));
+                        }
+                    }
+                }
+                PatternKind::Constructor { arguments, .. } => {
+                    for argument in arguments {
+                        if let PatternKind::Variable(local) = &argument.kind {
+                            fields.insert(local.id, None);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    });
+    fields
+}
+
+/// A record pattern on the state as reads of the fields its body still uses, `case state of
+/// { accum, value: _ } -> body` as `let accum = state.accum in body`, so that the array the step
+/// extends is read only where it is extended.
+fn state_fields_read(expression: &mut Expression, state: &Local) {
+    for_each_child_mut(expression, &mut |child| state_fields_read(child, state));
+    let ExpressionKind::Case { scrutinees, alternatives } = &expression.kind else { return };
+    if !matches!(scrutinees.as_slice(), [scrutinee] if is_local(scrutinee, state.id)) {
+        return;
+    }
+    let [alternative] = alternatives.as_slice() else { return };
+    let Guarded::Unconditional(body) = &alternative.body else { return };
+    let [pattern] = alternative.patterns.as_slice() else { return };
+    let PatternKind::Record(fields) = &pattern.kind else { return };
+    let mut bindings = vec![];
+    for (label, field) in fields {
+        match &field.kind {
+            PatternKind::Variable(local) if mentions_local(body, local.id) => {
+                let local_value = local.expression();
+                let value = state_field(state, label.clone(), &local_value);
+                bindings.push(Binding { local: local.clone(), value });
+            }
+            PatternKind::Variable(_) | PatternKind::Wildcard => {}
+            _ => return,
+        }
+    }
+    let kind = ExpressionKind::Let { bindings, body: Box::new(body.clone()) };
+    *expression = Expression::new(kind, expression.monotype).replacing(expression.position);
 }

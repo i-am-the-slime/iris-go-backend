@@ -790,6 +790,10 @@ fn every_result_appends(carried: Carried<'_>, expression: &Expression) -> bool {
             ExpressionKind::Construct { constructor, arguments, .. },
             Place::Constructor { constructor: carrying, index, .. },
         ) => *constructor != *carrying || appends_to_carried(carried, &arguments[*index]),
+        (ExpressionKind::Record(fields), Place::Field(field, _)) => fields
+            .iter()
+            .find(|(label, _)| label == field)
+            .is_some_and(|(_, value)| appends_to_carried(carried, value)),
         _ => false,
     }
 }
