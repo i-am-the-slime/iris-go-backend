@@ -148,12 +148,19 @@ fn spliced(
         GoStatement::Variable { name, value, .. } if *name == split.local => {
             Some(definitions(value.as_ref()))
         }
-        GoStatement::Assign { targets, values } if matches!(targets.as_slice(), [GoExpression::Identifier(name)] if *name == split.local) =>
-        {
-            let parts = parts(&values[0], split);
-            let targets = split.needed.iter().map(|field| identifier(&local(field))).collect();
-            let values = split.needed.iter().map(|field| parts[field].clone()).collect();
-            Some(vec![GoStatement::Assign { targets, values }])
+        GoStatement::Assign { targets, values } => {
+            let position = targets.iter().position(|target| is_identifier(target, &split.local))?;
+            let parts = parts(&values[position], split);
+            let fields = split.needed.iter();
+            let targets = (targets[..position].iter().cloned())
+                .chain(fields.clone().map(|field| identifier(&local(field))))
+                .chain(targets[position + 1..].iter().cloned());
+            let values = (values[..position].iter().cloned())
+                .chain(fields.map(|field| parts[field].clone()))
+                .chain(values[position + 1..].iter().cloned());
+            let assign =
+                GoStatement::Assign { targets: targets.collect(), values: values.collect() };
+            Some(vec![assign])
         }
         _ => None,
     }
@@ -451,10 +458,13 @@ impl Walk for Census<'_> {
                 self.defined_at = self.depth;
             }
             GoStatement::Assign { targets, values } => {
-                for target in targets.iter() {
+                for (position, target) in targets.iter().enumerate() {
                     if is_identifier(target, self.local) {
-                        let single = targets.len() == 1 && values.len() == 1;
-                        if !single || !self.splits(&values[0], true) {
+                        let paired = targets.len() == values.len();
+                        let other_written = targets
+                            .iter()
+                            .any(|other| other != target && target_root(other) == Some(self.local));
+                        if !paired || other_written || !self.splits(&values[position], true) {
                             self.refused = true;
                         }
                         self.changed_in_loop |= self.depth > 0;
