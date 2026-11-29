@@ -144,6 +144,7 @@ pub fn simplify(
         stores_built: false,
         source_ranks: SourceRanks { entry: entry_file, home: None },
         calls_kept: calls_kept.clone(),
+        writes,
         terminating_locals,
         tree_operations: tree_operations.clone(),
     };
@@ -210,6 +211,8 @@ struct Simplifier<'m> {
     /// The functions called rather than copied into their callers: the map operations that
     /// [`crate::maps`] lets a Go map do, which the emitter recognises by their calls.
     calls_kept: FxHashSet<FunctionId>,
+    /// Whether values may be changed in place, which a state traversal's snocs rely on.
+    writes: crate::ownership::Writes,
     /// The `Data.Map` operations and tree helpers, kept or not, whose recursion follows the tree
     /// down and so ends ([`crate::maps::tree_operations`]).
     tree_operations: FxHashSet<FunctionId>,

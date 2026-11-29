@@ -292,7 +292,10 @@ impl Simplifier<'_> {
         };
         let step_monotype = self.monotypes.function(element.monotype, result);
         let step_monotype = self.monotypes.function(result, step_monotype);
-        let body = self.state_appends_as_snocs(body, &state);
+        let body = match self.writes.in_place() {
+            true => self.state_appends_as_snocs(body, &state),
+            false => body,
+        };
         let parameters = vec![state, element];
         let step = ExpressionKind::Lambda { parameters, body: Box::new(body) };
         let step = Expression::new(step, step_monotype);
