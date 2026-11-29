@@ -18,8 +18,11 @@ use crate::purity::{KnownFunctions, is_movable_along_its_path, is_within_size, r
 const COPIED_SIZE: usize = 40;
 
 impl Simplifier<'_> {
-    /// Every pure let of the expression moved into the branches that use it.
+    /// Every pure let of the expression moved into the branches that use it. The lets inside go
+    /// first, so that a binding an inner one uses is needed only where that one ends up:
+    /// `where refused = updated account f ledger { … }` leaves the update on the refusing paths.
     pub(super) fn sink_lets(&mut self, expression: &mut Expression) {
+        for_each_child_mut(expression, &mut |child| self.sink_lets(child));
         if let ExpressionKind::Let { bindings, body } = &mut expression.kind
             && !is_recursive_group(bindings)
             && bindings.iter().all(|binding| !runs_effect(self, &binding.value))
@@ -41,10 +44,8 @@ impl Simplifier<'_> {
                 };
                 *expression = *body;
                 debug_assert_eq!(expression.monotype, monotype);
-                return self.sink_lets(expression);
             }
         }
-        for_each_child_mut(expression, &mut |child| self.sink_lets(child));
     }
 
     /// Whether the binding is pure, used by the body on some paths only, and small enough for the
