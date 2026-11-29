@@ -1,0 +1,179 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+// Data/Show/show.go
+package show
+
+import "strconv"
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/Data/Show"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type Op struct {
+	Field0 int32
+	Tag    uint8
+}
+
+const (
+	OpPush = iota
+	OpPop
+	OpAddTop
+	OpSkip
+	OpCount
+	OpStop
+)
+
+type MaybeOp struct {
+	Just Op
+	Tag  uint8
+}
+
+func JustOp(just Op) MaybeOp {
+	return MaybeOp{Tag: maybe.TagJust, Just: just}
+}
+
+var NoOp = MaybeOp{Tag: maybe.TagNothing}
+
+func Push(field0 int) Op {
+	return Op{Tag: OpPush, Field0: int32(field0)}
+}
+
+func Skip(field0 int) Op {
+	return Op{Tag: OpSkip, Field0: int32(field0)}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	finished := mainLoop(shared.Machine{Counter: 0, Stack: []int{}, Steps: 0, Popped: 0})
+	return []string{show.ArrayInt(finished.Stack), strconv.Itoa(finished.Counter), strconv.Itoa(finished.Steps), strconv.Itoa(finished.Popped)}
+}
+
+func mainLoop(machine shared.Machine) shared.Machine {
+	op := Op{Tag: OpAddTop}
+	op2 := Op{Tag: OpPop}
+	for {
+		elements := []Op{Push(1), Push(2), op, Skip(1), op2, {Tag: OpCount}, Push(5), op2, op, op, {Tag: OpStop}, Push(9)}
+		within := uint(machine.Counter) < uint(len(elements))
+		var element MaybeOp
+		if within {
+			element = JustOp(elements[machine.Counter])
+		} else {
+			element = NoOp
+		}
+		if !within {
+			return machine
+		}
+		if within && element.Just.Tag == OpStop {
+			return machine
+		}
+		machine.Counter += 1
+		machine.Steps += 1
+		stepInPlace(element.Just, &machine)
+	}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+func stepInPlace(op Op, machine *shared.Machine) {
+	switch op.Tag {
+	case OpPush:
+		machine.Stack = array.Snoc(machine.Stack, int(op.Field0))
+	case OpPop:
+		xs := machine.Stack
+		if len(xs) == 0 {
+			return
+		}
+		index := len(xs) - 1
+		if uint(index) < uint(len(xs)) {
+			machine.Stack = (shared.InitLast{Init: slices.Clip(xs[:max(len(xs)-1, 0)]), Last: xs[index]}).Init
+			machine.Popped += 1
+			return
+		}
+	case OpAddTop:
+		xs := machine.Stack
+		if len(xs) == 0 {
+			return
+		}
+		index := len(xs) - 1
+		if uint(index) < uint(len(xs)) {
+			machine.Stack = slices.Clip(xs[:max(len(xs)-1, 0)])
+			xs2 := machine.Stack
+			if len(xs2) == 0 {
+				return
+			}
+			index2 := len(xs2) - 1
+			if uint(index2) < uint(len(xs2)) {
+				machine.Stack = array.Snoc(slices.Clip(xs2[:max(len(xs2)-1, 0)]), xs2[index2]+xs[index])
+				return
+			}
+			return
+		}
+	case OpSkip:
+		index := len(machine.Stack) - 1
+		var result int
+		if uint(index) < uint(len(machine.Stack)) {
+			result = machine.Stack[index]
+		} else {
+			result = 0
+		}
+		if result > 0 {
+			machine.Counter += int(op.Field0)
+			return
+		}
+	case OpCount:
+		machine.Stack = array.Snoc(machine.Stack, machine.Steps)
+	default: // OpStop
+	}
+}
+
+// shared/shared.go
+package shared
+
+type Machine struct {
+	Stack   []int
+	Counter int
+	Popped  int
+	Steps   int
+}
+
+type InitLast struct {
+	Init []int
+	Last int
+}

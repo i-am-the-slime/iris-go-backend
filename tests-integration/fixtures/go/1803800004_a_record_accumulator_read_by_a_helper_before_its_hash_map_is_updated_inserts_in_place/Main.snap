@@ -137,7 +137,7 @@ func initializeMain_() tuple.MainResult {
 	}
 	accumulator := shared.Audit{Current: shared.Book{Balances: hashmap.NativeEmpty[string, int](), Refused: 0}, Refusals: []hashmap.Native[string, int]{}}
 	for _, element := range mapped {
-		accumulator = audit(accumulator, element)
+		auditInPlace(&accumulator, element)
 	}
 	mapped2 := make([][]tuple.Tuple, len(accumulator.Refusals))
 	for index, element := range accumulator.Refusals {
@@ -204,69 +204,6 @@ func book(state shared.Book, entry Entry) shared.Book {
 	return updated4
 }
 
-func audit(audit shared.Audit, entry Entry) shared.Audit {
-	current := audit.Current
-	refusals := audit.Refusals
-	if entry.Tag == EntryTake {
-		result, found := hashmap.NativeGet(nil, entry.Field0, nil, current.Balances)
-		if !found {
-			result = 0
-		}
-		if result < entry.Field1 {
-			updated := current
-			updated.Refused = current.Refused + 1
-			return shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
-		}
-	}
-	if entry.Tag == EntryMove {
-		result, found := hashmap.NativeGet(nil, entry.Move0, nil, current.Balances)
-		if !found {
-			result = 0
-		}
-		if result < entry.Move2 {
-			updated := current
-			updated.Refused = current.Refused + 1
-			return shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
-		}
-	}
-	if entry.Tag == EntryPay {
-		who := entry.Field0
-		updated := current
-		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
-		if !found {
-			result = 0
-		}
-		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+entry.Field1, current.Balances)
-		return shared.Audit{Current: updated, Refusals: refusals}
-	}
-	if entry.Tag == EntryTake {
-		who := entry.Field0
-		updated := current
-		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
-		if !found {
-			result = 0
-		}
-		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-entry.Field1, current.Balances)
-		return shared.Audit{Current: updated, Refusals: refusals}
-	}
-	from := entry.Move0
-	to := entry.Move1
-	cents := entry.Move2
-	updated2 := current
-	result2, found2 := hashmap.NativeGet(nil, from, nil, current.Balances)
-	if !found2 {
-		result2 = 0
-	}
-	updated2.Balances = hashmap.NativeInsert(nil, nil, from, result2+-cents, current.Balances)
-	updated3 := updated2
-	result3, found3 := hashmap.NativeGet(nil, to, nil, updated2.Balances)
-	if !found3 {
-		result3 = 0
-	}
-	updated3.Balances = hashmap.NativeInsert(nil, nil, to, result3+cents, updated2.Balances)
-	return shared.Audit{Current: updated3, Refusals: refusals}
-}
-
 func mainEntriesOf(balances hashmap.Native[string, int]) []tuple.Tuple {
 	return direct.SortBy(hashmap.NativeToArrayBy(func(s string, i int) tuple.Tuple {
 		return tuple.Tuple{First: s, Second: i}
@@ -283,6 +220,73 @@ func mainEntriesOf(balances hashmap.Native[string, int]) []tuple.Tuple {
 
 func main() {
 	_ = main_
+}
+
+func auditInPlace(audit *shared.Audit, entry Entry) {
+	current := audit.Current
+	refusals := audit.Refusals
+	if entry.Tag == EntryTake {
+		result, found := hashmap.NativeGet(nil, entry.Field0, nil, current.Balances)
+		if !found {
+			result = 0
+		}
+		if result < entry.Field1 {
+			updated := current
+			updated.Refused = current.Refused + 1
+			*audit = shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
+			return
+		}
+	}
+	if entry.Tag == EntryMove {
+		result, found := hashmap.NativeGet(nil, entry.Move0, nil, current.Balances)
+		if !found {
+			result = 0
+		}
+		if result < entry.Move2 {
+			updated := current
+			updated.Refused = current.Refused + 1
+			*audit = shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
+			return
+		}
+	}
+	if entry.Tag == EntryPay {
+		who := entry.Field0
+		updated := current
+		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
+		if !found {
+			result = 0
+		}
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+entry.Field1, current.Balances)
+		*audit = shared.Audit{Current: updated, Refusals: refusals}
+		return
+	}
+	if entry.Tag == EntryTake {
+		who := entry.Field0
+		updated := current
+		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
+		if !found {
+			result = 0
+		}
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-entry.Field1, current.Balances)
+		*audit = shared.Audit{Current: updated, Refusals: refusals}
+		return
+	}
+	from := entry.Move0
+	to := entry.Move1
+	cents := entry.Move2
+	updated2 := current
+	result2, found2 := hashmap.NativeGet(nil, from, nil, current.Balances)
+	if !found2 {
+		result2 = 0
+	}
+	updated2.Balances = hashmap.NativeInsert(nil, nil, from, result2+-cents, current.Balances)
+	updated3 := updated2
+	result3, found3 := hashmap.NativeGet(nil, to, nil, updated2.Balances)
+	if !found3 {
+		result3 = 0
+	}
+	updated3.Balances = hashmap.NativeInsert(nil, nil, to, result3+cents, updated2.Balances)
+	*audit = shared.Audit{Current: updated3, Refusals: refusals}
 }
 
 // shared/shared.go

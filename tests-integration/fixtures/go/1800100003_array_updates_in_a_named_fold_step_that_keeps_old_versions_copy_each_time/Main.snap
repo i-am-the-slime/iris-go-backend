@@ -37,9 +37,24 @@ func ArrayInt(array []int) string {
 // Data/Tuple/tuple.go
 package tuple
 
+import "slices"
+
 type Tuple struct {
 	First  []int
 	Second [][]int
+}
+
+func RememberedInPlace(tuple *Tuple, position int) {
+	current := tuple.First
+	var result []int
+	if position < len(current) {
+		updated := slices.Clone(current)
+		updated[position] = 7
+		result = updated
+	} else {
+		result = current
+	}
+	*tuple = Tuple{First: result, Second: append(tuple.Second, current)}
 }
 
 // main.go
@@ -49,7 +64,6 @@ import (
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/console"
-	"slices"
 	"strings"
 )
 
@@ -59,7 +73,7 @@ func initializeMain_() []string {
 	shared := []int{0, 0, 0, 0}
 	accumulator := tuple.Tuple{First: shared, Second: [][]int{}}
 	for element := 0; element < 3; element++ {
-		accumulator = remembered(accumulator, element)
+		tuple.RememberedInPlace(&accumulator, element)
 	}
 	text := []byte("(Tuple ")
 	text = show.AppendShowArrayInt(text, accumulator.First)
@@ -67,19 +81,6 @@ func initializeMain_() []string {
 	text = show.AppendShowArrayArrayInt(text, accumulator.Second)
 	text = append(text, ')')
 	return []string{string(text), show.ArrayInt(shared)}
-}
-
-func remembered(tuple2 tuple.Tuple, position int) tuple.Tuple {
-	current := tuple2.First
-	var result []int
-	if position < len(current) {
-		updated := slices.Clone(current)
-		updated[position] = 7
-		result = updated
-	} else {
-		result = current
-	}
-	return tuple.Tuple{First: result, Second: append(tuple2.Second, current)}
 }
 
 func main() {

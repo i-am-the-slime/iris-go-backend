@@ -1,6 +1,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::aliases::{is_named, mentions, writes};
+use super::aliases::{is_named, mentions, target_root, writes};
 use super::scalars::Structs;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator};
@@ -9,16 +9,19 @@ const IN_PLACE: &str = "InPlace";
 
 const BORROWED: &str = "Borrowed";
 
-pub(super) fn update_fixed_arrays_in_place(
-    declarations: &mut Vec<GoDeclaration>,
-    structs: &Structs,
-) {
-    let holders = fixed_array_holders(structs);
-    if holders.is_empty() {
-        return;
+/// A function that returns an update of a struct it is given, called as `x = f(x)` in a
+/// loop, writes the struct in place through a pointer instead: a struct holding a Go array,
+/// or one too large for Go to keep in registers, would otherwise be copied in and out at
+/// every step. A function that only reads a struct holding a Go array borrows it instead.
+pub(super) fn update_structs_in_place(declarations: &mut Vec<GoDeclaration>, structs: &Structs) {
+    let updated = updated_through_pointers(structs);
+    if !updated.is_empty() {
+        update_through_pointers(declarations, &updated);
     }
-    update_through_pointers(declarations, &holders);
-    read_through_pointers(declarations, &holders);
+    let holders = fixed_array_holders(structs);
+    if !holders.is_empty() {
+        read_through_pointers(declarations, &holders);
+    }
 }
 
 fn update_through_pointers(declarations: &mut Vec<GoDeclaration>, holders: &FxHashSet<String>) {
@@ -54,12 +57,48 @@ struct Variant {
     through_pointer: bool,
 }
 
+fn updated_through_pointers(structs: &Structs) -> FxHashSet<String> {
+    let holders = fixed_array_holders(structs);
+    let large =
+        structs.iter().filter(|(_, fields)| struct_bytes(fields, structs, 0) >= LARGE_STRUCT_BYTES);
+    holders.into_iter().chain(large.map(|(name, _)| name.clone())).collect()
+}
+
 fn fixed_array_holders(structs: &Structs) -> FxHashSet<String> {
     let holders = structs.iter().filter_map(|(name, fields)| {
         let holds = fields.iter().any(|(_, type_)| matches!(type_, GoType::Array(..)));
         holds.then(|| name.clone())
     });
     holders.collect()
+}
+
+/// The size from which copying a struct at every step of a loop costs more than writing it
+/// through a pointer: four words, a slice and a counter.
+const LARGE_STRUCT_BYTES: usize = 32;
+
+fn struct_bytes(fields: &[(String, GoType)], structs: &Structs, depth: usize) -> usize {
+    let bytes = fields.iter().map(|(_, type_)| type_bytes(type_, structs, depth));
+    bytes.sum()
+}
+
+/// What a value of the type takes, counting every scalar as a word: alignment pads small
+/// scalars next to wider fields to about that.
+fn type_bytes(type_: &GoType, structs: &Structs, depth: usize) -> usize {
+    const WORD: usize = 8;
+    match type_ {
+        GoType::EmptyStruct => 0,
+        GoType::String | GoType::Any | GoType::Erased(_) => 2 * WORD,
+        GoType::Slice(_) => 3 * WORD,
+        GoType::Array(length, element) => length * type_bytes(element, structs, depth),
+        GoType::Struct(fields) => {
+            let fields = fields.iter().map(|field| type_bytes(&field.type_, structs, depth));
+            fields.sum()
+        }
+        GoType::Named(name) if depth < 4 && structs.contains_key(name) => {
+            struct_bytes(&structs[name], structs, depth + 1)
+        }
+        _ => WORD,
+    }
 }
 
 fn updating_functions(
@@ -129,6 +168,7 @@ fn in_place_variant(
         through.block(&mut body);
     }
     return_through(&mut body, &pointer, variants);
+    go_traversal::each_block(&mut body, merge_copies_of_copies);
     take_over_copies(&mut body, &pointer);
     go_traversal::each_block(&mut body, |block| alias_field_snapshots(block, &pointer));
     go_traversal::each_block(&mut body, store_into_branches);
@@ -296,6 +336,55 @@ fn expression_mentions(value: &GoExpression, name: &str) -> bool {
     mentions(&mut statement, name)
 }
 
+/// `later := earlier` in a block that returns, where `earlier` is read only before `later`
+/// first changes and is never changed itself, makes `later` another name for `earlier`: the
+/// update `later` begins continues in `earlier`, which then holds what the copy would. That
+/// leaves one copy of the pointee to take over, `earlier`, where each step of an update had
+/// made its own.
+fn merge_copies_of_copies(block: &mut Vec<GoStatement>) {
+    if !significant(block, 0)
+        .last()
+        .is_some_and(|last| matches!(block[last], GoStatement::Return(_)))
+    {
+        return;
+    }
+    let mut position = 0;
+    while position < block.len() {
+        if !merge_copy_at(block, position) {
+            position += 1;
+        }
+    }
+}
+
+fn merge_copy_at(block: &mut Vec<GoStatement>, position: usize) -> bool {
+    let GoStatement::Define { names, values } = &block[position] else { return false };
+    let ([later], [GoExpression::Identifier(earlier)]) = (names.as_slice(), values.as_slice())
+    else {
+        return false;
+    };
+    if later == earlier || earlier == "nil" {
+        return false;
+    }
+    let (later, earlier) = (later.clone(), earlier.clone());
+    let rest = &mut block[position + 1..];
+    if rest.iter_mut().any(|statement| writes(statement, &earlier))
+        || captures(rest, &later)
+        || captures(rest, &earlier)
+    {
+        return false;
+    }
+    let first_change = rest.iter_mut().position(|statement| writes(statement, &later));
+    let first_change = first_change.unwrap_or(rest.len());
+    if rest[first_change..].iter_mut().any(|statement| mentions(statement, &earlier)) {
+        return false;
+    }
+    for statement in rest.iter_mut() {
+        rename(statement, &later, &earlier);
+    }
+    block.remove(position);
+    true
+}
+
 fn take_over_copies(body: &mut Vec<GoStatement>, pointer: &str) {
     go_traversal::each_block(body, |block| {
         let mut position = 0;
@@ -326,7 +415,7 @@ fn take_over_at(block: &mut Vec<GoStatement>, position: usize, pointer: &str) ->
             if targets.len() == 1 && is_pointee(&targets[0], pointer) && is_named(&values[0], &copy))
     };
     let order = TakeOver { copy: &copy, pointer, storing_back: &storing_back };
-    if order.statements(&mut rest, false).is_none() {
+    if order.statements(&mut rest, Drift::default()).is_none() {
         return false;
     }
     block.remove(position);
@@ -338,27 +427,71 @@ fn take_over_at(block: &mut Vec<GoStatement>, position: usize, pointer: &str) ->
     true
 }
 
+/// Whether `copy := *pointer` may become `pointer` itself: every read of the pointee sees
+/// what it would see of the original, and every way out stores the copy back or leaves it
+/// as the pointee was.
 struct TakeOver<'a> {
     copy: &'a str,
     pointer: &'a str,
     storing_back: &'a dyn Fn(&GoStatement) -> bool,
 }
 
-impl TakeOver<'_> {
-    fn statements(&self, statements: &mut [GoStatement], written: bool) -> Option<bool> {
-        let mut written = written;
-        for statement in statements {
-            written = self.statement(statement, written)?;
-        }
-        Some(written)
+/// How far the copy has drifted from the pointee: the fields written into it, or anything.
+#[derive(Clone, Default)]
+struct Drift {
+    fields: FxHashSet<String>,
+    whole: bool,
+}
+
+impl Drift {
+    fn is_none(&self) -> bool {
+        !self.whole && self.fields.is_empty()
     }
 
-    fn statement(&self, statement: &mut GoStatement, written: bool) -> Option<bool> {
-        if (self.storing_back)(statement) {
-            return Some(written);
+    fn join(&mut self, other: Drift) {
+        self.whole |= other.whole;
+        self.fields.extend(other.fields);
+    }
+
+    /// Whether the value reads a part of the pointee that the copy has changed.
+    fn read_by(&self, value: &GoExpression, pointer: &str) -> bool {
+        if self.is_none() {
+            return false;
         }
-        if writes_through(statement, self.pointer) {
-            return None;
+        self.changed(&FieldReads::of(value, pointer))
+    }
+
+    fn read_by_statement(&self, statement: &GoStatement, pointer: &str) -> bool {
+        if self.is_none() {
+            return false;
+        }
+        let mut reads = FieldReads { name: pointer, whole: false, fields: vec![] };
+        reads.statement(&mut statement.clone());
+        self.changed(&reads)
+    }
+
+    fn changed(&self, reads: &FieldReads<'_>) -> bool {
+        let touched = reads.whole || !reads.fields.is_empty();
+        let changed_field = reads.fields.iter().any(|field| self.fields.contains(field));
+        (self.whole && touched) || reads.whole || changed_field
+    }
+}
+
+impl TakeOver<'_> {
+    fn statements(&self, statements: &mut [GoStatement], drift: Drift) -> Option<Drift> {
+        let mut drift = drift;
+        for statement in statements {
+            drift = self.statement(statement, drift)?;
+        }
+        Some(drift)
+    }
+
+    fn statement(&self, statement: &mut GoStatement, drift: Drift) -> Option<Drift> {
+        if (self.storing_back)(statement) {
+            return Some(Drift::default());
+        }
+        if matches!(statement, GoStatement::Return(None)) {
+            return drift.is_none().then(Drift::default);
         }
         let branches = match statement {
             GoStatement::If { condition, .. } => Some(vec![condition.clone()]),
@@ -370,31 +503,37 @@ impl TakeOver<'_> {
             _ => None,
         };
         if let Some(tested) = branches {
-            for value in &tested {
-                let reads_pointer = expression_mentions(value, self.pointer);
-                if expression_mentions(value, self.copy) || (written && reads_pointer) {
-                    return None;
-                }
+            if tested.iter().any(|value| drift.read_by(value, self.pointer)) {
+                return None;
             }
-            let mut after = written;
+            let mut after = drift.clone();
             for branch in nested_blocks(statement) {
-                after |= self.statements(branch, written)?;
+                after.join(self.statements(branch, drift.clone())?);
             }
             return Some(after);
         }
-        let mentions_pointer = mentions(statement, self.pointer);
-        let mentions_copy = mentions(statement, self.copy);
-        if written && mentions_pointer {
+        if writes_through(statement, self.pointer) {
             return None;
         }
-        if mentions_copy && mentions_pointer {
-            let GoStatement::Assign { targets, values } = statement else { return None };
-            let into_copy = targets.len() == 1 && is_rooted_at(&targets[0], self.copy);
-            if !into_copy || values.iter().any(|value| expression_mentions(value, self.copy)) {
+        let mut drift = drift;
+        if let GoStatement::Assign { targets, values } = statement
+            && let ([GoExpression::Field { value: record, name: field }], [value]) =
+                (targets.as_slice(), values.as_slice())
+            && is_named(record, self.copy)
+        {
+            if drift.read_by(value, self.pointer) {
                 return None;
             }
+            drift.fields.insert(field.clone());
+            return Some(drift);
         }
-        Some(written || mentions_copy)
+        if drift.read_by_statement(statement, self.pointer) {
+            return None;
+        }
+        if writes(statement, self.copy) {
+            drift.whole = true;
+        }
+        Some(drift)
     }
 }
 
@@ -443,34 +582,233 @@ fn drop_self_stores(block: &mut Vec<GoStatement>) {
     });
 }
 
+/// `local = f(local)` becomes `fInPlace(&local)`, and so does `local = f(copy)` where `copy`
+/// is `local` with some fields changed: `copy := local; copy.x = …` then writes into `local`.
+///
+/// The variant changes `local` while it runs, where `f` would have changed it only on
+/// returning, so a local that a closure sees or whose address is taken elsewhere keeps the
+/// call as it is: the closure could read it halfway.
 fn call_variants_on_locals(body: &mut Vec<GoStatement>, variants: &FxHashMap<String, Variant>) {
+    let shared = Shared::in_body(body);
     go_traversal::each_block(body, |block| {
-        for statement in block.iter_mut() {
-            let GoStatement::Assign { targets, values } = statement else { continue };
-            let ([GoExpression::Identifier(local)], [value]) =
-                (targets.as_slice(), values.as_slice())
-            else {
-                continue;
+        let mut position = 0;
+        while position < block.len() {
+            position = match VariantCall::at(block, position, variants, &shared) {
+                Some(call) => call.in_place(block),
+                None => position + 1,
             };
-            let GoExpression::Call { function, arguments } = value.unattributed() else { continue };
-            let GoExpression::Identifier(callee) = function.unattributed() else { continue };
-            let Some(variant) = variants.get(callee) else { continue };
-            if variant.through_pointer || !is_named(&arguments[variant.updated], local) {
-                continue;
-            }
-            let others_mention = arguments.iter().enumerate().any(|(position, argument)| {
-                position != variant.updated && expression_mentions(argument, local)
-            });
-            if others_mention {
-                continue;
-            }
-            let mut arguments = arguments.clone();
-            let local = GoExpression::Identifier(local.clone());
-            arguments[variant.updated] = GoExpression::Address(Box::new(local));
-            let function = Box::new(GoExpression::Identifier(variant.name.clone()));
-            *statement = GoStatement::Expression(GoExpression::Call { function, arguments });
         }
     });
+}
+
+/// A call `local = f(…, passed, …)` of a function with a variant that writes in place.
+struct VariantCall<'v> {
+    variant: &'v Variant,
+    arguments: Vec<GoExpression>,
+    local: String,
+    position: usize,
+    /// Where `passed := local` is, and the updates of `passed` up to the call, when the call
+    /// passes such a copy of `local`.
+    copy: Option<(usize, Vec<usize>)>,
+}
+
+impl<'v> VariantCall<'v> {
+    fn at(
+        block: &mut [GoStatement],
+        position: usize,
+        variants: &'v FxHashMap<String, Variant>,
+        shared: &Shared,
+    ) -> Option<VariantCall<'v>> {
+        let GoStatement::Assign { targets, values } = &block[position] else { return None };
+        let ([GoExpression::Identifier(local)], [value]) = (targets.as_slice(), values.as_slice())
+        else {
+            return None;
+        };
+        let GoExpression::Call { function, arguments } = value.unattributed() else { return None };
+        let GoExpression::Identifier(callee) = function.unattributed() else { return None };
+        let variant = variants.get(callee).filter(|variant| !variant.through_pointer)?;
+        let GoExpression::Identifier(passed) = &arguments[variant.updated] else { return None };
+        let (local, passed, arguments) = (local.clone(), passed.clone(), arguments.clone());
+        let others_mention = arguments.iter().enumerate().any(|(index, argument)| {
+            index != variant.updated
+                && (expression_mentions(argument, &local) || expression_mentions(argument, &passed))
+        });
+        if others_mention || shared.contains(&local) {
+            return None;
+        }
+        let copy = if passed == local {
+            None
+        } else {
+            if shared.contains(&passed)
+                || block[position + 1..].iter_mut().any(|statement| mentions(statement, &passed))
+            {
+                return None;
+            }
+            Some(updated_copy(block, position, &local, &passed)?)
+        };
+        Some(VariantCall { variant, arguments, local, position, copy })
+    }
+
+    /// Rewrites the call and returns the position after it.
+    fn in_place(self, block: &mut Vec<GoStatement>) -> usize {
+        let mut arguments = self.arguments;
+        let local = GoExpression::Identifier(self.local.clone());
+        arguments[self.variant.updated] = GoExpression::Address(Box::new(local));
+        let function = Box::new(GoExpression::Identifier(self.variant.name.clone()));
+        block[self.position] = GoStatement::Expression(GoExpression::Call { function, arguments });
+        let Some((defined, updates)) = self.copy else { return self.position + 1 };
+        let GoStatement::Define { names, .. } = &block[defined] else {
+            unreachable!("invariant violated: a copy is defined where it was found")
+        };
+        let passed = names[0].clone();
+        for index in updates {
+            rename(&mut block[index], &passed, &self.local);
+        }
+        block.remove(defined);
+        self.position
+    }
+}
+
+/// `passed := local` followed by nothing but updates of `passed`'s fields up to `call`, none
+/// of which reads `local` whole or reads one of its fields after `passed` changed it.
+fn updated_copy(
+    block: &[GoStatement],
+    call: usize,
+    local: &str,
+    passed: &str,
+) -> Option<(usize, Vec<usize>)> {
+    let mut updates = vec![];
+    let mut cursor = call;
+    let defined = loop {
+        cursor = cursor.checked_sub(1)?;
+        match &block[cursor] {
+            GoStatement::Line(_) => {}
+            GoStatement::Define { names, values } if matches!(names.as_slice(), [name] if name == passed) =>
+            {
+                let [source] = values.as_slice() else { return None };
+                if !is_named(source, local) {
+                    return None;
+                }
+                break cursor;
+            }
+            GoStatement::Assign { targets, values } => {
+                let [GoExpression::Field { value: record, .. }] = targets.as_slice() else {
+                    return None;
+                };
+                if !is_named(record, passed) || values.len() != 1 {
+                    return None;
+                }
+                updates.push(cursor);
+            }
+            _ => return None,
+        }
+    };
+    updates.reverse();
+    let mut written: Vec<&str> = vec![];
+    for &index in &updates {
+        let GoStatement::Assign { targets, values } = &block[index] else { return None };
+        let [GoExpression::Field { name: field, .. }] = targets.as_slice() else { return None };
+        let of_passed = FieldReads::of(&values[0], passed);
+        let of_local = FieldReads::of(&values[0], local);
+        if of_passed.whole || of_local.whole {
+            return None;
+        }
+        if of_local.fields.iter().any(|read| written.contains(&read.as_str())) {
+            return None;
+        }
+        written.push(field);
+    }
+    Some((defined, updates))
+}
+
+/// The fields of a local an expression reads, and whether it reads the local whole.
+struct FieldReads<'a> {
+    name: &'a str,
+    whole: bool,
+    fields: Vec<String>,
+}
+
+impl<'a> FieldReads<'a> {
+    fn of(value: &GoExpression, name: &'a str) -> FieldReads<'a> {
+        let mut reads = FieldReads { name, whole: false, fields: vec![] };
+        reads.expression(&mut value.clone());
+        reads
+    }
+}
+
+impl Walk for FieldReads<'_> {
+    fn expression(&mut self, value: &mut GoExpression) {
+        match value {
+            GoExpression::Field { value: record, name } if is_named(record, self.name) => {
+                self.fields.push(name.clone());
+            }
+            GoExpression::Identifier(name) if name == self.name => self.whole = true,
+            GoExpression::Function { .. } if expression_mentions(value, self.name) => {
+                self.whole = true;
+            }
+            _ => go_traversal::expression(self, value),
+        }
+    }
+}
+
+/// The locals of a body that a closure mentions or whose address is taken.
+struct Shared {
+    names: FxHashSet<String>,
+}
+
+impl Shared {
+    fn in_body(body: &[GoStatement]) -> Shared {
+        let mut shared = Shared { names: FxHashSet::default() };
+        let mut body = body.to_vec();
+        shared.block(&mut body);
+        shared
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+}
+
+impl Walk for Shared {
+    fn expression(&mut self, value: &mut GoExpression) {
+        match value {
+            GoExpression::Function { body, .. } => {
+                let mut names = Names::default();
+                names.block(body);
+                self.names.extend(names.0);
+            }
+            GoExpression::Address(inner) => {
+                if let Some(root) = target_root(inner) {
+                    self.names.insert(root.to_string());
+                }
+                go_traversal::expression(self, value);
+            }
+            _ => go_traversal::expression(self, value),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Names(FxHashSet<String>);
+
+impl Walk for Names {
+    fn expression(&mut self, value: &mut GoExpression) {
+        if let GoExpression::Identifier(name) = value {
+            self.0.insert(name.clone());
+        }
+        go_traversal::expression(self, value);
+    }
+
+    fn statement(&mut self, statement: &mut GoStatement) {
+        match statement {
+            GoStatement::Define { names, .. } => self.0.extend(names.iter().cloned()),
+            GoStatement::Variable { name, .. } => {
+                self.0.insert(name.clone());
+            }
+            _ => {}
+        }
+        go_traversal::statement(self, statement);
+    }
 }
 
 fn significant(block: &[GoStatement], from: usize) -> std::vec::IntoIter<usize> {
@@ -1201,3 +1539,6 @@ fn writes_through_anything(statement: &GoStatement) -> bool {
 fn is_local(target: &GoExpression) -> bool {
     matches!(target, GoExpression::Identifier(_))
 }
+
+#[cfg(test)]
+mod tests;

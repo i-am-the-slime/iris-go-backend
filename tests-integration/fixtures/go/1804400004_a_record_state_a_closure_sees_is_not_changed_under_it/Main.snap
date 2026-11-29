@@ -1,0 +1,116 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Show/show.go
+package show
+
+import "strconv"
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Show"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"strconv"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	spun := spin(3, shared.Counter{Ticks: 0, Marks: []int{}, Last: 0, Label: 7})
+	replayed := tickWeigh2(200, spun, tickWeigh2(100, spun, spun))
+	return []string{show.ArrayInt(spun.Marks), show.ArrayInt(replayed.Marks), strconv.Itoa(replayed.Last)}
+}
+
+func spin(n int, counter shared.Counter) shared.Counter {
+	for {
+		if n <= 0 {
+			return counter
+		}
+		n, counter = n-1, tickWeigh(counter, counter)
+	}
+}
+
+func tickWeigh(counter2 shared.Counter, counter shared.Counter) shared.Counter {
+	if counter.Ticks > 100 {
+		updated := counter
+		updated.Label = counter.Label - 1
+		return updated
+	}
+	if counter2.Ticks*10+counter2.Label+counter.Ticks < 0 {
+		updated := counter
+		updated.Marks = append(counter.Marks, 0)
+		updated.Label = counter.Label + 1
+		return updated
+	}
+	if len(counter.Marks) > 50 {
+		updated := counter
+		updated.Marks = []int{}
+		updated.Ticks = counter.Ticks + 1
+		return updated
+	}
+	updated2 := counter
+	updated2.Ticks = counter.Ticks + 1
+	updated2.Marks = append(counter.Marks, counter2.Ticks*10+counter2.Label+counter.Ticks)
+	updated2.Last = counter2.Ticks*10 + counter2.Label
+	return updated2
+}
+
+func tickWeigh2(i int, counter2 shared.Counter, counter shared.Counter) shared.Counter {
+	if counter.Ticks > 100 {
+		updated := counter
+		updated.Label = counter.Label - 1
+		return updated
+	}
+	if i+counter2.Ticks+counter.Ticks < 0 {
+		updated := counter
+		updated.Marks = array.Snoc(counter.Marks, 0)
+		updated.Label = counter.Label + 1
+		return updated
+	}
+	if len(counter.Marks) > 50 {
+		updated := counter
+		updated.Marks = []int{}
+		updated.Ticks = counter.Ticks + 1
+		return updated
+	}
+	updated2 := counter
+	updated2.Ticks = counter.Ticks + 1
+	updated2.Marks = array.Snoc(counter.Marks, i+counter2.Ticks+counter.Ticks)
+	updated2.Last = i + counter2.Ticks
+	return updated2
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+type Counter struct {
+	Marks []int
+	Label int
+	Last  int
+	Ticks int
+}

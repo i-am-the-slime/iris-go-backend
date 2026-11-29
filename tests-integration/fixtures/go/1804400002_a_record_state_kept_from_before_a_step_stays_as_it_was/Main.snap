@@ -1,0 +1,114 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Show/show.go
+package show
+
+import "strconv"
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Show"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	start := shared.Walker{Position: 0, Trail: []int{}, Turns: 0, Best: 0}
+	far := mainGo(0, start)
+	return append(mainGo2(0, start, []string{}), strconv.Itoa(far.Position), strconv.Itoa(far.Best), show.ArrayInt(far.Trail), strconv.Itoa(start.Position))
+}
+
+func mainGo(index int, walker shared.Walker) shared.Walker {
+	for {
+		if index >= 0 && index < 5 {
+			distance := []int{5, -2, 3, -7, 1}[index]
+			var next shared.Walker
+			if distance < 0 {
+				updated := walker
+				updated.Position = walker.Position + distance
+				updated.Turns = walker.Turns + 1
+				next = updated
+			} else {
+				updated := walker
+				updated.Position = walker.Position + distance
+				updated.Trail = array.Snoc(walker.Trail, walker.Position)
+				next = updated
+			}
+			if next.Position < walker.Position {
+				updated := next
+				x := walker.Best
+				y := walker.Position
+				result := max(x, y)
+				updated.Best = result
+				index, walker = index+1, updated
+				continue
+			}
+			index, walker = index+1, next
+			continue
+		}
+		return walker
+	}
+}
+
+func mainGo2(index int, walker shared.Walker, lines []string) []string {
+	lines = slices.Clip(lines)
+	for {
+		if index >= 0 && index < 3 {
+			distance := []int{2, -1, 4}[index]
+			var next shared.Walker
+			if distance < 0 {
+				updated := walker
+				updated.Position = walker.Position + distance
+				updated.Turns = walker.Turns + 1
+				next = updated
+			} else {
+				updated := walker
+				updated.Position = walker.Position + distance
+				updated.Trail = array.Snoc(walker.Trail, walker.Position)
+				next = updated
+			}
+			index, walker, lines = index+1, next, append(lines, strconv.Itoa(walker.Position)+"->"+strconv.Itoa(next.Position))
+			continue
+		}
+		return lines
+	}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+type Walker struct {
+	Trail    []int
+	Best     int
+	Position int
+	Turns    int
+}

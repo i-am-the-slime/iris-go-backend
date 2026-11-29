@@ -221,7 +221,7 @@ where
         cells::substitute_cell_aliases(declarations);
         aliases::substitute_aliases(declarations);
         if self.writes.in_place() {
-            in_place::update_fixed_arrays_in_place(declarations, &structs);
+            in_place::update_structs_in_place(declarations, &structs);
         }
         references::promote_references(declarations);
     }

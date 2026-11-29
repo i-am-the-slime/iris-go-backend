@@ -497,7 +497,7 @@ func initializeMain_() tuple.MainResult {
 	}
 	accumulator3 := internal.Audit{Current: internal.Book{Balances: internal.Empty, Refused: 0}, Refusals: []*internal.Map{}}
 	for _, element := range mapped {
-		accumulator3 = audit(accumulator3, element)
+		auditInPlace(&accumulator3, element)
 	}
 	mapped2 := make([][]tuple.TupleString, len(accumulator3.Refusals))
 	for index, balances := range accumulator3.Refusals {
@@ -592,7 +592,11 @@ func book(state shared.Book, entry Entry) shared.Book {
 	return updated4
 }
 
-func audit(audit internal.Audit, entry Entry) internal.Audit {
+func main() {
+	_ = main_
+}
+
+func auditInPlace(audit *internal.Audit, entry Entry) {
 	current := audit.Current
 	refusals := audit.Refusals
 	if entry.Tag == EntryTake {
@@ -607,7 +611,8 @@ func audit(audit internal.Audit, entry Entry) internal.Audit {
 		if result < entry.Field1 {
 			updated := current
 			updated.Refused = current.Refused + 1
-			return internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
+			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
+			return
 		}
 	}
 	if entry.Tag == EntryMove {
@@ -622,7 +627,8 @@ func audit(audit internal.Audit, entry Entry) internal.Audit {
 		if result < entry.Move2 {
 			updated := current
 			updated.Refused = current.Refused + 1
-			return internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
+			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
+			return
 		}
 	}
 	if entry.Tag == EntryPay {
@@ -637,7 +643,8 @@ func audit(audit internal.Audit, entry Entry) internal.Audit {
 			result = scrutinee.Just
 		}
 		updated.Balances = internal.InsertGo(who, result+entry.Field1, current.Balances)
-		return internal.Audit{Current: updated, Refusals: refusals}
+		*audit = internal.Audit{Current: updated, Refusals: refusals}
+		return
 	}
 	if entry.Tag == EntryTake {
 		who := entry.Field0
@@ -651,7 +658,8 @@ func audit(audit internal.Audit, entry Entry) internal.Audit {
 			result = scrutinee.Just
 		}
 		updated.Balances = internal.InsertGo(who, result+-entry.Field1, current.Balances)
-		return internal.Audit{Current: updated, Refusals: refusals}
+		*audit = internal.Audit{Current: updated, Refusals: refusals}
+		return
 	}
 	from := entry.Move0
 	to := entry.Move1
@@ -676,11 +684,7 @@ func audit(audit internal.Audit, entry Entry) internal.Audit {
 		result3 = scrutinee3.Just
 	}
 	updated3.Balances = internal.InsertGo(to, result3+cents, updated2.Balances)
-	return internal.Audit{Current: updated3, Refusals: refusals}
-}
-
-func main() {
-	_ = main_
+	*audit = internal.Audit{Current: updated3, Refusals: refusals}
 }
 
 // shared/shared.go

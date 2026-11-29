@@ -41,23 +41,9 @@ func initializeMain_() []string {
 	owned := shared2.Board{Cells: shared, Moves: 0}
 	owned.Cells = slices.Clone(owned.Cells)
 	for element := 1; element < 4; element++ {
-		owned = marked(owned, element)
+		shared2.MarkedInPlace(&owned, element)
 	}
 	return []string{show.ArrayInt(owned.Cells), strconv.Itoa(owned.Moves), show.ArrayInt(shared)}
-}
-
-func marked(board shared2.Board, position int) shared2.Board {
-	elements := board.Cells
-	var result []int
-	if position < len(elements) {
-		value := position + 10
-		updated := elements
-		updated[position] = value
-		result = updated
-	} else {
-		result = elements
-	}
-	return shared2.Board{Cells: result, Moves: board.Moves + 1}
 }
 
 func main() {
@@ -70,4 +56,17 @@ package shared
 type Board struct {
 	Cells []int
 	Moves int
+}
+
+func MarkedInPlace(board *Board, position int) {
+	var result []int
+	if position < len(board.Cells) {
+		value := position + 10
+		updated := board.Cells
+		updated[position] = value
+		result = updated
+	} else {
+		result = board.Cells
+	}
+	*board = Board{Cells: result, Moves: board.Moves + 1}
 }
