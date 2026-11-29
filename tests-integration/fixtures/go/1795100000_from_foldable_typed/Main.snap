@@ -21,24 +21,15 @@ func Foldr(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string
 // Data/List/Types/types.go
 package types
 
-type ListInt struct {
-	Cons1 *ListInt
-	Cons0 int
+type List struct {
+	Cons1 *List
+	Cons0 int32
 }
 
-var SharedListIntNil = &ListInt{}
+var SharedListNil = &List{}
 
-type ListString struct {
-	Cons0 string
-	Cons1 *ListString
-}
-
-func ConsListInt(cons0 int, cons1 *ListInt) *ListInt {
-	return &ListInt{Cons0: cons0, Cons1: cons1}
-}
-
-func ConsListString(cons0 string, cons1 *ListString) *ListString {
-	return &ListString{Cons0: cons0, Cons1: cons1}
+func Cons(cons0 int, cons1 *List) *List {
+	return &List{Cons0: int32(cons0), Cons1: cons1}
 }
 
 // Data/Map/Internal/internal.go
@@ -224,50 +215,23 @@ func JustString(just string) String {
 package set
 
 import (
-	list "fixture/Data/List/Types"
 	m "fixture/Data/Map/Internal"
 	"github.com/i-am-the-slime/iris-go/direct"
 )
 
-var SharedListStringNil = &list.ListString{}
-
-func Foldr(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string], x *direct.ConsList[string]) func(*m.Map) *direct.ConsList[string] {
-	return func(x2 *m.Map) *direct.ConsList[string] {
-		return FoldrGoSet(f, x, FoldrGoSetReusing(SharedListStringNil, FoldrGoSet2(x2, SharedListStringNil)))
-	}
+func Foldr(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string], x *direct.ConsList[string], members *m.Map) *direct.ConsList[string] {
+	return FoldrGo(f, members, x)
 }
 
-func FoldrGoSet(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string], b *direct.ConsList[string], value *list.ListString) *direct.ConsList[string] {
+func FoldrGo(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string], tree *m.Map, acc *direct.ConsList[string]) *direct.ConsList[string] {
 	for {
-		if value == SharedListStringNil {
-			return b
-		}
-		a := value.Cons0
-		as := value.Cons1
-		b, value = f(a)(b), as
-	}
-}
-
-func FoldrGoSet2(m_ *m.Map, z_ *list.ListString) *list.ListString {
-	for {
-		if m_ == m.SharedMapLeaf {
-			return z_
-		}
-		k := m_.Node2
-		l := m_.Node4
-		r := m_.Node5
-		m_, z_ = l, list.ConsListString(k, FoldrGoSet2(r, z_))
-	}
-}
-
-func FoldrGoSetReusing(acc *list.ListString, list *list.ListString) *list.ListString {
-	for {
-		if list == SharedListStringNil {
+		if tree == m.SharedMapLeaf {
 			return acc
 		}
-		xs := list.Cons1
-		list.Cons1 = acc
-		acc, list = list, xs
+		k := tree.Node2
+		l := tree.Node4
+		r := tree.Node5
+		tree, acc = l, f(k)(FoldrGo(f, r, acc))
 	}
 }
 
@@ -291,10 +255,10 @@ func initializeMain_() int {
 	cell := numbers
 	elements := []int{}
 	for {
-		if cell == types.SharedListIntNil {
+		if cell == types.SharedListNil {
 			break
 		}
-		elements = append(elements, cell.Cons0)
+		elements = append(elements, int(cell.Cons0))
 		cell = cell.Cons1
 	}
 	return len(elements) + len(direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(maybe.String) *direct.ConsList[string] {
@@ -305,12 +269,14 @@ func initializeMain_() int {
 		}
 	}, maybe.JustString("x"))) + len(direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(*internal.Map) *direct.ConsList[string] {
 		return func(x *direct.ConsList[string]) func(*internal.Map) *direct.ConsList[string] {
-			return set.Foldr(f, x)
+			return func(members *internal.Map) *direct.ConsList[string] {
+				return set.Foldr(f, x, members)
+			}
 		}
 	}, words))
 }
 
-var numbers *types.ListInt = types.ConsListInt(1, types.ConsListInt(2, types.ConsListInt(3, types.SharedListIntNil)))
+var numbers *types.List = types.Cons(1, types.Cons(2, types.Cons(3, types.SharedListNil)))
 
 var words = initializeWords()
 

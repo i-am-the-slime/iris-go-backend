@@ -1,0 +1,44 @@
+-- a set folds in ascending order from either side
+left: 2 3 5 7 11 13
+2 3 5 7 11 13 :right
+<2><3><5><7><11><13>
+41 30030 6
+(Just 2) (Just 13)
+-- a set's early exits answer as the whole fold would
+true false
+true false
+(Just 5) Nothing
+true false
+-- an empty set folds to the seed
+nothing: 0 false
+-- a set folded before and after it is changed keeps both versions
+[2,3,5,7,11,13] [1,2,3,5,11,13]
+old: 2 3 5 7 11 13 / new: 1 2 3 5 11 13
+41 35
+-- a set of tuples folds in the order of their components
+11
+[(Tuple 1 8),(Tuple 3 7),(Tuple 3 9)]
+-- a set's effects run in ascending order
+prime 2
+prime 3
+prime 5
+prime 7
+prime 11
+prime 13
+again 7
+again 11
+again 13
+-- a map folds its values and entries in key order
+left: 27 44 31 19
+27 44 31 19 :right
+entries: ali=27 kim=44 mia=31 zoe=19
+ali=27 kim=44 mia=31 zoe=19 :entries
+[ali27][kim44][mia31][zoe19]
+121 true false (Just 27)
+ali is 27
+kim is 44
+mia is 31
+zoe is 19
+-- a map folded before and after it is changed keeps both versions
+121 105 alikimmia alikimmiazoe
+(fromFoldable ["ali","kim","mia"]) 473

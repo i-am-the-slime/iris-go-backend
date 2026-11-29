@@ -26,6 +26,7 @@ mod numeric;
 mod primitives;
 mod purity;
 mod scheme;
+mod set_folds;
 mod simplify;
 mod specialize;
 mod suspension;
@@ -87,12 +88,21 @@ pub fn compile_program(
     }
     let runtime_dictionary_notes = specializer.take_runtime_dictionary_notes();
     let erased_newtypes = std::mem::take(&mut specializer.context().erased_newtypes);
-    let (functions, mut monotypes, next_local, thunk_parameters) = specializer.finish();
+    let (functions, mut monotypes, mut next_local, thunk_parameters) = specializer.finish();
     monotypes.erased_newtypes = erased_newtypes;
-    let program = monomorphic::Program { functions, entry };
-    let eliminators = emit::Eliminators::find(&program, &monotypes);
+    let mut program = monomorphic::Program { functions, entry };
     let coverage = foreign_packages.line_directives.as_ref().map(|directives| directives.coverage);
     let hash_operations = maps::hash_operations(&program, &monotypes, &modules, &mut context);
+    // A set's walks only read its tree in order, which tells nothing of how it is balanced, so
+    // they are written after the maps whose trees the program takes apart itself were found.
+    set_folds::walk_set_folds(
+        &mut program,
+        &mut monotypes,
+        &modules,
+        &mut context,
+        &mut next_local,
+    );
+    let eliminators = emit::Eliminators::find(&program, &monotypes);
     let mut kept = maps::KeptOperations::new(&program, &hash_operations);
     let tree_operations = maps::tree_operations(&program, &monotypes, &modules);
     let specialized = Specialized { program, next_local, thunk_parameters };
