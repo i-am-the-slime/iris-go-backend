@@ -352,7 +352,6 @@ import (
 	"fixture/Yoga/JSON"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
@@ -475,7 +474,7 @@ func initializeMain_() []string {
 			result6 = "(Right { big: " + jsbigint.ToString(bigInt) + " })"
 		}
 	}
-	return []string{foreignvalue.TypeOf(any(array.Snoc[any](array.Snoc[any]([]any{}, int(1)), "Freddy"))), result, result3, foreignvalue.UnsafeStringify(prim.CharSingleton('a')), foreignvalue.UnsafeStringify(jsbigint.FromInt(10)), foreignvalue.UnsafeStringify(direct.ForeignRecord([]string{"missing", "letter", "big"}, []any{result4, prim.CharSingleton('x'), jsbigint.FromInt(7)})), result5, result6}
+	return []string{foreignvalue.TypeOf(any(append(append([]any{}, int(1)), "Freddy"))), result, result3, foreignvalue.UnsafeStringify(prim.CharSingleton('a')), foreignvalue.UnsafeStringify(jsbigint.FromInt(10)), foreignvalue.UnsafeStringify(direct.ForeignRecord([]string{"missing", "letter", "big"}, []any{result4, prim.CharSingleton('x'), jsbigint.FromInt(7)})), result5, result6}
 }
 
 func mainJoin(x foreign.NonEmpty) (*big.Int, foreign.NonEmptyFailure) {

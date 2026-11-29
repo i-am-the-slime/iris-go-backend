@@ -107,9 +107,7 @@ where
         declarations: &mut Vec<GoDeclaration>,
     ) -> GoResult<()> {
         loop {
-            let (id, emitted) = if let Some((id, position)) = self.pending_owning_variants.pop() {
-                (id, self.owning_variant(id, position)?)
-            } else if let Some(id) = self.pending_writers.pop() {
+            let (id, emitted) = if let Some(id) = self.pending_writers.pop() {
                 (id, self.writer(id)?)
             } else if let Some(id) = self.pending_array_writers.pop() {
                 (id, self.array_writer_declaration(id)?)
@@ -130,26 +128,10 @@ where
             return self.tail_group_member(id, group);
         }
         let name = self.function_names[id.0 as usize].clone();
-        self.function_named(id, name, vec![])
+        self.function_named(id, name)
     }
 
-    fn owning_variant(&mut self, id: FunctionId, position: usize) -> GoResult<Vec<GoDeclaration>> {
-        let name = self.owning_variants[&(id, position)].clone();
-        let function: &Function = self.program.function(id);
-        let owned = self
-            .owned_parameter_snocs(function, position)
-            .into_iter()
-            .flat_map(|(_, nodes)| nodes.into_iter().map(std::ptr::from_ref))
-            .collect();
-        self.function_named(id, name, owned)
-    }
-
-    fn function_named(
-        &mut self,
-        id: FunctionId,
-        name: String,
-        owned_parameters: Vec<*const Expression>,
-    ) -> GoResult<Vec<GoDeclaration>> {
+    fn function_named(&mut self, id: FunctionId, name: String) -> GoResult<Vec<GoDeclaration>> {
         let function: &Function = self.program.function(id);
         self.current = Some(id);
         self.locals.clear();
@@ -216,13 +198,10 @@ where
         let owned_nodes = owned.iter().flat_map(|(_, _, nodes)| nodes.iter().copied());
         let mut owned_nodes: Vec<*const Expression> = owned_nodes.collect();
         owned_nodes.extend(strings.into_iter().flat_map(|(_, nodes)| nodes));
-        owned_nodes.extend(owned_parameters.iter().copied());
         self.owned_snocs.extend(owned_nodes.iter().copied());
         let owned_places = owned.iter().map(|(_, _, nodes)| nodes.clone());
-        let mut owned_places: Vec<Vec<*const Expression>> = owned_places.collect();
+        let owned_places: Vec<Vec<*const Expression>> = owned_places.collect();
         let flags = self.own_updates(&function.body, &owned_places);
-        self.own_exclusive_updates(&function.body, &owned_parameters);
-        owned_places.push(owned_parameters);
         let mut recycled_buffers = vec![];
         let mut recycled_positions = vec![];
         if loops && mode == Mode::Value {
@@ -308,39 +287,17 @@ where
         }
         self.tail_loop = None;
         self.byte_buffers.clear();
+        // A loop copies once, on entry, what its callers do not hand it unique.
+        let mut bought = vec![];
+        for purchase in self.ownership.bought(id).to_vec() {
+            let (name, monotype) =
+                (&parameters[purchase.position].0, function.parameters[purchase.position].monotype);
+            bought.extend(self.purchased(name, monotype, std::slice::from_ref(&purchase)));
+        }
+        body.splice(0..0, bought);
         self.attribute(function.body.position, 0, &mut body)?;
         self.name_definition(function.position, &mut body)?;
         Ok(vec![GoDeclaration::Function { name, parameters, result, body }])
-    }
-
-    pub(super) fn owned_parameter_snocs<'e>(
-        &mut self,
-        function: &'e Function,
-        position: usize,
-    ) -> Vec<(ownership::Place, Vec<&'e Expression>)> {
-        if !self.writes.in_place() {
-            return vec![];
-        }
-        let parameter = &function.parameters[position];
-        let places = self.carried_places(parameter.monotype);
-        let borrowed = self.borrowed();
-        let snocs = places.into_iter().filter_map(|place| {
-            let carried = ownership::Carried::updating(parameter.id, &place).borrowing(&borrowed);
-            let nodes = ownership::owned_snocs(carried, &function.body)?;
-            (!nodes.is_empty()).then_some((place, nodes))
-        });
-        snocs.collect()
-    }
-
-    pub(super) fn owning_variant_name(&mut self, id: FunctionId, position: usize) -> String {
-        if let Some(name) = self.owning_variants.get(&(id, position)) {
-            return name.clone();
-        }
-        let function_name = self.function_names[id.0 as usize].clone();
-        let name = self.global_name(Spelling::derived("", function_name, "Owning"));
-        self.owning_variants.insert((id, position), name.clone());
-        self.pending_owning_variants.push((id, position));
-        name
     }
 
     fn owned_loop_arrays(

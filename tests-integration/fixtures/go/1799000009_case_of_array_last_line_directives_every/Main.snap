@@ -6,7 +6,6 @@ package main
 
 import (
 	journal "fixture/Journal_ffi"
-	"github.com/i-am-the-slime/iris-go/array"
 	"slices"
 	"strconv"
 )
@@ -41,7 +40,7 @@ func mainCountdown(n int, total int, kept []int) []int {
 //line Main.purs:22:7
 		if n <= 0 {
 //line Main.purs:22:16
-			return array.Snoc(kept, total)
+			return append(kept, total)
 //line Main.purs:22:7
 		}
 //line Main.purs:24:20

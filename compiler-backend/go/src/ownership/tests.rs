@@ -3,6 +3,7 @@
 use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
 
+use super::owned::Ownership;
 use super::places::{DEPTH_LIMIT, Layout, PLACE_LIMIT, Place, Step};
 use super::summaries::{Summaries, Use};
 use crate::emit::hash_maps::HASHED;
@@ -691,4 +692,340 @@ fn constructor_pattern(
     };
     let kind = PatternKind::Constructor { data: data.clone(), constructor, arguments };
     Pattern { kind, monotype }
+}
+
+// Phase B: which places every caller hands unique, and which writes change them in place.
+
+/// `append xs = snoc xs 1`, every caller passing an array it builds there.
+#[test]
+fn a_function_every_caller_hands_a_fresh_array_writes_it_in_place() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let append = world.appender(array);
+    let body = world.call(append, vec![world.literal(array)]);
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(ownership.writes_in_place(snoc_operand(&program, append)));
+}
+
+/// One caller keeps the array it passes, so no caller's array is written: there is one copy of
+/// the function, which copies.
+#[test]
+fn a_function_one_caller_shares_its_array_with_writes_no_callers_array() {
+    let mut world = World::new();
+    let array = world.array();
+    let pair = world.record(&[("appended", array), ("kept", array)]);
+    let main = world.declare("main", vec![], pair);
+    let append = world.appender(array);
+    let fresh = world.call(append, vec![world.literal(array)]);
+    let kept = world.local("kept", array);
+    let shared = world.call(append, vec![kept.expression()]);
+    let fields = vec![("appended".into(), shared), ("kept".into(), kept.expression())];
+    let both = expression(ExpressionKind::Record(fields), pair);
+    let others = world.function("others", vec![kept], pair, both);
+    let calls = world.call(others, vec![world.literal(array)]);
+    let body = world.conditional(
+        calls,
+        expression(
+            ExpressionKind::Record(vec![
+                ("appended".into(), fresh),
+                ("kept".into(), world.literal(array)),
+            ]),
+            pair,
+        ),
+    );
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, append)));
+}
+
+/// `through ys = ys` answers what it is passed, so its result is fresh where that is.
+#[test]
+fn a_result_that_hands_its_parameter_on_is_as_fresh_as_the_parameter() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let append = world.appender(array);
+    let ys = world.local("ys", array);
+    let through = world.function("through", vec![ys.clone()], array, ys.expression());
+    let handed = world.call(through, vec![world.literal(array)]);
+    let body = world.call(append, vec![handed]);
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(ownership.writes_in_place(snoc_operand(&program, append)));
+}
+
+#[test]
+fn a_result_that_hands_on_a_kept_parameter_is_shared() {
+    let mut world = World::new();
+    let array = world.array();
+    let pair = world.record(&[("appended", array), ("kept", array)]);
+    let main = world.declare("main", vec![], pair);
+    let append = world.appender(array);
+    let ys = world.local("ys", array);
+    let through = world.function("through", vec![ys.clone()], array, ys.expression());
+    let kept = world.local("kept", array);
+    let handed = world.call(through, vec![kept.expression()]);
+    let fields = vec![
+        ("appended".into(), world.call(append, vec![handed])),
+        ("kept".into(), kept.expression()),
+    ];
+    let body =
+        binding(kept, world.literal(array), expression(ExpressionKind::Record(fields), pair));
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, append)));
+}
+
+/// `foldl step [] xs` with `step acc x = snoc acc x`: each step gets the only accumulator.
+#[test]
+fn a_fold_whose_seed_is_fresh_hands_its_step_the_accumulator_unique() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let step = world.step(array);
+    let fold = world.fold(step, world.literal(array), array);
+    world.define(main, fold);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(ownership.writes_in_place(snoc_operand(&program, step)));
+    assert!(ownership.bought_seed(seed(&program, main)).is_empty());
+}
+
+/// The seed is read again after the fold, so the fold copies it once before it loops.
+#[test]
+fn a_fold_whose_seed_is_kept_copies_it_once_before_the_loop() {
+    let mut world = World::new();
+    let array = world.array();
+    let pair = world.record(&[("folded", array), ("kept", array)]);
+    let main = world.declare("main", vec![], pair);
+    let step = world.step(array);
+    let kept = world.local("kept", array);
+    let fold = world.fold(step, kept.expression(), array);
+    let fields = vec![("folded".into(), fold), ("kept".into(), kept.expression())];
+    let body =
+        binding(kept, world.literal(array), expression(ExpressionKind::Record(fields), pair));
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(ownership.writes_in_place(snoc_operand(&program, step)));
+    let bought = ownership.bought_seed(seed(&program, main));
+    assert_eq!(bought.len(), 1);
+    assert!(!bought[0].overwritten);
+}
+
+/// A step that does not answer a version of its accumulator owns nothing of it.
+#[test]
+fn a_fold_step_that_answers_something_else_owns_nothing() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let acc = world.local("acc", array);
+    let x = world.local("x", world.int);
+    let appended =
+        world.typed_foreign(&Foreign::Snoc, vec![acc.expression(), x.expression()], array);
+    let constant = world.function("constant", vec![], array, world.literal(array));
+    let other = world.reference(constant, array);
+    let answered = world.conditional(appended, other);
+    let step = world.function("step", vec![acc, x], array, answered);
+    let fold = world.fold(step, world.literal(array), array);
+    world.define(main, fold);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, step)));
+}
+
+/// `go xs n = if … then xs else go (snoc xs n) n`, entered with a fresh array: every iteration
+/// hands on the only version.
+#[test]
+fn a_loop_keeps_what_its_first_call_hands_it_through_every_iteration() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let xs = world.local("xs", array);
+    let go = world.declare("go", vec![xs.clone()], array);
+    let appended = world.typed_foreign(&Foreign::Snoc, vec![xs.expression(), world.key()], array);
+    let again = world.call(go, vec![appended]);
+    let body = world.conditional(xs.expression(), again);
+    world.define(go, body);
+    let entered = world.call(go, vec![world.literal(array)]);
+    world.define(main, entered);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(ownership.writes_in_place(snoc_operand(&program, go)));
+}
+
+/// Two functions that call each other in tail position own a place only together: one that
+/// hands the other a shared version leaves both writing copies.
+#[test]
+fn functions_that_tail_call_each_other_own_a_place_only_together() {
+    for shares in [false, true] {
+        let mut world = World::new();
+        let array = world.array();
+        let main = world.declare("main", vec![], array);
+        let (xs, ys) = (world.local("xs", array), world.local("ys", array));
+        let even = world.declare("even", vec![xs.clone()], array);
+        let odd = world.declare("odd", vec![ys.clone()], array);
+        let appended =
+            world.typed_foreign(&Foreign::Snoc, vec![xs.expression(), world.key()], array);
+        let even_body = world.conditional(appended, world.call(odd, vec![xs.expression()]));
+        world.define(even, even_body);
+        let constant = world.function("constant", vec![], array, world.literal(array));
+        let handed = match shares {
+            true => world.reference(constant, array),
+            false => ys.expression(),
+        };
+        let odd_body = world.conditional(ys.expression(), world.call(even, vec![handed]));
+        world.define(odd, odd_body);
+        let entered = world.call(even, vec![world.literal(array)]);
+        world.define(main, entered);
+        let program = world.program();
+        let ownership = Ownership::analyse(&program, &world.monotypes);
+        assert_eq!(ownership.writes_in_place(snoc_operand(&program, even)), !shares);
+    }
+}
+
+#[test]
+fn a_record_of_more_places_than_a_mask_holds_owns_none_of_them() {
+    let mut world = World::new();
+    let array = world.array();
+    let labels: Vec<String> = (0..=PLACE_LIMIT).map(|index| format!("field{index}")).collect();
+    let fields: Vec<(&str, MonotypeId)> =
+        labels.iter().map(|label| (label.as_str(), array)).collect();
+    let wide = world.record(&fields);
+    let main = world.declare("main", vec![], array);
+    let r = world.local("r", wide);
+    let field = access(r.expression(), "field0", array);
+    let appended = world.typed_foreign(&Foreign::Snoc, vec![field, world.key()], array);
+    let f = world.function("f", vec![r], array, appended);
+    let built = labels.iter().map(|label| (SmolStr::new(label), world.literal(array))).collect();
+    let body = world.call(f, vec![expression(ExpressionKind::Record(built), wide)]);
+    world.define(main, body);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, f)));
+}
+
+impl World {
+    /// `append xs = snoc xs 1`.
+    fn appender(&mut self, array: MonotypeId) -> FunctionId {
+        let xs = self.local("xs", array);
+        let appended = self.typed_foreign(&Foreign::Snoc, vec![xs.expression(), self.key()], array);
+        self.function("append", vec![xs], array, appended)
+    }
+
+    /// `step acc x = snoc acc x`.
+    fn step(&mut self, array: MonotypeId) -> FunctionId {
+        let acc = self.local("acc", array);
+        let x = self.local("x", self.int);
+        let appended =
+            self.typed_foreign(&Foreign::Snoc, vec![acc.expression(), x.expression()], array);
+        self.function("step", vec![acc, x], array, appended)
+    }
+
+    /// `foldl step seed [1]`.
+    fn fold(&self, step: FunctionId, seed: Expression, array: MonotypeId) -> Expression {
+        let step = self.reference(step, MonotypeId::for_tests());
+        let elements = expression(ExpressionKind::Array(vec![self.key()]), array);
+        self.typed_foreign(&foreign::ARRAY_FOLD, vec![step, seed, elements], array)
+    }
+
+    fn literal(&self, array: MonotypeId) -> Expression {
+        expression(ExpressionKind::Array(vec![self.key()]), array)
+    }
+
+    fn reference(&self, function: FunctionId, monotype: MonotypeId) -> Expression {
+        expression(ExpressionKind::Function(function), monotype)
+    }
+
+    fn typed_foreign(
+        &self,
+        foreign: &'static Foreign,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
+        expression(ExpressionKind::Foreign { foreign, arguments }, monotype)
+    }
+}
+
+/// The array the first `snoc` in a function's body appends to.
+fn snoc_operand(program: &Program, function: FunctionId) -> &Expression {
+    let mut found = None;
+    find(
+        &program.function(function).body,
+        &mut |expression| match &expression.kind {
+            ExpressionKind::Foreign { foreign: Foreign::Snoc, arguments } => Some(&arguments[0]),
+            _ => None,
+        },
+        &mut found,
+    );
+    found.expect("invariant violated: the function appends")
+}
+
+/// The seed of the first fold in a function's body.
+fn seed(program: &Program, function: FunctionId) -> &Expression {
+    let mut found = None;
+    find(
+        &program.function(function).body,
+        &mut |expression| match &expression.kind {
+            ExpressionKind::Foreign { foreign, arguments }
+                if foreign.calls(foreign::ARRAY_FOLD) =>
+            {
+                Some(&arguments[1])
+            }
+            _ => None,
+        },
+        &mut found,
+    );
+    found.expect("invariant violated: the function folds")
+}
+
+fn find<'e>(
+    expression: &'e Expression,
+    wanted: &mut impl FnMut(&'e Expression) -> Option<&'e Expression>,
+    found: &mut Option<&'e Expression>,
+) {
+    if found.is_some() {
+        return;
+    }
+    if let Some(hit) = wanted(expression) {
+        *found = Some(hit);
+        return;
+    }
+    crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
+        find(child, wanted, found)
+    });
+}
+
+/// `foldl (step table) seed xs` hands `table` to every step: it is no version of its own.
+#[test]
+fn a_fold_step_owns_none_of_the_first_arguments_it_is_applied_to() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let table = world.local("table", array);
+    let acc = world.local("acc", array);
+    let x = world.local("x", world.int);
+    let written =
+        world.typed_foreign(&Foreign::Snoc, vec![table.expression(), x.expression()], array);
+    let step = world.function("step", vec![table, acc, x], array, written);
+    let function = Box::new(world.reference(step, MonotypeId::for_tests()));
+    let applied = vec![world.literal(array)];
+    let partial =
+        expression(ExpressionKind::Apply { function, arguments: applied }, MonotypeId::for_tests());
+    let elements = expression(ExpressionKind::Array(vec![world.key(), world.key()]), array);
+    let fold = world.typed_foreign(
+        &foreign::ARRAY_FOLD,
+        vec![partial, world.literal(array), elements],
+        array,
+    );
+    world.define(main, fold);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, step)));
 }

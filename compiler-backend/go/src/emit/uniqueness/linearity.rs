@@ -580,12 +580,16 @@ impl<'f> Counter<'f> {
                 for update in updates {
                     update_values(update, &mut values);
                 }
-                let mut paths =
-                    if replaced { Paths::empty() } else { Paths::event(Event::Consume) };
+                let kept = if replaced { Paths::empty() } else { Paths::event(Event::Consume) };
+                let mut computed = Paths::empty();
                 for value in values {
-                    paths = paths.unordered(self.count(shapes, value));
+                    computed = computed.unordered(self.count(shapes, value));
                 }
-                paths
+                // Go computes the new fields before the updated record takes the field on.
+                match shapes.passes_locals_last() {
+                    true => computed.then(kept),
+                    false => kept.unordered(computed),
+                }
             }
             ExpressionKind::Case { scrutinees, .. }
                 if scrutinees.iter().any(|scrutinee| self.depth(scrutinee).is_some()) =>

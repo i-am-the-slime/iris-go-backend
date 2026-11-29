@@ -607,7 +607,7 @@ func audit(audit internal.Audit, entry Entry) internal.Audit {
 		if result < entry.Field1 {
 			updated := current
 			updated.Refused = current.Refused + 1
-			return internal.Audit{Current: updated, Refusals: arraypkg.Snoc(refusals, current.Balances)}
+			return internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
 		}
 	}
 	if entry.Tag == EntryMove {
@@ -622,7 +622,7 @@ func audit(audit internal.Audit, entry Entry) internal.Audit {
 		if result < entry.Move2 {
 			updated := current
 			updated.Refused = current.Refused + 1
-			return internal.Audit{Current: updated, Refusals: arraypkg.Snoc(refusals, current.Balances)}
+			return internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
 		}
 	}
 	if entry.Tag == EntryPay {

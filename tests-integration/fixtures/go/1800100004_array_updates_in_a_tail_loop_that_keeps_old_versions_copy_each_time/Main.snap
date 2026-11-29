@@ -43,7 +43,6 @@ package main
 
 import (
 	"fixture/Data/Show"
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"slices"
 	"strings"
@@ -60,7 +59,7 @@ func versions(position int, values []int, history [][]int) [][]int {
 	history = slices.Clip(history)
 	for {
 		if position >= len(values) {
-			return array.Snoc(history, values)
+			return append(history, values)
 		}
 		var result []int
 		updated := slices.Clone(values)

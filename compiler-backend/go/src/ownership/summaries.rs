@@ -182,6 +182,9 @@ struct Analysis<'p> {
     monotypes: &'p Monotypes,
     operations: &'p FxHashMap<FunctionId, MapOperation>,
     parameters: Vec<Vec<Parameter>>,
+    /// The bodies seen through the lets that name a field of a local ([`see_through_paths`]),
+    /// when they are analysed so.
+    seen_through: Option<Vec<Expression>>,
 }
 
 impl<'p> Analysis<'p> {
@@ -209,7 +212,7 @@ impl<'p> Analysis<'p> {
                 }
             }
         }
-        Analysis { program, monotypes, operations, parameters }
+        Analysis { program, monotypes, operations, parameters, seen_through: None }
     }
 
     /// Every component's members analysed until their summaries stop rising, callees first.
@@ -252,7 +255,11 @@ impl<'p> Analysis<'p> {
             let Parameter::Places(places) = &self.parameters[id.0 as usize][position] else {
                 continue;
             };
-            let found = self.parameter_uses(function, parameter.id, places);
+            let body = match &self.seen_through {
+                Some(bodies) => &bodies[id.0 as usize],
+                None => &function.body,
+            };
+            let found = self.parameter_uses(body, parameter.id, places);
             let Parameter::Places(places) = &mut self.parameters[id.0 as usize][position] else {
                 unreachable!("invariant violated: a parameter's places went away")
             };
@@ -271,15 +278,20 @@ impl<'p> Analysis<'p> {
     /// and every local a pattern binds of it.
     fn parameter_uses(
         &self,
-        function: &Function,
+        body: &Expression,
         parameter: LocalId,
         places: &[(Place, Use)],
     ) -> Vec<Use> {
-        let scope = Scope::Expression(&function.body);
+        let scope = Scope::Expression(body);
         let labelled: Option<Vec<Vec<SmolStr>>> =
             places.iter().map(|(place, _)| place.labels()).collect();
         let Some(labelled) = labelled else {
-            let relatives = pattern_aliases(self.monotypes, &function.body, parameter);
+            if self.seen_through.is_some()
+                && let Some(uses) = self.destructured_uses(body, parameter, places)
+            {
+                return uses;
+            }
+            let relatives = pattern_aliases(self.monotypes, body, parameter);
             let mut shapes = self.shapes(parameter, None);
             let used = Use::of(uniqueness::usage(&mut shapes, parameter, None, &relatives, scope));
             return vec![used; places.len()];
@@ -576,6 +588,16 @@ fn foreign_use(foreign: &Foreign, arguments: &[Expression], position: usize) -> 
         },
         Foreign::Operator(_) | Foreign::MaybeIndex => Use::Borrowed,
         Foreign::Identity | Foreign::UnsafeCoerce => Use::Linear,
+        // A fold hands its seed to the step, and on to its result; an unfold its state.
+        Foreign::Call { boundary, .. }
+            if matches!(
+                boundary.iteration,
+                Some(foreign::Iteration::FoldLeft | foreign::Iteration::FoldRight)
+            ) && position == 1 =>
+        {
+            Use::Linear
+        }
+        Foreign::Unfoldr if position == 5 => Use::Linear,
         Foreign::Snoc if position == 0 => Use::Linear,
         Foreign::ArrayUpdated | Foreign::ArrayInserted if position == 2 => Use::Linear,
         Foreign::ArrayDeleted if position == 1 => Use::Linear,
@@ -622,4 +644,227 @@ pub(crate) fn borrows_every_argument(foreign: &Foreign) -> bool {
         || foreign.calls(foreign::OBJECT_SIZE)
         || foreign.calls(foreign::OBJECT_INDEX)
         || foreign::borrows_hash_map(foreign)
+}
+
+/// What every function of one program does with its parameters, with the view of calls they
+/// were found with: phase A for the analysis that follows values from caller to callee.
+pub(crate) struct Uses<'p> {
+    analysis: Analysis<'p>,
+}
+
+impl<'p> Uses<'p> {
+    pub(crate) fn analyse(
+        program: &'p Program,
+        monotypes: &'p Monotypes,
+        operations: &'p FxHashMap<FunctionId, MapOperation>,
+    ) -> Uses<'p> {
+        let mut analysis = Analysis::new(program, monotypes, operations);
+        let bodies = program.functions.iter().map(|function| see_through_paths(&function.body));
+        analysis.seen_through = Some(bodies.collect());
+        Uses { analysis: analysis.settle() }
+    }
+
+    /// What `function` does with the place of its parameter at `position`.
+    pub(crate) fn parameter_use(
+        &self,
+        function: FunctionId,
+        position: usize,
+        place: &Place,
+    ) -> Use {
+        let parameters = &self.analysis.parameters[function.0 as usize];
+        parameters.get(position).map_or(Use::Shared, |parameter| parameter.use_of(place))
+    }
+
+    /// How `scope` uses the place of a local bound in it: a place only records lead to is
+    /// followed on its own, any other as the local whole.
+    pub(crate) fn local_use(&self, local: LocalId, place: &Place, scope: &Expression) -> Use {
+        let seen = see_through_paths(scope);
+        let scope = &seen;
+        let scope_of = Scope::Expression(scope);
+        let Some(labels) = place.labels() else {
+            let relatives = pattern_aliases(self.analysis.monotypes, scope, local);
+            let mut shapes = self.analysis.shapes(local, None);
+            return Use::of(uniqueness::usage(&mut shapes, local, None, &relatives, scope_of));
+        };
+        let mut shapes = self.analysis.shapes(local, Some(labels.clone()));
+        let usage = match labels.is_empty() {
+            true => {
+                let relatives = uniqueness::relatives(&mut shapes, local, &[], scope_of);
+                uniqueness::usage(&mut shapes, local, None, &relatives, scope_of)
+            }
+            false => {
+                let none = FxHashSet::default();
+                uniqueness::usage(&mut shapes, local, Some(&labels), &none, scope_of)
+            }
+        };
+        Use::of(usage)
+    }
+}
+
+/// The expression with every let that names a field of a local, or a local, `elements =
+/// machine.locals`, dropped and its uses reading the field itself: a read of the name is a read
+/// of the field where the name is read, not where it is bound, so a peek through the name
+/// before the record is passed on is a peek.
+fn see_through_paths(expression: &Expression) -> Expression {
+    let mut seen = expression.clone();
+    substitute_paths(&mut seen, &mut FxHashMap::default());
+    seen
+}
+
+fn substitute_paths(expression: &mut Expression, paths: &mut FxHashMap<LocalId, Expression>) {
+    match &mut expression.kind {
+        ExpressionKind::Local(id) => {
+            if let Some(path) = paths.get(id) {
+                *expression = path.clone();
+            }
+        }
+        ExpressionKind::Let { bindings, body } => {
+            let mut kept = vec![];
+            for mut binding in std::mem::take(bindings) {
+                substitute_paths(&mut binding.value, paths);
+                match is_path(&binding.value) {
+                    true => {
+                        paths.insert(binding.local.id, binding.value);
+                    }
+                    false => kept.push(binding),
+                }
+            }
+            substitute_paths(body, paths);
+            match kept.is_empty() {
+                true => {
+                    let placeholder = Expression::new(ExpressionKind::Unit, body.monotype);
+                    *expression = std::mem::replace(body.as_mut(), placeholder);
+                }
+                false => *bindings = kept,
+            }
+        }
+        _ => crate::monomorphic::traversal::for_each_child_mut(expression, &mut |child| {
+            substitute_paths(child, paths)
+        }),
+    }
+}
+
+fn is_path(expression: &Expression) -> bool {
+    match &expression.kind {
+        ExpressionKind::Local(_) => true,
+        ExpressionKind::Access { record, .. } => is_path(record),
+        _ => false,
+    }
+}
+
+impl Analysis<'_> {
+    /// What the body does with each place of a product parameter that it only takes apart, in
+    /// one `case` whose alternatives bind its places: each place is used as the locals bound to
+    /// it are, which no two alternatives both run. None when the parameter is used otherwise.
+    fn destructured_uses(
+        &self,
+        body: &Expression,
+        parameter: LocalId,
+        places: &[(Place, Use)],
+    ) -> Option<Vec<Use>> {
+        let mut cases = vec![];
+        let mut mentions = 0;
+        destructurings(body, parameter, &mut cases, &mut mentions);
+        let [(case, position)] = cases.as_slice() else { return None };
+        if mentions != 1 {
+            return None;
+        }
+        let ExpressionKind::Case { alternatives, .. } = &case.kind else { return None };
+        let mut bound: Vec<(LocalId, Vec<Step>)> = vec![];
+        for alternative in alternatives {
+            if !product_aliases(
+                self.monotypes,
+                &alternative.patterns[*position],
+                &mut vec![],
+                &mut bound,
+            ) {
+                return None;
+            }
+        }
+        let uses = places.iter().map(|(place, _)| {
+            let mut used = Use::Unused;
+            for (alias, steps) in &bound {
+                if !place.0.starts_with(steps) {
+                    continue;
+                }
+                let rest = Place(place.0[steps.len()..].to_vec());
+                let Some(labels) = rest.labels() else { return Use::Shared };
+                let mut shapes = self.shapes(*alias, Some(labels.clone()));
+                let scope = Scope::Expression(case);
+                let usage = match labels.is_empty() {
+                    true => {
+                        let relatives = uniqueness::relatives(&mut shapes, *alias, &[], scope);
+                        uniqueness::usage(&mut shapes, *alias, None, &relatives, scope)
+                    }
+                    false => {
+                        let none = FxHashSet::default();
+                        uniqueness::usage(&mut shapes, *alias, Some(&labels), &none, scope)
+                    }
+                };
+                used = used.max(Use::of(usage));
+            }
+            used
+        });
+        Some(uses.collect())
+    }
+}
+
+/// The locals a pattern binds of a product's places, with the steps to each; false for a
+/// pattern that tests more than the product's own constructor.
+fn product_aliases(
+    monotypes: &Monotypes,
+    pattern: &crate::monomorphic::Pattern,
+    steps: &mut Vec<Step>,
+    bound: &mut Vec<(LocalId, Vec<Step>)>,
+) -> bool {
+    use crate::monomorphic::PatternKind;
+    match &pattern.kind {
+        PatternKind::Wildcard => true,
+        PatternKind::Variable(local) => {
+            bound.push((local.id, steps.clone()));
+            true
+        }
+        PatternKind::Record(fields) => fields.iter().all(|(label, field)| {
+            steps.push(Step::Field(label.clone()));
+            let taken = product_aliases(monotypes, field, steps, bound);
+            steps.pop();
+            taken
+        }),
+        PatternKind::Constructor { data, constructor, arguments } => {
+            if monotypes.known_constructors(data).is_none_or(|all| all.len() != 1) {
+                return false;
+            }
+            arguments.iter().enumerate().all(|(field, argument)| {
+                steps.push(Step::Constructor { constructor: *constructor, field });
+                let taken = product_aliases(monotypes, argument, steps, bound);
+                steps.pop();
+                taken
+            })
+        }
+        _ => false,
+    }
+}
+
+/// The `case`s that take the parameter apart, with its position among their scrutinees, and how
+/// often the body mentions it.
+fn destructurings<'e>(
+    expression: &'e Expression,
+    parameter: LocalId,
+    cases: &mut Vec<(&'e Expression, usize)>,
+    mentions: &mut usize,
+) {
+    match &expression.kind {
+        ExpressionKind::Local(id) if *id == parameter => *mentions += 1,
+        ExpressionKind::Case { scrutinees, .. } => {
+            for (position, scrutinee) in scrutinees.iter().enumerate() {
+                if matches!(scrutinee.kind, ExpressionKind::Local(id) if id == parameter) {
+                    cases.push((expression, position));
+                }
+            }
+        }
+        _ => {}
+    }
+    crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
+        destructurings(child, parameter, cases, mentions)
+    });
 }

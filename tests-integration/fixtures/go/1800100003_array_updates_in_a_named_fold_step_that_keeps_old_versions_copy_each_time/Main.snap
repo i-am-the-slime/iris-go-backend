@@ -58,9 +58,8 @@ var main_ = initializeMain_()
 func initializeMain_() []string {
 	shared := []int{0, 0, 0, 0}
 	accumulator := tuple.Tuple{First: shared, Second: [][]int{}}
-	accumulator.Second = slices.Clip(accumulator.Second)
 	for element := 0; element < 3; element++ {
-		accumulator = rememberedOwning(accumulator, element)
+		accumulator = remembered(accumulator, element)
 	}
 	text := []byte("(Tuple ")
 	text = show.AppendShowArrayInt(text, accumulator.First)
@@ -70,7 +69,7 @@ func initializeMain_() []string {
 	return []string{string(text), show.ArrayInt(shared)}
 }
 
-func rememberedOwning(tuple2 tuple.Tuple, position int) tuple.Tuple {
+func remembered(tuple2 tuple.Tuple, position int) tuple.Tuple {
 	current := tuple2.First
 	var result []int
 	if position < len(current) {

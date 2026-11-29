@@ -5,7 +5,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 package main
 
 import (
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
@@ -90,7 +89,7 @@ func mainGoReusing(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
 	next := insertedReusing(remaining, tree)
 	var result []*Tree
 	if remaining%3 == 0 {
-		result = array.Snoc(checkpoints, next)
+		result = append(checkpoints, next)
 	} else {
 		result = checkpoints
 	}

@@ -38,15 +38,15 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	shared := []int{0, 0, 0, 0, 0}
-	accumulator := shared2.Board{Cells: shared, Moves: 0}
-	accumulator.Cells = slices.Clone(accumulator.Cells)
+	owned := shared2.Board{Cells: shared, Moves: 0}
+	owned.Cells = slices.Clone(owned.Cells)
 	for element := 1; element < 4; element++ {
-		accumulator = markedOwning(accumulator, element)
+		owned = marked(owned, element)
 	}
-	return []string{show.ArrayInt(accumulator.Cells), strconv.Itoa(accumulator.Moves), show.ArrayInt(shared)}
+	return []string{show.ArrayInt(owned.Cells), strconv.Itoa(owned.Moves), show.ArrayInt(shared)}
 }
 
-func markedOwning(board shared2.Board, position int) shared2.Board {
+func marked(board shared2.Board, position int) shared2.Board {
 	elements := board.Cells
 	var result []int
 	if position < len(elements) {

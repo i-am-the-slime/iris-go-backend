@@ -18,14 +18,14 @@ pub(crate) const DEPTH_LIMIT: usize = 3;
 pub(crate) const PLACE_LIMIT: usize = 64;
 
 /// One field on the way to a container.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) enum Step {
     Field(SmolStr),
     Constructor { constructor: usize, field: usize },
 }
 
 /// The fields that lead from a value to one of its containers; none for the value itself.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct Place(pub(crate) Vec<Step>);
 
 impl Place {

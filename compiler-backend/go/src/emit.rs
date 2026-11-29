@@ -217,6 +217,7 @@ where
             referenced: Default::default(),
             writes: crate::ownership::Writes::InPlace,
             summaries: crate::ownership::Summaries::default(),
+            ownership: crate::ownership::Ownership::default(),
             owned_snocs: FxHashSet::default(),
             owned_updates: FxHashMap::default(),
             copied_flags: FxHashSet::default(),
@@ -224,8 +225,6 @@ where
             vector_kernels: vector::Kernels::default(),
             byte_buffers: FxHashMap::default(),
             entry_loops: vec![],
-            owning_variants: FxHashMap::default(),
-            pending_owning_variants: vec![],
             writers: FxHashMap::default(),
             pending_writers: vec![],
             joining_calls: vec![],
@@ -416,6 +415,8 @@ struct Emitter<'p, 'm, 'q, Q> {
     writes: crate::ownership::Writes,
     /// What each function does with what it is passed, from before the maps were chosen.
     summaries: crate::ownership::Summaries,
+    /// The writes that change their operands in place because every caller passes them unique.
+    ownership: crate::ownership::Ownership,
     owned_snocs: FxHashSet<*const Expression>,
     owned_updates: FxHashMap<*const Expression, foreign_values::Updated>,
     copied_flags: FxHashSet<String>,
@@ -427,8 +428,6 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// the buffer's name; the parameter itself reads `string(buffer)`.
     byte_buffers: FxHashMap<LocalId, String>,
     entry_loops: Vec<fusion::EntryLoop>,
-    owning_variants: FxHashMap<(FunctionId, usize), String>,
-    pending_owning_variants: Vec<(FunctionId, usize)>,
     writers: FxHashMap<FunctionId, String>,
     pending_writers: Vec<FunctionId>,
     joining_calls: Vec<FunctionId>,
@@ -768,6 +767,9 @@ where
         sink: Sink,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<()> {
+        if !self.ownership.bought_seed(expression).is_empty() {
+            return self.deliver_expression(expression, sink, out);
+        }
         if let Sink::Write(buffer) = &sink
             && self.write_text(expression, buffer, out)?
         {
@@ -1520,6 +1522,7 @@ where
         self.enclosing_position = enclosing_position;
         self.spans.leave(enclosing);
         let value = value?;
+        let value = self.bought_value(expression, value, out);
         if let Some(line) = line {
             self.spans.record(&value, line);
         }

@@ -42,15 +42,10 @@ func main() {
 func overwriteEach(values []int, positions []int) []int {
 	accumulator := values
 	accumulator = slices.Clip(accumulator)
-	copied := false
 	for _, position := range positions {
 		if uint(position) < uint(len(accumulator)) {
 			value := position * 3
 			updated := accumulator
-			if !copied {
-				updated = slices.Clone(updated)
-				copied = true
-			}
 			updated[position] = value
 			accumulator = updated
 		}

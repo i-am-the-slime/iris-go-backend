@@ -1,6 +1,5 @@
 use super::buffers::{to_bytes, to_string};
 use super::conditions::negated;
-use super::foreign_values::updated_arrays;
 use super::fusion::{Demand, Need, Order, Pipeline};
 use super::ownership::{Carried, Place, appends_every_step, owned_snocs};
 use super::recycling::Recycled;
@@ -217,7 +216,6 @@ where
         } else {
             out.push(self.define(accumulator.clone(), initial, monotype)?);
         }
-        let callback = self.owning_callback(callback, accumulator_position, &accumulator, out);
         let owned = self.owned_arrays(&callback, accumulator_position, monotype);
         let mut grown_count = None;
         for (place, _) in &owned {
@@ -328,34 +326,6 @@ where
         Ok(self.close(opened.body))
     }
 
-    fn owning_callback<'e>(
-        &mut self,
-        callback: Callback<'e>,
-        accumulator_position: usize,
-        accumulator: &str,
-        out: &mut Vec<GoStatement>,
-    ) -> Callback<'e> {
-        let Callback::Direct { callee, leading, .. } = &callback else { return callback };
-        let position = leading.len() + accumulator_position;
-        let owned = self.owned_parameter_snocs(self.program.function(*callee), position);
-        if owned.is_empty() {
-            return callback;
-        }
-        let function = self.program.function(*callee);
-        let monotype = function.parameters[position].monotype;
-        let updated = updated_arrays(&function.body);
-        for (place, nodes) in &owned {
-            let writes = nodes.iter().any(|node| updated.contains(&std::ptr::from_ref(*node)));
-            match writes {
-                true => out.push(self.copy(accumulator, place)),
-                false => out.push(self.clip(accumulator, place, monotype)),
-            }
-        }
-        let Callback::Direct { callee, leading, .. } = callback else { unreachable!() };
-        let function = identifier_expression(&self.owning_variant_name(callee, position));
-        Callback::Direct { function, callee, leading }
-    }
-
     fn owned_arrays<'e>(
         &mut self,
         callback: &Callback<'e>,
@@ -420,6 +390,58 @@ where
             }
             _ => vec![],
         }
+    }
+
+    /// A seed of a fold or an unfold that ownership buys, held in a variable of its own whose
+    /// bought places are copied: the loop then owns them.
+    pub(super) fn bought_value(
+        &mut self,
+        seed: &Expression,
+        value: GoExpression,
+        out: &mut Vec<GoStatement>,
+    ) -> GoExpression {
+        let purchases = self.ownership.bought_seed(seed).to_vec();
+        if purchases.is_empty() {
+            return value;
+        }
+        let name = self.temporary("owned");
+        out.push(GoStatement::Define { names: vec![name.clone()], values: vec![value] });
+        let copies = self.purchased(&name, seed.monotype, &purchases);
+        out.extend(copies);
+        identifier_expression(&name)
+    }
+
+    /// The copies of the places of `name`, a value of `monotype`, that make them its own: an
+    /// array whose elements a write overwrites is cloned, any other container lent, so that its
+    /// first write copies it.
+    pub(super) fn purchased(
+        &mut self,
+        name: &str,
+        monotype: MonotypeId,
+        purchases: &[crate::ownership::Purchase],
+    ) -> Vec<GoStatement> {
+        let places = self.carried_places(monotype);
+        let mut copies = vec![];
+        for purchase in purchases {
+            let place = places.iter().find(|place| match (place, purchase.place.0.as_slice()) {
+                (Place::Whole, []) => true,
+                (Place::Field(label, _), [crate::ownership::Step::Field(bought)]) => {
+                    label == bought
+                }
+                _ => false,
+            });
+            let Some(place) = place.cloned() else {
+                unreachable!("invariant violated: ownership bought a place the loop cannot copy")
+            };
+            let carried = self.carried_monotype(monotype, &place);
+            let array = carried
+                .is_some_and(|carried| matches!(self.monotypes.get(carried), Monotype::Array(_)));
+            copies.push(match purchase.overwritten && array {
+                true => self.copy(name, &place),
+                false => self.clip(name, &place, monotype),
+            });
+        }
+        copies
     }
 
     fn copy(&mut self, accumulator: &str, place: &Place) -> GoStatement {

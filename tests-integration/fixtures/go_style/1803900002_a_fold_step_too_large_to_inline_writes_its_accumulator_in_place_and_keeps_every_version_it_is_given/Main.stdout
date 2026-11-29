@@ -1,0 +1,16 @@
+[12,15,8,3]
+["even=20","odd=18"]
+[(Tuple "small" 20),(Tuple "middle" 56)]
+11
+[24,28,18,29]
+["even=42","odd=57"]
+[(Tuple "small" 20),(Tuple "middle" 76),(Tuple "large" 102)]
+18
+[12,15,10,6]
+["even=22","odd=21"]
+[(Tuple "small" 30),(Tuple "middle" 56)]
+13
+[0,0,0,0]
+[]
+[]
+0

@@ -283,7 +283,11 @@ where
             None => None,
         };
         let elements = self.value(array, out)?;
-        let Some(owned) = self.owned_updates.get(&std::ptr::from_ref(array)).cloned() else {
+        let owned = match self.ownership.writes_in_place(array) {
+            true => Some(Updated::Exclusive),
+            false => self.owned_updates.get(&std::ptr::from_ref(array)).cloned(),
+        };
+        let Some(owned) = owned else {
             let elements = self.hoist(elements, "elements", out);
             let before = slice_of(&elements, None, Some(index.clone()));
             let after = match value {
@@ -394,13 +398,6 @@ where
             flags.push(flag);
         }
         flags
-    }
-
-    pub(super) fn own_exclusive_updates(&mut self, body: &Expression, owned: &[*const Expression]) {
-        let written = updated_arrays(body);
-        for node in owned.iter().filter(|node| written.contains(*node)) {
-            self.owned_updates.insert(*node, Updated::Exclusive);
-        }
     }
 
     pub(super) fn release_updates(
@@ -519,6 +516,9 @@ where
             if let Monotype::FixedArray(..) = self.monotypes.get(arguments[2].monotype) {
                 return Ok(self.updated_in_place(elements, index, value, Updated::Exclusive, out));
             }
+            if self.ownership.writes_in_place(&arguments[2]) {
+                return Ok(self.updated_in_place(elements, index, value, Updated::Exclusive, out));
+            }
             if let Some(updated) = self.owned_updates.get(&std::ptr::from_ref(&arguments[2])) {
                 let updated = updated.clone();
                 return Ok(self.updated_in_place(elements, index, value, updated, out));
@@ -552,12 +552,12 @@ where
             return self.append_to_buffer(arguments, out);
         }
         if let Some((position, owned)) = crate::foreign::owned_hash_map_write(foreign)
-            && self.owned_snocs.contains(&std::ptr::from_ref(&arguments[position]))
+            && self.owns_operand(&arguments[position])
         {
             return self.foreign_value(owned, arguments, monotype, out);
         }
         if foreign.calls(crate::foreign::ARRAY_APPEND)
-            && self.owned_snocs.contains(&std::ptr::from_ref(&arguments[0]))
+            && self.owns_operand(&arguments[0])
             && let ExpressionKind::Array(elements) = &arguments[1].kind
         {
             let mut values = vec![self.value(&arguments[0], out)?];
@@ -568,7 +568,7 @@ where
             return Ok(builtin_call(GoBuiltin::Append, values));
         }
         if let Some(position) = super::ownership::object_write_position(foreign)
-            && self.owned_snocs.contains(&std::ptr::from_ref(&arguments[position]))
+            && self.owns_operand(&arguments[position])
         {
             let name = if position == 2 { "InsertOwned" } else { "RemoveOwned" };
             let mut values = vec![];
@@ -601,7 +601,7 @@ where
             let array = self.value(&arguments[0], out)?;
             let element = self.value(&arguments[1], out)?;
             let element = self.typed_constant(element, arguments[1].monotype)?;
-            if self.owned_snocs.contains(&std::ptr::from_ref(&arguments[0])) {
+            if self.owns_operand(&arguments[0]) {
                 return Ok(builtin_call(GoBuiltin::Append, vec![array, element]));
             }
             let snoc = self.go_function(GoFunction { package: GoPackage::Array, name: "Snoc" });

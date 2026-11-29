@@ -1,0 +1,75 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Show/show.go
+package show
+
+import "strconv"
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Show"
+	"github.com/i-am-the-slime/iris-go/console"
+	"slices"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	accumulator := []int{0, 0, 0}
+	for element := 1; element < 11; element++ {
+		accumulator = counted(accumulator, element)
+	}
+	owned := accumulator
+	owned = slices.Clone(owned)
+	for element := 11; element < 21; element++ {
+		owned = counted(owned, element)
+	}
+	return []string{show.ArrayInt(accumulator), show.ArrayInt(owned), show.ArrayInt([]int{0, 0, 0})}
+}
+
+func counted(counts []int, n int) []int {
+	if n%5 == 0 {
+		return counts
+	}
+	if n%3 == 0 {
+		if len(counts) > 0 {
+			value := counts[0] + n
+			updated := counts
+			updated[0] = value
+			return updated
+		}
+		return counts
+	}
+	i := n%2 + 1
+	if i < len(counts) {
+		value := counts[i] + n
+		updated := counts
+		updated[i] = value
+		return updated
+	}
+	return counts
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}

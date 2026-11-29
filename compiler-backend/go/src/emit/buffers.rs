@@ -38,6 +38,13 @@ where
     }
 
     /// Whether a call only peeks at one of its arguments, as a function that borrows it does.
+    /// Whether a write changes its operand, an array, object or hash map, in place: the loop or fold
+    /// being emitted owns it, or every caller of the function passes it unique.
+    pub(super) fn owns_operand(&self, operand: &Expression) -> bool {
+        self.owned_snocs.contains(&std::ptr::from_ref(operand))
+            || self.ownership.writes_in_place(operand)
+    }
+
     pub(super) fn borrowed(&self) -> impl Fn(&Expression, &Expression) -> bool + use<'_, Q> {
         let program = self.program;
         let summaries = &self.summaries;

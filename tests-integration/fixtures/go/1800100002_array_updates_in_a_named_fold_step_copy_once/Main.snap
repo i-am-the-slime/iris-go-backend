@@ -28,7 +28,6 @@ package main
 import (
 	"fixture/Data/Show"
 	"github.com/i-am-the-slime/iris-go/console"
-	"slices"
 	"strings"
 )
 
@@ -36,14 +35,13 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	accumulator := []int{0, 0, 0, 0, 0, 0}
-	accumulator = slices.Clone(accumulator)
 	for element := 0; element < 5; element++ {
-		accumulator = overwriteOwning(accumulator, element)
+		accumulator = overwrite(accumulator, element)
 	}
 	return []string{show.ArrayInt(accumulator), show.ArrayInt([]int{0, 3, 0, 0, 0, 0}), show.ArrayInt([]int{0, 0, 0, 0, 0, 0})}
 }
 
-func overwriteOwning(current []int, position int) []int {
+func overwrite(current []int, position int) []int {
 	if position < len(current) {
 		value := position * 3
 		updated := current

@@ -71,7 +71,7 @@ func describe(count int) string {
 }
 
 func lengths(n int) string {
-	strconv := array.Snoc(array.Range(1, n), 9)
+	strconv := append(array.Range(1, n), 9)
 	text := strconvpkg.AppendInt(nil, int64(len(strconv)), 10)
 	text = show.AppendShowArrayInt(text, strconv)
 	return string(text)

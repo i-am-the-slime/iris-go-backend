@@ -1,0 +1,82 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Show/show.go
+package show
+
+import "strconv"
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Show"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/console"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	return []string{show.ArrayInt(mainGo(shared.Machine{Counter: 0, Slots: []int{0, 0, 0, 0}}).Slots)}
+}
+
+func mainGo(machine shared.Machine) shared.Machine {
+	for {
+		if machine.Counter >= 10 {
+			return machine
+		}
+		updated := machine
+		updated.Counter = machine.Counter + 1
+		elements := updated.Slots
+		index := updated.Counter & 3
+		var result shared.Machine
+		if index < len(elements) {
+			updated2 := updated
+			index2 := updated.Counter & 3
+			var result2 []int
+			if index2 < len(elements) {
+				value := elements[index] + updated.Counter
+				updated3 := elements
+				updated3[index2] = value
+				result2 = updated3
+			} else {
+				result2 = elements
+			}
+			updated2.Slots = result2
+			result = updated2
+		} else {
+			result = updated
+		}
+		machine = result
+	}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+type Machine struct {
+	Slots   []int
+	Counter int
+}

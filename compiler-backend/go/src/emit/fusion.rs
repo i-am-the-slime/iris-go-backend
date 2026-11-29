@@ -1223,7 +1223,7 @@ where
         if foreign.calls(ARRAY_APPEND)
             && let [prefix, rest] = arguments.as_slice()
             && let ExpressionKind::Array(elements) = &prefix.kind
-            && !self.owned_snocs.contains(&std::ptr::from_ref(prefix))
+            && !self.owns_operand(prefix)
             && self.is_fusible(rest, Demand::FORWARD)
         {
             let mut values = vec![];

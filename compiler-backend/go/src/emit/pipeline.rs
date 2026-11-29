@@ -139,6 +139,9 @@ where
 {
     fn prepare(&mut self) -> GoResult<()> {
         self.typed_slots = self.find_typed_slots(self.program)?;
+        if self.writes.in_place() {
+            self.ownership = crate::ownership::Ownership::analyse(self.program, self.monotypes);
+        }
         self.vector_kernels = vector::Kernels::new(self.program);
         self.assign_function_names();
         let groups = groups::tail_call_groups(self.program, self.monotypes, &self.lazy_constants);
