@@ -274,6 +274,54 @@ pub(super) fn column_outcomes(
     Some(outcomes)
 }
 
+/// What each alternative does with a value the code spells out, as far as distributing a case into
+/// a choice of such values goes: a pattern that takes apart a construction it meets, binding its
+/// fields deeper down too, matches, as the case of each copy splits the construction into its
+/// fields ([`Simplifier::split_known_constructions`]) where [`column_outcomes`] does not settle it.
+pub(super) fn planned_outcomes(
+    scrutinee: &Expression,
+    alternatives: &[Alternative],
+    column: usize,
+) -> Option<Vec<ColumnOutcome>> {
+    if let Some(outcomes) = column_outcomes(scrutinee, alternatives, column) {
+        return Some(outcomes);
+    }
+    let outcomes = alternatives.iter().map(|alternative| {
+        match taken_apart(&alternative.patterns[column], scrutinee)? {
+            true => Some(ColumnOutcome::Matches),
+            false => Some(ColumnOutcome::Fails),
+        }
+    });
+    outcomes.collect()
+}
+
+/// Whether a pattern of variables and constructors matches a construction, through constructions
+/// of its fields; unknown where a constructor pattern meets anything else.
+fn taken_apart(pattern: &Pattern, value: &Expression) -> Option<bool> {
+    match (&pattern.kind, &value.kind) {
+        (PatternKind::Wildcard | PatternKind::Variable(_), _) => Some(true),
+        (PatternKind::Named { pattern, .. }, _) => taken_apart(pattern, value),
+        (
+            PatternKind::Constructor { constructor, arguments: patterns, .. },
+            ExpressionKind::Construct { constructor: known, arguments: values, .. },
+        ) => {
+            if constructor != known {
+                return Some(false);
+            }
+            let mut matches = Some(true);
+            for (pattern, value) in patterns.iter().zip(values) {
+                match taken_apart(pattern, value) {
+                    Some(false) => return Some(false),
+                    Some(true) => {}
+                    None => matches = None,
+                }
+            }
+            matches
+        }
+        _ => known_match(pattern, value),
+    }
+}
+
 /// Whether a pattern matches a value the code spells out: an as-pattern as its inner pattern does.
 fn pattern_outcome(pattern: &Pattern, scrutinee: &Expression) -> Option<ColumnOutcome> {
     Some(match (&pattern.kind, &scrutinee.kind) {
@@ -484,5 +532,97 @@ fn field_patterns(
             (matched == constructor).then_some(arguments)
         }
         _ => unreachable!("invariant violated: only a splittable pattern is split"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ColumnOutcome, column_outcomes, planned_outcomes};
+    use crate::monomorphic::{
+        Alternative, Expression, ExpressionKind, Guarded, Local, LocalId, Pattern, PatternKind,
+    };
+    use crate::monotype::{DataType, MonotypeId};
+
+    struct Types {
+        file: files::FileId,
+        items: la_arena::Arena<()>,
+    }
+
+    impl Types {
+        fn new() -> Types {
+            let file = files::Files::default().insert("Test.purs", "");
+            Types { file, items: la_arena::Arena::default() }
+        }
+
+        fn data(&mut self) -> DataType {
+            let item = la_arena::Idx::from_raw(self.items.alloc(()).into_raw());
+            DataType { file_id: self.file, item, arguments: std::sync::Arc::from([]) }
+        }
+    }
+
+    fn construct(data: &DataType, constructor: usize, arguments: Vec<Expression>) -> Expression {
+        let kind = ExpressionKind::Construct { data: data.clone(), constructor, arguments };
+        Expression::new(kind, MonotypeId::for_tests())
+    }
+
+    fn local(id: u32) -> Local {
+        Local { id: LocalId(id), name: "x".into(), monotype: MonotypeId::for_tests() }
+    }
+
+    fn variable(id: u32) -> Pattern {
+        Pattern { kind: PatternKind::Variable(local(id)), monotype: MonotypeId::for_tests() }
+    }
+
+    fn constructor(data: &DataType, constructor: usize, arguments: Vec<Pattern>) -> Pattern {
+        let kind = PatternKind::Constructor { data: data.clone(), constructor, arguments };
+        Pattern { kind, monotype: MonotypeId::for_tests() }
+    }
+
+    fn alternative(pattern: Pattern) -> Alternative {
+        let body = Expression::new(ExpressionKind::Unit, MonotypeId::for_tests());
+        Alternative { patterns: vec![pattern], body: Guarded::Unconditional(body), position: None }
+    }
+
+    /// `case Just (Tuple a b) of Just (Tuple x y) -> …; _ -> …`, the case `nextCustomer` makes
+    /// of a bank's lines.
+    fn just_a_pair() -> (Expression, Vec<Alternative>, Expression) {
+        let mut types = Types::new();
+        let (maybe, tuple) = (types.data(), types.data());
+        let pair = construct(&tuple, 0, vec![local(1).expression(), local(2).expression()]);
+        let chosen = construct(&maybe, 1, vec![pair]);
+        let taken_apart =
+            constructor(&maybe, 1, vec![constructor(&tuple, 0, vec![variable(3), variable(4)])]);
+        let alternatives = vec![
+            alternative(taken_apart),
+            alternative(Pattern { kind: PatternKind::Wildcard, monotype: MonotypeId::for_tests() }),
+        ];
+        let nothing = construct(&maybe, 0, vec![]);
+        (chosen, alternatives, nothing)
+    }
+
+    #[test]
+    fn a_pattern_that_takes_apart_a_construction_of_constructions_matches_it_when_planned() {
+        let (chosen, alternatives, _) = just_a_pair();
+        assert!(column_outcomes(&chosen, &alternatives, 0).is_none());
+        let planned = planned_outcomes(&chosen, &alternatives, 0);
+        assert!(matches!(
+            planned.as_deref(),
+            Some([ColumnOutcome::Matches, ColumnOutcome::Matches])
+        ));
+    }
+
+    #[test]
+    fn another_constructor_fails_the_pattern_that_takes_a_construction_apart() {
+        let (_, alternatives, nothing) = just_a_pair();
+        let planned = planned_outcomes(&nothing, &alternatives, 0);
+        assert!(matches!(planned.as_deref(), Some([ColumnOutcome::Fails, ColumnOutcome::Matches])));
+    }
+
+    #[test]
+    fn a_field_that_is_no_construction_leaves_the_plan_unknown() {
+        let (chosen, alternatives, _) = just_a_pair();
+        let ExpressionKind::Construct { data, .. } = &chosen.kind else { unreachable!() };
+        let opaque = construct(data, 1, vec![local(5).expression()]);
+        assert!(planned_outcomes(&opaque, &alternatives, 0).is_none());
     }
 }

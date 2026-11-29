@@ -59,7 +59,7 @@ import (
 type Tree struct {
 	Node0 *Tree
 	Node2 *Tree
-	Node1 int
+	Node1 int32
 }
 
 var sharedTreeLeaf = &Tree{}
@@ -92,10 +92,6 @@ func Circle(field0 int) Shape {
 
 func Square(field0 int, field1 int) Shape {
 	return Shape{Tag: ShapeSquare, Field0: field0, Field1: field1}
-}
-
-func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
-	return &Tree{Node0: node0, Node1: node1, Node2: node2}
 }
 
 var main_ = initializeMain_()
@@ -327,22 +323,14 @@ func initializeMain_() []string {
 	}
 	result14 = "(Just " + result15 + ")"
 	x16 := opaque(1)
-	var result16 *Tree
+	var result16 string
 	if x16 > 0 {
-		result16 = Node(sharedTreeLeaf, x16, sharedTreeLeaf)
+		result16 = strconv.Itoa(x16)
 	} else {
-		result16 = nil
-	}
-	var result17 string
-	if result16 != nil && result16 != sharedTreeLeaf {
-		result17 = strconv.Itoa(result16.Node1)
-	} else if result16 != nil && result16 == sharedTreeLeaf {
-		result17 = "leaf"
-	} else {
-		result17 = "none"
+		result16 = "none"
 	}
 	x17 := opaque(2)
-	var result18 maybe.MaybeInt
+	var result17 maybe.MaybeInt
 	if x17 > 0 {
 		x10 := x17 - 1
 		var result10 maybe.Int
@@ -351,40 +339,40 @@ func initializeMain_() []string {
 		} else {
 			result10 = maybe.NoInt
 		}
-		result18 = maybe.JustMaybeInt(result10)
+		result17 = maybe.JustMaybeInt(result10)
 	} else {
-		result18 = maybe.NoMaybeInt
+		result17 = maybe.NoMaybeInt
+	}
+	var result18 string
+	if result17.Tag == maybe.TagJust && result17.Just.Tag == maybe.TagJust {
+		result18 = strconv.Itoa(result17.Just.Just)
+	} else if result17.Tag == maybe.TagJust && result17.Just.Tag == maybe.TagNothing {
+		result18 = "just nothing"
+	} else {
+		result18 = "nothing"
 	}
 	var result19 string
-	if result18.Tag == maybe.TagJust && result18.Just.Tag == maybe.TagJust {
-		result19 = strconv.Itoa(result18.Just.Just)
-	} else if result18.Tag == maybe.TagJust && result18.Just.Tag == maybe.TagNothing {
-		result19 = "just nothing"
-	} else {
-		result19 = "nothing"
-	}
-	var result20 string
 	if opaque(1) > 0 {
-		result20 = "c"
+		result19 = "c"
 	} else {
-		result20 = "none"
+		result19 = "none"
 	}
 	x18 := opaque(7)
-	var result21 maybe.Boolean
+	var result20 maybe.Boolean
 	if x18 > 0 {
-		result21 = maybe.JustBoolean(x18 > 5)
+		result20 = maybe.JustBoolean(x18 > 5)
 	} else {
-		result21 = maybe.NoBoolean
+		result20 = maybe.NoBoolean
 	}
-	var result22 string
-	if result21 == maybe.True {
-		result22 = "yes"
-	} else if result21 == maybe.False {
-		result22 = "no"
+	var result21 string
+	if result20 == maybe.True {
+		result21 = "yes"
+	} else if result20 == maybe.False {
+		result21 = "no"
 	} else {
-		result22 = "none"
+		result21 = "none"
 	}
-	return []string{strconv.Itoa(result), strconv.FormatBool(result2), result3, result4, result5, result6, result7, result8, result9, strconv.FormatBool(result11), result12, strconv.FormatBool(opaque(0) > 0), result14, result17, result19, result20, result22}
+	return []string{strconv.Itoa(result), strconv.FormatBool(result2), result3, result4, result5, result6, result7, result8, result9, strconv.FormatBool(result11), result12, strconv.FormatBool(opaque(0) > 0), result14, result16, result18, result19, result21}
 }
 
 func opaque(x int) int {
@@ -400,7 +388,7 @@ func sumTree(tree *Tree) int {
 	if tree == sharedTreeLeaf {
 		return 0
 	}
-	return sumTree(tree.Node0) + tree.Node1 + sumTree(tree.Node2)
+	return sumTree(tree.Node0) + int(tree.Node1) + sumTree(tree.Node2)
 }
 
 func sumTreeNode(l *Tree, x int, r *Tree) int {

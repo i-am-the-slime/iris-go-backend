@@ -6,7 +6,7 @@
 use crate::syntax::GoPackage;
 use rustc_hash::FxHashMap;
 
-use super::coverage::{alternatives_size, column_outcomes};
+use super::coverage::{alternatives_size, planned_outcomes};
 use super::{INLINE_SIZE, Simplifier, substitute};
 use crate::foreign::{
     ARRAY_DELETE_AT, ARRAY_INSERT_AT, Comparison, Foreign, GoFunction, MUTABLE_PEEK_UNSAFE,
@@ -27,6 +27,10 @@ const DUPLICATION: usize = INLINE_SIZE;
 /// Alternatives larger than this that several chosen values select become
 /// join points rather than copies, when they bind a variable to pass.
 const JOIN_SIZE: usize = 10;
+
+/// How many more nodes distributing may copy of the calls of recursive functions that several
+/// chosen values reach.
+const LOOP_DUPLICATION: usize = 4 * INLINE_SIZE;
 
 impl Simplifier<'_> {
     /// The case distributed into its scrutinee's choice, unless the choice is
@@ -81,25 +85,28 @@ impl Simplifier<'_> {
         let (scrutinee, placements) = match &scrutinee.kind {
             ExpressionKind::Foreign { foreign: Foreign::MaybeIndex, arguments } => {
                 let choice = self.index_choice(arguments.clone(), scrutinee.monotype)?;
-                let placements = plan(&choice, alternatives, column.position, self.monotypes)?;
+                let placements =
+                    plan(&choice, alternatives, column.position, self.monotypes, &self.recursive)?;
                 (choice, placements)
             }
             ExpressionKind::Foreign { foreign: Foreign::UpdateAt, arguments } => {
                 let choice = self.update_choice(arguments.clone(), scrutinee.monotype)?;
-                let placements = plan(&choice, alternatives, column.position, self.monotypes)?;
+                let placements =
+                    plan(&choice, alternatives, column.position, self.monotypes, &self.recursive)?;
                 (choice, placements)
             }
             ExpressionKind::Foreign { foreign, arguments } if is_positioned_write(foreign) => {
                 let choice =
                     self.positioned_write_choice(foreign, arguments.clone(), scrutinee.monotype)?;
-                let placements = plan(&choice, alternatives, column.position, self.monotypes)?;
+                let placements =
+                    plan(&choice, alternatives, column.position, self.monotypes, &self.recursive)?;
                 (choice, placements)
             }
             ExpressionKind::If { .. }
             | ExpressionKind::Let { .. }
             | ExpressionKind::Case { .. } => {
                 if let Some(placements) =
-                    plan(scrutinee, alternatives, column.position, self.monotypes)
+                    plan(scrutinee, alternatives, column.position, self.monotypes, &self.recursive)
                 {
                     if self.joins_closures(&placements, monotype) {
                         return None;
@@ -110,7 +117,13 @@ impl Simplifier<'_> {
                     let exposed = self
                         .constructions_exposed(scrutinee)
                         .or_else(|| self.foreign_choices_exposed(scrutinee))?;
-                    let placements = plan(&exposed, alternatives, column.position, self.monotypes)?;
+                    let placements = plan(
+                        &exposed,
+                        alternatives,
+                        column.position,
+                        self.monotypes,
+                        &self.recursive,
+                    )?;
                     (exposed, placements)
                 }
             }
@@ -652,12 +665,16 @@ enum Placement {
 
 /// Where each alternative goes when the case is distributed into the choice,
 /// if every value the choice makes resolves the alternatives and the copies
-/// stay within the budget.
+/// stay within the budget. A call of a recursive function that several chosen
+/// values reach has a budget of its own: a join point would hide a loop's tail
+/// call, and a copy in each chosen value lets the version each one makes be the
+/// only one the loop is handed.
 fn plan(
     choice: &Expression,
     alternatives: &[Alternative],
     column: usize,
     monotypes: &Monotypes,
+    recursive: &[bool],
 ) -> Option<Vec<Placement>> {
     let mut selections = vec![0usize; alternatives.len()];
     let mut leaves = Leaves { resolved: 0, opaque: 0 };
@@ -675,6 +692,7 @@ fn plan(
         return None;
     }
     let mut copied = 0;
+    let mut looped = 0;
     let mut placements = Vec::with_capacity(alternatives.len());
     for (alternative, &count) in alternatives.iter().zip(&selections) {
         if count <= 1 {
@@ -693,12 +711,22 @@ fn plan(
         } && !binders(&alternative.patterns).is_empty();
         if joinable && size > JOIN_SIZE {
             placements.push(Placement::Joined);
+        } else if calls_recursive(alternative, recursive) {
+            looped += (count - 1) * size;
+            placements.push(Placement::Copied);
         } else {
             copied += (count - 1) * size;
             placements.push(Placement::Copied);
         }
     }
-    (copied <= DUPLICATION).then_some(placements)
+    (copied <= DUPLICATION && looped <= LOOP_DUPLICATION).then_some(placements)
+}
+
+/// Whether the alternative is a call of a recursive function, with all it passes.
+fn calls_recursive(alternative: &Alternative, recursive: &[bool]) -> bool {
+    let Guarded::Unconditional(body) = &alternative.body else { return false };
+    let ExpressionKind::Apply { function, .. } = &body.kind else { return false };
+    matches!(function.kind, ExpressionKind::Function(id) if recursive[id.0 as usize])
 }
 
 /// Counts, for each alternative, the chosen values that may reach it. A value
@@ -748,7 +776,7 @@ fn select(
         ExpressionKind::Construct { .. } | ExpressionKind::Literal(_)
             if monotypes.same_without_causes(choice.monotype, monotype) =>
         {
-            let Some(outcomes) = column_outcomes(choice, alternatives, column) else {
+            let Some(outcomes) = planned_outcomes(choice, alternatives, column) else {
                 return false;
             };
             leaves.resolved += 1;

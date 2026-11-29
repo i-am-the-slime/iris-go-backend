@@ -20,13 +20,6 @@ type ListTupleStringString struct {
 
 var SharedListTupleStringStringNil = &ListTupleStringString{}
 
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
-
 // Data/Show/show.go
 package show
 
@@ -50,16 +43,6 @@ type TupleString struct {
 	Second string
 }
 
-type TupleTupleStringBoolean struct {
-	First  TupleBoolean
-	Second int
-}
-
-type TupleTupleStringString struct {
-	First  TupleString
-	Second int
-}
-
 // main.go
 package main
 
@@ -67,7 +50,6 @@ import (
 	"fixture/Data/List/Types"
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
-	"fixture/shared/Data.Tuple+Data.Maybe"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
@@ -109,34 +91,22 @@ func initializeMain_() []string {
 func mainGoReusing(source int, memo *types.ListTupleStringBoolean) *types.ListTupleStringBoolean {
 	var listTupleStringBooleanCells alloc.Cells[types.ListTupleStringBoolean]
 	for {
-		within := source < 2
-		var result tuple_maybe.MaybeTupleTupleStringBooleanInt
-		if within {
-			result = tuple_maybe.JustTupleTupleStringBooleanInt(tuple.TupleTupleStringBoolean{First: tuple.TupleBoolean{First: "label", Second: []bool{true, false}[source]}, Second: source + 1})
-		} else {
-			result = tuple_maybe.NoTupleTupleStringBooleanInt
+		if source < 2 {
+			source, memo = source+1, listTupleStringBooleanCells.New(types.ListTupleStringBoolean{Cons0: tuple.TupleBoolean{First: "label", Second: []bool{true, false}[source]}, Cons1: memo})
+			continue
 		}
-		if !within {
-			return mainGoGoReusing2(types.SharedListTupleStringBooleanNil, memo)
-		}
-		source, memo = result.Just.Second, listTupleStringBooleanCells.New(types.ListTupleStringBoolean{Cons0: result.Just.First, Cons1: memo})
+		return mainGoGoReusing2(types.SharedListTupleStringBooleanNil, memo)
 	}
 }
 
 func mainGoReusing2(source int, memo *types.ListTupleStringString) *types.ListTupleStringString {
 	var listTupleStringStringCells alloc.Cells[types.ListTupleStringString]
 	for {
-		within := source < 1
-		var result tuple_maybe.MaybeTupleTupleStringStringInt
-		if within {
-			result = tuple_maybe.JustTupleTupleStringStringInt(tuple.TupleTupleStringString{First: tuple.TupleString{First: "label", Second: []string{"kept"}[source]}, Second: source + 1})
-		} else {
-			result = tuple_maybe.NoTupleTupleStringStringInt
+		if source < 1 {
+			source, memo = source+1, listTupleStringStringCells.New(types.ListTupleStringString{Cons0: tuple.TupleString{First: "label", Second: []string{"kept"}[source]}, Cons1: memo})
+			continue
 		}
-		if !within {
-			return mainGoGoReusing(types.SharedListTupleStringStringNil, memo)
-		}
-		source, memo = result.Just.Second, listTupleStringStringCells.New(types.ListTupleStringString{Cons0: result.Just.First, Cons1: memo})
+		return mainGoGoReusing(types.SharedListTupleStringStringNil, memo)
 	}
 }
 
@@ -165,33 +135,3 @@ func mainGoGoReusing2(b *types.ListTupleStringBoolean, value *types.ListTupleStr
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")
 }
-
-// shared/Data.Tuple+Data.Maybe/tuple_maybe.go
-package tuple_maybe
-
-import (
-	"fixture/Data/Maybe"
-	"fixture/Data/Tuple"
-)
-
-type MaybeTupleTupleStringBooleanInt struct {
-	Just tuple.TupleTupleStringBoolean
-	Tag  uint8
-}
-
-func JustTupleTupleStringBooleanInt(just tuple.TupleTupleStringBoolean) MaybeTupleTupleStringBooleanInt {
-	return MaybeTupleTupleStringBooleanInt{Tag: maybe.TagJust, Just: just}
-}
-
-var NoTupleTupleStringBooleanInt = MaybeTupleTupleStringBooleanInt{Tag: maybe.TagNothing}
-
-type MaybeTupleTupleStringStringInt struct {
-	Just tuple.TupleTupleStringString
-	Tag  uint8
-}
-
-func JustTupleTupleStringStringInt(just tuple.TupleTupleStringString) MaybeTupleTupleStringStringInt {
-	return MaybeTupleTupleStringStringInt{Tag: maybe.TagJust, Just: just}
-}
-
-var NoTupleTupleStringStringInt = MaybeTupleTupleStringStringInt{Tag: maybe.TagNothing}
