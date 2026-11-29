@@ -52,6 +52,17 @@ jobs:
       partitions: '["1/4","2/4","3/4","4/4"]'
       examples: false
 
+  persistent:
+    name: Integration, persistent
+    needs: runtime
+    uses: ./.github/workflows/generated-go.yml
+    with:
+      runtime-ref: ${{ needs.runtime.outputs.ref }}
+      tests: --test go --test go_style
+      partitions: '["1/2","2/2"]'
+      examples: false
+      persistent: true
+
   examples:
     name: Examples
     needs: runtime
@@ -85,7 +96,7 @@ jobs:
 
   summary:
     name: Summary
-    needs: [runtime, integration, examples, e2e, sweep, budget]
+    needs: [runtime, integration, persistent, examples, e2e, sweep, budget]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -96,6 +107,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUNTIME: ${{ needs.runtime.outputs.ref }}
           INTEGRATION: ${{ needs.integration.result }}
+          PERSISTENT: ${{ needs.persistent.result }}
           EXAMPLES: ${{ needs.examples.result }}
           EXAMPLES_DETAIL: ${{ needs.examples.outputs.examples }}
           E2E: ${{ needs.e2e.result }}
@@ -114,6 +126,7 @@ jobs:
             echo "| Gate | Result | Detail |"
             echo "|---|---|---|"
             echo "| Integration tests (4 partitions, Go builds required) | $(mark "$INTEGRATION") | |"
+            echo "| Go fixtures with IRIS_GO_PERSISTENT=1 (2 partitions) | $(mark "$PERSISTENT") | |"
             echo "| iris-go examples vs JavaScript | $(mark "$EXAMPLES") | $EXAMPLES_DETAIL |"
             echo "| End-to-end tests | $(mark "$E2E") | |"
             echo "| Registry sweep vs baseline (4 shards x 3 parts) | $(mark "$SWEEP") | $SWEEP_DETAIL |"
@@ -125,6 +138,6 @@ jobs:
             echo
             echo "Wall time so far: $minutes min."
           } >> "$GITHUB_STEP_SUMMARY"
-          for result in "$INTEGRATION" "$EXAMPLES" "$E2E" "$SWEEP" "$BUDGET"; do
+          for result in "$INTEGRATION" "$PERSISTENT" "$EXAMPLES" "$E2E" "$SWEEP" "$BUDGET"; do
             [ "$result" = success ] || exit 1
           done
