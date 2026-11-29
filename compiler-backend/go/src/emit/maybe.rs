@@ -444,6 +444,27 @@ where
         Ok(name)
     }
 
+    /// The function building each Maybe of a record that is a pointer to it, with the record's
+    /// type: what [`super::carried_maybes`] reads a local's `Just`s by.
+    pub(super) fn boxed_justs(&self) -> super::carried_maybes::Justs {
+        let boxed: FxHashSet<&str> = self
+            .data_layouts
+            .values()
+            .filter_map(|layout| match &layout.maybe {
+                Some(MaybeLayout::Boxed { just, .. }) => Some(just.as_str()),
+                _ => None,
+            })
+            .collect();
+        let declared = self.type_declarations.iter().filter_map(|declaration| match declaration {
+            GoDeclaration::Function { name, parameters, .. } if boxed.contains(name.as_str()) => {
+                let [(_, payload)] = parameters.as_slice() else { return None };
+                Some((name.clone(), payload.clone()))
+            }
+            _ => None,
+        });
+        declared.collect()
+    }
+
     fn declare_maybe_nothing(&mut self, layout: &DataLayout, nothing: &str, constructor: usize) {
         if !self.maybe_helpers.declared.insert(nothing.to_string()) {
             return;

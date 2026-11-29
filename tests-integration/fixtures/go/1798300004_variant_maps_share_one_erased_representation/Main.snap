@@ -4,8 +4,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Maybe/maybe.go
 package maybe
 
-import "fixture/shared"
-
 const TagNothing = 0
 
 const TagJust = 1
@@ -35,10 +33,6 @@ func Convert(value Int) *Maybe {
 	default: // TagJust
 		return &Maybe{Tag: TagJust, Just: value.Just}
 	}
-}
-
-func JustVariantCircleSquare(just shared.TypeValue) *shared.TypeValue {
-	return &just
 }
 
 // Data/Variant/Internal/internal.go
@@ -113,7 +107,8 @@ func main() {
 		result2 = square
 	}
 	journal.Log(describe(result2))
-	var result3 *shared.TypeValue
+	var resultFound bool
+	var resultValue shared.TypeValue
 	if circle.Type == "circle" {
 		record := maybe.Circle{Circle: func(radius int) maybe.Int {
 			return maybe.JustInt(radius + 1)
@@ -128,21 +123,20 @@ func main() {
 		scrutinee := field(circle.Value)
 		switch scrutinee.Tag {
 		case maybe.TagJust:
-			result3 = maybe.JustVariantCircleSquare(shared.TypeValue{Type: circle.Type, Value: scrutinee.Just})
+			resultValue, resultFound = shared.TypeValue{Type: circle.Type, Value: scrutinee.Just}, true
 		default:
-			result3 = nil
+			resultFound = false
 		}
 	} else {
-		result3 = maybe.JustVariantCircleSquare(circle)
+		resultValue, resultFound = circle, true
 	}
-	var result4 string
-	if result3 != nil {
-		x := *result3
-		result4 = "(Just " + prim.ShowString(describe(x)) + ")"
+	var result3 string
+	if resultFound {
+		result3 = "(Just " + prim.ShowString(describe(resultValue)) + ")"
 	} else {
-		result4 = "Nothing"
+		result3 = "Nothing"
 	}
-	journal.Log(result4)
+	journal.Log(result3)
 }
 
 func describe(r shared.TypeValue) string {

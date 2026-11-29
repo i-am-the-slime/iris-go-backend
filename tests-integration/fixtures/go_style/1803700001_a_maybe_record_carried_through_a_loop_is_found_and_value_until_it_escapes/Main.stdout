@@ -1,0 +1,20 @@
+-- the cheapest and the dearest choice, the later of equals winning a tie
+30 at 3
+70 at 4
+none
+-- the cheapest choice of every run, as a dynamic programme asks for it
+[0,1,2,3,1,4]
+-- a fold that keeps the first choice above a threshold, or nothing
+50 at 0
+none
+-- a fold that looks a choice up until it has one, and then raises its cost
+115 at 1
+-- a fold that remembers its best so far after every step
+[0,1,1,1,1,1]
+-- a loop that gives up at the first choice that costs too much
+30 at 1
+30 at 1
+-- a loop that keeps a choice it looks up, or the one it had
+30 at 1
+-- the runner-up, which is the best until a better one comes
+70 at 2, then 70 at 4

@@ -1,20 +1,10 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Maybe/maybe.go
-package maybe
-
-import "fixture/shared"
-
-func JustKeyValue(just shared.KeyValue) *shared.KeyValue {
-	return &just
-}
-
 // main.go
 package main
 
 import (
-	"fixture/Data/Maybe"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
@@ -29,30 +19,32 @@ func initializeMain_() int {
 		accumulator.ByTime.Insert(accumulator.Clock, a)
 		added := accumulator.ByTime
 		key, value2, found := added.Min()
-		var entry *shared.KeyValue
+		var entryFound bool
+		var entryValue shared.KeyValue
 		if found {
-			entry = maybe.JustKeyValue(shared.KeyValue{Key: key, Value: value2})
+			entryValue, entryFound = shared.KeyValue{Key: key, Value: value2}, true
 		} else {
-			entry = nil
+			entryFound = false
 		}
 		var kept *shared.OrderedMap[int, int]
-		if entry != nil && added.Len() > 8 {
-			oldest := (*entry).Key
+		if entryFound && added.Len() > 8 {
+			oldest := entryValue.Key
 			added.Delete(oldest)
 		}
 		kept = added
 		accumulator = shared.Recent{Clock: accumulator.Clock + 1, ByTime: kept}
 	}
 	key2, value3, found2 := accumulator.ByTime.AtLeast(100, true)
-	var entry2 *shared.KeyValue
+	var entryFound2 bool
+	var entryValue2 shared.KeyValue
 	if found2 {
-		entry2 = maybe.JustKeyValue(shared.KeyValue{Key: key2, Value: value3})
+		entryValue2, entryFound2 = shared.KeyValue{Key: key2, Value: value3}, true
 	} else {
-		entry2 = nil
+		entryFound2 = false
 	}
 	var result int
-	if entry2 != nil {
-		result = (*entry2).Value
+	if entryFound2 {
+		result = entryValue2.Value
 	} else {
 		result = accumulator.ByTime.Len()
 	}

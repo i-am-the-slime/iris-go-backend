@@ -263,7 +263,7 @@ fn define_at_first_write(block: &mut Vec<GoStatement>, name: &str, type_: &GoTyp
 
 /// A name for the local of `field` of `local`, marked so that settling the
 /// declaration's names drops what it does not need.
-fn fresh(local: &str, field: &str, names: &mut FxHashSet<String>) -> String {
+pub(super) fn fresh(local: &str, field: &str, names: &mut FxHashSet<String>) -> String {
     let base = match local.rfind(NUMBERED) {
         Some(mark)
             if local[mark + NUMBERED.len_utf8()..]
