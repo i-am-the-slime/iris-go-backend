@@ -514,7 +514,7 @@ impl<'m> Simplifier<'m> {
                     arguments.iter().all(|argument| self.does_no_work(argument))
                         && self.functions[id.0 as usize]
                             .as_ref()
-                            .is_some_and(|callee| callee.parameters.len() > arguments.len())
+                            .is_some_and(|callee| self.arity(id, callee) > arguments.len())
                 }
                 _ => false,
             },
@@ -543,6 +543,22 @@ impl<'m> Simplifier<'m> {
         function.parameters = parameters;
         function.result = result;
         function
+    }
+
+    /// The number of arguments a call of the function takes: its parameters, and for a map
+    /// operation kept as a call, which takes all its arguments at once once simplified, every
+    /// argument its type takes.
+    fn arity(&self, id: FunctionId, callee: &Function) -> usize {
+        if !self.keeps_calls(id) {
+            return callee.parameters.len();
+        }
+        let mut arity = callee.parameters.len();
+        let mut result = callee.result;
+        while let Some((_, rest)) = self.monotypes.function_parts(result) {
+            arity += 1;
+            result = rest;
+        }
+        arity
     }
 
     /// The names of the parameters a partial application of a known function

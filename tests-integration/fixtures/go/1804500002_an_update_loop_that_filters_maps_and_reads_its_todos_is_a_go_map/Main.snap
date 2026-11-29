@@ -1,0 +1,1320 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/List/Types/types.go
+package types
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/shared"
+)
+
+type ListTodo struct {
+	Cons0 shared.Todo
+	Cons1 *ListTodo
+}
+
+var SharedListTodoNil = &ListTodo{}
+
+type ListListTodo struct {
+	Cons0 *ListTodo
+	Cons1 *ListListTodo
+}
+
+var SharedListListTodoNil = &ListListTodo{}
+
+type ListString struct {
+	Cons0 string
+	Cons1 *ListString
+}
+
+var SharedListStringNil = &ListString{}
+
+type ListInt struct {
+	Cons1 *ListInt
+	Cons0 int
+}
+
+var SharedListIntNil = &ListInt{}
+
+type Tuple struct {
+	Second *ListInt
+	First  int
+}
+
+type MaybeTupleIntListInt struct {
+	Just Tuple
+	Tag  uint8
+}
+
+var NoTupleIntListInt = MaybeTupleIntListInt{Tag: maybe.TagNothing}
+
+func JustTupleIntListInt(just Tuple) MaybeTupleIntListInt {
+	return MaybeTupleIntListInt{Tag: maybe.TagJust, Just: just}
+}
+
+func ConsListString(cons0 string, cons1 *ListString) *ListString {
+	return &ListString{Cons0: cons0, Cons1: cons1}
+}
+
+func ConsListInt(cons0 int, cons1 *ListInt) *ListInt {
+	return &ListInt{Cons0: cons0, Cons1: cons1}
+}
+
+func Sum(value *ListInt) int {
+	return SumGo(0, value)
+}
+
+func SumGo(b int, value *ListInt) int {
+	for {
+		if value == SharedListIntNil {
+			return b
+		}
+		a := value.Cons0
+		as := value.Cons1
+		b, value = b+a, as
+	}
+}
+
+// Data/Map/Internal/internal.go
+package internal
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"math/bits"
+)
+
+type MapTodo struct {
+	Node3 shared.Todo
+	Node4 *MapTodo
+	Node5 *MapTodo
+	Node0 int
+	Node1 int
+	Node2 int
+}
+
+var SharedMapTodoLeaf = &MapTodo{}
+
+type Model struct {
+	Todos *MapTodo
+	Views []string
+	Next  int
+}
+
+type MapUnit struct {
+	Node3 struct{}
+	Node4 *MapUnit
+	Node5 *MapUnit
+	Node0 int
+	Node1 int
+	Node2 int
+}
+
+var SharedMapUnitLeaf = &MapUnit{}
+
+type Entries struct {
+	Keys   []int
+	Values []struct{}
+}
+
+func TableFromTreeInto(node *MapTodo, table2 *shared.OrderedMap[int, shared.Todo]) *shared.OrderedMap[int, shared.Todo] {
+	for {
+		if node == SharedMapTodoLeaf {
+			return table2
+		}
+		key := node.Node2
+		value := node.Node3
+		left := node.Node4
+		right := node.Node5
+		table := TableFromTreeInto(left, table2)
+		table.Insert(key, value)
+		node, table2 = right, table
+	}
+}
+
+func TableFromTree(tree *MapTodo) *shared.OrderedMap[int, shared.Todo] {
+	return TableFromTreeInto(tree, new(shared.OrderedMap[int, shared.Todo]))
+}
+
+func TreeFromKeys(keys []int, values []struct{}, low int, high int) *MapUnit {
+	var cells alloc.Cells[MapUnit]
+	return TreeFromKeysChunked(keys, values, low, high, &cells)
+}
+
+func TreeFromKeysChunked(keys []int, values []struct{}, low int, high int, cells *alloc.Cells[MapUnit]) *MapUnit {
+	if low == high {
+		return SharedMapUnitLeaf
+	}
+	var middle int
+	var key int
+	var count int
+	middle = (low + high) >> 1
+	key = keys[middle]
+	count = high - low
+	return cells.New(MapUnit{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+}
+
+func TreeFromTable(table *shared.OrderedMap[int, struct{}]) *MapUnit {
+	var entries Entries
+	var keys []int
+	var values []struct{}
+	keys2, values2 := table.Entries()
+	entries = Entries{Keys: keys2, Values: values2}
+	keys = entries.Keys
+	values = entries.Values
+	return TreeFromKeys(keys, values, 0, len(keys))
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Maybe struct {
+	Just any
+	Tag  uint8
+}
+
+// Data/Set/set.go
+package set
+
+import (
+	m "fixture/Data/Map/Internal"
+	"github.com/i-am-the-slime/iris-go/direct"
+)
+
+func Foldr(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], x *direct.ConsList[int], members *m.MapUnit) *direct.ConsList[int] {
+	return FoldrGo(f, members, x)
+}
+
+func FoldrGo(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], tree *m.MapUnit, acc *direct.ConsList[int]) *direct.ConsList[int] {
+	for {
+		if tree == m.SharedMapUnitLeaf {
+			return acc
+		}
+		k := tree.Node2
+		l := tree.Node4
+		r := tree.Node5
+		tree, acc = l, f(k)(FoldrGo(f, r, acc))
+	}
+}
+
+// Data/Show/show.go
+package show
+
+import (
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func AppendShowArrayString(buffer []byte, array []string) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = prim.AppendShowString(buffer, element)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+func ArrayString(array []string) string {
+	return string(AppendShowArrayString(nil, array))
+}
+
+// Data/Tuple/tuple.go
+package tuple
+
+type Tuple struct {
+	First  any
+	Second any
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/List/Types"
+	"fixture/Data/Map/Internal"
+	"fixture/Data/Maybe"
+	"fixture/Data/Set"
+	"fixture/Data/Show"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/direct"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type Message struct {
+	Add0   string
+	Add1   int32
+	Field0 int32
+	Tag    uint8
+}
+
+const (
+	MessageAdd = iota
+	MessageToggle
+	MessageRemove
+	MessageClearCompleted
+	MessageDouble
+	MessageView
+)
+
+func Add(add0 string, add1 int) Message {
+	return Message{Tag: MessageAdd, Add0: add0, Add1: int32(add1)}
+}
+
+func Toggle(field0 int) Message {
+	return Message{Tag: MessageToggle, Field0: int32(field0)}
+}
+
+func Remove(field0 int) Message {
+	return Message{Tag: MessageRemove, Field0: int32(field0)}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	record := initial
+	owned := shared.Model{Next: record.Next, Todos: internal.TableFromTree(record.Todos), Views: record.Views}
+	owned.Views = slices.Clip(owned.Views)
+	message := Message{Tag: MessageView}
+	message2 := Message{Tag: MessageClearCompleted}
+	array := arraypkg.Append([]Message{Add("milk", 1), Add("bread", 2), Add("eggs", 3), message, Toggle(1), Toggle(3), message, message2, message, Add("jam", 5), {Tag: MessageDouble}, Toggle(2), message, Remove(4), Add("tea", 1), message, Toggle(2), Toggle(5), message2, message}, append(arraypkg.Replicate(3, Add("rice", 2)), message))
+	for _, element := range array {
+		updateInPlace(&owned, element)
+	}
+	return arraypkg.Snoc(owned.Views, strconv.Itoa(owned.Todos.Len()))
+}
+
+var initial internal.Model = internal.Model{Todos: internal.SharedMapTodoLeaf, Next: 0, Views: []string{}}
+
+func view(todos *shared.OrderedMap[int, shared.Todo]) string {
+	accumulator := types.SharedListTodoNil
+	var listRecordDoneEffortTitleCells alloc.Cells[types.ListTodo]
+	for _, value := range todos.Backward() {
+		accumulator = listRecordDoneEffortTitleCells.New(types.ListTodo{Cons0: value, Cons1: accumulator})
+	}
+	cell := viewChunkedRevMap(types.SharedListListTodoNil, accumulator)
+	elements := []string{}
+	for {
+		if cell == types.SharedListStringNil {
+			break
+		}
+		elements = append(elements, cell.Cons0)
+		cell = cell.Cons1
+	}
+	copied := new(shared.OrderedMap[int, struct{}])
+	for key := range todos.All() {
+		copied.Insert(key, struct{}{})
+	}
+	copied2 := new(shared.OrderedMap[int, shared.Todo])
+	for key, value := range todos.All() {
+		if !value.Done {
+			copied2.Insert(key, value)
+		}
+	}
+	accumulator2 := types.SharedListTodoNil
+	var listRecordDoneEffortTitleCells2 alloc.Cells[types.ListTodo]
+	for _, value := range todos.Backward() {
+		accumulator2 = listRecordDoneEffortTitleCells2.New(types.ListTodo{Cons0: value, Cons1: accumulator2})
+	}
+	accumulator3 := 0
+	for _, value := range todos.All() {
+		var result int
+		if value.Done {
+			result = accumulator3
+		} else {
+			result = accumulator3 + 1
+		}
+		accumulator3 = result
+	}
+	accumulator4 := ""
+	for _, value := range todos.Backward() {
+		accumulator4 = value.Title + "," + accumulator4
+	}
+	every := true
+	for _, value := range todos.All() {
+		if !value.Done {
+			every = false
+			break
+		}
+	}
+	found := false
+	for _, value := range todos.All() {
+		if value.Done {
+			found = true
+			break
+		}
+	}
+	text := []byte("keyed (fromFoldable ")
+	accumulator5 := types.SharedListIntNil
+	copied3 := new(shared.OrderedMap[int, shared.Todo])
+	for key, value := range todos.All() {
+		if key > 1 && !value.Done {
+			copied3.Insert(key, value)
+		}
+	}
+	copied4 := new(shared.OrderedMap[int, struct{}])
+	for key := range copied3.All() {
+		copied4.Insert(key, struct{}{})
+	}
+	var listIntCells alloc.Cells[types.ListInt]
+	for key := range copied4.Backward() {
+		accumulator5 = listIntCells.New(types.ListInt{Cons0: key, Cons1: accumulator5})
+	}
+	text = show.AppendShowArrayInt(text, arraypkg.Unfoldr(func(value types.MaybeTupleIntListInt) bool {
+		return value.Tag == maybe.TagNothing
+	}, func(value types.MaybeTupleIntListInt) types.Tuple {
+		return value.Just
+	}, func(value types.Tuple) int {
+		return value.First
+	}, func(value types.Tuple) *types.ListInt {
+		return value.Second
+	}, func(xs *types.ListInt) types.MaybeTupleIntListInt {
+		if xs == types.SharedListIntNil {
+			return types.NoTupleIntListInt
+		}
+		return types.JustTupleIntListInt(types.Tuple{First: xs.Cons0, Second: xs.Cons1})
+	}, accumulator5))
+	text = append(text, ')')
+	text2 := []byte("labelled ")
+	accumulator6 := types.SharedListStringNil
+	copied5 := new(shared.OrderedMap[int, string])
+	for key, value := range todos.All() {
+		copied5.Insert(key, strconv.Itoa(key)+value.Title)
+	}
+	var listStringCells alloc.Cells[types.ListString]
+	for _, value := range copied5.Backward() {
+		accumulator6 = listStringCells.New(types.ListString{Cons0: value, Cons1: accumulator6})
+	}
+	elements2 := []string{}
+	for {
+		if accumulator6 == types.SharedListStringNil {
+			break
+		}
+		elements2 = append(elements2, accumulator6.Cons0)
+		accumulator6 = accumulator6.Cons1
+	}
+	text2 = show.AppendShowArrayString(text2, elements2)
+	return prim.StringJoinWith(" | ", []string{show.ArrayString(elements), show.ArrayInt(direct.FromFoldable(func(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int]) func(*direct.ConsList[int]) func(*internal.MapUnit) *direct.ConsList[int] {
+		return func(x *direct.ConsList[int]) func(*internal.MapUnit) *direct.ConsList[int] {
+			return func(members *internal.MapUnit) *direct.ConsList[int] {
+				return set.Foldr(f, x, members)
+			}
+		}
+	}, internal.TreeFromTable(copied))), "open " + strconv.Itoa(copied2.Len()), "effort " + strconv.Itoa(types.Sum(viewChunkedRevMap2(types.SharedListListTodoNil, accumulator2))), "left " + strconv.Itoa(accumulator3), "right " + accumulator4, "all done " + strconv.FormatBool(every), "any done " + strconv.FormatBool(found), string(text), string(text2)})
+}
+
+func viewChunkedRevMap(chunksAcc *types.ListListTodo, chunk *types.ListTodo) *types.ListString {
+	var listListRecordDoneEffortTitleCells alloc.Cells[types.ListListTodo]
+	for {
+		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 != types.SharedListTodoNil {
+			xs := chunk.Cons1.Cons1.Cons1
+			chunksAcc, chunk = listListRecordDoneEffortTitleCells.New(types.ListListTodo{Cons0: chunk, Cons1: chunksAcc}), xs
+			continue
+		}
+		var result *types.ListString
+		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 == types.SharedListTodoNil {
+			result = types.ConsListString(chunk.Cons0.Title, types.ConsListString(chunk.Cons1.Cons0.Title, types.SharedListStringNil))
+		} else if chunk != types.SharedListTodoNil && chunk.Cons1 == types.SharedListTodoNil {
+			result = types.ConsListString(chunk.Cons0.Title, types.SharedListStringNil)
+		} else {
+			result = types.SharedListStringNil
+		}
+		return viewChunkedRevMapReverseUnrolledMap(chunksAcc, result)
+	}
+}
+
+func viewChunkedRevMapReverseUnrolledMap(list *types.ListListTodo, acc *types.ListString) *types.ListString {
+	var listStringCells alloc.Cells[types.ListString]
+	for {
+		if list != types.SharedListListTodoNil && list.Cons0 != types.SharedListTodoNil && list.Cons0.Cons1 != types.SharedListTodoNil && list.Cons0.Cons1.Cons1 != types.SharedListTodoNil {
+			x1 := list.Cons0.Cons0
+			x2 := list.Cons0.Cons1.Cons0
+			x3 := list.Cons0.Cons1.Cons1.Cons0
+			cs := list.Cons1
+			list, acc = cs, listStringCells.New(types.ListString{Cons0: x1.Title, Cons1: listStringCells.New(types.ListString{Cons0: x2.Title, Cons1: listStringCells.New(types.ListString{Cons0: x3.Title, Cons1: acc})})})
+			continue
+		}
+		return acc
+	}
+}
+
+func viewChunkedRevMap2(chunksAcc *types.ListListTodo, chunk *types.ListTodo) *types.ListInt {
+	var listListRecordDoneEffortTitleCells alloc.Cells[types.ListListTodo]
+	for {
+		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 != types.SharedListTodoNil {
+			xs := chunk.Cons1.Cons1.Cons1
+			chunksAcc, chunk = listListRecordDoneEffortTitleCells.New(types.ListListTodo{Cons0: chunk, Cons1: chunksAcc}), xs
+			continue
+		}
+		var result *types.ListInt
+		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 == types.SharedListTodoNil {
+			result = types.ConsListInt(chunk.Cons0.Effort, types.ConsListInt(chunk.Cons1.Cons0.Effort, types.SharedListIntNil))
+		} else if chunk != types.SharedListTodoNil && chunk.Cons1 == types.SharedListTodoNil {
+			result = types.ConsListInt(chunk.Cons0.Effort, types.SharedListIntNil)
+		} else {
+			result = types.SharedListIntNil
+		}
+		return viewChunkedRevMapReverseUnrolledMap2(chunksAcc, result)
+	}
+}
+
+func viewChunkedRevMapReverseUnrolledMap2(list *types.ListListTodo, acc *types.ListInt) *types.ListInt {
+	var listIntCells alloc.Cells[types.ListInt]
+	for {
+		if list != types.SharedListListTodoNil && list.Cons0 != types.SharedListTodoNil && list.Cons0.Cons1 != types.SharedListTodoNil && list.Cons0.Cons1.Cons1 != types.SharedListTodoNil {
+			x1 := list.Cons0.Cons0
+			x2 := list.Cons0.Cons1.Cons0
+			x3 := list.Cons0.Cons1.Cons1.Cons0
+			cs := list.Cons1
+			list, acc = cs, listIntCells.New(types.ListInt{Cons0: x1.Effort, Cons1: listIntCells.New(types.ListInt{Cons0: x2.Effort, Cons1: listIntCells.New(types.ListInt{Cons0: x3.Effort, Cons1: acc})})})
+			continue
+		}
+		return acc
+	}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+func updateInPlace(model *shared.Model, value Message) {
+	switch value.Tag {
+	case MessageAdd:
+		model.Todos.Insert(model.Next, shared.Todo{Title: value.Add0, Done: false, Effort: int(value.Add1)})
+		model.Next += 1
+	case MessageToggle:
+		key := int(value.Field0)
+		value2, found := model.Todos.Lookup(key)
+		var entryFound bool
+		var entryValue shared.Todo
+		if found {
+			entryValue, entryFound = value2, true
+		} else {
+			entryFound = false
+		}
+		if entryFound {
+			old := entryValue
+			old.Done = !old.Done
+			model.Todos.Insert(key, old)
+		}
+	case MessageRemove:
+		model.Todos.Delete(int(value.Field0))
+	case MessageClearCompleted:
+		keys, values := model.Todos.Entries()
+		for index, key := range keys {
+			value2 := values[index]
+			if value2.Done {
+				model.Todos.Delete(key)
+			}
+		}
+	case MessageDouble:
+		keys, values := model.Todos.Entries()
+		for index, key := range keys {
+			value2 := values[index]
+			value2.Effort *= 2
+			model.Todos.Insert(key, value2)
+		}
+	default: // MessageView
+		model.Views = append(model.Views, view(model.Todos))
+	}
+}
+
+// shared/shared.go
+package shared
+
+// OrderedMap is a Data.Map that one owner holds along its whole life, as a B-tree that its writes
+// change in place. A node holds up to 15 entries in ascending order of their keys, every node but
+// the root at least 7, and an inner node one child more than it has entries. The leaves that
+// merges free are kept for the splits to come.
+//
+// A map whose keys came in ascending order until its root leaf is full is a run of its entries
+// instead, while every key it is given is above all those before it, or one it holds: deletes
+// leave holes in the run that keep their keys. The first new key below the greatest, or a key
+// next to which the run cannot answer at once, makes it the B-tree of the run's entries again.
+type OrderedMap[K ~int | ~int32, V any] struct {
+	root   *OrderedMapNode[K, V]
+	size   int
+	exact  bool
+	spares []*OrderedMapNode[K, V]
+	// Whether a new key came below the greatest.
+	disordered bool
+	run        *OrderedMapRun[K, V]
+}
+
+// OrderedMapRun is the run of a map: every entry before first is a hole, and the last is none.
+// Integer keys that go up one by one, the holes among them filled, are found by how far they are
+// from the first.
+type OrderedMapRun[K ~int | ~int32, V any] struct {
+	entries []OrderedMapEntry[K, V]
+	first   int
+	sparse  bool
+}
+
+type OrderedMapEntry[K ~int | ~int32, V any] struct {
+	key   K
+	value V
+	live  bool
+}
+
+type OrderedMapNode[K ~int | ~int32, V any] struct {
+	count    int
+	keys     [16]K
+	values   [16]V
+	children *[17]*OrderedMapNode[K, V]
+}
+
+func (m *OrderedMap[K, V]) Len() int {
+	if m == nil {
+		return 0
+	}
+	return m.size
+}
+
+func (m *OrderedMap[K, V]) Lookup(key K) (V, bool) {
+	var none V
+	if m == nil {
+		return none, false
+	}
+	m.see(key)
+	if m.run != nil {
+		if at, found := m.locate(key); found && m.run.entries[at].live {
+			return m.run.entries[at].value, true
+		}
+		return none, false
+	}
+	for node := m.root; node != nil; {
+		at, found := m.search(node, key)
+		if found {
+			return node.values[at], true
+		}
+		if node.children == nil {
+			break
+		}
+		node = node.children[at]
+	}
+	return none, false
+}
+
+func (m *OrderedMap[K, V]) Member(key K) bool {
+	_, found := m.Lookup(key)
+	return found
+}
+
+func (m *OrderedMap[K, V]) Get(key K) V {
+	value, _ := m.Lookup(key)
+	return value
+}
+
+func (m *OrderedMap[K, V]) Insert(key K, value V) {
+	m.see(key)
+	if m.run != nil {
+		if m.appended(key, value) {
+			return
+		}
+		m.build()
+	}
+	if m.root == nil {
+		root := &OrderedMapNode[K, V]{count: 1}
+		root.keys[0], root.values[0] = key, value
+		m.root, m.size = root, 1
+		return
+	}
+	split, middleKey, middleValue, right := m.insert(m.root, key, value)
+	if split {
+		root := &OrderedMapNode[K, V]{count: 1, children: new([17]*OrderedMapNode[K, V])}
+		root.keys[0], root.values[0] = middleKey, middleValue
+		root.children[0], root.children[1] = m.root, right
+		m.root = root
+	}
+}
+
+// appended puts the entry after the run when its key is above all of the run's, or in the place
+// of its key, and answers whether it could.
+func (m *OrderedMap[K, V]) appended(key K, value V) bool {
+	count := len(m.run.entries)
+	if count == 0 || m.less(m.run.entries[count-1].key, key) {
+		m.push(key, value)
+		return true
+	}
+	at, found := m.locate(key)
+	if !found {
+		return false
+	}
+	entry := &m.run.entries[at]
+	entry.value = value
+	if !entry.live {
+		entry.live = true
+		m.size++
+		m.run.first = min(m.run.first, at)
+	}
+	return true
+}
+
+// unroot makes the map the run of its root leaf's entries.
+func (m *OrderedMap[K, V]) unroot() {
+	root := m.root
+	m.root, m.size = nil, 0
+	m.run = &OrderedMapRun[K, V]{entries: make([]OrderedMapEntry[K, V], 0, 32)}
+	for at := range root.count {
+		m.push(root.keys[at], root.values[at])
+	}
+}
+
+// build makes the map the B-tree of the run's entries, as full as it may be.
+func (m *OrderedMap[K, V]) build() {
+	m.disordered = true
+	if m.size > 0 {
+		height, most := 0, 15
+		for most < m.size {
+			height, most = height+1, most*16+15
+		}
+		at := m.run.first
+		m.root = m.built(m.size, height, (most-15)/16, &at)
+	}
+	m.run = nil
+}
+
+// built answers the node of the next entries of the run, as many as the count, at the height
+// above the leaves, where a node below it holds at most most entries under it.
+func (m *OrderedMap[K, V]) built(count int, height int, most int, at *int) *OrderedMapNode[K, V] {
+	if height == 0 {
+		node := &OrderedMapNode[K, V]{count: count}
+		for position := range count {
+			node.keys[position], node.values[position] = m.taken(at)
+		}
+		return node
+	}
+	children := (count + most + 1) / (most + 1)
+	node := &OrderedMapNode[K, V]{count: children - 1, children: new([17]*OrderedMapNode[K, V])}
+	each, more := (count-children+1)/children, (count-children+1)%children
+	for child := range children {
+		size := each
+		if child < more {
+			size++
+		}
+		node.children[child] = m.built(size, height-1, (most-15)/16, at)
+		if child < children-1 {
+			node.keys[child], node.values[child] = m.taken(at)
+		}
+	}
+	return node
+}
+
+// taken answers the next entry of the run from the position, and moves past it.
+func (m *OrderedMap[K, V]) taken(at *int) (K, V) {
+	for !m.run.entries[*at].live {
+		*at++
+	}
+	entry := &m.run.entries[*at]
+	*at++
+	return entry.key, entry.value
+}
+
+// insert puts the entry under the node, and answers the middle entry and the node of the
+// entries after it when the node overflowed and was split.
+func (m *OrderedMap[K, V]) insert(node *OrderedMapNode[K, V], key K, value V) (bool, K, V, *OrderedMapNode[K, V]) {
+	var noKey K
+	var noValue V
+	count := node.count
+	// A key above every key of the node, as keys that count up are, goes after them all.
+	at, found := count, false
+	if count == 0 || !m.less(node.keys[count-1], key) {
+		at, found = m.search(node, key)
+		// A new key below the greatest is out of order.
+		if !found && node == m.root {
+			m.disordered = true
+		}
+	}
+	if found {
+		node.values[at] = value
+		return false, noKey, noValue, nil
+	}
+	if node.children != nil {
+		split, middleKey, middleValue, right := m.insert(node.children[at], key, value)
+		if !split {
+			return false, noKey, noValue, nil
+		}
+		key, value = middleKey, middleValue
+		copy(node.children[at+2:count+2], node.children[at+1:count+1])
+		node.children[at+1] = right
+	} else {
+		m.size++
+	}
+	copy(node.keys[at+1:count+1], node.keys[at:count])
+	copy(node.values[at+1:count+1], node.values[at:count])
+	node.keys[at], node.values[at] = key, value
+	count++
+	node.count = count
+	if count < 16 {
+		return false, noKey, noValue, nil
+	}
+	// A root leaf filled in order becomes the run instead.
+	if node == m.root && node.children == nil && !m.disordered {
+		m.unroot()
+		return false, noKey, noValue, nil
+	}
+	right := m.spare(node.children == nil)
+	right.count = 7
+	copy(right.keys[:], node.keys[9:])
+	copy(right.values[:], node.values[9:])
+	if node.children != nil {
+		copy(right.children[:], node.children[9:])
+		clear(node.children[9:])
+	}
+	middleKey, middleValue := node.keys[8], node.values[8]
+	clear(node.keys[8:])
+	clear(node.values[8:])
+	node.count = 8
+	return true, middleKey, middleValue, right
+}
+
+// spare answers an empty node, a leaf or an inner node, of those freed if there is one.
+func (m *OrderedMap[K, V]) spare(leaf bool) *OrderedMapNode[K, V] {
+	if leaf && len(m.spares) > 0 {
+		last := len(m.spares) - 1
+		node := m.spares[last]
+		m.spares = m.spares[:last]
+		return node
+	}
+	if leaf {
+		return &OrderedMapNode[K, V]{}
+	}
+	return &OrderedMapNode[K, V]{children: new([17]*OrderedMapNode[K, V])}
+}
+
+func (m *OrderedMap[K, V]) Delete(key K) {
+	if m == nil || m.size == 0 {
+		return
+	}
+	m.see(key)
+	if m.run != nil {
+		m.hollow(key)
+		return
+	}
+	if !m.delete(m.root, key) {
+		return
+	}
+	m.size--
+	if m.root.count == 0 {
+		if m.root.children == nil {
+			m.root = nil
+		} else {
+			m.root = m.root.children[0]
+		}
+	}
+}
+
+// hollow leaves a hole where the entry of the key was in the run. The holes at its ends go, and
+// so do those within once they outnumber the entries, as the run cannot skip them.
+func (m *OrderedMap[K, V]) hollow(key K) {
+	at, found := m.locate(key)
+	if !found || !m.run.entries[at].live {
+		return
+	}
+	var noValue V
+	m.run.entries[at].live, m.run.entries[at].value = false, noValue
+	m.size--
+	count := len(m.run.entries)
+	if m.size == 0 {
+		clear(m.run.entries)
+		m.run.entries, m.run.first, m.run.sparse = m.run.entries[:0], 0, false
+		return
+	}
+	if at == count-1 {
+		for !m.run.entries[count-1].live {
+			count--
+		}
+		clear(m.run.entries[count:])
+		m.run.entries = m.run.entries[:count]
+	}
+	if at == m.run.first {
+		for !m.run.entries[m.run.first].live {
+			m.run.first++
+		}
+	}
+	if holes := count - m.run.first - m.size; holes > m.size*m.holesEach()+32 {
+		m.compact()
+	} else if m.run.first > count/2 && m.run.first >= 32 {
+		copy(m.run.entries, m.run.entries[m.run.first:])
+		clear(m.run.entries[count-m.run.first:])
+		m.run.entries, m.run.first = m.run.entries[:count-m.run.first], 0
+	}
+}
+
+// compact moves the run's entries together, its holes gone.
+func (m *OrderedMap[K, V]) compact() {
+	kept := 0
+	for _, entry := range m.run.entries[m.run.first:] {
+		if entry.live {
+			m.run.entries[kept] = entry
+			kept++
+		}
+	}
+	clear(m.run.entries[kept:])
+	m.run.entries, m.run.first = m.run.entries[:kept], 0
+	m.run.sparse = true
+}
+
+func (m *OrderedMap[K, V]) delete(node *OrderedMapNode[K, V], key K) bool {
+	at, found := m.search(node, key)
+	if node.children == nil {
+		if found {
+			node.remove(at)
+		}
+		return found
+	}
+	if found {
+		node.keys[at], node.values[at] = m.deleteLast(node.children[at])
+	} else if !m.delete(node.children[at], key) {
+		return false
+	}
+	if node.children[at].count < 7 {
+		m.refill(node, at)
+	}
+	return true
+}
+
+// remove takes the entry at a leaf's position out.
+func (node *OrderedMapNode[K, V]) remove(at int) {
+	count := node.count - 1
+	copy(node.keys[at:count], node.keys[at+1:count+1])
+	copy(node.values[at:count], node.values[at+1:count+1])
+	var noKey K
+	var noValue V
+	node.keys[count], node.values[count] = noKey, noValue
+	node.count = count
+}
+
+// deleteLast takes the greatest entry under the node out and answers it.
+func (m *OrderedMap[K, V]) deleteLast(node *OrderedMapNode[K, V]) (K, V) {
+	if node.children == nil {
+		key, value := node.keys[node.count-1], node.values[node.count-1]
+		node.remove(node.count - 1)
+		return key, value
+	}
+	last := node.count
+	key, value := m.deleteLast(node.children[last])
+	if node.children[last].count < 7 {
+		m.refill(node, last)
+	}
+	return key, value
+}
+
+// refill gives the child at the position, which holds one entry too few, an entry of a sibling
+// that can spare one, or merges it with a sibling.
+func (m *OrderedMap[K, V]) refill(node *OrderedMapNode[K, V], at int) {
+	child := node.children[at]
+	var noKey K
+	var noValue V
+	if at > 0 && node.children[at-1].count > 7 {
+		left := node.children[at-1]
+		copy(child.keys[1:child.count+1], child.keys[:child.count])
+		copy(child.values[1:child.count+1], child.values[:child.count])
+		child.keys[0], child.values[0] = node.keys[at-1], node.values[at-1]
+		if child.children != nil {
+			copy(child.children[1:child.count+2], child.children[:child.count+1])
+			child.children[0] = left.children[left.count]
+			left.children[left.count] = nil
+		}
+		child.count++
+		left.count--
+		node.keys[at-1], node.values[at-1] = left.keys[left.count], left.values[left.count]
+		left.keys[left.count], left.values[left.count] = noKey, noValue
+		return
+	}
+	if at < node.count && node.children[at+1].count > 7 {
+		right := node.children[at+1]
+		child.keys[child.count], child.values[child.count] = node.keys[at], node.values[at]
+		if child.children != nil {
+			child.children[child.count+1] = right.children[0]
+			copy(right.children[:right.count], right.children[1:right.count+1])
+			right.children[right.count] = nil
+		}
+		child.count++
+		node.keys[at], node.values[at] = right.keys[0], right.values[0]
+		right.remove(0)
+		return
+	}
+	if at == node.count {
+		at--
+	}
+	left, right := node.children[at], node.children[at+1]
+	left.keys[left.count], left.values[left.count] = node.keys[at], node.values[at]
+	copy(left.keys[left.count+1:], right.keys[:right.count])
+	copy(left.values[left.count+1:], right.values[:right.count])
+	if left.children != nil {
+		copy(left.children[left.count+1:], right.children[:right.count+1])
+	}
+	left.count += 1 + right.count
+	count := node.count
+	copy(node.children[at+1:count], node.children[at+2:count+1])
+	node.children[count] = nil
+	node.remove(at)
+	if right.children == nil && len(m.spares) < 8 {
+		*right = OrderedMapNode[K, V]{}
+		m.spares = append(m.spares, right)
+	}
+}
+
+func (m *OrderedMap[K, V]) Min() (K, V, bool) {
+	if m != nil && m.run != nil && m.size > 0 {
+		least := &m.run.entries[m.run.first]
+		return least.key, least.value, true
+	}
+	if m == nil || m.root == nil {
+		var noKey K
+		var noValue V
+		return noKey, noValue, false
+	}
+	node := m.root
+	for node.children != nil {
+		node = node.children[0]
+	}
+	return node.keys[0], node.values[0], true
+}
+
+func (m *OrderedMap[K, V]) Max() (K, V, bool) {
+	if m != nil && m.run != nil && m.size > 0 {
+		greatest := &m.run.entries[len(m.run.entries)-1]
+		return greatest.key, greatest.value, true
+	}
+	if m == nil || m.root == nil {
+		var noKey K
+		var noValue V
+		return noKey, noValue, false
+	}
+	node := m.root
+	for node.children != nil {
+		node = node.children[node.count]
+	}
+	return node.keys[node.count-1], node.values[node.count-1], true
+}
+
+// AtMost answers the entry of the greatest key at most the key, or of the greatest key below it
+// when the key itself does not count. The run answers it unless the entry is past a long stretch
+// of holes, which the map becomes the tree for.
+func (m *OrderedMap[K, V]) AtMost(key K, counts bool) (K, V, bool) {
+	var bestKey K
+	var bestValue V
+	found := false
+	if m == nil || m.size == 0 {
+		return bestKey, bestValue, false
+	}
+	m.see(key)
+	if m.run != nil {
+		least, greatest := &m.run.entries[m.run.first], &m.run.entries[len(m.run.entries)-1]
+		if m.less(greatest.key, key) || counts && greatest.key == key {
+			return greatest.key, greatest.value, true
+		}
+		if m.less(key, least.key) || !counts && least.key == key {
+			return bestKey, bestValue, false
+		}
+		at, hit := m.locate(key)
+		if hit && counts && m.run.entries[at].live {
+			return key, m.run.entries[at].value, true
+		}
+		for below := at - 1; below >= at-16; below-- {
+			if m.run.entries[below].live {
+				return m.run.entries[below].key, m.run.entries[below].value, true
+			}
+		}
+		m.build()
+	}
+	for node := m.root; node != nil; {
+		at, hit := m.search(node, key)
+		if hit && counts {
+			return node.keys[at], node.values[at], true
+		}
+		if at > 0 {
+			bestKey, bestValue, found = node.keys[at-1], node.values[at-1], true
+		}
+		if node.children == nil {
+			break
+		}
+		node = node.children[at]
+	}
+	return bestKey, bestValue, found
+}
+
+// AtLeast answers the entry of the least key at least the key, or of the least key above it
+// when the key itself does not count, as AtMost does.
+func (m *OrderedMap[K, V]) AtLeast(key K, counts bool) (K, V, bool) {
+	var bestKey K
+	var bestValue V
+	found := false
+	if m == nil || m.size == 0 {
+		return bestKey, bestValue, false
+	}
+	m.see(key)
+	if m.run != nil {
+		least, greatest := &m.run.entries[m.run.first], &m.run.entries[len(m.run.entries)-1]
+		if m.less(key, least.key) || counts && least.key == key {
+			return least.key, least.value, true
+		}
+		if m.less(greatest.key, key) || !counts && greatest.key == key {
+			return bestKey, bestValue, false
+		}
+		at, hit := m.locate(key)
+		if hit && counts && m.run.entries[at].live {
+			return key, m.run.entries[at].value, true
+		}
+		if hit {
+			at++
+		}
+		for above := at; above < at+16; above++ {
+			if m.run.entries[above].live {
+				return m.run.entries[above].key, m.run.entries[above].value, true
+			}
+		}
+		m.build()
+	}
+	for node := m.root; node != nil; {
+		at, hit := m.search(node, key)
+		if hit {
+			if counts {
+				return node.keys[at], node.values[at], true
+			}
+			at++
+		}
+		if at < node.count {
+			bestKey, bestValue, found = node.keys[at], node.values[at], true
+		}
+		if node.children == nil {
+			break
+		}
+		node = node.children[at]
+	}
+	return bestKey, bestValue, found
+}
+
+// Entries answers the keys in ascending order and the values in theirs.
+func (m *OrderedMap[K, V]) Entries() ([]K, []V) {
+	keys := make([]K, 0, m.Len())
+	values := make([]V, 0, m.Len())
+	if m != nil && m.run != nil {
+		for _, entry := range m.run.entries[m.run.first:] {
+			if entry.live {
+				keys, values = append(keys, entry.key), append(values, entry.value)
+			}
+		}
+	} else if m != nil && m.root != nil {
+		keys, values = m.root.entries(keys, values)
+	}
+	return keys, values
+}
+
+// All yields the entries in ascending order of their keys, where they are.
+func (m *OrderedMap[K, V]) All() func(yield func(K, V) bool) {
+	return func(yield func(K, V) bool) {
+		if m != nil && m.run != nil {
+			for _, entry := range m.run.entries[m.run.first:] {
+				if entry.live && !yield(entry.key, entry.value) {
+					return
+				}
+			}
+		} else if m != nil && m.root != nil {
+			m.root.forward(yield)
+		}
+	}
+}
+
+// Backward yields the entries in descending order of their keys, where they are.
+func (m *OrderedMap[K, V]) Backward() func(yield func(K, V) bool) {
+	return func(yield func(K, V) bool) {
+		if m != nil && m.run != nil {
+			entries := m.run.entries[m.run.first:]
+			for at := len(entries) - 1; at >= 0; at-- {
+				if entries[at].live && !yield(entries[at].key, entries[at].value) {
+					return
+				}
+			}
+		} else if m != nil && m.root != nil {
+			m.root.backward(yield)
+		}
+	}
+}
+
+func (node *OrderedMapNode[K, V]) forward(yield func(K, V) bool) bool {
+	for at := range node.count {
+		if node.children != nil && !node.children[at].forward(yield) {
+			return false
+		}
+		if !yield(node.keys[at], node.values[at]) {
+			return false
+		}
+	}
+	return node.children == nil || node.children[node.count].forward(yield)
+}
+
+func (node *OrderedMapNode[K, V]) backward(yield func(K, V) bool) bool {
+	if node.children != nil && !node.children[node.count].backward(yield) {
+		return false
+	}
+	for at := node.count - 1; at >= 0; at-- {
+		if !yield(node.keys[at], node.values[at]) {
+			return false
+		}
+		if node.children != nil && !node.children[at].backward(yield) {
+			return false
+		}
+	}
+	return true
+}
+
+func (node *OrderedMapNode[K, V]) entries(keys []K, values []V) ([]K, []V) {
+	if node.children == nil {
+		return append(keys, node.keys[:node.count]...), append(values, node.values[:node.count]...)
+	}
+	for at := range node.count {
+		keys, values = node.children[at].entries(keys, values)
+		keys, values = append(keys, node.keys[at]), append(values, node.values[at])
+	}
+	return node.children[node.count].entries(keys, values)
+}
+
+// Difference deletes the keys of the other map.
+func (m *OrderedMap[K, V]) Difference(other *OrderedMap[K, V]) {
+	if m == nil {
+		return
+	}
+	if m == other {
+		m.root, m.size, m.exact, m.disordered, m.run = nil, 0, false, false, nil
+		return
+	}
+	if other == nil || other.size == 0 {
+		return
+	}
+	if other.run == nil {
+		m.deleteKeys(other.root)
+		return
+	}
+	for _, entry := range other.run.entries[other.run.first:] {
+		if entry.live {
+			m.Delete(entry.key)
+		}
+	}
+}
+
+func (m *OrderedMap[K, V]) deleteKeys(node *OrderedMapNode[K, V]) {
+	for at := range node.count {
+		if node.children != nil {
+			m.deleteKeys(node.children[at])
+		}
+		m.Delete(node.keys[at])
+	}
+	if node.children != nil {
+		m.deleteKeys(node.children[node.count])
+	}
+}
+
+// see notes a key the map meets: an integer key needs nothing.
+func (m *OrderedMap[K, V]) see(key K) {}
+
+// search answers the position of the first key of the node at least the key, and whether it is
+// the key.
+func (m *OrderedMap[K, V]) search(node *OrderedMapNode[K, V], key K) (int, bool) {
+	at := 0
+	for at < node.count && node.keys[at] < key {
+		at++
+	}
+	return at, at < node.count && node.keys[at] == key
+}
+
+func (m *OrderedMap[K, V]) less(key K, other K) bool {
+	return key < other
+}
+
+// locate answers the position in the run of the key, or of the least key above it, and whether
+// it is the key's.
+func (m *OrderedMap[K, V]) locate(key K) (int, bool) {
+	run := m.run.entries
+	if !m.run.sparse {
+		if len(run) == 0 || key < run[0].key {
+			return 0, false
+		}
+		at := int(key) - int(run[0].key)
+		if at >= len(run) {
+			return len(run), false
+		}
+		return at, true
+	}
+	low, high := m.run.first, len(run)
+	for low < high {
+		middle := int(uint(low+high) >> 1)
+		if run[middle].key < key {
+			low = middle + 1
+		} else {
+			high = middle
+		}
+	}
+	return low, low < len(run) && run[low].key == key
+}
+
+// push puts the entry after the run's. Keys that go up by little have the holes between them
+// filled, so that they stay one apart.
+func (m *OrderedMap[K, V]) push(key K, value V) {
+	count := len(m.run.entries)
+	if count > 0 && !m.run.sparse {
+		last := m.run.entries[count-1].key
+		gap := int(key) - int(last) - 1
+		if holes := count - m.run.first - m.size; gap > 0 && holes+gap > m.size*m.holesEach()+32 {
+			m.run.sparse = true
+		} else {
+			for step := 1; step <= gap; step++ {
+				m.run.entries = append(m.run.entries, OrderedMapEntry[K, V]{key: last + K(step)})
+			}
+		}
+	}
+	m.run.entries = append(m.run.entries, OrderedMapEntry[K, V]{key: key, value: value, live: true})
+	m.size++
+}
+
+// holesEach answers how many holes the run keeps for each entry: those of keys that stay one
+// apart cost no search.
+func (m *OrderedMap[K, V]) holesEach() int {
+	if m.run.sparse {
+		return 1
+	}
+	return 4
+}
+
+type Todo struct {
+	Title  string
+	Effort int
+	Done   bool
+}
+
+type Model struct {
+	Todos *OrderedMap[int, Todo]
+	Views []string
+	Next  int
+}

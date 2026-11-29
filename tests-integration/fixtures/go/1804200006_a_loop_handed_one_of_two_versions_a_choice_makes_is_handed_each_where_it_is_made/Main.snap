@@ -659,6 +659,64 @@ func (m *OrderedMap[K, V]) Entries() ([]K, []V) {
 	return keys, values
 }
 
+// All yields the entries in ascending order of their keys, where they are.
+func (m *OrderedMap[K, V]) All() func(yield func(K, V) bool) {
+	return func(yield func(K, V) bool) {
+		if m != nil && m.run != nil {
+			for _, entry := range m.run.entries[m.run.first:] {
+				if entry.live && !yield(entry.key, entry.value) {
+					return
+				}
+			}
+		} else if m != nil && m.root != nil {
+			m.root.forward(yield)
+		}
+	}
+}
+
+// Backward yields the entries in descending order of their keys, where they are.
+func (m *OrderedMap[K, V]) Backward() func(yield func(K, V) bool) {
+	return func(yield func(K, V) bool) {
+		if m != nil && m.run != nil {
+			entries := m.run.entries[m.run.first:]
+			for at := len(entries) - 1; at >= 0; at-- {
+				if entries[at].live && !yield(entries[at].key, entries[at].value) {
+					return
+				}
+			}
+		} else if m != nil && m.root != nil {
+			m.root.backward(yield)
+		}
+	}
+}
+
+func (node *OrderedMapNode[K, V]) forward(yield func(K, V) bool) bool {
+	for at := range node.count {
+		if node.children != nil && !node.children[at].forward(yield) {
+			return false
+		}
+		if !yield(node.keys[at], node.values[at]) {
+			return false
+		}
+	}
+	return node.children == nil || node.children[node.count].forward(yield)
+}
+
+func (node *OrderedMapNode[K, V]) backward(yield func(K, V) bool) bool {
+	if node.children != nil && !node.children[node.count].backward(yield) {
+		return false
+	}
+	for at := node.count - 1; at >= 0; at-- {
+		if !yield(node.keys[at], node.values[at]) {
+			return false
+		}
+		if node.children != nil && !node.children[at].backward(yield) {
+			return false
+		}
+	}
+	return true
+}
+
 func (node *OrderedMapNode[K, V]) entries(keys []K, values []V) ([]K, []V) {
 	if node.children == nil {
 		return append(keys, node.keys[:node.count]...), append(values, node.values[:node.count]...)

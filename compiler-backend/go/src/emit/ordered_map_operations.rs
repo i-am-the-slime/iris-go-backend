@@ -65,10 +65,19 @@ where
             HashMapOperation::Size
             | HashMapOperation::IsEmpty
             | HashMapOperation::SortedEntries
+            | HashMapOperation::SortedValues
             | HashMapOperation::Difference
             | HashMapOperation::Min
             | HashMapOperation::Max
             | HashMapOperation::Copy => arguments[0].monotype,
+            HashMapOperation::Filtered
+            | HashMapOperation::Mapped
+            | HashMapOperation::Retained
+            | HashMapOperation::Overwritten
+            | HashMapOperation::Searched { .. } => arguments[1].monotype,
+            HashMapOperation::FoldedLeft { .. } | HashMapOperation::FoldedRight { .. } => {
+                arguments[2].monotype
+            }
         };
         matches!(self.monotypes.get(map), Monotype::OrderedMap(..))
     }
@@ -161,6 +170,9 @@ where
                 ];
                 self.record_value(monotype, fields)?
             }
+            HashMapOperation::SortedValues => {
+                unreachable!("invariant violated: the values of a map kept in order copied out")
+            }
             HashMapOperation::Min | HashMapOperation::Max => {
                 let table = self.value(&arguments[0], out)?;
                 let name = if operation == HashMapOperation::Min { "Min" } else { "Max" };
@@ -188,13 +200,137 @@ where
                 unreachable!("invariant violated: a map kept in order copied as a Go map")
             }
             HashMapOperation::Add => {
-                unreachable!("invariant violated: a map kept in order added to as a Go map")
+                // An Int absent counts from zero, as the Go map's does.
+                let key = self.value(&arguments[0], out)?;
+                let key = self.hoist(key, "key", out);
+                let value = self.value(&arguments[1], out)?;
+                let table = self.value(&arguments[2], out)?;
+                let table = self.hoist_table(table, out);
+                let old = method(table.clone(), "Get", vec![key.clone()]);
+                let sum = binary(GoBinaryOperator::Add, old, value);
+                out.push(written(&table, "Insert", vec![key, sum]));
+                table
+            }
+            HashMapOperation::Filtered
+            | HashMapOperation::Mapped
+            | HashMapOperation::Retained
+            | HashMapOperation::Overwritten => {
+                self.copied_entries(operation, arguments, monotype, out)?
+            }
+            HashMapOperation::FoldedLeft { .. }
+            | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::Searched { .. } => {
+                self.walked_in_order(operation, arguments, monotype, out)?
             }
         })
     }
 
+    /// A fold or a search of a map kept in order, as a loop over its entries where they are,
+    /// forward or backward, that runs the callback on each: nothing is copied out of the map.
+    fn walked_in_order(
+        &mut self,
+        operation: HashMapOperation,
+        arguments: &[Expression],
+        monotype: MonotypeId,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<GoExpression> {
+        let arity = match operation {
+            HashMapOperation::FoldedLeft { keyed } | HashMapOperation::FoldedRight { keyed } => {
+                2 + usize::from(keyed)
+            }
+            _ => 1,
+        };
+        let Some(found) = self.callback(&arguments[0], arity) else {
+            unreachable!("invariant violated: a walk's callback is no function of its entries")
+        };
+        let callback = self.capture(found, out)?;
+        // The callback's parameters: which takes the key, the value and the accumulator.
+        let (key, value, accumulated) = match operation {
+            HashMapOperation::FoldedLeft { keyed: true } => (Some(0), 2, Some(1)),
+            HashMapOperation::FoldedLeft { keyed: false } => (None, 1, Some(0)),
+            HashMapOperation::FoldedRight { keyed: true } => (Some(0), 1, Some(2)),
+            HashMapOperation::FoldedRight { keyed: false } => (None, 0, Some(1)),
+            _ => (None, 0, None),
+        };
+        let mut body = vec![];
+        let result = self.temporary(match operation {
+            HashMapOperation::Searched { every: true } => "every",
+            HashMapOperation::Searched { every: false } => "found",
+            _ => "accumulator",
+        });
+        let table_position = arguments.len() - 1;
+        if let Some(position) = accumulated {
+            let seed = self.value(&arguments[1], out)?;
+            out.push(self.define(result.clone(), seed, monotype)?);
+            let parameter = self.loop_variable(&callback, position, "accumulated");
+            if parameter != "_" {
+                body.push(GoStatement::Define {
+                    names: vec![parameter.clone()],
+                    values: vec![identifier_expression(&result)],
+                });
+            }
+        }
+        let table = self.value(&arguments[table_position], out)?;
+        let key_name = match key {
+            Some(position) => self.loop_variable(&callback, position, "key"),
+            None => "_".into(),
+        };
+        let value_name = self.loop_variable(&callback, value, "value");
+        let mut passed = vec![identifier_expression(&value_name)];
+        if let Some(position) = key {
+            passed.insert(position.min(passed.len()), identifier_expression(&key_name));
+        }
+        if let Some(position) = accumulated {
+            passed.insert(position.min(passed.len()), identifier_expression(&result));
+        }
+        let answer = self.callback_value(&callback, passed, &mut body)?;
+        match operation {
+            HashMapOperation::Searched { every } => {
+                out.push(GoStatement::Define {
+                    names: vec![result.clone()],
+                    values: vec![GoExpression::Boolean(every)],
+                });
+                let condition = match every {
+                    true => super::conditions::negated(&answer),
+                    false => answer,
+                };
+                body.push(GoStatement::If {
+                    condition,
+                    then: vec![
+                        GoStatement::Assign {
+                            targets: vec![identifier_expression(&result)],
+                            values: vec![GoExpression::Boolean(!every)],
+                        },
+                        GoStatement::Break,
+                    ],
+                    otherwise: vec![],
+                });
+            }
+            _ => body.push(GoStatement::Assign {
+                targets: vec![identifier_expression(&result)],
+                values: vec![answer],
+            }),
+        }
+        let order = match operation {
+            HashMapOperation::FoldedRight { .. } => "Backward",
+            _ => "All",
+        };
+        let (index, element) = match (key_name.as_str(), value_name.as_str()) {
+            ("_", "_") => (None, "_".to_string()),
+            (_, "_") => (Some(key_name), "_".to_string()),
+            _ => (Some(key_name), value_name),
+        };
+        out.push(GoStatement::Range {
+            index,
+            element,
+            iterable: method(table, order, vec![]),
+            body,
+        });
+        Ok(identifier_expression(&result))
+    }
+
     /// `new(orderedMap[K, V])`, an empty map of the type.
-    fn new_ordered_map(&mut self, monotype: MonotypeId) -> GoResult<GoExpression> {
+    pub(super) fn new_ordered_map(&mut self, monotype: MonotypeId) -> GoResult<GoExpression> {
         let GoType::Pointer(map) = self.go_type(monotype)? else {
             unreachable!("invariant violated: a map kept in order that is no pointer")
         };
@@ -288,12 +424,20 @@ where
     }
 }
 
-fn method(table: GoExpression, name: &str, arguments: Vec<GoExpression>) -> GoExpression {
+pub(super) fn method(
+    table: GoExpression,
+    name: &str,
+    arguments: Vec<GoExpression>,
+) -> GoExpression {
     call(GoExpression::Field { value: Box::new(table), name: name.into() }, arguments)
 }
 
 /// `table.Name(arguments)`, a write that changes the map in place.
-fn written(table: &GoExpression, name: &str, arguments: Vec<GoExpression>) -> GoStatement {
+pub(super) fn written(
+    table: &GoExpression,
+    name: &str,
+    arguments: Vec<GoExpression>,
+) -> GoStatement {
     GoStatement::Expression(method(table.clone(), name, arguments))
 }
 macro_rules! ordered_map_source {
@@ -891,6 +1035,64 @@ func (m *{name}[K, V]) Entries() ([]K, []V) {
 \t\tkeys, values = m.root.entries(keys, values)
 \t}
 \treturn keys, values
+}
+
+// All yields the entries in ascending order of their keys, where they are.
+func (m *{name}[K, V]) All() func(yield func(K, V) bool) {
+\treturn func(yield func(K, V) bool) {
+\t\tif m != nil && m.run != nil {
+\t\t\tfor _, entry := range m.run.entries[m.run.first:] {
+\t\t\t\tif entry.live && !yield(entry.key, entry.value) {
+\t\t\t\t\treturn
+\t\t\t\t}
+\t\t\t}
+\t\t} else if m != nil && m.root != nil {
+\t\t\tm.root.forward(yield)
+\t\t}
+\t}
+}
+
+// Backward yields the entries in descending order of their keys, where they are.
+func (m *{name}[K, V]) Backward() func(yield func(K, V) bool) {
+\treturn func(yield func(K, V) bool) {
+\t\tif m != nil && m.run != nil {
+\t\t\tentries := m.run.entries[m.run.first:]
+\t\t\tfor at := len(entries) - 1; at >= 0; at-- {
+\t\t\t\tif entries[at].live && !yield(entries[at].key, entries[at].value) {
+\t\t\t\t\treturn
+\t\t\t\t}
+\t\t\t}
+\t\t} else if m != nil && m.root != nil {
+\t\t\tm.root.backward(yield)
+\t\t}
+\t}
+}
+
+func (node *{name}Node[K, V]) forward(yield func(K, V) bool) bool {
+\tfor at := range node.count {
+\t\tif node.children != nil && !node.children[at].forward(yield) {
+\t\t\treturn false
+\t\t}
+\t\tif !yield(node.keys[at], node.values[at]) {
+\t\t\treturn false
+\t\t}
+\t}
+\treturn node.children == nil || node.children[node.count].forward(yield)
+}
+
+func (node *{name}Node[K, V]) backward(yield func(K, V) bool) bool {
+\tif node.children != nil && !node.children[node.count].backward(yield) {
+\t\treturn false
+\t}
+\tfor at := node.count - 1; at >= 0; at-- {
+\t\tif !yield(node.keys[at], node.values[at]) {
+\t\t\treturn false
+\t\t}
+\t\tif node.children != nil && !node.children[at].backward(yield) {
+\t\t\treturn false
+\t\t}
+\t}
+\treturn true
 }
 
 func (node *{name}Node[K, V]) entries(keys []K, values []V) ([]K, []V) {

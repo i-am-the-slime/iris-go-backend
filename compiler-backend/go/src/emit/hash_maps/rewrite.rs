@@ -504,6 +504,11 @@ impl<'r> Rewrite<'r> {
         ) {
             return;
         }
+        if operation.walks() {
+            let arguments = std::mem::take(arguments);
+            *expression = self.walk(operation, arguments, expression.monotype);
+            return;
+        }
         let read = match operation {
             MapOperation::Lookup => HashMapOperation::Lookup,
             MapOperation::Member => HashMapOperation::Member,
@@ -760,6 +765,35 @@ impl<'r> Rewrite<'r> {
                 let (table, other) = (next(), next());
                 hash_map(HashMapOperation::Difference, vec![table, other], hash)
             }
+            MapOperation::Filter
+            | MapOperation::FilterWithKey
+            | MapOperation::Map
+            | MapOperation::MapWithKey => {
+                let (function, table) = (next(), next());
+                let entry = self.entry_callback(operation, function, &table, hash);
+                let copy = match operation {
+                    MapOperation::Filter | MapOperation::FilterWithKey => {
+                        HashMapOperation::Filtered
+                    }
+                    _ => HashMapOperation::Mapped,
+                };
+                hash_map(copy, vec![entry, table], hash)
+            }
+            MapOperation::FilterInPlace
+            | MapOperation::FilterWithKeyInPlace
+            | MapOperation::MapInPlace
+            | MapOperation::MapWithKeyInPlace => {
+                let (function, table) = (next(), next());
+                let copied = operation.copied();
+                let entry = self.entry_callback(copied, function, &table, hash);
+                let written = match copied {
+                    MapOperation::Filter | MapOperation::FilterWithKey => {
+                        HashMapOperation::Retained
+                    }
+                    _ => HashMapOperation::Overwritten,
+                };
+                hash_map(written, vec![entry, table], hash)
+            }
             MapOperation::Lookup
             | MapOperation::Member
             | MapOperation::Size
@@ -770,10 +804,180 @@ impl<'r> Rewrite<'r> {
             | MapOperation::LookupLT
             | MapOperation::LookupGE
             | MapOperation::LookupGT
-            | MapOperation::AscendingEntries => {
+            | MapOperation::AscendingEntries
+            | MapOperation::FoldLeft
+            | MapOperation::FoldRight
+            | MapOperation::FoldLeftWithKey
+            | MapOperation::FoldRightWithKey
+            | MapOperation::Any
+            | MapOperation::All => {
                 unreachable!("invariant violated: a map read answers a map")
             }
         }
+    }
+
+    /// The callback of a filter or a map of values as a function of each key and value, `\key
+    /// value -> ...`, that the Go map operation runs on every entry of `table`.
+    fn entry_callback(
+        &mut self,
+        operation: MapOperation,
+        function: Expression,
+        table: &Expression,
+        hash: MonotypeId,
+    ) -> Expression {
+        let (key_type, value_type) = self.entry_types(table.monotype);
+        let answer = match operation {
+            MapOperation::Filter | MapOperation::FilterWithKey => {
+                self.monotypes.intern(Monotype::Boolean)
+            }
+            _ => self.entry_types(hash).1,
+        };
+        let key = self.fresh("key", key_type);
+        let value = self.fresh("value", value_type);
+        let arguments = match operation {
+            MapOperation::Filter | MapOperation::Map => vec![value.expression()],
+            _ => vec![key.expression(), value.expression()],
+        };
+        let body = applied_to_reads(function, arguments, answer);
+        let monotype = self.function_type(&[key_type, value_type], answer);
+        let lambda = ExpressionKind::Lambda { parameters: vec![key, value], body: Box::new(body) };
+        Expression::new(lambda, monotype)
+    }
+
+    /// A fold or a search of a map kept in order, as a loop over its entries where they are,
+    /// with its callback a function of exactly the key, value and accumulator it is handed.
+    fn walk_in_place(
+        &mut self,
+        operation: MapOperation,
+        arguments: Vec<Expression>,
+        table: Expression,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let (key_type, value_type) = self.entry_types(table.monotype);
+        let mut arguments = arguments.into_iter();
+        let callback = arguments.next().expect("invariant violated: a walk's callback");
+        let seed = arguments.next();
+        let key = self.fresh("key", key_type);
+        let value = self.fresh("value", value_type);
+        let accumulator = self.fresh("accumulator", monotype);
+        let (walked, parameters) = match operation {
+            MapOperation::FoldLeft => {
+                (HashMapOperation::FoldedLeft { keyed: false }, vec![accumulator, value])
+            }
+            MapOperation::FoldRight => {
+                (HashMapOperation::FoldedRight { keyed: false }, vec![value, accumulator])
+            }
+            MapOperation::FoldLeftWithKey => {
+                (HashMapOperation::FoldedLeft { keyed: true }, vec![key, accumulator, value])
+            }
+            MapOperation::FoldRightWithKey => {
+                (HashMapOperation::FoldedRight { keyed: true }, vec![key, value, accumulator])
+            }
+            MapOperation::Any => (HashMapOperation::Searched { every: false }, vec![value]),
+            MapOperation::All => (HashMapOperation::Searched { every: true }, vec![value]),
+            _ => unreachable!("invariant violated: a walk that is no fold or search"),
+        };
+        let passed = parameters.iter().map(Local::expression).collect();
+        let body = applied_to_reads(callback, passed, monotype);
+        let types: Vec<MonotypeId> = parameters.iter().map(|local| local.monotype).collect();
+        let step_type = self.function_type(&types, monotype);
+        let lambda = ExpressionKind::Lambda { parameters, body: Box::new(body) };
+        let mut walked_arguments = vec![Expression::new(lambda, step_type)];
+        walked_arguments.extend(seed);
+        walked_arguments.push(table);
+        hash_map(walked, walked_arguments, monotype)
+    }
+
+    /// The key and value types of a Go map or a map kept in order.
+    fn entry_types(&self, table: MonotypeId) -> (MonotypeId, MonotypeId) {
+        match self.monotypes.get(table) {
+            Monotype::HashMap(key, value) | Monotype::OrderedMap(key, value) => (*key, *value),
+            _ => unreachable!("invariant violated: the entries of a map that is no Go map"),
+        }
+    }
+
+    /// A fold or a search of a native map's values in ascending order of their keys, as the
+    /// array's over its sorted entries. A fold that hands its callback the keys too folds the
+    /// keys and reads each value under its key.
+    fn walk(
+        &mut self,
+        operation: MapOperation,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let mut arguments = arguments;
+        let Some(table) = arguments.pop() else {
+            unreachable!("invariant violated: a walk of no map")
+        };
+        let (key_type, value_type) = self.entry_types(table.monotype);
+        let keys_type = self.monotypes.intern(Monotype::Array(key_type));
+        let values_type = self.monotypes.intern(Monotype::Array(value_type));
+        let entries_type = self.monotypes.intern(Monotype::Record(
+            vec![
+                RecordField { label: SmolStr::new("keys"), monotype: keys_type },
+                RecordField { label: SmolStr::new("values"), monotype: values_type },
+            ]
+            .into(),
+        ));
+        if let Monotype::OrderedMap(..) = self.monotypes.get(table.monotype) {
+            return self.walk_in_place(operation, arguments, table, monotype);
+        }
+        let mut bindings = vec![];
+        let table = self.named("table", table, &mut bindings);
+        if !matches!(operation, MapOperation::FoldLeftWithKey | MapOperation::FoldRightWithKey) {
+            let values = hash_map(HashMapOperation::SortedValues, vec![table], values_type);
+            let foreign = match operation {
+                MapOperation::FoldLeft => crate::foreign::array_fold(),
+                MapOperation::FoldRight => crate::foreign::array_fold_right(),
+                MapOperation::Any => crate::foreign::ARRAY_ANY.interned(),
+                MapOperation::All => crate::foreign::ARRAY_ALL.interned(),
+                _ => unreachable!("invariant violated: a walk that is no fold or search"),
+            };
+            arguments.push(values);
+            let walked = Expression::new(ExpressionKind::Foreign { foreign, arguments }, monotype);
+            return let_in(bindings, walked);
+        }
+        let sorted = hash_map(HashMapOperation::SortedEntries, vec![table.clone()], entries_type);
+        let entries = self.named("entries", sorted, &mut bindings);
+        let field = |label: &str, monotype: MonotypeId| {
+            let record = Box::new(entries.clone());
+            Expression::new(ExpressionKind::Access { record, label: SmolStr::new(label) }, monotype)
+        };
+        let walked = match operation {
+            MapOperation::FoldLeftWithKey | MapOperation::FoldRightWithKey => {
+                let [function, seed] = <[Expression; 2]>::try_from(arguments)
+                    .unwrap_or_else(|_| unreachable!("invariant violated: a fold's arguments"));
+                let accumulator = self.fresh("accumulator", monotype);
+                let key = self.fresh("key", key_type);
+                let get = vec![key.expression(), table.clone()];
+                let value = hash_map(HashMapOperation::Get, get, value_type);
+                let left = operation == MapOperation::FoldLeftWithKey;
+                let (applied_to, parameters) = match left {
+                    true => (
+                        vec![key.expression(), accumulator.expression(), value],
+                        vec![accumulator.clone(), key.clone()],
+                    ),
+                    false => (
+                        vec![key.expression(), value, accumulator.expression()],
+                        vec![key.clone(), accumulator.clone()],
+                    ),
+                };
+                let body = applied_to_reads(function, applied_to, monotype);
+                let types: Vec<MonotypeId> =
+                    parameters.iter().map(|local| local.monotype).collect();
+                let step_type = self.function_type(&types, monotype);
+                let lambda = ExpressionKind::Lambda { parameters, body: Box::new(body) };
+                let step = Expression::new(lambda, step_type);
+                let foreign = match left {
+                    true => crate::foreign::array_fold(),
+                    false => crate::foreign::array_fold_right(),
+                };
+                let arguments = vec![step, seed, field("keys", keys_type)];
+                Expression::new(ExpressionKind::Foreign { foreign, arguments }, monotype)
+            }
+            _ => unreachable!("invariant violated: a walk that is no fold or search"),
+        };
+        let_in(bindings, walked)
     }
 
     fn fresh(&mut self, name: &str, monotype: MonotypeId) -> Local {
@@ -1013,6 +1217,27 @@ fn hash_map(
 ) -> Expression {
     let foreign = Foreign::HashMap(operation).interned();
     Expression::new(ExpressionKind::Foreign { foreign, arguments }, monotype)
+}
+
+/// `f a b` of arguments that cost nothing to read, as `applied`, but without binding the
+/// parameters `f`'s body never reads, so that the arguments they are given are not read either.
+fn applied_to_reads(
+    function: Expression,
+    arguments: Vec<Expression>,
+    monotype: MonotypeId,
+) -> Expression {
+    match function.kind {
+        ExpressionKind::Lambda { parameters, body } if parameters.len() == arguments.len() => {
+            let bindings = parameters
+                .into_iter()
+                .zip(arguments)
+                .filter(|(local, _)| crate::monomorphic::traversal::mentions_local(&body, local.id))
+                .map(|(local, value)| Binding { local, value })
+                .collect();
+            let_in(bindings, *body)
+        }
+        kind => applied(Expression { kind, ..function }, arguments, monotype),
+    }
 }
 
 /// `f a b`, as `f`'s body with its parameters bound when `f` is a lambda.

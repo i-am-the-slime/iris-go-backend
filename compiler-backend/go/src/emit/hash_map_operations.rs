@@ -5,6 +5,7 @@
 //! A write changes the map in place and answers it. The map is the only version anyone holds
 //! ([`super::hash_maps`] decided so), so the program cannot tell.
 
+use super::conditions::negated;
 use super::packages::Spelling;
 use super::{DataKind, Emitter, binary, builtin_call, call, field, identifier_expression};
 use crate::error::{GoError, GoResult, UnsupportedState};
@@ -112,6 +113,12 @@ where
                 let table = self.value(&arguments[0], out)?;
                 self.sorted_entries(table, table_type, monotype, out)?
             }
+            HashMapOperation::SortedValues => {
+                let table_type = arguments[0].monotype;
+                let table = self.value(&arguments[0], out)?;
+                let (_, values) = self.sorted_arrays(table, table_type, out)?;
+                identifier_expression(&values)
+            }
             HashMapOperation::Copy => {
                 let table = self.value(&arguments[0], out)?;
                 let clone = self.qualified(GoPackage::Maps, "Clone");
@@ -123,6 +130,17 @@ where
                 let unsigned = call(identifier_expression("uint"), vec![count]);
                 call(length, vec![unsigned])
             }
+            HashMapOperation::Filtered
+            | HashMapOperation::Mapped
+            | HashMapOperation::Retained
+            | HashMapOperation::Overwritten => {
+                self.copied_entries(operation, arguments, monotype, out)?
+            }
+            HashMapOperation::FoldedLeft { .. }
+            | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::Searched { .. } => {
+                unreachable!("invariant violated: a walk in place of a Go map")
+            }
             HashMapOperation::Min
             | HashMapOperation::Max
             | HashMapOperation::AtMost
@@ -132,6 +150,120 @@ where
                 unreachable!("invariant violated: an ordered read of a Go map")
             }
         })
+    }
+
+    /// A filter or a map of the values of a Go map or a map kept in order: a loop over its
+    /// entries, in no order for a Go map and in ascending order of the keys for a map kept in
+    /// order, that runs the callback on each. A copy stores what it keeps in a new map of the
+    /// type; a write in place deletes what it drops from the map, or overwrites the value.
+    pub(super) fn copied_entries(
+        &mut self,
+        operation: HashMapOperation,
+        arguments: &[Expression],
+        monotype: MonotypeId,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<GoExpression> {
+        let Some(found) = self.callback(&arguments[0], 2) else {
+            unreachable!("invariant violated: a copy's callback is no function of an entry")
+        };
+        let callback = self.capture(found, out)?;
+        let table = self.value(&arguments[1], out)?;
+        let table = self.named(table, out);
+        let ordered = matches!(self.monotypes.get(monotype), Monotype::OrderedMap(..));
+        let target = match operation {
+            HashMapOperation::Filtered | HashMapOperation::Mapped => {
+                let made = match ordered {
+                    true => self.new_ordered_map(monotype)?,
+                    false => self.made(monotype, super::length(table.clone()))?,
+                };
+                let copied = self.temporary("copied");
+                out.push(GoStatement::Define { names: vec![copied.clone()], values: vec![made] });
+                identifier_expression(&copied)
+            }
+            _ => table.clone(),
+        };
+        let named = |emitter: &mut Self, position: usize, base: &str| match emitter
+            .loop_variable(&callback, position, base)
+        {
+            name if name == "_" => emitter.temporary(base),
+            name => name,
+        };
+        let key = named(self, 0, "key");
+        // A filter that copies stores the value it keeps; the others what the callback reads.
+        let value = match operation {
+            HashMapOperation::Filtered => named(self, 1, "value"),
+            _ => self.loop_variable(&callback, 1, "value"),
+        };
+        let (key_value, value_value) = (identifier_expression(&key), identifier_expression(&value));
+        let mut body = vec![];
+        let index = self.temporary("index");
+        // A copy reads the map in place; a write in place, the entries it had before.
+        let in_place_of_ordered = ordered
+            && matches!(operation, HashMapOperation::Retained | HashMapOperation::Overwritten);
+        let iterable = match in_place_of_ordered {
+            true => {
+                let keys = self.temporary("keys");
+                let values = match value.as_str() {
+                    "_" => "_".to_string(),
+                    _ => self.temporary("values"),
+                };
+                out.push(GoStatement::Define {
+                    names: vec![keys.clone(), values.clone()],
+                    values: vec![super::ordered_map_operations::method(table, "Entries", vec![])],
+                });
+                if value != "_" {
+                    body.push(GoStatement::Define {
+                        names: vec![value.clone()],
+                        values: vec![GoExpression::Index {
+                            value: Box::new(identifier_expression(&values)),
+                            index: Box::new(identifier_expression(&index)),
+                        }],
+                    });
+                }
+                identifier_expression(&keys)
+            }
+            false if ordered => super::ordered_map_operations::method(table, "All", vec![]),
+            false => table,
+        };
+        let arguments = vec![key_value.clone(), value_value.clone()];
+        let answer = self.callback_value(&callback, arguments, &mut body)?;
+        let stored = |stored: GoExpression| match ordered {
+            true => super::ordered_map_operations::written(
+                &target,
+                "Insert",
+                vec![key_value.clone(), stored],
+            ),
+            false => store(target.clone(), key_value.clone(), stored),
+        };
+        let deleted = match ordered {
+            true => {
+                super::ordered_map_operations::written(&target, "Delete", vec![key_value.clone()])
+            }
+            false => GoStatement::Expression(builtin_call(
+                GoBuiltin::Delete,
+                vec![target.clone(), key_value.clone()],
+            )),
+        };
+        match operation {
+            HashMapOperation::Filtered => body.push(GoStatement::If {
+                condition: answer,
+                then: vec![stored(value_value.clone())],
+                otherwise: vec![],
+            }),
+            HashMapOperation::Retained => body.push(GoStatement::If {
+                condition: negated(&answer),
+                then: vec![deleted],
+                otherwise: vec![],
+            }),
+            _ => body.push(stored(answer)),
+        }
+        let (index, element) = match (in_place_of_ordered, value.as_str()) {
+            (true, "_") => (None, key),
+            (true, _) => (Some(index), key),
+            (false, _) => (Some(key), value),
+        };
+        out.push(GoStatement::Range { index, element, iterable, body });
+        Ok(target)
     }
 
     /// `make(map[K]V, hint)`, without the hint when it is none.
@@ -188,6 +320,21 @@ where
         entries: MonotypeId,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<GoExpression> {
+        let (keys, values) = self.sorted_arrays(table, table_type, out)?;
+        let fields = vec![
+            ("keys".into(), identifier_expression(&keys)),
+            ("values".into(), identifier_expression(&values)),
+        ];
+        self.record_value(entries, fields)
+    }
+
+    /// The locals of the keys of a Go map in ascending order and of its values in theirs.
+    fn sorted_arrays(
+        &mut self,
+        table: GoExpression,
+        table_type: MonotypeId,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<(String, String)> {
         let key = match self.monotypes.get(table_type) {
             Monotype::HashMap(key, _) => *key,
             _ => unreachable!("invariant violated: sorted entries of a value that is no Go map"),
@@ -212,11 +359,7 @@ where
             names: vec![keys.clone(), values.clone()],
             values: vec![sorted],
         });
-        let fields = vec![
-            ("keys".into(), identifier_expression(&keys)),
-            ("values".into(), identifier_expression(&values)),
-        ];
-        self.record_value(entries, fields)
+        Ok((keys, values))
     }
 
     fn sorted_product_entries(

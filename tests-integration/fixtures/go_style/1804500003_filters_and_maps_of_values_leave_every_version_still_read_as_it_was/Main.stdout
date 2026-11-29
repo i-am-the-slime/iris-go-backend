@@ -1,0 +1,13 @@
+-- a filter whose map is read after it
+[(Tuple "fig" 3),(Tuple "pear" 2)] [(Tuple "apple" 1),(Tuple "fig" 3),(Tuple "kiwi" 1),(Tuple "pear" 2)]
+-- a map of values whose map is written after it
+[(Tuple "apple" 2),(Tuple "fig" 6),(Tuple "kiwi" 2),(Tuple "pear" 4)] [(Tuple "apple" 1),(Tuple "fig" 3),(Tuple "kiwi" 1),(Tuple "pear" 2),(Tuple "plum" 9)]
+-- a helper that filters a map its caller reads again
+(fromFoldable ["fig","pear"]) (fromFoldable ["apple","fig","kiwi","pear"])
+-- walks between writes of a map a loop owns
+["[2,4]624","[6,7,8]21678","[]0","[15,16]311516","[17,20,21]58172021","[20,22]422022","[26,26,28]80262628","[27,27,29,31,32]1462727293132","[36]3636","[37,39,41]117373941"]
+-- folds with keys, and searches, of string keys in code-unit order
+A1B1a1ab1b1é1
+A1B1a1ab1b1é1
+false true true
+(fromFoldable [(Tuple "A" "A1"),(Tuple "B" "B1"),(Tuple "a" "a1"),(Tuple "ab" "ab1"),(Tuple "b" "b1"),(Tuple "é" "é1")])

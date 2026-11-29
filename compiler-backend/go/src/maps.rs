@@ -3,9 +3,10 @@
 //!
 //! A `Map k v` that the program owns along its whole life and only builds, updates and queries
 //! by key can be a Go `map[K]V` instead of the balanced tree ([`crate::emit`] decides which ones
-//! are). The tree's ordered walks are then a sort of the keys away. One that also asks for its
-//! least or greatest key, or the keys next to one, can be a B-tree that it changes in place
-//! instead. These operations are called as functions until then, rather than copied into their
+//! are). Its filters and maps of values are loops over the Go map's entries, and the tree's
+//! ordered walks, its folds and `any` and `all` of `Data.Foldable`, a sort of the keys away. One
+//! that also asks for its least or greatest key, or the keys next to one, or that is walked in
+//! order between its writes, can be a B-tree that it changes in place instead. These operations are called as functions until then, rather than copied into their
 //! callers, so that every use of a map still says what it does.
 
 use building_types::QueryResult;
@@ -57,6 +58,36 @@ pub enum MapOperation {
     /// `lookupGT k m`: the entry of the least key above `k`.
     LookupGT,
     AscendingEntries,
+    /// `foldl f z m`: `f` applied to the values in ascending order of their keys, from the left.
+    FoldLeft,
+    /// `foldr f z m`: `f` applied to the values in ascending order of their keys, from the
+    /// right.
+    FoldRight,
+    /// `foldlWithIndex f z m`: `foldl` that hands `f` each key as well.
+    FoldLeftWithKey,
+    /// `foldrWithIndex f z m`: `foldr` that hands `f` each key as well.
+    FoldRightWithKey,
+    /// `any p m` of `Data.Foldable`, at `Boolean`: whether some value satisfies `p`.
+    Any,
+    /// `all p m` of `Data.Foldable`, at `Boolean`: whether every value satisfies `p`.
+    All,
+    /// `filter p m`: a map of the entries whose values satisfy `p`.
+    Filter,
+    /// `filterWithKey p m`: a map of the entries that satisfy `p`.
+    FilterWithKey,
+    /// `map f m`: a map of the same keys, each value `f` of the one there.
+    Map,
+    /// `mapWithIndex f m`: `map` that hands `f` each key as well.
+    MapWithKey,
+    /// `filter p m` of the only version of `m`, which nothing reads after: deletes from `m` the
+    /// entries whose values fail `p` ([`crate::emit::hash_maps`] decides which filters are).
+    FilterInPlace,
+    /// `filterWithKey p m` of the only version of `m`.
+    FilterWithKeyInPlace,
+    /// `map f m` of the only version of `m`, to values of the same type: overwrites each value.
+    MapInPlace,
+    /// `mapWithIndex f m` of the only version of `m`, to values of the same type.
+    MapWithKeyInPlace,
 }
 
 impl MapOperation {
@@ -83,22 +114,88 @@ impl MapOperation {
             "lookupLT" => MapOperation::LookupLT,
             "lookupGE" => MapOperation::LookupGE,
             "lookupGT" => MapOperation::LookupGT,
+            "foldl" => MapOperation::FoldLeft,
+            "foldr" => MapOperation::FoldRight,
+            "foldlWithIndex" => MapOperation::FoldLeftWithKey,
+            "foldrWithIndex" => MapOperation::FoldRightWithKey,
+            "filter" => MapOperation::Filter,
+            "filterWithKey" => MapOperation::FilterWithKey,
+            "map" => MapOperation::Map,
+            "mapWithIndex" => MapOperation::MapWithKey,
             _ => return None,
         })
+    }
+
+    /// `any` and `all` of `Data.Foldable`, which fold a map by its `foldMap`.
+    fn searching(name: &str) -> Option<MapOperation> {
+        match name {
+            "any" => Some(MapOperation::Any),
+            "all" => Some(MapOperation::All),
+            _ => None,
+        }
+    }
+
+    /// Whether the operation walks the map's values in ascending order of their keys, handing
+    /// each to a callback: a fold or a search.
+    pub fn walks(self) -> bool {
+        matches!(
+            self,
+            MapOperation::FoldLeft
+                | MapOperation::FoldRight
+                | MapOperation::FoldLeftWithKey
+                | MapOperation::FoldRightWithKey
+                | MapOperation::Any
+                | MapOperation::All
+        )
+    }
+
+    /// The operation that changes the map it is given in place instead of answering a copy.
+    pub fn in_place(self) -> Option<MapOperation> {
+        match self {
+            MapOperation::Filter => Some(MapOperation::FilterInPlace),
+            MapOperation::FilterWithKey => Some(MapOperation::FilterWithKeyInPlace),
+            MapOperation::Map => Some(MapOperation::MapInPlace),
+            MapOperation::MapWithKey => Some(MapOperation::MapWithKeyInPlace),
+            _ => None,
+        }
+    }
+
+    /// The copy that an operation in place stands for: the filter or map whose callback it runs.
+    pub fn copied(self) -> MapOperation {
+        match self {
+            MapOperation::FilterInPlace => MapOperation::Filter,
+            MapOperation::FilterWithKeyInPlace => MapOperation::FilterWithKey,
+            MapOperation::MapInPlace => MapOperation::Map,
+            MapOperation::MapWithKeyInPlace => MapOperation::MapWithKey,
+            operation => operation,
+        }
+    }
+
+    /// Whether the operation answers a new map of the entries of the one it reads, which it
+    /// leaves as it is: a filter, or a map of its values.
+    pub fn copies(self) -> bool {
+        matches!(
+            self,
+            MapOperation::Filter
+                | MapOperation::FilterWithKey
+                | MapOperation::Map
+                | MapOperation::MapWithKey
+        )
     }
 
     /// Whether the operation reads the map's order, which only the tree and a map kept in order
     /// know.
     pub fn reads_order(self) -> bool {
-        matches!(
-            self,
-            MapOperation::FindMin
-                | MapOperation::FindMax
-                | MapOperation::LookupLE
-                | MapOperation::LookupLT
-                | MapOperation::LookupGE
-                | MapOperation::LookupGT
-        )
+        self.walks()
+            || matches!(
+                self,
+                MapOperation::FindMin
+                    | MapOperation::FindMax
+                    | MapOperation::LookupLE
+                    | MapOperation::LookupLT
+                    | MapOperation::LookupGE
+                    | MapOperation::LookupGT
+            )
     }
 
     /// The position of the map among the operation's parameters, once it takes them all.
@@ -117,8 +214,24 @@ impl MapOperation {
             | MapOperation::LookupLE
             | MapOperation::LookupLT
             | MapOperation::LookupGE
-            | MapOperation::LookupGT => Some(1),
-            MapOperation::Insert | MapOperation::Alter | MapOperation::Update => Some(2),
+            | MapOperation::LookupGT
+            | MapOperation::Any
+            | MapOperation::All
+            | MapOperation::Filter
+            | MapOperation::FilterWithKey
+            | MapOperation::Map
+            | MapOperation::MapWithKey
+            | MapOperation::FilterInPlace
+            | MapOperation::FilterWithKeyInPlace
+            | MapOperation::MapInPlace
+            | MapOperation::MapWithKeyInPlace => Some(1),
+            MapOperation::Insert
+            | MapOperation::Alter
+            | MapOperation::Update
+            | MapOperation::FoldLeft
+            | MapOperation::FoldRight
+            | MapOperation::FoldLeftWithKey
+            | MapOperation::FoldRightWithKey => Some(2),
             MapOperation::InsertWith => Some(3),
         }
     }
@@ -137,21 +250,24 @@ impl MapOperation {
     }
 
     pub fn reads_entries(self) -> bool {
-        matches!(
-            self,
-            MapOperation::Lookup
-                | MapOperation::FindMin
-                | MapOperation::FindMax
-                | MapOperation::LookupLE
-                | MapOperation::LookupLT
-                | MapOperation::LookupGE
-                | MapOperation::LookupGT
-        )
+        self.walks()
+            || self.copies()
+            || matches!(
+                self,
+                MapOperation::Lookup
+                    | MapOperation::FindMin
+                    | MapOperation::FindMax
+                    | MapOperation::LookupLE
+                    | MapOperation::LookupLT
+                    | MapOperation::LookupGE
+                    | MapOperation::LookupGT
+            )
     }
 
     /// Whether the operation only reads the map it is given.
     pub fn reads(self) -> bool {
         self.reads_order()
+            || self.copies()
             || matches!(
                 self,
                 MapOperation::Lookup
@@ -181,17 +297,23 @@ where
         let Some(origin) = function.origin else { continue };
         let Some(module) = modules.index(origin) else { continue };
         let module = modules.name(module);
-        if module != MAP_MODULE && module != OBJECT_MODULE {
+        if module != MAP_MODULE && module != OBJECT_MODULE && module != FOLDABLE_MODULE {
             continue;
         }
         let spelling = monotypes.function_spellings.get(&function.name);
         let Some(FunctionSpelling::Specialized { name, types, .. }) = spelling else { continue };
-        let Some(operation) = MapOperation::named(module, name) else { continue };
-        if module == MAP_MODULE {
-            let Some(&key) = types.first() else { continue };
-            if !is_hashable_key(context, key) {
-                continue;
-            }
+        let operation = match module {
+            FOLDABLE_MODULE => MapOperation::searching(name),
+            _ => MapOperation::named(module, name),
+        };
+        let Some(operation) = operation else { continue };
+        let key = match module {
+            MAP_MODULE => types.first().copied(),
+            FOLDABLE_MODULE => searched_map_key(context, types),
+            _ => None,
+        };
+        if module != OBJECT_MODULE && !key.is_some_and(|key| is_hashable_key(context, key)) {
+            continue;
         }
         // Unsimplified, the operation may take its arguments one at a time.
         let arguments = function.parameters.iter().map(|parameter| parameter.monotype);
@@ -208,6 +330,9 @@ where
         if matches!(monotypes.get(map), Monotype::Data(data) if shaped.contains(data))
             || celled.contains(&map)
         {
+            continue;
+        }
+        if (operation.walks() || operation.copies()) && arguments.len() != operation.arity() {
             continue;
         }
         let ascending = operation == MapOperation::AscendingEntries;
@@ -361,6 +486,34 @@ fn pattern_data(pattern: &Pattern, found: &mut Vec<DataType>) {
         }
         PatternKind::Wildcard | PatternKind::Variable(_) | PatternKind::Literal(_) => {}
     }
+}
+
+/// The key type of the map that `any` or `all` of `Data.Foldable` searches, specialized at the
+/// types `a`, `b` and `f` of `(a -> b) -> f a -> b`: of `Map k` at `Boolean`.
+fn searched_map_key<Q>(context: &mut Context<'_, Q>, types: &[TypeId]) -> Option<TypeId>
+where
+    Q: checking::ExternalQueries,
+{
+    let &[_, answer, foldable] = types else { return None };
+    let is_named = |context: &mut Context<'_, Q>, type_id: TypeId, module: &str, name: &str| {
+        let Type::Constructor(file_id, item) = context.types.lookup(type_id).clone() else {
+            return false;
+        };
+        let named = context.type_name(file_id, item).is_ok_and(|found| found == name);
+        named && context.module(file_id).is_ok_and(|found| found.name == module)
+    };
+    let answer = expand_synonyms(context, answer).ok()?;
+    let Type::Constructor(file_id, item) = context.types.lookup(answer).clone() else {
+        return None;
+    };
+    let boolean = context.type_name(file_id, item).is_ok_and(|name| name == "Boolean");
+    if file_id != context.queries.prim_id() || !boolean {
+        return None;
+    }
+    let foldable = expand_synonyms(context, foldable).ok()?;
+    let (head, arguments) = context.types.spine(foldable);
+    let &[key] = &arguments[..] else { return None };
+    is_named(context, head, MAP_MODULE, "Map").then_some(key)
 }
 
 /// Whether Go's `==` on the key's Go type is the key's `Eq`, and sorting by its `Ord` is a sort
@@ -566,6 +719,31 @@ pub enum HashMapOperation {
     Copy,
     /// `m[k] += v`, of the key, the Int and the map, which it answers.
     Add,
+    /// A new map of the entries of the map for which the callback, of each key and value,
+    /// answers true: of the callback and the map, which it leaves as it is.
+    Filtered,
+    /// A new map of the same keys, each under what the callback makes of its key and value: of
+    /// the callback and the map, which it leaves as it is.
+    Mapped,
+    /// The map's values in ascending order of their keys, as an array.
+    SortedValues,
+    /// `foldl f z m` of a map kept in order, a loop over its entries in place: of the callback,
+    /// the seed and the map. With the key, the callback takes the key, the accumulator and the
+    /// value.
+    FoldedLeft { keyed: bool },
+    /// `foldr f z m` of a map kept in order, a loop over its entries backward: of the callback,
+    /// the seed and the map. With the key, the callback takes the key, the value and the
+    /// accumulator.
+    FoldedRight { keyed: bool },
+    /// Whether the callback answers true of some value of a map kept in order (`every` false),
+    /// or of every one: of the callback and the map.
+    Searched { every: bool },
+    /// The map without the entries for which the callback, of each key and value, answers
+    /// false: of the callback and the map, which it changes in place and answers.
+    Retained,
+    /// The map with each value replaced by what the callback makes of its key and value: of the
+    /// callback and the map, which it changes in place and answers.
+    Overwritten,
 }
 
 impl HashMapOperation {
@@ -575,6 +753,7 @@ impl HashMapOperation {
             | HashMapOperation::Size
             | HashMapOperation::IsEmpty
             | HashMapOperation::SortedEntries
+            | HashMapOperation::SortedValues
             | HashMapOperation::BalancedHeight
             | HashMapOperation::Min
             | HashMapOperation::Max
@@ -588,7 +767,13 @@ impl HashMapOperation {
             | HashMapOperation::AtMost
             | HashMapOperation::Below
             | HashMapOperation::AtLeast
-            | HashMapOperation::Above => 2,
+            | HashMapOperation::Above
+            | HashMapOperation::Filtered
+            | HashMapOperation::Mapped
+            | HashMapOperation::Retained
+            | HashMapOperation::Overwritten
+            | HashMapOperation::Searched { .. } => 2,
+            HashMapOperation::FoldedLeft { .. } | HashMapOperation::FoldedRight { .. } => 3,
             HashMapOperation::Insert | HashMapOperation::Add => 3,
         }
     }
@@ -641,7 +826,7 @@ impl KeptOperations {
             let Some(module) = function.origin.and_then(|origin| modules.index(origin)) else {
                 continue;
             };
-            if [MAP_MODULE, OBJECT_MODULE].contains(&modules.name(module)) {
+            if [MAP_MODULE, OBJECT_MODULE, FOLDABLE_MODULE].contains(&modules.name(module)) {
                 operations.insert(FunctionId(index as u32), operation);
             }
         }
@@ -650,6 +835,8 @@ impl KeptOperations {
 }
 
 const MAP_MODULE: &str = "Data.Map.Internal";
+
+const FOLDABLE_MODULE: &str = "Data.Foldable";
 
 const OBJECT_MODULE: &str = "Foreign.Object";
 

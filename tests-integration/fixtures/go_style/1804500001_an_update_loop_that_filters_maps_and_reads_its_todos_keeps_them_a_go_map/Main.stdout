@@ -1,0 +1,12 @@
+-- every message folded into the model, viewed along the way
+["milk","bread","eggs"] | [0,1,2] | open 3 | effort 6 | left 3 | right milk,bread,eggs, | all done false | any done false | keyed (fromFoldable [2]) | labelled ["0milk","1bread","2eggs"]
+["milk","bread","eggs"] | [0,1,2] | open 2 | effort 6 | left 2 | right milk,bread,eggs, | all done false | any done true | keyed (fromFoldable [2]) | labelled ["0milk","1bread","2eggs"]
+["milk","eggs"] | [0,2] | open 2 | effort 4 | left 2 | right milk,eggs, | all done false | any done false | keyed (fromFoldable [2]) | labelled ["0milk","2eggs"]
+["milk","eggs","jam"] | [0,2,3] | open 2 | effort 18 | left 2 | right milk,eggs,jam, | all done false | any done true | keyed (fromFoldable [3]) | labelled ["0milk","2eggs","3jam"]
+["milk","eggs","jam","tea"] | [0,2,3,4] | open 3 | effort 19 | left 3 | right milk,eggs,jam,tea, | all done false | any done true | keyed (fromFoldable [3,4]) | labelled ["0milk","2eggs","3jam","4tea"]
+["milk","eggs","jam","tea"] | [0,2,3,4] | open 4 | effort 19 | left 4 | right milk,eggs,jam,tea, | all done false | any done false | keyed (fromFoldable [2,3,4]) | labelled ["0milk","2eggs","3jam","4tea"]
+["milk","eggs","jam","tea","rice","rice","rice"] | [0,2,3,4,5,6,7] | open 7 | effort 25 | left 7 | right milk,eggs,jam,tea,rice,rice,rice, | all done false | any done false | keyed (fromFoldable [2,3,4,5,6,7]) | labelled ["0milk","2eggs","3jam","4tea","5rice","6rice","7rice"]
+-- the final todos
+["milk","eggs","jam","tea","rice","rice","rice"]
+[0,2,3,4,5,6,7]
+7 7

@@ -24,12 +24,21 @@
 //! it was converted ([`Ordering`]), so that it is converted at most once on its way. A fold that
 //! starts from a tree turns it into a Go map first, and owns that map.
 //!
+//! A filter or a map of values reads a map and makes another, a web of its own, in the
+//! representation of the one it reads; a tree's is a tree, and a Go map's converted where the
+//! two webs differ. Where it is the last use of the only version a local holds, it writes the map
+//! in place instead, as an `insert` does ([`in_place`]).
+//!
 //! An operation that asks a Go map for its order, its least or greatest key or the keys next to
-//! one, asks the tree it is converted to. Where a write follows, which the conversion does not
+//! one, or that walks its values in that order, a fold or `any` and `all`, asks the tree it is
+//! converted to. Where a write follows, which the conversion does not
 //! allow, the web is kept in order instead: a B-tree that its writes change in place
 //! ([`Representation::Ordered`]), which the same linearity makes safe, and that answers those
 //! operations itself. So is every web it flows to or from without a conversion, which is the
-//! same map there. Its walks into the tree are no sort, its entries being in order already.
+//! same map there. Its walks into the tree are no sort, its entries being in order already, and
+//! it walks its values itself, as an array of them in order: a map that a loop writes and reads
+//! in order between its writes is a B-tree changed in place rather than a tree copied on every
+//! write, or a Go map sorted on every read.
 //!
 //! A function's parameters and result are one web for all its callers, so the callers that hand
 //! it Go maps call a variant of it made for them ([`callers`]), and the others the function.
@@ -52,6 +61,7 @@ use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes, RecordField};
 use crate::ownership::{self, Summaries};
 
 mod callers;
+mod in_place;
 mod repetition;
 mod rewrite;
 
@@ -70,6 +80,28 @@ pub(crate) fn operations_used(
     if operations.is_empty() {
         return FxHashSet::default();
     }
+    let mut marked_program = Program { functions: vec![], entry: program.entry };
+    let mut marked_operations = FxHashMap::default();
+    let mut originals = FxHashMap::default();
+    if operations.values().any(|operation| operation.in_place().is_some()) {
+        marked_program.functions = program.functions.clone();
+        marked_operations = operations.clone();
+        originals = in_place::mark_in_place(
+            &mut marked_program,
+            monotypes,
+            &mut marked_operations,
+            summaries,
+        );
+    }
+    let remarked = (!originals.is_empty())
+        .then(|| Summaries::analyse(&marked_program, monotypes, &marked_operations));
+    let (program, operations) = match originals.is_empty() {
+        true => (program, operations),
+        false => (&marked_program, &marked_operations),
+    };
+    let summaries = remarked.as_ref().unwrap_or(summaries);
+    // A copy of an operation that writes in place is the operation it copies.
+    let original = |id: FunctionId| originals.get(&id).copied().unwrap_or(id);
     let shapes = map_shapes(program, monotypes, operations);
     // The map operations keep their places among the functions when variants are added.
     let decided = match callers::specialise(program, monotypes, operations, &shapes, summaries) {
@@ -85,7 +117,7 @@ pub(crate) fn operations_used(
         .calls
         .iter()
         .filter(|&&(id, node)| does(&id, node))
-        .map(|&(id, _)| program.function(id).name.clone())
+        .map(|&(id, _)| program.function(original(id)).name.clone())
         .collect()
 }
 
@@ -97,6 +129,17 @@ pub(super) fn choose_hash_maps(
     operations: &FxHashMap<FunctionId, MapOperation>,
     summaries: &Summaries,
 ) {
+    let mut operations = operations.clone();
+    let marked = in_place::mark_in_place(program, monotypes, &mut operations, summaries);
+    let remarked;
+    let summaries = match marked.is_empty() {
+        true => summaries,
+        false => {
+            remarked = Summaries::analyse(program, monotypes, &operations);
+            &remarked
+        }
+    };
+    let operations = &operations;
     let shapes = map_shapes(program, monotypes, operations);
     if shapes.is_empty() {
         return;
@@ -130,7 +173,40 @@ fn analyse_hopefully(
     let calls = finder.settle(Hope::Calls).tree;
     finder.could_take = calls.clone();
     let hopes = Hopes { results: finder.settle(Hope::Results).tree, calls };
-    (finder.decide(), hopes)
+    let kept_in_order = finder.decide();
+    let decided = with_walks_as_trees(kept_in_order, operations, || {
+        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
+        finder.walks_kept_in_order = false;
+        finder.find();
+        let calls = finder.settle(Hope::Calls).tree;
+        finder.could_take = calls;
+        finder.decide()
+    });
+    (decided, hopes)
+}
+
+/// The webs decided with the walks of the maps a write follows kept in order, or, where that
+/// leaves no more writes to Go maps or maps kept in order, decided again with them trees: a Go
+/// map that only its walks ask to keep in order is walked once it is built, and converted there.
+fn with_walks_as_trees(
+    kept_in_order: Decided,
+    operations: &FxHashMap<FunctionId, MapOperation>,
+    trees: impl FnOnce() -> Decided,
+) -> Decided {
+    if !operations.values().any(|operation| operation.walks()) {
+        return kept_in_order;
+    }
+    let trees = trees();
+    let native_writes = |decided: &Decided| {
+        let writes = decided.calls.iter().filter(|&&(id, node)| {
+            !operations[&id].reads() && decided.representation(node).is_native()
+        });
+        writes.count()
+    };
+    match native_writes(&kept_in_order) > native_writes(&trees) {
+        true => kept_in_order,
+        false => trees,
+    }
 }
 
 /// What the program's map values do, as found and decided.
@@ -144,7 +220,12 @@ fn analyse(
     let readers = readers(program, monotypes, operations, shapes, summaries);
     let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
     finder.find();
-    finder.decide()
+    with_walks_as_trees(finder.decide(), operations, || {
+        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
+        finder.walks_kept_in_order = false;
+        finder.find();
+        finder.decide()
+    })
 }
 
 /// The key and value of a map type that some map operation works on.
@@ -163,8 +244,14 @@ fn map_shapes(
 ) -> FxHashMap<MonotypeId, MapShape> {
     let mut keys: FxHashMap<MonotypeId, MonotypeId> = FxHashMap::default();
     let mut values: FxHashMap<MonotypeId, MonotypeId> = FxHashMap::default();
+    // The maps that `map` makes of others: the key of each is the key of the other.
+    let mut mapped: Vec<(MonotypeId, MonotypeId)> = vec![];
     for (&id, &operation) in operations {
         let function = program.function(id);
+        let new = operation.walks() || operation.copies();
+        if new && function.parameters.len() != operation.arity() {
+            continue;
+        }
         let map = match operation.map_position() {
             Some(position) => function.parameters[position].monotype,
             None => function.result,
@@ -205,13 +292,43 @@ fn map_shapes(
                     values.insert(map, value);
                 }
             }
+            MapOperation::Map | MapOperation::MapWithKey => {
+                let mapped_value =
+                    monotypes.function_parts(parameter(0)).and_then(|(_, rest)| match operation {
+                        MapOperation::Map => Some(rest),
+                        _ => monotypes.function_parts(rest).map(|(_, value)| value),
+                    });
+                if let Some(value) = mapped_value {
+                    values.insert(function.result, value);
+                    mapped.push((map, function.result));
+                }
+            }
             MapOperation::Empty
             | MapOperation::Size
             | MapOperation::IsEmpty
             | MapOperation::Difference
             | MapOperation::FindMin
             | MapOperation::FindMax
-            | MapOperation::AscendingEntries => {}
+            | MapOperation::AscendingEntries
+            | MapOperation::FoldLeft
+            | MapOperation::FoldRight
+            | MapOperation::FoldLeftWithKey
+            | MapOperation::FoldRightWithKey
+            | MapOperation::Any
+            | MapOperation::All
+            | MapOperation::Filter
+            | MapOperation::FilterWithKey
+            | MapOperation::FilterInPlace
+            | MapOperation::FilterWithKeyInPlace
+            | MapOperation::MapInPlace
+            | MapOperation::MapWithKeyInPlace => {}
+        }
+    }
+    while mapped.iter().any(|(from, to)| keys.contains_key(from) && !keys.contains_key(to)) {
+        for &(from, to) in &mapped {
+            if let Some(&key) = keys.get(&from) {
+                keys.entry(to).or_insert(key);
+            }
         }
     }
     let objects = written_objects(program, monotypes, &mut keys, &mut values);
@@ -565,6 +682,12 @@ struct Webs<'p> {
     operated: Vec<Node>,
     /// The nodes that a map operation reads the order of, each with the map's expression there.
     ordering: Vec<(Node, *const Expression)>,
+    /// The nodes that an operation reads the order of other than by walking the map's values.
+    searched: Vec<Node>,
+    /// Whether a Go map whose values are walked where a write follows is kept in order, or a
+    /// tree: the first spares the tree's copies of a map a loop writes, the second keeps the Go
+    /// map's own lookups for one that is walked only once it is built ([`analyse`]).
+    walks_kept_in_order: bool,
     /// The webs kept in order, by their roots: those that a write follows a read of their order
     /// in, which a conversion there would not allow.
     ordered_roots: FxHashSet<Node>,
@@ -584,6 +707,10 @@ struct Webs<'p> {
     tying: bool,
     handing: Vec<(Node, MonotypeId)>,
     bound_steps: FxHashMap<LocalId, &'p Expression>,
+    /// The node of the map each filter or map of values makes ([`Webs::copy_of`]), by its call.
+    copied: FxHashMap<*const Expression, Node>,
+    /// The node of the map each copy reads, with the node of the map it makes.
+    copy_nodes: Vec<(Node, Node)>,
 }
 
 /// Which calls are taken to hand on no trees, as if each called the variant of its function
@@ -720,6 +847,8 @@ impl<'p> Webs<'p> {
             soft: vec![],
             operated: vec![],
             ordering: vec![],
+            searched: vec![],
+            walks_kept_in_order: true,
             ordered_roots: FxHashSet::default(),
             linear: vec![],
             calls: vec![],
@@ -733,6 +862,8 @@ impl<'p> Webs<'p> {
             tying: true,
             handing: vec![],
             bound_steps: FxHashMap::default(),
+            copied: FxHashMap::default(),
+            copy_nodes: vec![],
         }
     }
 
@@ -1277,7 +1408,31 @@ impl<'p> Webs<'p> {
         if let ExpressionKind::Function(id) = function.kind {
             self.calls.push((id, node));
         }
+        if operation.copies() {
+            return self.copy_of(call, node);
+        }
         node
+    }
+
+    /// The node of the map that a filter or a map of values makes of the one at `node`: a web of
+    /// its own, which the operation makes in the representation of `node` and converts from
+    /// there where the two differ. A tree makes a tree, as the tree's own operation does.
+    fn copy_of(&mut self, call: &Expression, node: Node) -> Node {
+        if !self.is_map(call.monotype) {
+            self.force_tree(node);
+            return self.fresh(true);
+        }
+        let at = std::ptr::from_ref(call);
+        if let Some(&made) = self.copied.get(&at) {
+            return made;
+        }
+        let made = self.fresh(false);
+        self.copied.insert(at, made);
+        self.copy_nodes.push((node, made));
+        self.note_handing(made, call.monotype);
+        self.operated.push(made);
+        self.soft(vec![node], vec![made], Flow::Argument, call);
+        made
     }
 
     /// The node of the map a map operation works on. A map of a type that no operation of the
@@ -1315,8 +1470,16 @@ impl<'p> Webs<'p> {
         };
         let node = self.value(&arguments[position])[0];
         self.operated.push(node);
+        let entries = operation.walks() || operation.copied().copies();
+        if entries && self.holds_maps(self.shapes[&made].value) {
+            // The callback is handed the maps the values hold, which it may keep.
+            self.force_tree(node);
+        }
         if operation.reads_order() {
             self.ordering.push((node, std::ptr::from_ref(&arguments[position])));
+            if !operation.walks() {
+                self.searched.push(node);
+            }
         }
         if operation == MapOperation::Difference {
             // The keys to take away are read, as a Go map when the map is one.
@@ -1943,6 +2106,11 @@ impl<'p> Webs<'p> {
                 }
             }
             if forced.is_empty() {
+                let copied = self.copied_only_into_trees(&settled);
+                if !copied.is_empty() {
+                    self.force_trees(&copied);
+                    continue;
+                }
                 let refused = self.refused_conversions(&settled, &repetition);
                 if refused.is_empty() {
                     return self.decided(settled);
@@ -1950,7 +2118,7 @@ impl<'p> Webs<'p> {
                 self.force_trees(&refused);
                 continue;
             }
-            let reads_order = self.reads_order(&settled.tree);
+            let reads_order = self.reads_order(&settled.tree, self.walks_kept_in_order);
             for node in forced {
                 let root = self.root(node);
                 if reads_order[root] && !settled.ordered[root] {
@@ -1960,6 +2128,63 @@ impl<'p> Webs<'p> {
                 }
             }
         }
+    }
+
+    /// The Go maps that are only filtered or mapped into trees: their copies are the trees'
+    /// own operations on the tree they are converted to where they are made, rather than Go map
+    /// loops that the trees they make are converted from. A copy makes a tree where its map is
+    /// one, or a Go map that only walks read, which convert it, and that goes nowhere else.
+    fn copied_only_into_trees(&mut self, settled: &Settled) -> Vec<Node> {
+        if self.copy_nodes.is_empty() {
+            return vec![];
+        }
+        let tree = &settled.tree;
+        // The webs some operation needs native: one that is no copy, or a walk kept in order.
+        let mut needed = FxHashSet::default();
+        for (id, node) in self.calls.clone() {
+            let root = self.root(node);
+            let operation = self.operations[&id];
+            if !operation.copies() && (!operation.walks() || settled.ordered[root]) {
+                needed.insert(root);
+            }
+        }
+        let copies = self.copy_nodes.clone();
+        let copies: FxHashSet<(Node, Node)> =
+            copies.into_iter().map(|(from, made)| (self.root(from), self.root(made))).collect();
+        let mut flows = vec![];
+        for edge in &self.soft {
+            for (&from, &to) in edge.from.iter().zip(&edge.to) {
+                let (from, to) = (root_of(&mut self.parents, from), root_of(&mut self.parents, to));
+                if from != to && !tree[from] && !tree[to] && !copies.contains(&(from, to)) {
+                    flows.push((from, to));
+                }
+            }
+        }
+        // A web that flows on to a needed one is needed to make it.
+        loop {
+            let before = needed.len();
+            for &(from, to) in &flows {
+                if needed.contains(&to) {
+                    needed.insert(from);
+                }
+            }
+            if needed.len() == before {
+                break;
+            }
+        }
+        let mut into_trees = FxHashSet::default();
+        for (from, made) in self.copy_nodes.clone() {
+            let (from, made) = (self.root(from), self.root(made));
+            if tree[from] {
+                continue;
+            }
+            match tree[made] || !needed.contains(&made) {
+                true => into_trees.insert(from),
+                false => needed.insert(from),
+            };
+        }
+        into_trees.retain(|root| !needed.contains(root));
+        into_trees.into_iter().collect()
     }
 
     fn refused_conversions(&mut self, settled: &Settled, repetition: &Repetition) -> Vec<Node> {
@@ -2157,7 +2382,7 @@ impl<'p> Webs<'p> {
 
     /// Whether the order of each native web is read, by its root: an operation reads the order
     /// of a web that it flows to or from without a conversion.
-    fn reads_order(&mut self, tree: &[bool]) -> Vec<bool> {
+    fn reads_order(&mut self, tree: &[bool], walks: bool) -> Vec<bool> {
         let mut groups: Vec<Node> = (0..self.parents.len()).collect();
         for edge in &self.soft {
             for (&from, &to) in edge.from.iter().zip(&edge.to) {
@@ -2170,7 +2395,12 @@ impl<'p> Webs<'p> {
             }
         }
         let mut read = FxHashSet::default();
-        for &(node, _) in &self.ordering {
+        let ordering = self.ordering.iter().map(|&(node, _)| node);
+        let read_nodes: Vec<Node> = match walks {
+            true => ordering.collect(),
+            false => self.searched.clone(),
+        };
+        for node in read_nodes {
             let root = root_of(&mut self.parents, node);
             read.insert(root_of(&mut groups, root));
         }
