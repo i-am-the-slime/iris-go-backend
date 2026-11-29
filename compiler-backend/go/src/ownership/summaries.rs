@@ -190,8 +190,8 @@ struct Analysis<'p> {
     operations: &'p FxHashMap<FunctionId, MapOperation>,
     parameters: Vec<Vec<Parameter>>,
     /// The bodies seen through the lets that name a field of a local ([`see_through_paths`]),
-    /// when they are analysed so.
-    seen_through: Option<Vec<Expression>>,
+    /// which are what is analysed.
+    seen_through: Vec<Expression>,
 }
 
 impl<'p> Analysis<'p> {
@@ -219,7 +219,10 @@ impl<'p> Analysis<'p> {
                 }
             }
         }
-        Analysis { program, monotypes, operations, parameters, seen_through: None }
+        let seen_through =
+            program.functions.iter().map(|function| see_through_paths(&function.body));
+        let seen_through = seen_through.collect();
+        Analysis { program, monotypes, operations, parameters, seen_through }
     }
 
     /// Every component's members analysed until their summaries stop rising, callees first.
@@ -262,10 +265,7 @@ impl<'p> Analysis<'p> {
             let Parameter::Places(places) = &self.parameters[id.0 as usize][position] else {
                 continue;
             };
-            let body = match &self.seen_through {
-                Some(bodies) => &bodies[id.0 as usize],
-                None => &function.body,
-            };
+            let body = &self.seen_through[id.0 as usize];
             let found = self.parameter_uses(body, parameter.id, places);
             let Parameter::Places(places) = &mut self.parameters[id.0 as usize][position] else {
                 unreachable!("invariant violated: a parameter's places went away")
@@ -293,9 +293,7 @@ impl<'p> Analysis<'p> {
         let labelled: Option<Vec<Vec<SmolStr>>> =
             places.iter().map(|(place, _)| place.labels()).collect();
         let Some(labelled) = labelled else {
-            if self.seen_through.is_some()
-                && let Some(uses) = self.destructured_uses(body, parameter, places)
-            {
+            if let Some(uses) = self.destructured_uses(body, parameter, places) {
                 return uses;
             }
             let relatives = pattern_aliases(self.monotypes, body, parameter);
@@ -670,9 +668,7 @@ impl<'p> Uses<'p> {
         monotypes: &'p Monotypes,
         operations: &'p FxHashMap<FunctionId, MapOperation>,
     ) -> Uses<'p> {
-        let mut analysis = Analysis::new(program, monotypes, operations);
-        let bodies = program.functions.iter().map(|function| see_through_paths(&function.body));
-        analysis.seen_through = Some(bodies.collect());
+        let analysis = Analysis::new(program, monotypes, operations);
         Uses { analysis: analysis.settle() }
     }
 

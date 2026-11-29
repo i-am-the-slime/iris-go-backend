@@ -87,6 +87,23 @@ fn a_helper_reading_a_record_field_borrows_it_while_its_caller_then_inserts() {
     assert!(!world.summaries().borrows(&world.program(), record, 0));
 }
 
+/// task-scheduler's `dependentsOf task = fromMaybe [] (Map.lookup task project.dependents)`, as the
+/// let that names the field the simplifier leaves.
+#[test]
+fn a_field_looked_up_through_a_let_that_names_it_is_borrowed() {
+    let mut world = World::new();
+    let map = world.map();
+    let project = world.record(&[("dependents", map), ("durations", world.int)]);
+    let lookup = world.lookup();
+    let read = world.local("project", project);
+    let named = world.local("dependents", map);
+    let looked_up = world.call(lookup, vec![world.key(), named.expression()]);
+    let body = binding(named, access(read.expression(), "dependents", map), looked_up);
+    let dependents_of = world.function("dependentsOf", vec![read], world.int, body);
+    assert_eq!(world.uses(dependents_of, 0), Use::Borrowed);
+    assert!(world.summaries().borrows(&world.program(), dependents_of, 0));
+}
+
 #[test]
 fn a_field_the_function_never_reads_is_unused() {
     let mut world = World::new();
