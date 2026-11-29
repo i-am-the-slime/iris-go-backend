@@ -16,6 +16,9 @@ impl Simplifier<'_> {
         if self.thunk_parameters.contains(&local.id) {
             self.thunk_parameters.insert(fresh.id);
         }
+        if self.terminating_locals.contains(&local.id) {
+            self.terminating_locals.insert(fresh.id);
+        }
         if let Some(adopted) = self.names.get(&local.id) {
             let copied = AdoptedName { name: adopted.name.clone(), written_here: false };
             self.names.insert(fresh.id, copied);

@@ -6,7 +6,7 @@ use crate::monomorphic::{
     Binding, Expression, ExpressionKind, Function, FunctionId, IGNORED_FOREIGN_ARGUMENT, Local,
     LocalId,
 };
-use crate::monotype::{Monotype, Monotypes};
+use crate::monotype::{Monotype, MonotypeId, Monotypes};
 
 // Whether the expression runs an action in pure code anywhere inside it:
 // unsafePerformEffect, or runST.
@@ -234,10 +234,22 @@ pub(crate) trait KnownFunctions {
         false
     }
 
-    /// Whether the function is a library operation that always returns and runs no effect, such as
-    /// a `Data.Map` insert: a call of it may be made later or not at all even though it recurses.
+    /// Whether the function is a library operation whose recursion ends, such as a `Data.Map`
+    /// insert: a call of it may be made later or not at all, even though it recurses, once its
+    /// body calls nothing else that might not return.
     fn is_total_library_operation(&self, _id: FunctionId) -> bool {
         false
+    }
+
+    /// Whether the local is a local function of such an operation, such as `insert`'s `go`, or a
+    /// copy of one.
+    fn is_terminating_local(&self, _local: LocalId) -> bool {
+        false
+    }
+
+    /// Whether a value of the type is a function, which a callback argument is.
+    fn is_function_valued(&self, _monotype: MonotypeId) -> bool {
+        true
     }
 }
 

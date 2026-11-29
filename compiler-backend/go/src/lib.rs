@@ -94,8 +94,10 @@ pub fn compile_program(
     let coverage = foreign_packages.line_directives.as_ref().map(|directives| directives.coverage);
     let hash_operations = maps::hash_operations(&program, &monotypes, &modules, &mut context);
     let mut kept = maps::KeptOperations::new(&program, &hash_operations);
+    let tree_operations = maps::tree_operations(&program, &monotypes, &modules);
     let specialized = Specialized { program, next_local, thunk_parameters };
-    let simplification = Simplification { coverage, modules: &modules, hash_operations };
+    let simplification =
+        Simplification { coverage, modules: &modules, hash_operations, tree_operations };
     let program = simplification.simplify(specialized, &mut monotypes, &mut kept);
     let functions = program.functions.len();
     let inputs = emit::EmissionInputs {
@@ -144,6 +146,7 @@ struct Simplification<'a> {
     coverage: Option<LineCoverage>,
     modules: &'a modules::Modules,
     hash_operations: FxHashMap<monomorphic::FunctionId, maps::MapOperation>,
+    tree_operations: FxHashSet<monomorphic::FunctionId>,
 }
 
 impl Simplification<'_> {
@@ -192,6 +195,7 @@ impl Simplification<'_> {
             thunk_parameters,
             self.coverage,
             calls_kept,
+            &self.tree_operations,
         );
         merge::merge_identical_functions(program, self.modules, monotypes, kept)
     }

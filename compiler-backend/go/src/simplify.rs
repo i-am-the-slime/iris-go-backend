@@ -86,6 +86,7 @@ pub fn simplify(
     thunk_parameters: FxHashSet<LocalId>,
     coverage: Option<LineCoverage>,
     calls_kept: &FxHashSet<FunctionId>,
+    tree_operations: &FxHashSet<FunctionId>,
 ) -> Program {
     let suspension = Suspension::analyse(&program, monotypes);
     let Program { functions, entry } = program;
@@ -104,6 +105,7 @@ pub fn simplify(
     }
     let sizes = functions.iter().map(|function| size(&function.body)).collect();
     let parameter_counts = functions.iter().map(|function| function.parameters.len()).collect();
+    let terminating_locals = terminating_locals(&functions, tree_operations);
     let mut simplifier = Simplifier {
         sizes,
         parameter_counts,
@@ -133,6 +135,8 @@ pub fn simplify(
         stores_built: false,
         source_ranks: SourceRanks { entry: entry_file, home: None },
         calls_kept: calls_kept.clone(),
+        terminating_locals,
+        tree_operations: tree_operations.clone(),
     };
     for component in &components {
         for &function in component {
@@ -195,6 +199,12 @@ struct Simplifier<'m> {
     /// The functions called rather than copied into their callers: the map operations that
     /// [`crate::maps`] lets a Go map do, which the emitter recognises by their calls.
     calls_kept: FxHashSet<FunctionId>,
+    /// The `Data.Map` operations and tree helpers, kept or not, whose recursion follows the tree
+    /// down and so ends ([`crate::maps::tree_operations`]).
+    tree_operations: FxHashSet<FunctionId>,
+    /// The local functions of those operations, and their copies wherever they are inlined,
+    /// whose recursion ends for the same reason.
+    terminating_locals: FxHashSet<LocalId>,
     functions: Vec<Option<Function>>,
     parameter_counts: Vec<usize>,
     /// The size of each function's body as it stands in `functions`.
@@ -886,22 +896,7 @@ impl<'m> Simplifier<'m> {
                 let first = alternatives.into_iter().next();
                 let alternative = first.expect("invariant violated: binds_only");
                 let Guarded::Unconditional(body) = alternative.body else { unreachable!() };
-                let bound = alternative.patterns.into_iter().zip(scrutinees);
-                let bindings = bound.filter_map(|(pattern, value)| match pattern.kind {
-                    // A newtype pattern may bind the wrapped representation of a
-                    // recursive newtype, which the binding keeps.
-                    PatternKind::Variable(local)
-                        if !self.monotypes.same_without_causes(local.monotype, value.monotype) =>
-                    {
-                        let monotype = local.monotype;
-                        let kind = ExpressionKind::Coerce(Box::new(value));
-                        let value = Expression::new(kind, monotype);
-                        Some(Binding { local, value })
-                    }
-                    PatternKind::Variable(local) => Some(Binding { local, value }),
-                    _ => None,
-                });
-                let bindings = bindings.collect();
+                let bindings = self.pattern_bindings(alternative.patterns, scrutinees);
                 let body = Expression::new(
                     ExpressionKind::Let { bindings, body: Box::new(body) },
                     monotype,
@@ -947,6 +942,19 @@ impl<'m> Simplifier<'m> {
                 let alternatives: Vec<Alternative> = alternatives.collect();
                 // Guards decided by folding may leave an alternative that shadows the rest.
                 let alternatives = reachable(alternatives);
+                // `case a, b of Just x, Just y -> …; _, _ -> f` met by `Nothing` leaves
+                // `case b of _ -> f`, which no longer needs `b`.
+                if binds_only(&alternatives) {
+                    let first = alternatives.into_iter().next();
+                    let Some(Alternative { patterns, body: Guarded::Unconditional(body), .. }) =
+                        first
+                    else {
+                        unreachable!("invariant violated: binds_only")
+                    };
+                    let mut bindings = bindings;
+                    bindings.extend(self.pattern_bindings(patterns, scrutinees));
+                    return self.let_bindings(bindings, body);
+                }
                 if let [scrutinee] = scrutinees.as_slice()
                     && let Some(chosen) = self.three_way_case(scrutinee, &alternatives, monotype)
                 {
@@ -1217,6 +1225,30 @@ impl<'m> Simplifier<'m> {
         self.forget_constructions(outer_constructions);
         let result = self.let_bindings(bindings, body);
         self.apply(result, rest, monotype)
+    }
+
+    /// The bindings an alternative of variables and wildcards makes of the scrutinees it matches.
+    fn pattern_bindings(
+        &self,
+        patterns: Vec<Pattern>,
+        scrutinees: Vec<Expression>,
+    ) -> Vec<Binding> {
+        let bound = patterns.into_iter().zip(scrutinees);
+        let bindings = bound.filter_map(|(pattern, value)| match pattern.kind {
+            // A newtype pattern may bind the wrapped representation of a
+            // recursive newtype, which the binding keeps.
+            PatternKind::Variable(local)
+                if !self.monotypes.same_without_causes(local.monotype, value.monotype) =>
+            {
+                let monotype = local.monotype;
+                let kind = ExpressionKind::Coerce(Box::new(value));
+                let value = Expression::new(kind, monotype);
+                Some(Binding { local, value })
+            }
+            PatternKind::Variable(local) => Some(Binding { local, value }),
+            _ => None,
+        });
+        bindings.collect()
     }
 
     fn let_bindings(&mut self, bindings: Vec<Binding>, body: Expression) -> Expression {
@@ -1686,8 +1718,33 @@ impl KnownFunctions for Simplifier<'_> {
     }
 
     fn is_total_library_operation(&self, id: FunctionId) -> bool {
-        self.keeps_calls(id)
+        self.tree_operations.contains(&id)
     }
+
+    fn is_terminating_local(&self, local: LocalId) -> bool {
+        self.terminating_locals.contains(&local)
+    }
+
+    fn is_function_valued(&self, monotype: MonotypeId) -> bool {
+        self.monotypes.function_parts(monotype).is_some()
+    }
+}
+
+/// The locals that the tree operations bind, as written in the library, such as `insert`'s `go`:
+/// before simplification copies any other code into them.
+fn terminating_locals(
+    functions: &[Function],
+    tree_operations: &FxHashSet<FunctionId>,
+) -> FxHashSet<LocalId> {
+    let mut locals = FxHashSet::default();
+    for id in tree_operations {
+        visit(&functions[id.0 as usize].body, &mut |node| {
+            if let ExpressionKind::Let { bindings, .. } = &node.kind {
+                locals.extend(bindings.iter().map(|binding| binding.local.id));
+            }
+        });
+    }
+    locals
 }
 
 fn read_field_through(body: &mut Expression, binding: &Binding) {

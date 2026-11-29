@@ -7,11 +7,11 @@
 //! effect and calling no function that might), and it moves across nothing that runs an effect
 //! (an effect's sequence, a binding or a condition that runs one), so no effect is reordered.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::Simplifier;
-use crate::monomorphic::traversal::{for_each_child_mut, mentions_local, rename_local};
-use crate::monomorphic::{Binding, Expression, ExpressionKind, Guarded, LocalId};
+use crate::monomorphic::traversal::{for_each_child_mut, mentions_local, rename_local, visit};
+use crate::monomorphic::{Binding, Expression, ExpressionKind, FunctionId, Guarded, LocalId};
 use crate::purity::{KnownFunctions, is_movable_along_its_path, is_within_size, runs_effect};
 
 /// A value copied into more than one branch is at most this many nodes.
@@ -192,31 +192,114 @@ fn places(known: &impl KnownFunctions, expression: &Expression, id: LocalId) -> 
 
 /// Whether every function the value calls may itself be evaluated later or not at all, looked into
 /// `depth` calls deep. A call of a local, or of a recursive function other than a library
-/// operation known to return, might not return.
+/// operation whose recursion ends, might not return. Such an operation's body is looked into as
+/// well, for the key comparison and the callbacks it calls: each callback it is passed must
+/// return too.
 fn calls_only_deferrable_functions(
     known: &impl KnownFunctions,
     expression: &Expression,
     depth: usize,
 ) -> bool {
-    let mut deferrable = true;
-    crate::monomorphic::traversal::visit(expression, &mut |node| {
-        if let ExpressionKind::Apply { function, .. } = &node.kind {
-            deferrable &= match &function.kind {
+    let mut deferral = Deferral { known, entered: vec![], callbacks: FxHashSet::default() };
+    deferral.calls_only_deferrable_functions(expression, depth)
+}
+
+struct Deferral<'k, K> {
+    known: &'k K,
+    /// The library operations whose bodies are being looked into, whose calls of themselves end.
+    entered: Vec<FunctionId>,
+    /// The callback parameters of those operations, whose arguments were seen to return.
+    callbacks: FxHashSet<LocalId>,
+}
+
+impl<K: KnownFunctions> Deferral<'_, K> {
+    fn calls_only_deferrable_functions(&mut self, expression: &Expression, depth: usize) -> bool {
+        let defined = locals_bound_in(expression);
+        let mut deferrable = true;
+        visit(expression, &mut |node| {
+            let ExpressionKind::Apply { function, arguments } = &node.kind else { return };
+            if !deferrable {
+                return;
+            }
+            deferrable = match &function.kind {
                 ExpressionKind::Lambda { .. } => true,
-                ExpressionKind::Function(id) if known.is_total_library_operation(*id) => true,
-                ExpressionKind::Function(id) => {
-                    depth > 0
-                        && !known.is_recursive(*id)
-                        && known.known(*id).is_some_and(|callee| {
-                            is_movable_along_its_path(&callee.body)
-                                && calls_only_deferrable_functions(known, &callee.body, depth - 1)
-                        })
+                ExpressionKind::Local(id) => {
+                    self.callbacks.contains(id)
+                        || (self.known.is_terminating_local(*id) && defined.contains(id))
                 }
+                ExpressionKind::Function(id) if self.known.is_total_library_operation(*id) => {
+                    arguments.iter().all(|argument| self.returns_when_called(argument, depth))
+                        && self.library_operation_returns(*id, depth)
+                }
+                ExpressionKind::Function(id) => self.function_returns(*id, depth),
                 _ => false,
             };
+        });
+        deferrable
+    }
+
+    /// Whether the argument, should a library operation call it, returns: a lambda is looked into
+    /// where it stands, and a local function passed on is one only an operation's own callback.
+    fn returns_when_called(&mut self, argument: &Expression, depth: usize) -> bool {
+        if !self.known.is_function_valued(argument.monotype) {
+            return true;
+        }
+        match &argument.kind {
+            ExpressionKind::Lambda { .. } => true,
+            ExpressionKind::Local(id) => self.callbacks.contains(id),
+            ExpressionKind::Function(id) if self.known.is_total_library_operation(*id) => {
+                self.library_operation_returns(*id, depth)
+            }
+            ExpressionKind::Function(id) => self.function_returns(*id, depth),
+            _ => false,
+        }
+    }
+
+    fn function_returns(&mut self, id: FunctionId, depth: usize) -> bool {
+        let known = self.known;
+        depth > 0
+            && !known.is_recursive(id)
+            && known.known(id).is_some_and(|callee| {
+                is_movable_along_its_path(&callee.body)
+                    && self.calls_only_deferrable_functions(&callee.body, depth - 1)
+            })
+    }
+
+    fn library_operation_returns(&mut self, id: FunctionId, depth: usize) -> bool {
+        if self.entered.contains(&id) {
+            return true;
+        }
+        let known = self.known;
+        let Some(operation) = known.known(id) else { return false };
+        if !is_movable_along_its_path(&operation.body) {
+            return false;
+        }
+        let callbacks: Vec<LocalId> = operation
+            .parameters
+            .iter()
+            .filter(|parameter| known.is_function_valued(parameter.monotype))
+            .map(|parameter| parameter.id)
+            .collect();
+        self.entered.push(id);
+        self.callbacks.extend(callbacks.iter().copied());
+        let returns = self.calls_only_deferrable_functions(&operation.body, depth);
+        self.entered.pop();
+        for callback in callbacks {
+            self.callbacks.remove(&callback);
+        }
+        returns
+    }
+}
+
+/// The locals the expression binds, whose values are therefore looked into with it.
+fn locals_bound_in(expression: &Expression) -> FxHashSet<LocalId> {
+    let mut bound = FxHashSet::default();
+    visit(expression, &mut |node| {
+        if let ExpressionKind::Let { bindings, .. } = &node.kind {
+            bound.extend(bindings.iter().map(|binding| binding.local.id));
         }
     });
-    deferrable
+    bound
 }
 
 /// A let group whose bindings refer to each other, which the simplifier keeps as written.

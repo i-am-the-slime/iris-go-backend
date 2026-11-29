@@ -1,0 +1,10 @@
+-- each idle clerk takes the next customer, urgent ones first
+idle [] urgent 0 waiting ["Val","Ann"] served ["1:Uma","3:Wes"]
+-- with no clerk idle the queues are left as they were
+idle [] urgent 1 waiting ["Wes","Val","Ann"] served []
+-- with no customer waiting the clerks stay idle
+idle [1,3] urgent 0 waiting [] served []
+-- the desk before assigning is still the one it was
+idle [1,3] urgent 1 waiting ["Wes","Val","Ann"] served []
+-- a later clerk arriving takes the rest
+idle [9] urgent 0 waiting [] served ["1:Uma","3:Wes","7:Val","8:Ann"]

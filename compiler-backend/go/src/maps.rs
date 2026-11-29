@@ -223,6 +223,44 @@ where
     operations
 }
 
+/// The functions of the program that are [`MapOperation`]s, or the tree helpers they are built
+/// from, at any key type, whether a Go map does them or not. Their recursion follows the tree
+/// down, so it ends: a call of one may be made later or not at all once its callbacks and its key
+/// comparison are known to return, which [`crate::simplify`] checks in their bodies.
+pub fn tree_operations(
+    program: &Program,
+    monotypes: &Monotypes,
+    modules: &Modules,
+) -> FxHashSet<FunctionId> {
+    let mut operations = FxHashSet::default();
+    for (index, function) in program.functions.iter().enumerate() {
+        let Some(module) = function.origin.and_then(|origin| modules.index(origin)) else {
+            continue;
+        };
+        let module = modules.name(module);
+        if module != MAP_MODULE && module != OBJECT_MODULE {
+            continue;
+        }
+        let spelling = monotypes.function_spellings.get(&function.name);
+        let Some(FunctionSpelling::Specialized { name, .. }) = spelling else { continue };
+        let helper = module == MAP_MODULE && TREE_HELPERS.contains(&name.as_str());
+        if helper || MapOperation::named(module, name).is_some() {
+            operations.insert(FunctionId(index as u32));
+        }
+    }
+    operations
+}
+
+/// The `Data.Map.Internal` functions that rebuild, join and split the tree for the operations.
+const TREE_HELPERS: &[&str] = &[
+    "unsafeNode",
+    "unsafeBalancedNode",
+    "unsafeJoinNodes",
+    "unsafeSplitLast",
+    "unsafeSplit",
+    "unsafeDifference",
+];
+
 /// The map types that the program keeps in mutable cells. Every read of a cell shares its map,
 /// so none of them is a Go map, and keeping their operations as calls would only cost a second
 /// simplification.
