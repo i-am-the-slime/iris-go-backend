@@ -1,0 +1,154 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Semiring/semiring.go
+package semiring
+
+func Add(i int, i2 int) int {
+	return i + i2
+}
+
+func Mul(i int, i2 int) int {
+	return i * i2
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Semiring"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/console"
+	"strconv"
+	"strings"
+)
+
+type Instruction struct {
+	Push int32
+	Tag  uint8
+}
+
+const (
+	InstructionPush = iota
+	InstructionAdd
+	InstructionMultiply
+	InstructionDuplicate
+	InstructionSwap
+	InstructionDrop
+)
+
+func Push(push int) Instruction {
+	return Instruction{Tag: InstructionPush, Push: int32(push)}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	finished := run([]Instruction{Push(2), Push(3), {Tag: InstructionAdd}, {Tag: InstructionDuplicate}, {Tag: InstructionMultiply}, Push(7), {Tag: InstructionSwap}, Push(1), Push(9), {Tag: InstructionDrop}})
+	elements := finished.Stack
+	var result int
+	if len(elements) > 0 {
+		result = elements[len(elements)-1]
+	} else {
+		result = -1
+	}
+	var result2 int
+	if len(elements) > 1 {
+		result2 = elements[len(elements)-2]
+	} else {
+		result2 = -1
+	}
+	return []string{strconv.Itoa(result), strconv.Itoa(result2), strconv.Itoa(len(finished.Stack))}
+}
+
+func run(program []Instruction) shared.Machine {
+	return runContinue(program, shared.Machine{Stack: []int{}, Steps: 0}, 0)
+}
+
+func runContinue(program []Instruction, machine shared.Machine, counter int) shared.Machine {
+	for {
+		if counter < len(program) {
+			updated := machine
+			updated.Steps = machine.Steps + 1
+			scrutinee := program[counter]
+			var result shared.Machine
+			switch scrutinee.Tag {
+			case InstructionPush:
+				updated2 := updated
+				updated2.Stack = append(updated.Stack, int(scrutinee.Push))
+				result = updated2
+			case InstructionAdd:
+				result = runContinueBinary(updated, semiring.Add)
+			case InstructionMultiply:
+				result = runContinueBinary(updated, semiring.Mul)
+			case InstructionDuplicate:
+				elements := updated.Stack
+				if len(elements) > 0 {
+					updated2 := updated
+					updated2.Stack = append(elements, elements[len(elements)-1])
+					result = updated2
+				} else {
+					result = updated
+				}
+			case InstructionSwap:
+				array := updated.Stack
+				if len(array) == 0 {
+					result = updated
+				} else {
+					newest := array[len(array)-1]
+					if len(array) == 1 {
+						result = updated
+					} else {
+						array2 := array[:len(array)-1]
+						newest2 := array2[len(array2)-1]
+						updated2 := updated
+						updated2.Stack = append(append(array2[:len(array2)-1], newest), newest2)
+						result = updated2
+					}
+				}
+			default: // InstructionDrop
+				updated2 := updated
+				array := updated.Stack
+				var result2 []int
+				if len(array) == 0 {
+					result2 = []int{}
+				} else {
+					result2 = array[:len(array)-1]
+				}
+				updated2.Stack = result2
+				result = updated2
+			}
+			machine, counter = result, counter+1
+			continue
+		}
+		return machine
+	}
+}
+
+func runContinueBinary(machine shared.Machine, operation func(int, int) int) shared.Machine {
+	array := machine.Stack
+	if len(array) == 0 {
+		return machine
+	}
+	newest := array[len(array)-1]
+	if len(array) == 1 {
+		return machine
+	}
+	array2 := array[:len(array)-1]
+	newest2 := array2[len(array2)-1]
+	updated := machine
+	updated.Stack = append(array2[:len(array2)-1], operation(newest2, newest))
+	return updated
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+type Machine struct {
+	Stack []int
+	Steps int
+}

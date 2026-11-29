@@ -694,6 +694,7 @@ impl<'p, 'u> Engine<'p, 'u> {
                 | Foreign::Range
                 | Foreign::Unfoldr
                 | Foreign::Unfoldr1
+                | Foreign::TurnRound
         ) || foreign.calls(foreign::ARRAY_APPEND)
             || foreign.calls(foreign::ARRAY_REPLICATE)
             || foreign.calls(foreign::ARRAY_REVERSE);
@@ -702,6 +703,10 @@ impl<'p, 'u> Engine<'p, 'u> {
                 true => Freshness::Fresh,
                 false => Freshness::Shared,
             };
+        }
+        if let Foreign::PopStack = foreign {
+            // A pop keeps the stack it pops.
+            return self.freshness(function, &arguments[0], path);
         }
         if let Some((position, _)) = map_write_position(foreign) {
             // A write shares what it keeps of the map it writes.
@@ -1073,6 +1078,7 @@ fn write_position(foreign: &Foreign, arguments: &[Expression]) -> Option<(usize,
         Foreign::Snoc => Some((0, false)),
         Foreign::ArrayUpdated | Foreign::ArrayInserted => Some((2, true)),
         Foreign::ArrayDeleted => Some((1, true)),
+        Foreign::TurnRound => Some((0, true)),
         _ if foreign.calls(foreign::ARRAY_APPEND) => {
             matches!(arguments.get(1).map(|array| &array.kind), Some(ExpressionKind::Array(_)))
                 .then_some((0, false))

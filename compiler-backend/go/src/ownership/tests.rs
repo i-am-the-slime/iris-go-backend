@@ -1029,3 +1029,77 @@ fn a_fold_step_owns_none_of_the_first_arguments_it_is_applied_to() {
     let ownership = Ownership::analyse(&program, &world.monotypes);
     assert!(!ownership.writes_in_place(snoc_operand(&program, step)));
 }
+
+// Stacks kept newest last (emit/stacks.rs): a pop keeps the stack it pops.
+
+/// `push stack = [1] <> pop stack`, as stacks write it, every caller passing a fresh array.
+#[test]
+fn a_push_onto_the_pop_of_an_owned_stack_writes_in_place() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let stack = world.local("stack", array);
+    let popped = world.typed_foreign(&Foreign::PopStack, vec![stack.expression()], array);
+    let pushed =
+        world.typed_foreign(&foreign::ARRAY_APPEND, vec![popped, world.literal(array)], array);
+    let push = world.function("push", vec![stack], array, pushed);
+    world.define(main, world.call(push, vec![world.literal(array)]));
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(ownership.writes_in_place(pushed_operand(&program, push)));
+}
+
+/// `push stack = { pushed: [1] <> pop stack, kept: stack }`: the push would write over the
+/// element of the stack it keeps.
+#[test]
+fn a_push_onto_the_pop_of_a_stack_kept_whole_copies() {
+    let mut world = World::new();
+    let array = world.array();
+    let both = world.record(&[("pushed", array), ("kept", array)]);
+    let main = world.declare("main", vec![], both);
+    let stack = world.local("stack", array);
+    let popped = world.typed_foreign(&Foreign::PopStack, vec![stack.expression()], array);
+    let pushed =
+        world.typed_foreign(&foreign::ARRAY_APPEND, vec![popped, world.literal(array)], array);
+    let fields = vec![("pushed".into(), pushed), ("kept".into(), stack.expression())];
+    let body = expression(ExpressionKind::Record(fields), both);
+    let push = world.function("push", vec![stack], both, body);
+    world.define(main, world.call(push, vec![world.literal(array)]));
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(pushed_operand(&program, push)));
+}
+
+/// A stack turned round where it leaves its web is turned in place when nothing else holds it.
+#[test]
+fn a_fresh_stack_is_turned_round_in_place() {
+    let mut world = World::new();
+    let array = world.array();
+    let main = world.declare("main", vec![], array);
+    let turned = world.typed_foreign(&Foreign::TurnRound, vec![world.literal(array)], array);
+    world.define(main, turned);
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    let ExpressionKind::Foreign { arguments, .. } = &program.function(main).body.kind else {
+        unreachable!("invariant violated: main turns the stack round")
+    };
+    assert!(ownership.writes_in_place(&arguments[0]));
+}
+
+/// The stack the first append in a function's body appends to.
+fn pushed_operand(program: &Program, function: FunctionId) -> &Expression {
+    let mut found = None;
+    find(
+        &program.function(function).body,
+        &mut |expression| match &expression.kind {
+            ExpressionKind::Foreign { foreign, arguments }
+                if foreign.calls(foreign::ARRAY_APPEND) =>
+            {
+                Some(&arguments[0])
+            }
+            _ => None,
+        },
+        &mut found,
+    );
+    found.expect("invariant violated: the function appends")
+}

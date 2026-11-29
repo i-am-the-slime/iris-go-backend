@@ -584,11 +584,22 @@ where
         {
             return self.prefix(&arguments[2], dropped, out);
         }
-        if let Foreign::OwnedReverse = foreign {
+        if let Foreign::TurnRound = foreign {
             let array = self.value(&arguments[0], out)?;
+            if !self.owns_operand(&arguments[0]) {
+                let reverse = GoFunction { package: GoPackage::Array, name: "Reverse" };
+                return Ok(call(self.go_function(reverse), vec![array]));
+            }
             let array = self.hoist(array, "reversed", out);
             out.push(GoStatement::Expression(self.slices("Reverse", vec![array.clone()])));
             return Ok(array);
+        }
+        if let Foreign::PopStack = foreign {
+            let stack = self.value(&arguments[0], out)?;
+            let stack = self.hoist(stack, "stack", out);
+            let length = builtin_call(GoBuiltin::Len, vec![stack.clone()]);
+            let shortened = binary(GoBinaryOperator::Subtract, length, GoExpression::Integer(1));
+            return Ok(slice_of(&stack, None, Some(shortened)));
         }
         if let Foreign::Snoc = foreign
             && let Some(built) = self.built_with_spare(&arguments[0], 1, out)?

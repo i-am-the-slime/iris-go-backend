@@ -13,9 +13,9 @@ use super::{
     conditions, confined, constant_fields, deduplicate, diverging, divisions, equality, forwarders,
     fresh, groups, guards, hash_maps, headers, immediate, in_place, index_arrays, inlining,
     intervals, invariants, joins, known, labelled, lengths, lines, loads, maybe, merging,
-    narrow_fields, prepends, presized_objects, probes, ranges, references, reuse, scalars,
-    scratch_keys, sharing, shorthands, singletons, string_walks, swaps, text, unpacked,
-    unreferenced, updates, upsert, vector, wrappers,
+    narrow_fields, presized_objects, probes, ranges, references, reuse, scalars, scratch_keys,
+    sharing, shorthands, singletons, stacks, string_walks, swaps, text, unpacked, unreferenced,
+    updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -102,7 +102,7 @@ where
             let operations = self.kept.find(&program, self.modules);
             summaries = Summaries::analyse(&program, self.monotypes, &operations);
             hash_maps::choose_hash_maps(&mut program, self.monotypes, &operations, &summaries);
-            prepends::append_prepending_folds(&mut program, self.monotypes);
+            stacks::keep_stacks_newest_last(&mut program, self.monotypes);
         }
         let arities = crate::arity::choose(&program, self.monotypes);
         let closure_sets = closures::defunctionalize(

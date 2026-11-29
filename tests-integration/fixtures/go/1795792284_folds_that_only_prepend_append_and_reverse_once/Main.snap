@@ -20,7 +20,8 @@ func initializeMain_() [][]int {
 		accumulator = append(accumulator, a)
 	}
 	slices.Reverse(accumulator)
-	accumulator2 := []int{}
+	accumulator2 := []int{100}
+	accumulator2 = slices.Clip(accumulator2)
 	for _, number := range numbers {
 		if number&1 == 0 {
 			accumulator2 = append(accumulator2, number*10, number)
@@ -35,9 +36,10 @@ func initializeMain_() [][]int {
 	slices.Reverse(accumulator3)
 	accumulator4 := []int{}
 	for range numbers {
-		accumulator4 = array.Append([]int{len(accumulator4)}, accumulator4)
+		accumulator4 = append(accumulator4, len(accumulator4))
 	}
-	return [][]int{accumulator, array.Append(accumulator2, []int{100}), accumulator3, accumulator4}
+	slices.Reverse(accumulator4)
+	return [][]int{accumulator, accumulator2, accumulator3, accumulator4}
 }
 
 var numbers = initializeNumbers()

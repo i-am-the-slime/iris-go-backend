@@ -1,0 +1,75 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Show/show.go
+package show
+
+import "strconv"
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			buffer = append(buffer, ',')
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Show"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	built := buildHistory(4, []int{}, []int{})
+	array2 := built.Stack
+	var popped shared.History
+	if len(array2) == 0 {
+		popped = built
+	} else {
+		newest := array2[len(array2)-1]
+		popped = shared.History{Stack: array.Append((shared.HeadTail{Head: newest, Tail: array2[:len(array2)-1]}).Tail, []int{0}), Before: array2}
+	}
+	return []string{show.ArrayInt(array.Reverse(array2)), show.ArrayInt(array.Reverse(built.Before)), show.ArrayInt(array.Reverse(popped.Stack)), show.ArrayInt(array.Reverse(popped.Before))}
+}
+
+func buildHistory(n int, before []int, stack []int) shared.History {
+	for {
+		if n <= 0 {
+			return shared.History{Before: before, Stack: stack}
+		}
+		n, before, stack = n-1, stack, array.Append(stack, []int{n})
+	}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+type History struct {
+	Before []int
+	Stack  []int
+}
+
+type HeadTail struct {
+	Tail []int
+	Head int
+}

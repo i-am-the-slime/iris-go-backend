@@ -50,6 +50,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
+	"slices"
 	"strings"
 )
 
@@ -73,19 +74,25 @@ func initializeMain_() []string {
 		i := numbers[index]
 		accumulator = listIntCells.New(List{Cons0: i, Cons1: accumulator})
 	}
+	reversed := toArray(mainGoReusing(sharedListNil, accumulator))
+	slices.Reverse(reversed)
 	accumulator2 := sharedListNil
 	var listIntCells2 alloc.Cells[List]
 	for index := len(numbers) - 1; index >= 0; index-- {
 		i := numbers[index]
 		accumulator2 = listIntCells2.New(List{Cons0: i, Cons1: accumulator2})
 	}
+	reversed2 := toArray(mainGoReusing2(sharedListNil, accumulator2))
+	slices.Reverse(reversed2)
 	accumulator3 := sharedListNil
 	var listIntCells3 alloc.Cells[List]
 	for index := len(numbers) - 1; index >= 0; index-- {
 		i := numbers[index]
 		accumulator3 = listIntCells3.New(List{Cons0: i, Cons1: accumulator3})
 	}
-	return []string{show.ArrayInt(sortByCompare(numbers)), show.ArrayInt(sortByDescending(numbers)), show.ArrayInt(sortByOrder(numbers)), show.ArrayInt(sortByOrder2(numbers)), show.ArrayInt(toArray(mainGoReusing(sharedListNil, accumulator))), show.ArrayInt(toArray(mainGoReusing2(sharedListNil, accumulator2))), show.ArrayInt(toArray(mainGoReusing3(sharedListNil, accumulator3)))}
+	reversed3 := toArray(mainGoReusing3(sharedListNil, accumulator3))
+	slices.Reverse(reversed3)
+	return []string{show.ArrayInt(sortByCompare(numbers)), show.ArrayInt(sortByDescending(numbers)), show.ArrayInt(sortByOrder(numbers)), show.ArrayInt(sortByOrder2(numbers)), show.ArrayInt(reversed), show.ArrayInt(reversed2), show.ArrayInt(reversed3)}
 }
 
 var numbers []int = []int{7, 3, 9, 1, 4, 8, 2, 6, 5, 0}
@@ -94,7 +101,7 @@ func toArray(value *List) []int {
 	if value == sharedListNil {
 		return []int{}
 	}
-	return array.Append([]int{value.Cons0}, toArray(value.Cons1))
+	return append(toArray(value.Cons1), value.Cons0)
 }
 
 func sortByCompare(xs []int) []int {

@@ -601,6 +601,7 @@ fn foreign_use(foreign: &Foreign, arguments: &[Expression], position: usize) -> 
         Foreign::Snoc if position == 0 => Use::Linear,
         Foreign::ArrayUpdated | Foreign::ArrayInserted if position == 2 => Use::Linear,
         Foreign::ArrayDeleted if position == 1 => Use::Linear,
+        Foreign::PopStack | Foreign::TurnRound => Use::Linear,
         Foreign::Project { hands_back: Some(HandsBack::Argument(handed)), .. }
             if *handed == position =>
         {

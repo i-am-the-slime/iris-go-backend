@@ -127,8 +127,12 @@ pub enum Foreign {
     IntFromNumber,
     Range,
     Snoc,
-    /// An array the code owns, reversed in place.
-    OwnedReverse,
+    /// An array kept newest last ([`crate::emit`]'s stacks) without its newest element, which
+    /// keeps its capacity so that a push after it writes into the slot it freed.
+    PopStack,
+    /// An array turned round, into or out of a stack kept newest last: in place where the code
+    /// owns it, else a copy.
+    TurnRound,
     Ordering,
     RecordGet,
     RecordHas,
@@ -513,7 +517,7 @@ impl Foreign {
             Foreign::IntFromNumber | Foreign::FixedArrayModify => 3,
             Foreign::Ordering => 5,
             Foreign::Range | Foreign::Snoc | Foreign::RecordGet | Foreign::RecordHas => 2,
-            Foreign::OwnedReverse => 1,
+            Foreign::PopStack | Foreign::TurnRound => 1,
             Foreign::HashMap(operation) => operation.arity(),
             Foreign::Record(operation) => operation.arity(),
             Foreign::Unfoldr | Foreign::Unfoldr1 => 6,

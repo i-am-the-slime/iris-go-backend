@@ -28,7 +28,7 @@ package main
 import (
 	"fixture/Data/Show"
 	journal "fixture/Journal_ffi"
-	"github.com/i-am-the-slime/iris-go/array"
+	"slices"
 )
 
 type Step struct {
@@ -68,7 +68,9 @@ func main() {
 	ones = goEmit(1, func(_ struct{}) Step {
 		return Step{Tag: StepStop}
 	})
-	journal.Log(show.ArrayInt(take(5, ones)))
+	reversed := take(5, ones)
+	slices.Reverse(reversed)
+	journal.Log(show.ArrayInt(reversed))
 }
 
 func take(count int, step Step) []int {
@@ -78,5 +80,5 @@ func take(count int, step Step) []int {
 	if step.Tag == StepStop {
 		return []int{}
 	}
-	return array.Append([]int{step.Emit0}, take(count-1, step.Emit1(struct{}{})))
+	return append(take(count-1, step.Emit1(struct{}{})), step.Emit0)
 }
