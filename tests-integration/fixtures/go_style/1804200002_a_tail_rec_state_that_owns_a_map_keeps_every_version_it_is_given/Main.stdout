@@ -1,0 +1,4 @@
+[(Tuple 1 1),(Tuple 2 4),(Tuple 3 9),(Tuple 4 16),(Tuple 5 25),(Tuple 6 36),(Tuple 100 1)]
+[(Tuple 1 1),(Tuple 2 4),(Tuple 3 9),(Tuple 100 1)]
+[(Tuple 100 1)]
+(Just { key: 79, value: 1 })

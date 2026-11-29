@@ -34,6 +34,7 @@ mod suspension;
 mod syntax;
 mod tail_loops;
 mod types;
+mod unfold_loops;
 mod work;
 
 pub use emit::{KERNEL_FILE_SUFFIXES, is_kernel_file};
@@ -118,6 +119,15 @@ pub fn compile_program(
         &mut context,
         &mut next_local,
     );
+    if writes.in_place() {
+        unfold_loops::loop_unfolds(
+            &mut program,
+            &mut monotypes,
+            &modules,
+            &mut context,
+            &mut next_local,
+        );
+    }
     let eliminators = emit::Eliminators::find(&program, &monotypes);
     let mut kept = maps::KeptOperations::new(&program, &hash_operations);
     let tree_operations = maps::tree_operations(&program, &monotypes, &modules);
