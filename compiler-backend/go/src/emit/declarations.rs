@@ -322,8 +322,10 @@ where
             return vec![];
         }
         let parameter = &function.parameters[position];
-        let snocs = self.carried_places(parameter.monotype).into_iter().filter_map(|place| {
-            let carried = ownership::Carried::updating(parameter.id, &place);
+        let places = self.carried_places(parameter.monotype);
+        let borrowed = self.borrowed();
+        let snocs = places.into_iter().filter_map(|place| {
+            let carried = ownership::Carried::updating(parameter.id, &place).borrowing(&borrowed);
             let nodes = ownership::owned_snocs(carried, &function.body)?;
             (!nodes.is_empty()).then_some((place, nodes))
         });
@@ -354,8 +356,11 @@ where
         let mut owned = vec![];
         for (position, parameter) in function.parameters.iter().enumerate() {
             let tail_call = ownership::TailCall { function: id, arity, position };
-            for place in self.carried_places(parameter.monotype) {
-                let updating = ownership::Carried::updating(parameter.id, &place);
+            let places = self.carried_places(parameter.monotype);
+            let borrowed = self.borrowed();
+            for place in places {
+                let updating =
+                    ownership::Carried::updating(parameter.id, &place).borrowing(&borrowed);
                 let carried = updating.performed(performed);
                 let Some(nodes) = ownership::owned_loop_snocs(carried, &function.body, tail_call)
                 else {

@@ -184,7 +184,9 @@ impl Simplification<'_> {
         let simplified = self.simplify_and_merge(specialized, monotypes, &calls_kept, kept);
         let Some(unsimplified) = unsimplified else { return simplified };
         let operations = kept.find(&simplified, self.modules);
-        let used = emit::hash_maps::operations_used(&simplified, monotypes, &operations);
+        let summaries = ownership::Summaries::analyse(&simplified, monotypes, &operations);
+        let used =
+            emit::hash_maps::operations_used(&simplified, monotypes, &operations, &summaries);
         if used.len() == operations.len() {
             return simplified;
         }

@@ -1268,6 +1268,7 @@ dependencies = [
  "checking",
  "files",
  "indexing",
+ "la-arena",
  "libc",
  "lowering",
  "rayon",

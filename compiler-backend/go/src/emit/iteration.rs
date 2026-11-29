@@ -368,8 +368,11 @@ where
         }
         let accumulator = parameters[accumulator_position].id;
         let body: &'e Expression = body;
-        let places = self.carried_places(monotype).into_iter().filter_map(|place| {
-            let nodes = owned_snocs(Carried::updating(accumulator, &place), body)?;
+        let places = self.carried_places(monotype);
+        let borrowed = self.borrowed();
+        let places = places.into_iter().filter_map(|place| {
+            let carried = Carried::updating(accumulator, &place).borrowing(&borrowed);
+            let nodes = owned_snocs(carried, body)?;
             (!nodes.is_empty()).then_some((place, nodes))
         });
         places.collect()

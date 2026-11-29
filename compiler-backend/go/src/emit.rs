@@ -109,7 +109,7 @@ mod strings;
 mod swaps;
 mod text;
 mod types;
-mod uniqueness;
+pub(crate) mod uniqueness;
 mod unit_apply;
 mod unit_effect_fold;
 mod unpacked;
@@ -216,6 +216,7 @@ where
             tail_group_of: FxHashMap::default(),
             referenced: Default::default(),
             writes: crate::ownership::Writes::InPlace,
+            summaries: crate::ownership::Summaries::default(),
             owned_snocs: FxHashSet::default(),
             owned_updates: FxHashMap::default(),
             copied_flags: FxHashSet::default(),
@@ -413,6 +414,8 @@ struct Emitter<'p, 'm, 'q, Q> {
     current: Option<FunctionId>,
     /// Whether values may change in place where nothing else sees them.
     writes: crate::ownership::Writes,
+    /// What each function does with what it is passed, from before the maps were chosen.
+    summaries: crate::ownership::Summaries,
     owned_snocs: FxHashSet<*const Expression>,
     owned_updates: FxHashMap<*const Expression, foreign_values::Updated>,
     copied_flags: FxHashSet<String>,

@@ -24,7 +24,7 @@ use crate::maps::KeptOperations;
 use crate::modules::{ModuleIndex, Modules};
 use crate::monomorphic::{FunctionId, Program};
 use crate::monotype::{DataType, MonotypeId, Monotypes};
-use crate::ownership::Writes;
+use crate::ownership::{Summaries, Writes};
 use crate::syntax::{DeclarationNames, GoDeclaration, GoPackage};
 
 pub struct EmissionInputs<'a, Q> {
@@ -60,6 +60,7 @@ where
     emitter.candidates = reused.candidates;
     emitter.closure_sets = lowered.closure_sets;
     emitter.writes = inputs.writes;
+    emitter.summaries = lowered.summaries;
     emitter.prepare()?;
     let mut declarations = emitter.declarations()?;
     let mut lines_aside = emitter.await_fibers_and_set_lines_aside(&mut declarations);
@@ -86,6 +87,7 @@ where
 
 struct Lowered {
     program: Program,
+    summaries: Summaries,
     arities: Arities,
     closure_sets: FxHashMap<MonotypeId, ClosureSet>,
 }
@@ -95,9 +97,11 @@ where
     Q: checking::ExternalQueries,
 {
     fn lower(&mut self, mut program: Program) -> GoResult<Lowered> {
+        let mut summaries = Summaries::default();
         if self.writes.in_place() {
             let operations = self.kept.find(&program, self.modules);
-            hash_maps::choose_hash_maps(&mut program, self.monotypes, &operations);
+            summaries = Summaries::analyse(&program, self.monotypes, &operations);
+            hash_maps::choose_hash_maps(&mut program, self.monotypes, &operations, &summaries);
             prepends::append_prepending_folds(&mut program, self.monotypes);
         }
         let arities = crate::arity::choose(&program, self.monotypes);
@@ -108,7 +112,7 @@ where
             &arities,
             self.eliminators,
         )?;
-        Ok(Lowered { program, arities, closure_sets })
+        Ok(Lowered { program, summaries, arities, closure_sets })
     }
 
     fn reuse_cells(&mut self, lowered: &Lowered) -> GoResult<(Reused, FxHashSet<DataType>)> {

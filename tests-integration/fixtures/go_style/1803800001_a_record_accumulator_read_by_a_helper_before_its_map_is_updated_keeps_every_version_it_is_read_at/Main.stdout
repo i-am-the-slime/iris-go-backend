@@ -1,0 +1,6 @@
+[(Tuple "account 0" 84),(Tuple "account 1" 74),(Tuple "account 2" 42),(Tuple "account 3" 10)]
+7
+[(Tuple "account 0" 177),(Tuple "account 1" 58),(Tuple "account 2" 233),(Tuple "account 3" 217)]
+9
+[(Tuple "account 0" 177),(Tuple "account 1" 58),(Tuple "account 2" 233),(Tuple "account 3" 217)]
+[[],[],[(Tuple "account 3" 21)],[(Tuple "account 3" 21)],[(Tuple "account 2" 42),(Tuple "account 3" 21)],[(Tuple "account 2" 42),(Tuple "account 3" 21)],[(Tuple "account 1" 63),(Tuple "account 2" 42),(Tuple "account 3" 21)],[(Tuple "account 0" 84),(Tuple "account 1" 74),(Tuple "account 2" 42),(Tuple "account 3" 10)],[(Tuple "account 0" 98),(Tuple "account 1" 74),(Tuple "account 2" 28),(Tuple "account 3" 115)]]

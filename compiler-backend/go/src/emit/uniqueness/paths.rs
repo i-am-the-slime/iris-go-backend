@@ -11,7 +11,7 @@
 //! then overwrite its cells, as no one else can see them.
 
 #[derive(Clone, Copy)]
-pub(in crate::emit) enum Event {
+pub(crate) enum Event {
     Consume,
     Conflict,
     Peek,
@@ -67,18 +67,18 @@ impl Path {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::emit) struct Paths(u32);
+pub(crate) struct Paths(u32);
 
 impl Paths {
-    pub(in crate::emit) fn nothing() -> Paths {
+    pub(crate) fn nothing() -> Paths {
         Paths(0)
     }
 
-    pub(in crate::emit) fn empty() -> Paths {
+    pub(crate) fn empty() -> Paths {
         Paths(1 << Path::START.index())
     }
 
-    pub(in crate::emit) fn event(event: Event) -> Paths {
+    pub(crate) fn event(event: Event) -> Paths {
         let path = match event {
             Event::Consume => Path { consumed: 1, ..Path::START },
             Event::Conflict => Path { conflicted: true, ..Path::START },
@@ -92,7 +92,7 @@ impl Paths {
         (0..24).filter(move |index| self.0 & (1 << index) != 0).map(Path::from_index)
     }
 
-    pub(in crate::emit) fn then(self, next: Paths) -> Paths {
+    pub(crate) fn then(self, next: Paths) -> Paths {
         let mut combined = 0;
         for first in self.paths() {
             for second in next.paths() {
@@ -102,17 +102,17 @@ impl Paths {
         Paths(combined)
     }
 
-    pub(in crate::emit) fn unordered(self, other: Paths) -> Paths {
+    pub(crate) fn unordered(self, other: Paths) -> Paths {
         Paths(self.then(other).0 | other.then(self).0)
     }
 
-    pub(in crate::emit) fn or(self, other: Paths) -> Paths {
+    pub(crate) fn or(self, other: Paths) -> Paths {
         Paths(self.0 | other.0)
     }
 
     /// The orders of a body that runs any number of times: one that consumes or conflicts
     /// shares, one that only peeks peeks.
-    pub(in crate::emit) fn repeated(self) -> Paths {
+    pub(crate) fn repeated(self) -> Paths {
         let paths: Vec<Path> = self.paths().collect();
         if paths.iter().any(|path| path.touched()) {
             Paths::event(Event::Shared)
@@ -124,11 +124,16 @@ impl Paths {
     }
 
     /// Whether no order of the body consumes the local or a relative of it.
-    pub(in crate::emit) fn never_consumed(self) -> bool {
+    pub(crate) fn never_consumed(self) -> bool {
         self.paths().all(|path| !path.touched())
     }
 
-    pub(in crate::emit) fn all_linear(self) -> bool {
+    /// Whether some order peeks at the local.
+    pub(crate) fn peeked(self) -> bool {
+        self.paths().any(|path| path.peeked_first || path.peeked_late)
+    }
+
+    pub(crate) fn all_linear(self) -> bool {
         self.paths().all(Path::is_linear)
     }
 }

@@ -233,6 +233,17 @@ impl Monotypes {
     /// How many constructors a data type has, when every one of them is
     /// known and has no fields: values of it are told apart, and ordered, by
     /// their constructor alone, as Go's constants of an enumeration are.
+    /// Gives a data type its constructors, as conversion would, for unit tests that build types
+    /// by hand.
+    #[cfg(test)]
+    pub(crate) fn define_constructors_for_tests(
+        &mut self,
+        data: DataType,
+        constructors: Vec<DataConstructor>,
+    ) {
+        self.constructors.insert(data, constructors.into());
+    }
+
     pub fn constructor_name(&self, data: &DataType, constructor: usize) -> Option<SmolStr> {
         Some(self.constructors.get(data)?.get(constructor)?.name.clone())
     }

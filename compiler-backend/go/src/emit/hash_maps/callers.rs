@@ -21,9 +21,10 @@ use crate::monomorphic::{
     Expression, ExpressionKind, Function, FunctionId, Guard, Guarded, Local, LocalId, Program,
 };
 use crate::monotype::{MonotypeId, Monotypes};
+use crate::ownership::Summaries;
 
 /// What a variant's name adds to its function's name.
-pub(in crate::emit) const HASHED: &str = "Hashed";
+pub(crate) const HASHED: &str = "Hashed";
 
 /// How often the program is analysed again for the variants its callers want.
 const ROUNDS: usize = 6;
@@ -44,8 +45,9 @@ pub(super) fn specialise(
     monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
+    summaries: &Summaries,
 ) -> Specialised {
-    let (original, hopes) = analyse_hopefully(program, monotypes, operations, shapes);
+    let (original, hopes) = analyse_hopefully(program, monotypes, operations, shapes, summaries);
     let wanted = Versions::new(program).wanted(program, &original, &hopes);
     if wanted.is_empty() {
         return Specialised::Unchanged(original);
@@ -58,11 +60,12 @@ pub(super) fn specialise(
             break;
         }
         versions.redirect(&mut specialised, redirects);
-        let (decided, hopes) = analyse_hopefully(&specialised, monotypes, operations, shapes);
+        let (decided, hopes) =
+            analyse_hopefully(&specialised, monotypes, operations, shapes, summaries);
         redirects = versions.wanted(&specialised, &decided, &hopes);
     }
     loop {
-        let decided = analyse(&specialised, monotypes, operations, shapes);
+        let decided = analyse(&specialised, monotypes, operations, shapes, summaries);
         let folded = versions.alike(&specialised, &decided);
         if folded.is_empty() {
             if versions.variants.is_empty() {

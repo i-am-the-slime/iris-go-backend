@@ -28,3 +28,11 @@ impl Writes {
         self == Writes::InPlace
     }
 }
+
+mod places;
+mod summaries;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use places::Layout;
+pub(crate) use summaries::{Summaries, borrows_every_argument};

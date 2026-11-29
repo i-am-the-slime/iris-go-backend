@@ -1,0 +1,382 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Int struct {
+	Just int
+	Tag  uint8
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Just: just}
+}
+
+// Data/Ordering/ordering.go
+package ordering
+
+type Ordering uint8
+
+const (
+	OrderingLT Ordering = iota
+	OrderingGT
+	OrderingEQ
+)
+
+// Data/Tuple/tuple.go
+package tuple
+
+import (
+	"fixture/Data/Ordering"
+	"github.com/i-am-the-slime/iris-go/prim"
+)
+
+type Tuple struct {
+	First  string
+	Second int
+}
+
+type MainResult struct {
+	Closed   []Tuple
+	Opened   []Tuple
+	Refusals [][]Tuple
+	Refused  int
+}
+
+func Compare(left Tuple, right Tuple) ordering.Ordering {
+	left0 := left.First
+	left1 := left.Second
+	right0 := right.First
+	right1 := right.Second
+	if prim.CompareString(left0, right0) < 0 {
+		return ordering.OrderingLT
+	}
+	if left0 == right0 {
+		if left1 < right1 {
+			return ordering.OrderingLT
+		}
+		if left1 == right1 {
+			return ordering.OrderingEQ
+		}
+		return ordering.OrderingGT
+	}
+	return ordering.OrderingGT
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/Data/Ordering"
+	"fixture/Data/Tuple"
+	"fixture/shared"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/direct"
+	hashmap "github.com/i-am-the-slime/iris-go/ffi/Data_HashMap_ffi"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+type Entry struct {
+	Field0 string
+	Move0  string
+	Move1  string
+	Field1 int
+	Move2  int
+	Tag    uint8
+}
+
+const (
+	EntryPay = iota
+	EntryTake
+	EntryMove
+)
+
+func Pay(field0 string, field1 int) Entry {
+	return Entry{Tag: EntryPay, Field0: field0, Field1: field1}
+}
+
+func Take(field0 string, field1 int) Entry {
+	return Entry{Tag: EntryTake, Field0: field0, Field1: field1}
+}
+
+func Move(move0 string, move1 string, move2 int) Entry {
+	return Entry{Tag: EntryMove, Move0: move0, Move1: move1, Move2: move2}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() tuple.MainResult {
+	mapped := make([]Entry, 30)
+	for index := range 30 {
+		n := 1 + index
+		intMod := prim.IntModPositive(n, 3)
+		var result Entry
+		switch intMod {
+		case 0:
+			result = Pay("account "+strconv.Itoa(n&3), n*7)
+		case 1:
+			result = Take("account "+strconv.Itoa((n+1)&3), n*5)
+		default:
+			result = Move("account "+strconv.Itoa(n&3), "account "+strconv.Itoa((n+2)&3), prim.IntModPositive(n, 20))
+		}
+		mapped[index] = result
+	}
+	array := arraypkg.Slice(0, 12, mapped)
+	accumulator := shared.Book{Balances: hashmap.NativeEmpty[string, int](), Refused: 0}
+	accumulator.Balances = hashmap.Lend(accumulator.Balances)
+	for _, element := range array {
+		accumulator = bookOwning(accumulator, element)
+	}
+	array2 := arraypkg.Slice(12, len(mapped), mapped)
+	accumulator2 := accumulator
+	accumulator2.Balances = hashmap.Lend(accumulator2.Balances)
+	for _, element := range array2 {
+		accumulator2 = bookOwning(accumulator2, element)
+	}
+	accumulator3 := shared.Audit{Current: shared.Book{Balances: hashmap.NativeEmpty[string, int](), Refused: 0}, Refusals: []hashmap.Native[string, int]{}}
+	for _, element := range mapped {
+		accumulator3 = audit(accumulator3, element)
+	}
+	mapped2 := make([][]tuple.Tuple, len(accumulator3.Refusals))
+	for index, element := range accumulator3.Refusals {
+		mapped2[index] = mainEntriesOf(element)
+	}
+	return tuple.MainResult{Opened: mainEntriesOf(accumulator.Balances), Closed: mainEntriesOf(accumulator2.Balances), Refused: accumulator2.Refused, Refusals: mapped2}
+}
+
+func audit(audit shared.Audit, entry Entry) shared.Audit {
+	current := audit.Current
+	refusals := audit.Refusals
+	if entry.Tag == EntryTake {
+		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+			return maybe.JustInt(payload)
+		}, nil, entry.Field0, nil, current.Balances)
+		var result int
+		switch nativeLookup.Tag {
+		case maybe.TagNothing:
+			result = 0
+		default: // maybe.TagJust
+			result = nativeLookup.Just
+		}
+		if result < entry.Field1 {
+			updated := current
+			updated.Refused = current.Refused + 1
+			return shared.Audit{Current: updated, Refusals: arraypkg.Snoc(refusals, current.Balances)}
+		}
+	}
+	if entry.Tag == EntryMove {
+		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+			return maybe.JustInt(payload)
+		}, nil, entry.Move0, nil, current.Balances)
+		var result int
+		switch nativeLookup.Tag {
+		case maybe.TagNothing:
+			result = 0
+		default: // maybe.TagJust
+			result = nativeLookup.Just
+		}
+		if result < entry.Move2 {
+			updated := current
+			updated.Refused = current.Refused + 1
+			return shared.Audit{Current: updated, Refusals: arraypkg.Snoc(refusals, current.Balances)}
+		}
+	}
+	if entry.Tag == EntryPay {
+		who := entry.Field0
+		updated := current
+		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+			return maybe.JustInt(payload)
+		}, nil, who, nil, current.Balances)
+		var result int
+		switch nativeLookup.Tag {
+		case maybe.TagNothing:
+			result = 0
+		default: // maybe.TagJust
+			result = nativeLookup.Just
+		}
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+entry.Field1, current.Balances)
+		return shared.Audit{Current: updated, Refusals: refusals}
+	}
+	if entry.Tag == EntryTake {
+		who := entry.Field0
+		updated := current
+		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+			return maybe.JustInt(payload)
+		}, nil, who, nil, current.Balances)
+		var result int
+		switch nativeLookup.Tag {
+		case maybe.TagNothing:
+			result = 0
+		default: // maybe.TagJust
+			result = nativeLookup.Just
+		}
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-entry.Field1, current.Balances)
+		return shared.Audit{Current: updated, Refusals: refusals}
+	}
+	from := entry.Move0
+	to := entry.Move1
+	cents := entry.Move2
+	updated2 := current
+	nativeLookup2 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+		return maybe.JustInt(payload)
+	}, nil, from, nil, current.Balances)
+	var result2 int
+	switch nativeLookup2.Tag {
+	case maybe.TagNothing:
+		result2 = 0
+	default: // maybe.TagJust
+		result2 = nativeLookup2.Just
+	}
+	updated2.Balances = hashmap.NativeInsert(nil, nil, from, result2+-cents, current.Balances)
+	updated3 := updated2
+	nativeLookup3 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+		return maybe.JustInt(payload)
+	}, nil, to, nil, updated2.Balances)
+	var result3 int
+	switch nativeLookup3.Tag {
+	case maybe.TagNothing:
+		result3 = 0
+	default: // maybe.TagJust
+		result3 = nativeLookup3.Just
+	}
+	updated3.Balances = hashmap.NativeInsert(nil, nil, to, result3+cents, updated2.Balances)
+	return shared.Audit{Current: updated3, Refusals: refusals}
+}
+
+func mainEntriesOf(balances hashmap.Native[string, int]) []tuple.Tuple {
+	return direct.SortBy(hashmap.NativeToArrayBy(func(s string, i int) tuple.Tuple {
+		return tuple.Tuple{First: s, Second: i}
+	}, balances), func(left tuple.Tuple, right tuple.Tuple) int {
+		switch tuple.Compare(left, right) {
+		case ordering.OrderingLT:
+			return -1
+		case ordering.OrderingGT:
+			return 1
+		}
+		return 0
+	})
+}
+
+func bookOwning(state shared.Book, entry Entry) shared.Book {
+	if entry.Tag == EntryPay {
+		who := entry.Field0
+		updated := state
+		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+			return maybe.JustInt(payload)
+		}, nil, who, nil, state.Balances)
+		var result int
+		switch nativeLookup.Tag {
+		case maybe.TagNothing:
+			result = 0
+		default: // maybe.TagJust
+			result = nativeLookup.Just
+		}
+		updated.Balances = hashmap.NativeInsertOwned(nil, nil, who, result+entry.Field1, state.Balances)
+		return updated
+	}
+	if entry.Tag == EntryTake {
+		who := entry.Field0
+		cents := entry.Field1
+		nativeLookup := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+			return maybe.JustInt(payload)
+		}, nil, who, nil, state.Balances)
+		var result int
+		switch nativeLookup.Tag {
+		case maybe.TagNothing:
+			result = 0
+		default: // maybe.TagJust
+			result = nativeLookup.Just
+		}
+		if result < cents {
+			updated := state
+			updated.Refused = state.Refused + 1
+			return updated
+		}
+		updated2 := state
+		nativeLookup2 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+			return maybe.JustInt(payload)
+		}, nil, who, nil, state.Balances)
+		var result2 int
+		switch nativeLookup2.Tag {
+		case maybe.TagNothing:
+			result2 = 0
+		default: // maybe.TagJust
+			result2 = nativeLookup2.Just
+		}
+		updated2.Balances = hashmap.NativeInsertOwned(nil, nil, who, result2+-cents, state.Balances)
+		return updated2
+	}
+	from := entry.Move0
+	to := entry.Move1
+	cents2 := entry.Move2
+	nativeLookup3 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+		return maybe.JustInt(payload)
+	}, nil, from, nil, state.Balances)
+	var result3 int
+	switch nativeLookup3.Tag {
+	case maybe.TagNothing:
+		result3 = 0
+	default: // maybe.TagJust
+		result3 = nativeLookup3.Just
+	}
+	if result3 < cents2 {
+		updated := state
+		updated.Refused = state.Refused + 1
+		return updated
+	}
+	updated3 := state
+	nativeLookup4 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+		return maybe.JustInt(payload)
+	}, nil, from, nil, state.Balances)
+	var result4 int
+	switch nativeLookup4.Tag {
+	case maybe.TagNothing:
+		result4 = 0
+	default: // maybe.TagJust
+		result4 = nativeLookup4.Just
+	}
+	updated3.Balances = hashmap.NativeInsertOwned(nil, nil, from, result4+-cents2, state.Balances)
+	updated4 := updated3
+	nativeLookup5 := hashmap.NativeLookup(maybe.NoInt, func(payload int) maybe.Int {
+		return maybe.JustInt(payload)
+	}, nil, to, nil, updated3.Balances)
+	var result5 int
+	switch nativeLookup5.Tag {
+	case maybe.TagNothing:
+		result5 = 0
+	default: // maybe.TagJust
+		result5 = nativeLookup5.Just
+	}
+	updated4.Balances = hashmap.NativeInsertOwned(nil, nil, to, result5+cents2, updated3.Balances)
+	return updated4
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+import hashmap "github.com/i-am-the-slime/iris-go/ffi/Data_HashMap_ffi"
+
+type Book struct {
+	Balances hashmap.Native[string, int]
+	Refused  int
+}
+
+type Audit struct {
+	Current  Book
+	Refusals []hashmap.Native[string, int]
+}
+
+// note: the entry's value of type { closed, opened, refusals, refused } is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)

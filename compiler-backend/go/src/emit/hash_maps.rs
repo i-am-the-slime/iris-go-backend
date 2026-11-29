@@ -49,12 +49,13 @@ use crate::monomorphic::{
     LocalId, Pattern, PatternKind, Program, RecordUpdate,
 };
 use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes, RecordField};
+use crate::ownership::{self, Summaries};
 
 mod callers;
 mod repetition;
 mod rewrite;
 
-pub(super) use self::callers::HASHED;
+pub(crate) use self::callers::HASHED;
 use self::callers::Specialised;
 use self::repetition::{Repetition, RepetitionScope};
 use self::rewrite::Rewrite;
@@ -64,13 +65,14 @@ pub(crate) fn operations_used(
     program: &Program,
     monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
+    summaries: &Summaries,
 ) -> FxHashSet<SmolStr> {
     if operations.is_empty() {
         return FxHashSet::default();
     }
     let shapes = map_shapes(program, monotypes, operations);
     // The map operations keep their places among the functions when variants are added.
-    let decided = match callers::specialise(program, monotypes, operations, &shapes) {
+    let decided = match callers::specialise(program, monotypes, operations, &shapes, summaries) {
         Specialised::Unchanged(decided) | Specialised::Variants(_, decided) => decided,
     };
     // A read of the order of a Go map is a read of the tree it is converted to.
@@ -93,12 +95,13 @@ pub(super) fn choose_hash_maps(
     program: &mut Program,
     monotypes: &mut Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
+    summaries: &Summaries,
 ) {
     let shapes = map_shapes(program, monotypes, operations);
     if shapes.is_empty() {
         return;
     }
-    let webs = match callers::specialise(program, monotypes, operations, &shapes) {
+    let webs = match callers::specialise(program, monotypes, operations, &shapes, summaries) {
         Specialised::Unchanged(decided) => decided,
         Specialised::Variants(specialised, decided) => {
             // The functions move with their program, so that the analysis still finds them.
@@ -119,8 +122,9 @@ fn analyse_hopefully(
     monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
+    summaries: &Summaries,
 ) -> (Decided, Hopes) {
-    let readers = readers(program, monotypes, operations, shapes);
+    let readers = readers(program, monotypes, operations, shapes, summaries);
     let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
     finder.find();
     let calls = finder.settle(Hope::Calls).tree;
@@ -135,8 +139,9 @@ fn analyse(
     monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
+    summaries: &Summaries,
 ) -> Decided {
-    let readers = readers(program, monotypes, operations, shapes);
+    let readers = readers(program, monotypes, operations, shapes, summaries);
     let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
     finder.find();
     finder.decide()
@@ -2452,13 +2457,21 @@ struct Readers {
     taken: FxHashSet<*const Expression>,
 }
 
-/// The map parameters that their functions only read, through map operations that read and
-/// other such parameters, so that passing a map to one is a read.
+/// The parameters that passing a map, or a record holding maps, to is a read of it:
+///
+/// - those their functions borrow ([`Summaries`]), keeping nothing of what they are passed;
+/// - the map parameters their functions only read, through map operations that read and other
+///   such parameters. A tree operation reads a tree this way even though its result shares the
+///   tree's cells, as a Go map passed to it is converted to a tree of its own.
+///
+/// Where maps hold maps, a function that answers maps may answer one held in a map it borrows,
+/// which is no read of it.
 fn readers(
     program: &Program,
     monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
+    summaries: &Summaries,
 ) -> Readers {
     let mut layouts = Layouts::new(monotypes);
     let handing = shapes.iter().filter(|(_, shape)| {
@@ -2468,6 +2481,20 @@ fn readers(
     let handing = handing.map(|(&map, _)| map).collect();
     let taken = taken_entries(program);
     let mut readers = Readers { parameters: FxHashSet::default(), handing, taken };
+    for (index, function) in program.functions.iter().enumerate() {
+        let id = FunctionId(index as u32);
+        let answers_maps = ownership::Layout::of(monotypes, function.result).is_tracked();
+        if operations.contains_key(&id) || (!readers.handing.is_empty() && answers_maps) {
+            continue;
+        }
+        for (position, parameter) in function.parameters.iter().enumerate() {
+            if ownership::Layout::of(monotypes, parameter.monotype).is_tracked()
+                && summaries.borrows(program, id, position)
+            {
+                readers.parameters.insert(parameter.id);
+            }
+        }
+    }
     loop {
         let mut found = vec![];
         for (index, function) in program.functions.iter().enumerate() {

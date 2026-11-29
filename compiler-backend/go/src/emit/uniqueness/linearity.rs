@@ -13,7 +13,7 @@ use crate::monomorphic::{
 use crate::monotype::MonotypeId;
 
 /// What the framework asks of the program's data layout and of the functions a body calls.
-pub(in crate::emit) trait Shapes {
+pub(crate) trait Shapes {
     /// Whether `call` only reads `argument`, a local holding cells, and keeps none of them.
     fn inspects(&mut self, call: &Expression, argument: &Expression) -> bool;
     /// Whether a field of type `field` of a cell of type `cell` is part of its spine: a cell of
@@ -62,12 +62,29 @@ pub(in crate::emit) trait Shapes {
     fn holds_cells(&mut self, _monotype: MonotypeId) -> bool {
         true
     }
+    /// Whether `call` keeps `argument`, the followed value, where anything may see it: a
+    /// function it knows nothing of, a cell, a call of another arity than its callee's. The
+    /// local is shared then, however often it is used.
+    fn shares(&mut self, _call: &Expression, _argument: &Expression) -> bool {
+        false
+    }
+    /// Whether a relative passed to a call that inspects it ([`Shapes::inspects`]) is only
+    /// peeked at, as a subtree a search walks down; otherwise it conflicts with the local.
+    fn relatives_may_be_inspected(&self) -> bool {
+        false
+    }
+    /// Whether a coercion keeps the cells of the value it coerces where they were, so that the
+    /// coerced value is the followed one (a layout it does not change), or shares them; none
+    /// where a coercion is used as any other expression is.
+    fn coercion_keeps_places(&mut self, _coercion: &Expression) -> Option<bool> {
+        None
+    }
 }
 
 /// One branch of an `if` (`Then`, `Otherwise`) or of a `case` (the alternative, and the guarded
 /// branch within it when it has guards).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::emit) enum Branch {
+pub(crate) enum Branch {
     Then,
     Otherwise,
     Alternative(usize, Option<usize>),
@@ -75,18 +92,18 @@ pub(in crate::emit) enum Branch {
 
 /// The branches each conditional is known to take, by its address; a conditional missing from it
 /// may take any branch.
-pub(in crate::emit) type Forced = FxHashMap<*const Expression, Vec<Branch>>;
+pub(crate) type Forced = FxHashMap<*const Expression, Vec<Branch>>;
 
 /// The code a local is used in: an expression or the body of an alternative.
 #[derive(Clone, Copy)]
-pub(in crate::emit) enum Scope<'e> {
+pub(crate) enum Scope<'e> {
     Expression(&'e Expression),
     Run(&'e Expression),
     Guarded(&'e Guarded),
 }
 
 impl<'e> Scope<'e> {
-    pub(in crate::emit) fn expressions(self) -> Vec<&'e Expression> {
+    pub(crate) fn expressions(self) -> Vec<&'e Expression> {
         match self {
             Scope::Expression(expression) | Scope::Run(expression) => vec![expression],
             Scope::Guarded(guarded) => guarded_expressions(guarded),
@@ -97,7 +114,7 @@ impl<'e> Scope<'e> {
 /// Whether `target` is unique in `scope`: on every path the scope can take, it is consumed at
 /// most once, its relatives (`ancestors`, and the locals that patterns on it bind to its spine)
 /// are not used next to that consumption, and it is not read after it.
-pub(in crate::emit) fn is_unique(
+pub(crate) fn is_unique(
     shapes: &mut impl Shapes,
     target: LocalId,
     ancestors: &[LocalId],
@@ -115,11 +132,7 @@ pub(in crate::emit) fn is_unique(
 }
 
 /// Whether `target` is only ever read in `scope`: no order consumes it.
-pub(in crate::emit) fn is_only_read(
-    shapes: &mut impl Shapes,
-    target: LocalId,
-    scope: Scope<'_>,
-) -> bool {
+pub(crate) fn is_only_read(shapes: &mut impl Shapes, target: LocalId, scope: Scope<'_>) -> bool {
     let relatives = FxHashSet::default();
     let forced = Forced::default();
     let counter = Counter::new(target, None, &relatives, &forced);
@@ -134,7 +147,7 @@ pub(in crate::emit) fn is_only_read(
 /// Whether the field `label` of the record `record` is unique in `scope`: on every path the
 /// field is consumed at most once, by reading it (`record.label`) or by passing on the whole
 /// record or an update of it that keeps the field, and read only before that.
-pub(in crate::emit) fn is_unique_field(
+pub(crate) fn is_unique_field(
     shapes: &mut impl Shapes,
     record: LocalId,
     label: &str,
@@ -145,7 +158,7 @@ pub(in crate::emit) fn is_unique_field(
 
 /// [`is_unique_field`] of a field of fields: `record.outer.inner` is consumed by reading it,
 /// or by reading or passing on `record.outer` or `record` whole.
-pub(in crate::emit) fn is_unique_path(
+pub(crate) fn is_unique_path(
     shapes: &mut impl Shapes,
     record: LocalId,
     path: &[SmolStr],
@@ -162,9 +175,50 @@ pub(in crate::emit) fn is_unique_path(
     counter.is_linear(paths)
 }
 
+/// How a body uses a local, or the field of it a path of labels leads to, from least to most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Usage {
+    /// No order uses it.
+    Untouched,
+    /// It is only peeked at: read, and nothing of it kept.
+    Peeked,
+    /// Each order consumes it at most once, and peeks only before that.
+    Linear,
+    /// Some order consumes it twice, peeks after consuming it, or lets something keep it.
+    Shared,
+}
+
+/// How `target`, or its field that `path` leads to, is used in `scope`, with `relatives` the
+/// locals that share its cells: a use of one conflicts with consuming it.
+pub(crate) fn usage(
+    shapes: &mut impl Shapes,
+    target: LocalId,
+    path: Option<&[SmolStr]>,
+    relatives: &FxHashSet<LocalId>,
+    scope: Scope<'_>,
+) -> Usage {
+    let forced = Forced::default();
+    let counter = Counter::new(target, path, relatives, &forced);
+    let paths = match scope {
+        Scope::Expression(expression) => counter.count(shapes, expression),
+        Scope::Run(expression) => counter.run(shapes, expression),
+        Scope::Guarded(guarded) => counter.guarded(shapes, guarded),
+    };
+    if paths.never_consumed() {
+        match paths.peeked() || counter.read_by_closure.get() {
+            true => Usage::Peeked,
+            false => Usage::Untouched,
+        }
+    } else if counter.is_linear(paths) {
+        Usage::Linear
+    } else {
+        Usage::Shared
+    }
+}
+
 /// The locals that share cells with `target` in `scope`: its ancestors, and the locals that
 /// patterns on it, or on those locals, bind to its spine.
-pub(in crate::emit) fn relatives(
+pub(crate) fn relatives(
     shapes: &mut impl Shapes,
     target: LocalId,
     ancestors: &[LocalId],
@@ -219,7 +273,7 @@ fn spine_locals(shapes: &mut impl Shapes, pattern: &Pattern, family: &mut FxHash
     }
 }
 
-pub(in crate::emit) fn guarded_expressions(guarded: &Guarded) -> Vec<&Expression> {
+pub(crate) fn guarded_expressions(guarded: &Guarded) -> Vec<&Expression> {
     let mut expressions = vec![];
     for_each_guarded_child(guarded, &mut |expression| expressions.push(expression));
     expressions
@@ -282,6 +336,12 @@ impl<'f> Counter<'f> {
             ExpressionKind::Local(id) if *id == self.target => Paths::event(Event::Consume),
             ExpressionKind::Local(id) if self.relatives.contains(id) => {
                 Paths::event(Event::Conflict)
+            }
+            ExpressionKind::Coerce(inner)
+                if shapes.coercion_keeps_places(expression) == Some(false)
+                    && mentions_local(inner, self.target) =>
+            {
+                Paths::event(Event::Shared)
             }
             ExpressionKind::EffectPure(_)
             | ExpressionKind::EffectBind { .. }
@@ -436,18 +496,22 @@ impl<'f> Counter<'f> {
     ) -> Paths {
         let mut passed = Paths::empty();
         for argument in arguments {
-            let followed = match &argument.kind {
-                ExpressionKind::Local(id) => *id == self.target,
-                ExpressionKind::Access { .. } => {
-                    self.field.is_some_and(|path| self.depth(argument) == Some(path.len()))
-                }
-                _ => false,
-            };
+            let followed = self.is_followed(shapes, argument);
             if followed && shapes.ignores(call, argument) {
                 continue;
             }
+            if followed && shapes.shares(call, argument) {
+                paths = paths.unordered(Paths::event(Event::Shared));
+                continue;
+            }
+            let relative =
+                matches!(argument.kind, ExpressionKind::Local(id) if self.relatives.contains(&id));
+            if relative && shapes.relatives_may_be_inspected() && shapes.inspects(call, argument) {
+                paths = paths.unordered(Paths::event(Event::Peek));
+                continue;
+            }
             let inspected = followed && shapes.inspects(call, argument);
-            if followed && !inspected && self.field.is_none() && shapes.passes_locals_last() {
+            if followed && !inspected && shapes.passes_locals_last() {
                 passed = passed.unordered(Paths::event(Event::Consume));
                 continue;
             }
@@ -461,6 +525,22 @@ impl<'f> Counter<'f> {
             paths = paths.unordered(argument_paths);
         }
         paths.then(passed)
+    }
+
+    /// Whether a call's argument is the followed value: the target, the followed field of it,
+    /// or a coercion of either that keeps its places.
+    fn is_followed(&self, shapes: &mut impl Shapes, argument: &Expression) -> bool {
+        match &argument.kind {
+            ExpressionKind::Local(id) => *id == self.target,
+            ExpressionKind::Access { .. } => {
+                self.field.is_some_and(|path| self.depth(argument) == Some(path.len()))
+            }
+            ExpressionKind::Coerce(inner) => {
+                shapes.coercion_keeps_places(argument) == Some(true)
+                    && self.is_followed(shapes, inner)
+            }
+            _ => false,
+        }
     }
 
     /// How many labels of the followed field's path `expression` reads of the target: none for

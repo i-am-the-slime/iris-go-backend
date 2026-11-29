@@ -37,6 +37,13 @@ where
         Ok(self.buffer_append(buffer, suffix))
     }
 
+    /// Whether a call only peeks at one of its arguments, as a function that borrows it does.
+    pub(super) fn borrowed(&self) -> impl Fn(&Expression, &Expression) -> bool + use<'_, Q> {
+        let program = self.program;
+        let summaries = &self.summaries;
+        move |call, argument| summaries.borrowed_by(program, call, argument)
+    }
+
     /// The appends of a fold's step that extend its string accumulator in place.
     pub(super) fn owned_string_appends<'e>(
         &self,
@@ -48,7 +55,9 @@ where
         if !self.writes.in_place() || !matches!(self.monotypes.get(monotype), Monotype::String) {
             return vec![];
         }
+        let borrowed = self.borrowed();
         let carried = Carried::new(parameters[accumulator_position].id, &Place::Whole);
+        let carried = carried.borrowing(&borrowed);
         ownership::owned_snocs(carried, body).unwrap_or_default()
     }
 
@@ -72,7 +81,8 @@ where
                 continue;
             }
             let tail_call = ownership::TailCall { function: id, arity, position };
-            let carried = Carried::new(parameter.id, &Place::Whole);
+            let borrowed = self.borrowed();
+            let carried = Carried::new(parameter.id, &Place::Whole).borrowing(&borrowed);
             let Some(nodes) = ownership::owned_loop_snocs(carried, &function.body, tail_call)
             else {
                 continue;
