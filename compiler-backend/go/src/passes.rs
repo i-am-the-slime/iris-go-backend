@@ -57,6 +57,10 @@
 //!   ignores where a monomorphic expression was written; a pass counted only by
 //!   [`Plan::enabled`] writes `-` for its changes. Without the variable nothing is compared.
 //! - `IRIS_GO_ANY_CENSUS` prints, to standard error, why each `any` in the output is there.
+//! - `IRIS_GO_EXPLAIN=path` writes to `path` one line for every `Data.Map`, `Foreign.Object` and
+//!   array of maps that a map operation works on, with what it is in Go and, where that is the
+//!   persistent tree, the first reason it is ([`crate::emit::hash_maps::explain`]). Without the
+//!   variable nothing is noted.
 //!
 //! `googoo go --list-passes` prints the registry.
 
@@ -64,6 +68,7 @@ use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
+use crate::emit::hash_maps::explain::Line;
 use crate::monomorphic::Program;
 use crate::ownership::Writes;
 
@@ -302,6 +307,7 @@ pub(crate) struct Settings {
     pub(crate) writes: Writes,
     disabled: Vec<PassId>,
     stats: Option<PathBuf>,
+    explain: Option<PathBuf>,
     pub(crate) any_census: bool,
 }
 
@@ -312,11 +318,17 @@ impl Settings {
     /// Every pass on, values changed in place where that is proven safe, nothing reported.
     #[cfg(test)]
     pub(crate) fn all_on() -> Settings {
-        Settings { writes: Writes::InPlace, disabled: vec![], stats: None, any_census: false }
+        Settings {
+            writes: Writes::InPlace,
+            disabled: vec![],
+            stats: None,
+            explain: None,
+            any_census: false,
+        }
     }
 
-    /// The settings `IRIS_GO_DISABLE`, `IRIS_GO_PERSISTENT`, `IRIS_GO_PASS_STATS` and
-    /// `IRIS_GO_ANY_CENSUS` give.
+    /// The settings `IRIS_GO_DISABLE`, `IRIS_GO_PERSISTENT`, `IRIS_GO_PASS_STATS`,
+    /// `IRIS_GO_EXPLAIN` and `IRIS_GO_ANY_CENSUS` give.
     pub(crate) fn from_environment() -> Result<Settings, String> {
         let variable = |name: &str| std::env::var_os(name);
         let persistent = variable("IRIS_GO_PERSISTENT").is_some_and(|value| value == "1");
@@ -325,6 +337,8 @@ impl Settings {
         let mut settings = Settings::parse(disable.as_deref().unwrap_or(""), persistent)?;
         settings.stats =
             variable("IRIS_GO_PASS_STATS").filter(|path| !path.is_empty()).map(PathBuf::from);
+        settings.explain =
+            variable("IRIS_GO_EXPLAIN").filter(|path| !path.is_empty()).map(PathBuf::from);
         settings.any_census = variable("IRIS_GO_ANY_CENSUS").is_some();
         Ok(settings)
     }
@@ -347,7 +361,7 @@ impl Settings {
             let in_place = PassId::ALL.iter().filter(|id| id.writing() == Writing::InPlace);
             disabled.extend(in_place);
         }
-        Ok(Settings { writes, disabled, stats: None, any_census: false })
+        Ok(Settings { writes, disabled, stats: None, explain: None, any_census: false })
     }
 }
 
@@ -386,6 +400,8 @@ pub fn pass_list() -> String {
 pub(crate) struct Plan {
     settings: Settings,
     counts: Option<RefCell<Vec<Count>>>,
+    /// The lines of the `IRIS_GO_EXPLAIN` file, when there is one.
+    explanation: Option<RefCell<Vec<Line>>>,
 }
 
 /// How often a pass ran, and how often that changed the program, if that was compared.
@@ -401,7 +417,8 @@ impl Plan {
             .stats
             .is_some()
             .then(|| RefCell::new(vec![Count::default(); PassId::ALL.len()]));
-        Plan { settings, counts }
+        let explanation = settings.explain.is_some().then(|| RefCell::new(vec![]));
+        Plan { settings, counts, explanation }
     }
 
     pub(crate) fn writes(&self) -> Writes {
@@ -410,6 +427,29 @@ impl Plan {
 
     pub(crate) fn any_census(&self) -> bool {
         self.settings.any_census
+    }
+
+    /// Whether the compilation explains its maps ([`Plan::explain`]).
+    pub(crate) fn explaining(&self) -> bool {
+        self.explanation.is_some()
+    }
+
+    /// Adds lines to the `IRIS_GO_EXPLAIN` file, if there is one.
+    pub(crate) fn explain(&self, lines: Vec<Line>) {
+        if let Some(explanation) = &self.explanation {
+            explanation.borrow_mut().extend(lines);
+        }
+    }
+
+    /// Writes the `IRIS_GO_EXPLAIN` file, if there is one, as `render` spells its lines.
+    pub(crate) fn write_explanation(
+        &self,
+        render: impl FnOnce(&[Line]) -> String,
+    ) -> std::io::Result<()> {
+        let (Some(path), Some(explanation)) = (&self.settings.explain, &self.explanation) else {
+            return Ok(());
+        };
+        std::fs::write(path, render(&explanation.borrow()))
     }
 
     /// Whether the pass is turned off, for an analysis that only a turned-off pass would read;
@@ -651,5 +691,21 @@ mod tests {
         assert_eq!(plan.run(PassId::ProveBounds, &mut numbers, |numbers| numbers.len()), Some(1));
         assert!(plan.counts.is_none());
         assert!(plan.write_stats().is_ok());
+    }
+
+    #[test]
+    fn only_a_compilation_told_where_to_explain_its_maps_notes_why() {
+        let quiet = Plan::new(Settings::all_on());
+        quiet.explain(vec![]);
+        assert!(!quiet.explaining());
+        assert!(quiet.write_explanation(|_| unreachable!("nothing is written")).is_ok());
+        let mut settings = Settings::all_on();
+        let path = std::env::temp_dir().join(format!("iris-go-explain-{}", std::process::id()));
+        settings.explain = Some(path.clone());
+        let explaining = Plan::new(settings);
+        assert!(explaining.explaining());
+        explaining.write_explanation(|lines| format!("{} lines", lines.len())).expect("written");
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), "0 lines");
+        let _ = std::fs::remove_file(path);
     }
 }

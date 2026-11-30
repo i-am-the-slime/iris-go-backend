@@ -3,6 +3,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use super::builders::Worker;
 use super::closures::{ClosureSet, Eliminators};
 use super::declarations::await_fibers;
+use super::hash_maps::explain::Explaining;
 use super::headers::Effects;
 use super::lines::SetAside;
 use super::packages::{GoSourceFile, Packaging};
@@ -106,9 +107,18 @@ where
         if plan.writes().in_place() {
             let operations = self.kept.find(&program, self.modules);
             summaries = Summaries::analyse(&program, self.monotypes, &operations);
-            plan.run(PassId::HashMaps, &mut program, |program| {
-                hash_maps::choose_hash_maps(program, self.monotypes, &operations, &summaries)
+            let explaining = plan.explaining().then(|| Explaining::of(self.modules));
+            let lines = plan.run(PassId::HashMaps, &mut program, |program| {
+                let explaining = explaining.as_ref();
+                hash_maps::choose_hash_maps(
+                    program,
+                    self.monotypes,
+                    &operations,
+                    &summaries,
+                    explaining,
+                )
             });
+            plan.explain(lines.unwrap_or_default());
             plan.run(PassId::StacksNewestLast, &mut program, |program| {
                 stacks::keep_stacks_newest_last(program, self.monotypes)
             });

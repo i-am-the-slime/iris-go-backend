@@ -48,6 +48,7 @@ pub use foreign::{
 pub use passes::pass_list;
 pub use work::Work;
 
+use crate::emit::hash_maps::explain::Explaining;
 use crate::passes::{PassId, Plan};
 use crate::specialize::Specializer;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -105,7 +106,14 @@ pub fn compile_program(
     // operations is kept for a Go map.
     let hash_operations = match plan.turned_off(PassId::HashMaps) {
         true => FxHashMap::default(),
-        false => maps::hash_operations(&program, &monotypes, &modules, &mut context),
+        false => {
+            let mut rejected = vec![];
+            let explaining = plan.explaining().then_some(&mut rejected);
+            let operations =
+                maps::hash_operations(&program, &monotypes, &modules, &mut context, explaining);
+            plan.explain(emit::hash_maps::explain::type_lines(&program, &monotypes, rejected));
+            operations
+        }
     };
     // A set's walks only read its tree in order, which tells nothing of how it is balanced, so
     // they are written after the maps whose trees the program takes apart itself were found.
@@ -162,6 +170,11 @@ pub fn compile_program(
     files.sort();
     plan.write_stats()
         .map_err(|error| GoError::Settings(format!("IRIS_GO_PASS_STATS: {error}")))?;
+    plan.write_explanation(|lines| {
+        let module_name = |file| modules.index(file).map(|module| modules.name(module).to_string());
+        emit::hash_maps::explain::render(lines, module_name, |file| queries.content(file).ok())
+    })
+    .map_err(|error| GoError::Settings(format!("IRIS_GO_EXPLAIN: {error}")))?;
     let notes = runtime_dictionary_notes.into_iter().chain(notes).collect();
     Ok(GoProgram { files, functions, notes })
 }
@@ -208,11 +221,24 @@ impl Simplification<'_> {
         let Some(unsimplified) = unsimplified else { return simplified };
         let operations = kept.find(&simplified, self.modules);
         let summaries = ownership::Summaries::analyse(&simplified, monotypes, &operations);
-        let used =
-            emit::hash_maps::operations_used(&simplified, monotypes, &operations, &summaries);
+        let explaining = self.plan.explaining().then(|| Explaining::of(self.modules));
+        let (used, lines) = emit::hash_maps::operations_used(
+            &simplified,
+            monotypes,
+            &operations,
+            &summaries,
+            explaining.as_ref(),
+        );
         if used.len() == operations.len() {
             return simplified;
         }
+        // A web whose operations are no longer kept is the tree in every later look at the maps,
+        // which does not see it: its line is this one's.
+        let dropped = lines.into_iter().filter(|line| {
+            let functions = &line.operation_functions;
+            !functions.is_empty() && functions.iter().all(|function| !used.contains(function))
+        });
+        self.plan.explain(dropped.collect());
         kept.retain(&used);
         let calls_kept: FxHashSet<_> = self
             .hash_operations

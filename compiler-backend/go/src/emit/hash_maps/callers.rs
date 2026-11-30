@@ -14,6 +14,7 @@
 use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
 
+use super::explain::Explaining;
 use super::{CallSite, Decided, Hopes, MapShape, Natives, Node, analyse, analyse_hopefully};
 use crate::maps::MapOperation;
 use crate::monomorphic::traversal::for_each_child_mut;
@@ -46,8 +47,10 @@ pub(super) fn specialise(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
     summaries: &Summaries,
+    explaining: Option<&Explaining>,
 ) -> Specialised {
-    let (original, hopes) = analyse_hopefully(program, monotypes, operations, shapes, summaries);
+    let (original, hopes) =
+        analyse_hopefully(program, monotypes, operations, shapes, summaries, explaining);
     let wanted = Versions::new(program).wanted(program, &original, &hopes);
     if wanted.is_empty() {
         return Specialised::Unchanged(original);
@@ -61,11 +64,11 @@ pub(super) fn specialise(
         }
         versions.redirect(&mut specialised, redirects);
         let (decided, hopes) =
-            analyse_hopefully(&specialised, monotypes, operations, shapes, summaries);
+            analyse_hopefully(&specialised, monotypes, operations, shapes, summaries, explaining);
         redirects = versions.wanted(&specialised, &decided, &hopes);
     }
     loop {
-        let decided = analyse(&specialised, monotypes, operations, shapes, summaries);
+        let decided = analyse(&specialised, monotypes, operations, shapes, summaries, explaining);
         let folded = versions.alike(&specialised, &decided);
         if folded.is_empty() {
             if versions.variants.is_empty() {

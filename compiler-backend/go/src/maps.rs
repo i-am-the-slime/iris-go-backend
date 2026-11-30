@@ -18,6 +18,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
 use crate::context::Context;
+use crate::emit::hash_maps::explain::Reason;
 use crate::foreign::Foreign;
 use crate::modules::Modules;
 use crate::monomorphic::traversal::visit;
@@ -280,12 +281,14 @@ impl MapOperation {
 }
 
 /// The functions of the program that are [`MapOperation`]s at a key type Go compares as
-/// PureScript does.
+/// PureScript does. When `rejected` is given, it gets the operations that are not, at a map type
+/// that no Go map can be ([`crate::emit::hash_maps::explain::type_lines`]): the map type, why, the function and the key.
 pub fn hash_operations<Q>(
     program: &Program,
     monotypes: &Monotypes,
     modules: &Modules,
     context: &mut Context<'_, Q>,
+    mut rejected: Option<&mut Vec<(MonotypeId, Reason, FunctionId, String)>>,
 ) -> FxHashMap<FunctionId, MapOperation>
 where
     Q: checking::ExternalQueries,
@@ -312,9 +315,6 @@ where
             FOLDABLE_MODULE => searched_map_key(context, types),
             _ => None,
         };
-        if module != OBJECT_MODULE && !key.is_some_and(|key| is_hashable_key(context, key)) {
-            continue;
-        }
         // Unsimplified, the operation may take its arguments one at a time.
         let arguments = function.parameters.iter().map(|parameter| parameter.monotype);
         let mut arguments: Vec<MonotypeId> = arguments.collect();
@@ -327,9 +327,29 @@ where
             Some(position) => arguments.get(position).copied().unwrap_or(result),
             None => result,
         };
-        if matches!(monotypes.get(map), Monotype::Data(data) if shaped.contains(data))
-            || celled.contains(&map)
-        {
+        let id = FunctionId(index as u32);
+        if module != OBJECT_MODULE && !key.is_some_and(|key| is_hashable_key(context, key)) {
+            if let (Some(rejected), Some(key)) = (rejected.as_deref_mut(), key) {
+                let mut spelled = String::new();
+                let _ = context.type_suffix(key, &mut spelled);
+                rejected.push((map, Reason::KeyNotHashable, id, spelled));
+            }
+            continue;
+        }
+        let built_by_hand =
+            matches!(monotypes.get(map), Monotype::Data(data) if shaped.contains(data));
+        if built_by_hand || celled.contains(&map) {
+            if let Some(rejected) = rejected.as_deref_mut() {
+                let reason = match built_by_hand {
+                    true => Reason::TreeBuiltByHand,
+                    false => Reason::InMutableCell,
+                };
+                let mut spelled = String::new();
+                if let Some(key) = key {
+                    let _ = context.type_suffix(key, &mut spelled);
+                }
+                rejected.push((map, reason, id, spelled));
+            }
             continue;
         }
         if (operation.walks() || operation.copies()) && arguments.len() != operation.arity() {

@@ -42,6 +42,8 @@
 //!
 //! A function's parameters and result are one web for all its callers, so the callers that hand
 //! it Go maps call a variant of it made for them ([`callers`]), and the others the function.
+//!
+//! With `IRIS_GO_EXPLAIN`, the webs also note why each tree is one ([`explain`]).
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -61,24 +63,30 @@ use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes, RecordField};
 use crate::ownership::{self, Summaries};
 
 mod callers;
+pub(crate) mod explain;
 mod in_place;
 mod repetition;
 mod rewrite;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use self::callers::HASHED;
 use self::callers::Specialised;
+use self::explain::{Explained, Explaining, How, Line, Reason, Site, Why};
 use self::repetition::{Repetition, RepetitionScope};
 use self::rewrite::Rewrite;
 
-/// The names of the map operations that some Go map does.
+/// The names of the map operations that some Go map does, and, when `explaining`, a line for
+/// every web ([`explain`]).
 pub(crate) fn operations_used(
     program: &Program,
     monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     summaries: &Summaries,
-) -> FxHashSet<SmolStr> {
+    explaining: Option<&Explaining>,
+) -> (FxHashSet<SmolStr>, Vec<Line>) {
     if operations.is_empty() {
-        return FxHashSet::default();
+        return (FxHashSet::default(), vec![]);
     }
     let mut marked_program = Program { functions: vec![], entry: program.entry };
     let mut marked_operations = FxHashMap::default();
@@ -104,8 +112,19 @@ pub(crate) fn operations_used(
     let original = |id: FunctionId| originals.get(&id).copied().unwrap_or(id);
     let shapes = map_shapes(program, monotypes, operations);
     // The map operations keep their places among the functions when variants are added.
-    let decided = match callers::specialise(program, monotypes, operations, &shapes, summaries) {
-        Specialised::Unchanged(decided) | Specialised::Variants(_, decided) => decided,
+    let specialised =
+        callers::specialise(program, monotypes, operations, &shapes, summaries, explaining);
+    let (decided, lines) = match specialised {
+        Specialised::Unchanged(decided) => {
+            let lines = explaining
+                .map(|explaining| decided.lines(program, monotypes, &original, explaining));
+            (decided, lines)
+        }
+        Specialised::Variants(specialised, decided) => {
+            let lines = explaining
+                .map(|explaining| decided.lines(&specialised, monotypes, &original, explaining));
+            (decided, lines)
+        }
     };
     // A read of the order of a Go map is a read of the tree it is converted to.
     let does = |id: &FunctionId, node: Node| match decided.representation(node) {
@@ -113,22 +132,24 @@ pub(crate) fn operations_used(
         Representation::GoMap => !operations[id].reads_order(),
         Representation::Ordered => true,
     };
-    decided
+    let used = decided
         .calls
         .iter()
         .filter(|&&(id, node)| does(&id, node))
         .map(|&(id, _)| program.function(original(id)).name.clone())
-        .collect()
+        .collect();
+    (used, lines.unwrap_or_default())
 }
 
 /// Rewrites the program so that the maps that may be Go maps are, and their operations Go map
-/// operations.
+/// operations; when `explaining`, gives a line for every web ([`explain`]).
 pub(super) fn choose_hash_maps(
     program: &mut Program,
     monotypes: &mut Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     summaries: &Summaries,
-) {
+    explaining: Option<&Explaining>,
+) -> Vec<Line> {
     let mut operations = operations.clone();
     let marked = in_place::mark_in_place(program, monotypes, &mut operations, summaries);
     let remarked;
@@ -142,9 +163,11 @@ pub(super) fn choose_hash_maps(
     let operations = &operations;
     let shapes = map_shapes(program, monotypes, operations);
     if shapes.is_empty() {
-        return;
+        return vec![];
     }
-    let webs = match callers::specialise(program, monotypes, operations, &shapes, summaries) {
+    let specialised =
+        callers::specialise(program, monotypes, operations, &shapes, summaries, explaining);
+    let webs = match specialised {
         Specialised::Unchanged(decided) => decided,
         Specialised::Variants(specialised, decided) => {
             // The functions move with their program, so that the analysis still finds them.
@@ -152,10 +175,16 @@ pub(super) fn choose_hash_maps(
             decided
         }
     };
+    let original = |id: FunctionId| marked.get(&id).copied().unwrap_or(id);
+    let lines = match explaining {
+        Some(explaining) => webs.lines(program, monotypes, &original, explaining),
+        None => vec![],
+    };
     if webs.native_nodes.is_empty() {
-        return;
+        return lines;
     }
     Rewrite::new(program, monotypes, operations, &shapes, webs).rewrite();
+    lines
 }
 
 /// What the program's map values do, as found and decided, and what they could be with
@@ -166,16 +195,17 @@ fn analyse_hopefully(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
     summaries: &Summaries,
+    explaining: Option<&Explaining>,
 ) -> (Decided, Hopes) {
     let readers = readers(program, monotypes, operations, shapes, summaries);
-    let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
+    let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
     finder.find();
     let calls = finder.settle(Hope::Calls).tree;
     finder.could_take = calls.clone();
     let hopes = Hopes { results: finder.settle(Hope::Results).tree, calls };
     let kept_in_order = finder.decide();
     let decided = with_walks_as_trees(kept_in_order, operations, || {
-        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
+        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
         finder.walks_kept_in_order = false;
         finder.find();
         let calls = finder.settle(Hope::Calls).tree;
@@ -216,12 +246,13 @@ fn analyse(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
     summaries: &Summaries,
+    explaining: Option<&Explaining>,
 ) -> Decided {
     let readers = readers(program, monotypes, operations, shapes, summaries);
-    let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
+    let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
     finder.find();
     with_walks_as_trees(finder.decide(), operations, || {
-        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers);
+        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
         finder.walks_kept_in_order = false;
         finder.find();
         finder.decide()
@@ -358,7 +389,7 @@ fn knotted_arrays(monotypes: &Monotypes) -> Vec<(MonotypeId, MapShape)> {
     arrays
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ArrayOperation {
     Index,
     Length,
@@ -614,6 +645,8 @@ struct SoftEdge {
     to: Slots,
     flow: Flow,
     at: *const Expression,
+    /// The function the edge is in, when explaining.
+    function: Option<FunctionId>,
 }
 
 /// The code a local is used in, by address.
@@ -711,6 +744,29 @@ struct Webs<'p> {
     copied: FxHashMap<*const Expression, Node>,
     /// The node of the map each copy reads, with the node of the map it makes.
     copy_nodes: Vec<(Node, Node)>,
+    /// What a compilation that explains its maps knows, if it does ([`explain`]).
+    explaining: Option<&'p Explaining>,
+    /// The function being found, while explaining.
+    current: Option<FunctionId>,
+    /// Why each tree is one, by its root, while explaining.
+    cause: Vec<Why>,
+    /// The PureScript names of the locals that hold maps, while explaining.
+    local_names: FxHashMap<LocalId, SmolStr>,
+    /// The function each expression with slots is in, while explaining.
+    expression_functions: FxHashMap<*const Expression, FunctionId>,
+    /// Each map operation the program calls, where it is, while explaining.
+    /// The one tree web of each map type that has no [`MapShape`], while explaining.
+    unshaped: FxHashMap<MonotypeId, Node>,
+    web_sites: Vec<WebSite>,
+}
+
+/// A map operation's call, as the line of its web names it ([`explain`]).
+struct WebSite {
+    node: Node,
+    /// The map operation's function, or the name of an array's or object's operation.
+    operation: Result<FunctionId, SmolStr>,
+    map: MonotypeId,
+    site: Site,
 }
 
 /// Which calls are taken to hand on no trees, as if each called the variant of its function
@@ -787,6 +843,9 @@ struct Decided {
     copies: FxHashSet<*const Expression>,
     knots: FxHashMap<Knot, Node>,
     built_anew: FxHashSet<FunctionId>,
+    /// Why each tree is one, by its root, when explaining.
+    why: Vec<Why>,
+    web_sites: Vec<WebSite>,
 }
 
 impl Decided {
@@ -828,6 +887,7 @@ impl<'p> Webs<'p> {
         operations: &'p FxHashMap<FunctionId, MapOperation>,
         shapes: &'p FxHashMap<MonotypeId, MapShape>,
         readers: &'p Readers,
+        explaining: Option<&'p Explaining>,
     ) -> Webs<'p> {
         Webs {
             program,
@@ -864,6 +924,13 @@ impl<'p> Webs<'p> {
             bound_steps: FxHashMap::default(),
             copied: FxHashMap::default(),
             copy_nodes: vec![],
+            explaining,
+            current: None,
+            cause: vec![],
+            local_names: FxHashMap::default(),
+            expression_functions: FxHashMap::default(),
+            web_sites: vec![],
+            unshaped: FxHashMap::default(),
         }
     }
 
@@ -884,6 +951,7 @@ impl<'p> Webs<'p> {
         let node = self.parents.len();
         self.parents.push(node);
         self.tree.push(tree);
+        self.cause.push(None);
         self.objects.push(false);
         self.arrays.push(false);
         node
@@ -934,12 +1002,18 @@ impl<'p> Webs<'p> {
         }
     }
 
-    fn force_knotted_trees(&mut self, monotype: MonotypeId, slots: &[Node]) {
-        let layout = self.layout(monotype);
+    fn force_knotted_trees(&mut self, at: &Expression, slots: &[Node]) {
+        let layout = self.layout(at.monotype);
         for (slot, &node) in slots.iter().enumerate() {
             let map = layout.maps[slot];
             if layout.knots[slot].is_some() || self.holds_knotted_values(map) {
-                self.force_tree(node);
+                let why = self.because(
+                    Reason::NestedMaps,
+                    Some(at),
+                    None,
+                    "a map that holds maps goes where only a tree may go",
+                );
+                self.force_tree(node, why);
             }
         }
     }
@@ -967,11 +1041,11 @@ impl<'p> Webs<'p> {
         node
     }
 
-    fn force_object_trees(&mut self, slots: &[Node]) {
+    fn force_object_trees(&mut self, slots: &[Node], why: &Why) {
         for &node in slots {
             let root = self.root(node);
             if self.objects[root] {
-                self.tree[root] = true;
+                self.force_tree(root, why.clone());
             }
         }
     }
@@ -997,6 +1071,9 @@ impl<'p> Webs<'p> {
             self.tree[left] |= self.tree[right];
             self.objects[left] |= self.objects[right];
             self.arrays[left] |= self.arrays[right];
+            if self.cause[left].is_none() {
+                self.cause[left] = self.cause[right].take();
+            }
         }
         left
     }
@@ -1007,15 +1084,35 @@ impl<'p> Webs<'p> {
         }
     }
 
-    fn force_tree(&mut self, node: Node) {
+    /// Makes the node's web a tree, for the reason `why` if it has none yet.
+    fn force_tree(&mut self, node: Node, why: Why) {
         let root = self.root(node);
         self.tree[root] = true;
+        if self.cause[root].is_none() {
+            self.cause[root] = why;
+        }
     }
 
-    fn force_trees(&mut self, slots: &[Node]) {
+    fn force_trees(&mut self, slots: &[Node], why: &Why) {
         for &node in slots {
-            self.force_tree(node);
+            self.force_tree(node, why.clone());
         }
+    }
+
+    /// A node that is a tree, for the reason `why`.
+    fn fresh_tree(&mut self, why: Why) -> Node {
+        let node = self.fresh(true);
+        self.cause[node] = why;
+        node
+    }
+
+    /// The slots of a value of the type that are trees, for the reason `why`.
+    fn tree_slots(&mut self, monotype: MonotypeId, why: Why) -> Slots {
+        let slots = self.fresh_slots(monotype, true);
+        for &node in &slots {
+            self.cause[node] = why.clone();
+        }
+        slots
     }
 
     fn local(&mut self, id: LocalId, monotype: MonotypeId) -> Slots {
@@ -1039,7 +1136,8 @@ impl<'p> Webs<'p> {
 
     fn soft(&mut self, from: Slots, to: Slots, flow: Flow, at: &Expression) {
         let at = std::ptr::from_ref(at);
-        self.soft.push(SoftEdge { from, to, flow, at });
+        let function = self.current;
+        self.soft.push(SoftEdge { from, to, flow, at, function });
     }
 
     fn operation(&self, function: &Expression, arguments: &[Expression]) -> Option<MapOperation> {
@@ -1078,11 +1176,18 @@ impl<'p> Webs<'p> {
         let seeds = std::mem::take(&mut self.record_seeds);
         for (seed, slots) in seeds {
             if self.copies.contains(&seed) {
-                self.force_object_trees(&slots);
+                let why = self.explaining.map(|_| {
+                    let detail = "the seed of a fold whose closure reads off a map it closes over";
+                    Explained::direct(
+                        Reason::CapturedByClosure,
+                        self.site_of_expression(seed, detail),
+                    )
+                });
+                self.force_object_trees(&slots, &why);
                 for node in slots {
                     let root = self.root(node);
                     if self.arrays[root] {
-                        self.force_tree(node);
+                        self.force_tree(node, why.clone());
                     }
                 }
             }
@@ -1090,6 +1195,7 @@ impl<'p> Webs<'p> {
     }
 
     fn function(&mut self, id: FunctionId, function: &'p Function) {
+        self.enter(id, function);
         for parameter in &function.parameters {
             if self.holds_maps(parameter.monotype) {
                 let slots = self.local(parameter.id, parameter.monotype);
@@ -1102,7 +1208,10 @@ impl<'p> Webs<'p> {
             self.join_slots(&body, &result);
             if function.parameters.is_empty() && !self.built_anew.contains(&id) {
                 // A constant is one value that every use shares.
-                self.force_trees(&result);
+                let why = self.because_with(Reason::Constant, None, None, || {
+                    format!("the constant `{}`", explain::spelled(self.program, self.monotypes, id))
+                });
+                self.force_trees(&result, &why);
             }
         } else {
             self.expression(&function.body);
@@ -1130,27 +1239,35 @@ impl<'p> Webs<'p> {
                 nonlinear.push(node);
             }
         }
+        if nonlinear.is_empty() {
+            return;
+        }
+        let why = self.nonlinear_why(local, scope);
         for node in nonlinear {
-            self.force_tree(node);
+            self.force_tree(node, why.clone());
         }
     }
 
     /// Every function of `id` is used as a value, or called with other than all its
     /// parameters: its map parameters and result are trees.
-    fn opaque_function(&mut self, id: FunctionId) {
+    fn opaque_function(&mut self, id: FunctionId, at: &Expression) {
         if self.operations.contains_key(&id) {
             return;
         }
         let function = self.program.function(id);
+        let why = self.because_with(Reason::UnknownCode, Some(at), None, || {
+            let name = explain::spelled(self.program, self.monotypes, id);
+            format!("`{name}` is used as a value or partly applied")
+        });
         for parameter in &function.parameters {
             if self.holds_maps(parameter.monotype) {
                 let slots = self.local(parameter.id, parameter.monotype);
-                self.force_trees(&slots);
+                self.force_trees(&slots, &why);
             }
         }
         if self.holds_maps(function.result) {
             let slots = self.result(id);
-            self.force_trees(&slots);
+            self.force_trees(&slots, &why);
         }
     }
 
@@ -1159,6 +1276,11 @@ impl<'p> Webs<'p> {
         let slots = self.value_unrecorded(expression);
         self.tie_slots(expression.monotype, &slots);
         self.expressions.insert(std::ptr::from_ref(expression), slots.clone());
+        if self.explaining.is_some()
+            && let Some(function) = self.current
+        {
+            self.expression_functions.insert(std::ptr::from_ref(expression), function);
+        }
         slots
     }
 
@@ -1179,7 +1301,13 @@ impl<'p> Webs<'p> {
                     } else if function.parameters.is_empty() {
                         self.result(*id)
                     } else {
-                        self.fresh_slots(expression.monotype, true)
+                        let why = self.because(
+                            Reason::UnknownCode,
+                            Some(expression),
+                            None,
+                            "a function used as a value",
+                        );
+                        self.tree_slots(expression.monotype, why)
                     }
                 }
             },
@@ -1199,7 +1327,13 @@ impl<'p> Webs<'p> {
                     return answer;
                 }
                 self.expression_children(expression);
-                self.fresh_slots(expression.monotype, true)
+                let why = self.because(
+                    Reason::UnknownCode,
+                    Some(expression),
+                    None,
+                    "the result of a call of a computed or partly applied function",
+                );
+                self.tree_slots(expression.monotype, why)
             }
             ExpressionKind::Let { bindings, body } => {
                 self.bindings(expression, bindings);
@@ -1222,7 +1356,15 @@ impl<'p> Webs<'p> {
                         None => joined = Some(slots),
                     }
                 }
-                joined.unwrap_or_else(|| self.fresh_slots(expression.monotype, true))
+                joined.unwrap_or_else(|| {
+                    let why = self.because(
+                        Reason::UnknownCode,
+                        Some(expression),
+                        None,
+                        "a case without alternatives",
+                    );
+                    self.tree_slots(expression.monotype, why)
+                })
             }
             ExpressionKind::Foreign { foreign, arguments }
                 if let Some(accumulator) = self.fold_accumulator(foreign, arguments) =>
@@ -1327,9 +1469,33 @@ impl<'p> Webs<'p> {
             }
             _ => {
                 self.expression_children(expression);
-                self.fresh_slots(expression.monotype, true)
+                let why = self.made_elsewhere(expression);
+                self.tree_slots(expression.monotype, why)
             }
         }
+    }
+
+    /// Why a value the webs do not follow the making of holds trees.
+    fn made_elsewhere(&self, expression: &Expression) -> Why {
+        self.explaining?;
+        let (reason, detail) = match &expression.kind {
+            ExpressionKind::Foreign { foreign, .. } => (
+                Reason::ForeignOrEffect,
+                format!("answered by the foreign `{}`", explain::foreign_name(foreign)),
+            ),
+            ExpressionKind::EffectPure(_) | ExpressionKind::EffectBind { .. } => {
+                (Reason::ForeignOrEffect, "answered by an effect".to_string())
+            }
+            ExpressionKind::Array(_) | ExpressionKind::Construct { .. } => {
+                let kind = explain::kind_name(expression);
+                (Reason::StoredInContainer, format!("a {kind} that is not owned field by field"))
+            }
+            _ => {
+                let kind = explain::kind_name(expression);
+                (Reason::UnknownCode, format!("made by a {kind} that the webs do not follow"))
+            }
+        };
+        self.because_with(reason, Some(expression), None, || detail)
     }
 
     /// A record built of its fields, or a product of its arguments: each map a field holds is
@@ -1407,6 +1573,8 @@ impl<'p> Webs<'p> {
         let node = self.operation_node(call, operation, arguments);
         if let ExpressionKind::Function(id) = function.kind {
             self.calls.push((id, node));
+            let map = operation.map_position().map(|position| &arguments[position]);
+            self.note_site(node, Ok(id), call, map);
         }
         if operation.copies() {
             return self.copy_of(call, node);
@@ -1419,8 +1587,14 @@ impl<'p> Webs<'p> {
     /// there where the two differ. A tree makes a tree, as the tree's own operation does.
     fn copy_of(&mut self, call: &Expression, node: Node) -> Node {
         if !self.is_map(call.monotype) {
-            self.force_tree(node);
-            return self.fresh(true);
+            let why = self.because(
+                Reason::UnsupportedOperation,
+                Some(call),
+                None,
+                "a filter or map of values into a map type that no Go map operation builds",
+            );
+            self.force_tree(node, why.clone());
+            return self.fresh_tree(why);
         }
         let at = std::ptr::from_ref(call);
         if let Some(&made) = self.copied.get(&at) {
@@ -1433,6 +1607,30 @@ impl<'p> Webs<'p> {
         self.operated.push(made);
         self.soft(vec![node], vec![made], Flow::Argument, call);
         made
+    }
+
+    /// The node of a map whose type has no [`MapShape`], a tree: while explaining, every map of
+    /// the type is one web, so that the type has one line.
+    fn unshaped(&mut self, map: MonotypeId, call: &Expression) -> Node {
+        let why = self.because(
+            Reason::UnsupportedOperation,
+            Some(call),
+            None,
+            "no Go map operation builds an entry of this map type: only operations of the tree, \
+             such as fromFoldable or union, make it",
+        );
+        let node = self.fresh_tree(why);
+        if self.explaining.is_some() {
+            match self.unshaped.get(&map) {
+                Some(&web) => {
+                    self.join(web, node);
+                }
+                None => {
+                    self.unshaped.insert(map, node);
+                }
+            }
+        }
+        node
     }
 
     /// The node of the map a map operation works on. A map of a type that no operation of the
@@ -1461,7 +1659,7 @@ impl<'p> Webs<'p> {
             }
         }
         if !shaped {
-            return self.fresh(true);
+            return self.unshaped(made, call);
         }
         let Some(position) = map else {
             let node = self.fresh(false);
@@ -1473,7 +1671,13 @@ impl<'p> Webs<'p> {
         let entries = operation.walks() || operation.copied().copies();
         if entries && self.holds_maps(self.shapes[&made].value) {
             // The callback is handed the maps the values hold, which it may keep.
-            self.force_tree(node);
+            let why = self.because(
+                Reason::NestedMaps,
+                Some(call),
+                None,
+                "a walk hands its callback the maps the values hold",
+            );
+            self.force_tree(node, why);
         }
         if operation.reads_order() {
             self.ordering.push((node, std::ptr::from_ref(&arguments[position])));
@@ -1521,6 +1725,10 @@ impl<'p> Webs<'p> {
         }
         let node = self.value(&arguments[position])[0];
         self.operated.push(node);
+        if self.explaining.is_some() {
+            let name = SmolStr::new(format!("array {operation:?}"));
+            self.note_site(node, Err(name), &arguments[position], Some(&arguments[position]));
+        }
         node
     }
 
@@ -1563,10 +1771,14 @@ impl<'p> Webs<'p> {
         let map = &arguments[position];
         if !self.is_map(map.monotype) {
             self.expression(map);
-            return self.fresh(true);
+            return self.unshaped(map.monotype, map);
         }
         let node = self.value(map)[0];
         self.operated.push(node);
+        if self.explaining.is_some() {
+            let name = SmolStr::new(format!("object {operation:?}"));
+            self.note_site(node, Err(name), map, Some(map));
+        }
         node
     }
 
@@ -1593,7 +1805,13 @@ impl<'p> Webs<'p> {
             }
             _ => {
                 self.expression(effect);
-                self.fresh_slots(result, true)
+                let why = self.because(
+                    Reason::ForeignOrEffect,
+                    Some(effect),
+                    None,
+                    "answered by an effect the webs do not follow",
+                );
+                self.tree_slots(result, why)
             }
         }
     }
@@ -1710,8 +1928,14 @@ impl<'p> Webs<'p> {
         };
         let element = &parameters[1 - accumulator];
         if self.holds_maps(element.monotype) {
+            let why = self.because(
+                Reason::StoredInContainer,
+                Some(array),
+                Some(element),
+                "an element of a folded array, which the array keeps",
+            );
             let element = self.local(element.id, element.monotype);
-            self.force_trees(&element);
+            self.force_trees(&element, &why);
         }
         self.join_slots(&stepped, &fold);
         self.expression(array);
@@ -1723,7 +1947,13 @@ impl<'p> Webs<'p> {
             self.expression(argument);
             if self.holds_maps(parameter.monotype) {
                 let captured = self.local(parameter.id, parameter.monotype);
-                self.force_trees(&captured);
+                let why = self.because(
+                    Reason::CapturedByClosure,
+                    Some(argument),
+                    Some(parameter),
+                    "closed over by a fold's step",
+                );
+                self.force_trees(&captured, &why);
             }
         }
     }
@@ -1779,7 +2009,9 @@ impl<'p> Webs<'p> {
             let slots = if self.holds_maps(scrutinee.monotype) {
                 let slots = self.value(scrutinee);
                 if self.is_map(scrutinee.monotype) {
-                    self.force_trees(&slots);
+                    let why =
+                        self.because(Reason::MatchedAsTree, Some(scrutinee), None, "matched on");
+                    self.force_trees(&slots, &why);
                     None
                 } else {
                     Some(slots)
@@ -1825,7 +2057,15 @@ impl<'p> Webs<'p> {
                         self.join_slots(&bound, slots);
                         self.require_linear(&bound, local, scope);
                     }
-                    None => self.force_trees(&bound),
+                    None => {
+                        let why = self.because(
+                            Reason::StoredInContainer,
+                            None,
+                            Some(local),
+                            "bound by a pattern that takes apart a sum, an array or a closure",
+                        );
+                        self.force_trees(&bound, &why);
+                    }
                 }
             }
             PatternKind::Named { local, pattern: inner } => {
@@ -1837,12 +2077,18 @@ impl<'p> Webs<'p> {
                         self.require_linear(&bound, local, scope);
                     }
                     _ => {
+                        let why = self.because(
+                            Reason::StoredInContainer,
+                            None,
+                            Some(local),
+                            "bound by a named pattern",
+                        );
                         if let Some(slots) = slots {
-                            self.force_trees(slots);
+                            self.force_trees(slots, &why);
                         }
                         if self.holds_maps(local.monotype) {
                             let bound = self.local(local.id, local.monotype);
-                            self.force_trees(&bound);
+                            self.force_trees(&bound, &why);
                         }
                     }
                 }
@@ -1903,7 +2149,13 @@ impl<'p> Webs<'p> {
         if pattern.monotype == monotype || self.knotted_alike(pattern.monotype, monotype) {
             return Some(slots.to_vec());
         }
-        self.force_trees(slots);
+        let why = self.because(
+            Reason::StoredInContainer,
+            None,
+            None,
+            "matched by a pattern of another type, such as a newtype's",
+        );
+        self.force_trees(slots, &why);
         None
     }
 
@@ -1911,13 +2163,19 @@ impl<'p> Webs<'p> {
     fn expression(&mut self, expression: &'p Expression) {
         if self.holds_maps(expression.monotype) {
             let slots = self.value(expression);
-            self.force_object_trees(&slots);
-            self.force_knotted_trees(expression.monotype, &slots);
+            if slots.iter().any(|&node| {
+                let root = self.root(node);
+                self.objects[root]
+            }) {
+                let why = self.escape_why(std::ptr::from_ref(expression));
+                self.force_object_trees(&slots, &why);
+            }
+            self.force_knotted_trees(expression, &slots);
             self.escapes.push((slots, std::ptr::from_ref(expression)));
             return;
         }
         match &expression.kind {
-            ExpressionKind::Function(id) => self.opaque_function(*id),
+            ExpressionKind::Function(id) => self.opaque_function(*id, expression),
             ExpressionKind::Apply { function, arguments } => {
                 if let Some(operation) = self.operation(function, arguments) {
                     self.operation_value(expression, function, operation, arguments);
@@ -1957,7 +2215,7 @@ impl<'p> Webs<'p> {
                 self.object_operation_node(operation, arguments);
             }
             ExpressionKind::Lambda { parameters, .. } => {
-                self.bound_trees(parameters);
+                self.bound_trees(parameters, Reason::UnknownCode, "a parameter of a closure");
                 self.expression_children(expression);
             }
             ExpressionKind::EffectBind { action, local, body } => {
@@ -1965,7 +2223,11 @@ impl<'p> Webs<'p> {
                 self.expression(body);
             }
             ExpressionKind::EffectEach { element: local, .. } => {
-                self.bound_trees(std::slice::from_ref(local));
+                self.bound_trees(
+                    std::slice::from_ref(local),
+                    Reason::ForeignOrEffect,
+                    "an element an effect walks",
+                );
                 self.expression_children(expression);
             }
             _ => self.expression_children(expression),
@@ -1993,7 +2255,11 @@ impl<'p> Webs<'p> {
             _ => None,
         };
         let Some((foreign, arguments)) = handed else {
-            self.bound_trees(std::slice::from_ref(local));
+            self.bound_trees(
+                std::slice::from_ref(local),
+                Reason::ForeignOrEffect,
+                "bound from an effect",
+            );
             self.expression(action);
             return;
         };
@@ -2036,18 +2302,19 @@ impl<'p> Webs<'p> {
         let argument = &arguments[position];
         match (&argument.kind, handed) {
             (ExpressionKind::Lambda { parameters, body }, HandsBack::Called(_)) => {
-                self.bound_trees(parameters);
+                self.bound_trees(parameters, Reason::UnknownCode, "a parameter of a callback");
                 (self.value(body), body)
             }
             _ => (self.value(argument), argument),
         }
     }
 
-    fn bound_trees(&mut self, locals: &[Local]) {
+    fn bound_trees(&mut self, locals: &[Local], reason: Reason, detail: &str) {
         for local in locals {
             if self.holds_maps(local.monotype) {
                 let slots = self.local(local.id, local.monotype);
-                self.force_trees(&slots);
+                let why = self.because(reason, None, Some(local), detail);
+                self.force_trees(&slots, &why);
             }
         }
     }
@@ -2059,7 +2326,7 @@ impl<'p> Webs<'p> {
             && let ExpressionKind::Function(id) = function.kind
         {
             // Called with other than all its parameters.
-            self.opaque_function(id);
+            self.opaque_function(id, expression);
             children.retain(|child| !std::ptr::eq(*child, function.as_ref()));
         }
         if let ExpressionKind::Case { scrutinees, alternatives } = &expression.kind {
@@ -2102,29 +2369,35 @@ impl<'p> Webs<'p> {
                     holds: &mut holds,
                 };
                 if !is_linear(&mut shapes, linear.local, &linear.path, linear.scope.scope()) {
-                    forced.push(linear.node);
+                    forced.push((linear.node, linear.local));
                 }
             }
             if forced.is_empty() {
                 let copied = self.copied_only_into_trees(&settled);
                 if !copied.is_empty() {
-                    self.force_trees(&copied);
+                    for node in copied {
+                        let why = self.copied_why(&settled, node);
+                        self.force_tree(node, why);
+                    }
                     continue;
                 }
                 let refused = self.refused_conversions(&settled, &repetition);
                 if refused.is_empty() {
                     return self.decided(settled);
                 }
-                self.force_trees(&refused);
+                for (node, why) in refused {
+                    self.force_tree(node, why);
+                }
                 continue;
             }
             let reads_order = self.reads_order(&settled.tree, self.walks_kept_in_order);
-            for node in forced {
+            for (node, local) in forced {
                 let root = self.root(node);
                 if reads_order[root] && !settled.ordered[root] {
                     self.ordered_roots.insert(root);
                 } else {
-                    self.force_tree(node);
+                    let why = self.converted_then_used(&settled, root, local);
+                    self.force_tree(node, why);
                 }
             }
         }
@@ -2187,19 +2460,28 @@ impl<'p> Webs<'p> {
         into_trees.into_iter().collect()
     }
 
-    fn refused_conversions(&mut self, settled: &Settled, repetition: &Repetition) -> Vec<Node> {
+    /// The nodes of the conversions in code that runs repeatedly, which are refused, each with
+    /// why ([`How::ConvertsInLoop`]).
+    fn refused_conversions(
+        &mut self,
+        settled: &Settled,
+        repetition: &Repetition,
+    ) -> Vec<(Node, Why)> {
         let mut refused = vec![];
         let mut leaving: FxHashMap<Node, Vec<RepetitionScope>> = FxHashMap::default();
+        let mut leaving_why: FxHashMap<Node, Why> = FxHashMap::default();
         for converted in &settled.converted_slots {
             let Some(scope) = repetition.scope(converted.at) else { continue };
             if !repetition.repeats(scope) {
                 continue;
             }
+            let why = self.conversion_why(settled, converted, How::ConvertsInLoop, None);
             if converted.into_native {
-                refused.extend([converted.from, converted.to]);
+                refused.extend([(converted.from, why.clone()), (converted.to, why)]);
             } else {
                 let web = root_of(&mut self.parents, converted.from);
                 leaving.entry(web).or_default().push(scope);
+                leaving_why.entry(web).or_insert(why);
             }
         }
         if leaving.is_empty() {
@@ -2211,7 +2493,7 @@ impl<'p> Webs<'p> {
                 let web = root_of(&mut self.parents, node);
                 let Some(conversions) = leaving.get(&web) else { continue };
                 if conversions.iter().any(|&converted| repetition.encloses(scope, converted)) {
-                    refused.push(node);
+                    refused.push((node, leaving_why.get(&web).cloned().flatten()));
                 }
             }
         }
@@ -2247,6 +2529,10 @@ impl<'p> Webs<'p> {
                 handed[site].iter().any(|&(from, to)| !tree[from] && !self.could_take[to])
             })
         };
+        // Each web a tree reaches, with the web it comes from and the edge it takes, while
+        // explaining; no edge for the maps a map holds.
+        let explaining = self.explaining.is_some();
+        let mut flows: Vec<(Node, Node, Option<usize>)> = vec![];
         loop {
             let mut changed = false;
             for &(node, map) in &self.handing {
@@ -2261,10 +2547,13 @@ impl<'p> Webs<'p> {
                     if !tree[web] {
                         tree[web] = true;
                         changed = true;
+                        if explaining {
+                            flows.push((web, root_of(&mut self.parents, node), None));
+                        }
                     }
                 }
             }
-            for edge in &self.soft {
+            for (index, edge) in self.soft.iter().enumerate() {
                 let passes_trees = match edge.flow {
                     Flow::Argument => true,
                     Flow::Call => hope != Hope::Calls,
@@ -2292,10 +2581,16 @@ impl<'p> Webs<'p> {
                     if forward && tree[from] && !tree[to] {
                         tree[to] = true;
                         changed = true;
+                        if explaining {
+                            flows.push((to, from, Some(index)));
+                        }
                     }
                     if object && passes_back && tree[to] && !tree[from] {
                         tree[from] = true;
                         changed = true;
+                        if explaining {
+                            flows.push((from, to, Some(index)));
+                        }
                     }
                 }
             }
@@ -2303,7 +2598,7 @@ impl<'p> Webs<'p> {
                 break;
             }
         }
-        self.drop_idle_webs(&mut tree, hope);
+        let idle = self.drop_idle_webs(&mut tree, hope);
         let ordered = self.ordered_webs(&tree);
         let mut read_as_trees = vec![];
         for &(node, at) in &self.ordering {
@@ -2364,6 +2659,7 @@ impl<'p> Webs<'p> {
                         from: from_slots[slot],
                         to: to_slots[slot],
                         into_native: to[slot].is_native(),
+                        escaped,
                     });
                 }
                 conversions.insert(at, Conversion { from, to });
@@ -2377,7 +2673,8 @@ impl<'p> Webs<'p> {
             })
             .map(|(&at, _)| at);
         let to_tree = to_tree.collect();
-        Settled { tree, ordered, to_tree, conversions, converted_slots }
+        let why = self.settled_why(&flows, &idle);
+        Settled { tree, ordered, to_tree, conversions, converted_slots, why }
     }
 
     /// Whether the order of each native web is read, by its root: an operation reads the order
@@ -2465,6 +2762,8 @@ impl<'p> Webs<'p> {
             copies: self.copies,
             knots: self.knots,
             built_anew: self.built_anew,
+            why: settled.why,
+            web_sites: self.web_sites,
         }
     }
 }
@@ -2477,6 +2776,8 @@ struct Settled {
     to_tree: FxHashSet<*const Expression>,
     conversions: FxHashMap<*const Expression, Conversion>,
     converted_slots: Vec<ConvertedSlot>,
+    /// Why each tree is one, by its root, while explaining.
+    why: Vec<Why>,
 }
 
 struct ConvertedSlot {
@@ -2484,6 +2785,8 @@ struct ConvertedSlot {
     from: Node,
     to: Node,
     into_native: bool,
+    /// Whether the map goes where only a tree may go there, rather than to another web.
+    escaped: bool,
 }
 
 impl Webs<'_> {
@@ -2491,8 +2794,10 @@ impl Webs<'_> {
     /// made empty and converted, they would only cost the conversion.
     ///
     /// Under a [`Hope`], a call reaches the maps of a variant its callee may have, which may be
-    /// Go maps where its callee's are trees, and so every map a value flows to counts.
-    fn drop_idle_webs(&mut self, tree: &mut [bool], hope: Hope) {
+    /// Go maps where its callee's are trees, and so every map a value flows to counts. It gives
+    /// the webs it keeps as trees.
+    fn drop_idle_webs(&mut self, tree: &mut [bool], hope: Hope) -> Vec<Node> {
+        let mut idle = vec![];
         let mut groups: Vec<Node> = (0..self.parents.len()).collect();
         let hoped = hope != Hope::None;
         for edge in &self.soft {
@@ -2514,8 +2819,10 @@ impl Webs<'_> {
             let root = root_of(&mut self.parents, node);
             if !tree[root] && !busy.contains(&root_of(&mut groups, root)) {
                 tree[root] = true;
+                idle.push(root);
             }
         }
+        idle
     }
 }
 
