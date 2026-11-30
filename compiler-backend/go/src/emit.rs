@@ -25,7 +25,6 @@ mod code_points;
 mod coerce;
 mod composites;
 mod conditions;
-mod constant_fields;
 mod constructors;
 mod conventions;
 mod declarations;

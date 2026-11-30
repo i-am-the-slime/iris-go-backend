@@ -11,11 +11,11 @@ use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, blocks, branch_tests,
     branches, builders, carried_maybes, cells, chunks, closures, code_points, composites,
-    conditions, constant_fields, deduplicate, diverging, divisions, forwarders, fresh, groups,
-    guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, invariants, joins,
-    known, labelled, lengths, lines, loads, maybe, merging, narrow_fields, presized_objects,
-    probes, ranges, references, reuse, scalars, scratch_keys, sharing, shorthands, singletons,
-    stacks, string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
+    conditions, deduplicate, diverging, divisions, forwarders, fresh, groups, guards, hash_maps,
+    headers, in_place, index_arrays, inlining, intervals, invariants, joins, known, labelled,
+    lengths, lines, loads, maybe, merging, narrow_fields, presized_objects, probes, ranges,
+    references, reuse, scalars, scratch_keys, sharing, shorthands, singletons, stacks,
+    string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -362,7 +362,6 @@ where
         run(PassId::ReuseFieldReads, &|d| loads::reuse_field_reads(d));
         run(PassId::SimplifyBranches, &|d| branches::simplify_branches(d));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
-        run(PassId::ReadConstantFields, &|d| constant_fields::read_constant_fields(d));
         run(PassId::JoinRepeatedTests, &|d| merging::join_repeated_tests(d));
         run(PassId::ReadFoundAnswers, &|d| unpacked::read_found_answers(d));
         run(PassId::AssignConditions, &|d| {
@@ -391,9 +390,6 @@ where
         run(PassId::DropCallsOfEmptyFunctions, &|d| unreferenced::drop_calls_of_empty_functions(d));
         run(PassId::DropUnreferencedDefinitions, &|d| {
             unreferenced::drop_unreferenced_definitions(d)
-        });
-        run(PassId::DropCallsOfConstantFunctions, &|d| {
-            constant_fields::drop_calls_of_constant_functions(d)
         });
         plan.run(PassId::ReturnFailuresApart, declarations, |declarations| {
             self.return_failures_apart(declarations)

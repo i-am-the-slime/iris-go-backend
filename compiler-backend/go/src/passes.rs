@@ -242,8 +242,6 @@ passes! {
     ReuseFieldReads = "reuse-field-reads", Optional, Persistent;
     /// Simplifies branches whose tests or bodies say the same.
     SimplifyBranches = "simplify-branches", Optional, Persistent;
-    /// Reads a field that a function always builds with one constant as that constant.
-    ReadConstantFields = "read-constant-fields", Optional, Persistent;
     /// Joins neighbouring `if`s that test the same thing into one.
     JoinRepeatedTests = "join-repeated-tests", Optional, Persistent;
     /// Reads a found call's answers instead of the `Maybe` packed from them.
@@ -268,8 +266,6 @@ passes! {
     DropCallsOfEmptyFunctions = "drop-calls-of-empty-functions", Optional, Persistent;
     /// Drops definitions left without a reference; required, as Go rejects an unused local.
     DropUnreferencedDefinitions = "drop-unreferenced-definitions", Required, Persistent;
-    /// Drops calls, whose result is dropped, of functions that build only constants.
-    DropCallsOfConstantFunctions = "drop-calls-of-constant-functions", Optional, Persistent;
     /// Returns an `Either` as Go's `(A, EFailure)` instead of a struct.
     ReturnFailuresApart = "return-failures-apart", Optional, Persistent;
     /// Tests `0 <= i && i < n` as one unsigned comparison.
