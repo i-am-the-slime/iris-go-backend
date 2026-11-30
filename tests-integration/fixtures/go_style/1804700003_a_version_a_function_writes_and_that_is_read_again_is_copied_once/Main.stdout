@@ -1,0 +1,7 @@
+-- one version handed to a function that writes it, three times
+[1,-1,-1,3,4]
+[(Tuple 3 3),(Tuple 4 4)] [(Tuple 3 3),(Tuple 4 4)]
+-- a loop that hands its only version on every turn
+[(Tuple 10 100),(Tuple 11 110),(Tuple 12 120)] 16
+-- a version kept and read after its next one is written in a loop
+[[0,1],[1,2],[2,3],[3,4],[4,5],[5,6]]

@@ -1,0 +1,9 @@
+-- read by its size, lookups and one copy of its entries
+["apple=1","fig=3","kiwi=1","pear=2"] 4 (Just 3)
+-- read again after being kept in a record
+(Just 3) (Just 3) 4
+true Nothing
+-- handed to a function that keeps it, and read after
+4 (Just 1) (Just 1)
+-- walked for its values and copied out for its entries
+[(Tuple "a" 1),(Tuple "b" 3),(Tuple "c" 1)] 5 3

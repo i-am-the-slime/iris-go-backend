@@ -713,6 +713,18 @@ struct Webs<'p> {
     soft: Vec<SoftEdge>,
     /// The nodes that a map operation reads or writes.
     operated: Vec<Node>,
+    /// The nodes that an operation writes in place, where they are Go maps.
+    written: Vec<Node>,
+    /// The nodes of locals that do not use their maps linearly, each with why, and with the
+    /// hand-overs that copies of the map would make linear, if there are such: trees, unless
+    /// their webs are never written ([`Webs::frozen_webs`]) or those copies are made.
+    nonlinear: Vec<(Node, Why, Option<Vec<*const Expression>>)>,
+    /// What code runs repeatedly, once a hand-over is to be copied ([`Webs::copied_hand_overs`]).
+    repetition: Option<Repetition>,
+    /// The roots of the webs that are never written ([`Webs::frozen_webs`]), once found.
+    frozen: FxHashSet<Node>,
+    /// The nodes of the maps that folds' steps close over ([`Webs::captured`]), each with why.
+    captured: Vec<(Node, Why)>,
     /// The nodes that a map operation reads the order of, each with the map's expression there.
     ordering: Vec<(Node, *const Expression)>,
     /// The nodes that an operation reads the order of other than by walking the map's values.
@@ -906,6 +918,11 @@ impl<'p> Webs<'p> {
             escapes: vec![],
             soft: vec![],
             operated: vec![],
+            written: vec![],
+            nonlinear: vec![],
+            repetition: None,
+            frozen: FxHashSet::default(),
+            captured: vec![],
             ordering: vec![],
             searched: vec![],
             walks_kept_in_order: true,
@@ -1192,6 +1209,57 @@ impl<'p> Webs<'p> {
                 }
             }
         }
+        self.frozen = self.frozen_webs();
+        for (node, why, copied) in std::mem::take(&mut self.nonlinear) {
+            let root = self.root(node);
+            match copied {
+                _ if self.frozen.contains(&root) => {}
+                Some(copied) => self.copies.extend(copied),
+                None => self.force_tree(node, why),
+            }
+        }
+    }
+
+    /// The webs whose maps stay as they were made: nothing writes them in place, and they are
+    /// handed on only to webs whose maps do too. Any number of readers may share such a map,
+    /// closures that keep it among them, so a local that holds it need not use it linearly: a
+    /// Go map that is built and then read many times stays one. Where a version of it becomes a
+    /// tree, the tree is a copy, which leaves the Go map as it was.
+    fn frozen_webs(&mut self) -> FxHashSet<Node> {
+        let copies: FxHashSet<(Node, Node)> = self.copy_nodes.iter().copied().collect();
+        let mut handed_from: FxHashMap<Node, Vec<Node>> = FxHashMap::default();
+        for index in 0..self.soft.len() {
+            let pairs: Vec<(Node, Node)> = {
+                let edge = &self.soft[index];
+                edge.from.iter().copied().zip(edge.to.iter().copied()).collect()
+            };
+            for (from, to) in pairs {
+                if copies.contains(&(from, to)) {
+                    continue;
+                }
+                let (from, to) = (self.root(from), self.root(to));
+                if from != to {
+                    handed_from.entry(to).or_default().push(from);
+                }
+            }
+        }
+        let mut thawed = FxHashSet::default();
+        let mut pending: Vec<Node> = vec![];
+        for index in 0..self.written.len() {
+            let root = self.root(self.written[index]);
+            if thawed.insert(root) {
+                pending.push(root);
+            }
+        }
+        while let Some(web) = pending.pop() {
+            for &from in handed_from.get(&web).into_iter().flatten() {
+                if thawed.insert(from) {
+                    pending.push(from);
+                }
+            }
+        }
+        let roots = (0..self.parents.len()).filter(|&node| self.parents[node] == node);
+        roots.filter(|root| !thawed.contains(root)).collect()
     }
 
     fn function(&mut self, id: FunctionId, function: &'p Function) {
@@ -1231,20 +1299,79 @@ impl<'p> Webs<'p> {
             readers: self.readers,
             holds: &mut holds,
             copies: &mut self.copies,
+            copying: None,
         };
         let mut nonlinear = vec![];
         for (&node, path) in slots.iter().zip(&layout.paths) {
             self.linear.push(Linear { node, local: local.id, path: path.clone(), scope: at });
             if !is_linear(&mut reads, local.id, path, scope) {
-                nonlinear.push(node);
+                nonlinear.push((node, path.clone()));
             }
         }
         if nonlinear.is_empty() {
             return;
         }
         let why = self.nonlinear_why(local, scope);
-        for node in nonlinear {
-            self.force_tree(node, why.clone());
+        for (node, path) in nonlinear {
+            let copied = self.copied_hand_overs(local, &path, scope);
+            self.nonlinear.push((node, why.clone(), copied));
+        }
+    }
+
+    /// The hand-overs of a local's map to the program's functions that, copied, leave the local
+    /// linear: a function may write the copy it is handed in place, and the local still holds
+    /// the map as it was. Only hand-overs in code that runs once are copied, as a copy in a loop
+    /// would copy the whole map on every turn; the last one in the code is the map itself where
+    /// the others are enough. Only a map, or a record of maps, is copied: a map of a type that
+    /// holds itself, an array of maps or an object is not.
+    fn copied_hand_overs(
+        &mut self,
+        local: &Local,
+        path: &[SmolStr],
+        scope: Scope<'p>,
+    ) -> Option<Vec<*const Expression>> {
+        let layout = self.layout(local.monotype);
+        let record = matches!(self.monotypes.get(local.monotype), Monotype::Record(_));
+        let plain = layout.knots.iter().all(Option::is_none)
+            && !layout.objects.iter().any(|&object| object)
+            && !layout.maps.iter().any(|map| self.shapes.get(map).is_some_and(|shape| shape.array));
+        if !plain || !(record || self.is_map(local.monotype)) {
+            return None;
+        }
+        let local = local.id;
+        if self.repetition.is_none() {
+            self.repetition = Some(Repetition::of(self.program));
+        }
+        let repetition = self.repetition.as_ref()?;
+        let (layouts, monotypes, shapes) = (&mut self.layouts, self.monotypes, self.shapes);
+        let mut holds = |monotype| layouts.layout(monotypes, shapes, monotype).width > 0;
+        let mut ignored = FxHashSet::default();
+        let mut linear_with = |excluded: Option<*const Expression>| {
+            let copying = Copying { repetition, excluded, copied: vec![] };
+            let mut reads = Reads {
+                program: self.program,
+                operations: self.operations,
+                readers: self.readers,
+                holds: &mut holds,
+                copies: &mut ignored,
+                copying: Some(copying),
+            };
+            let linear = is_linear(&mut reads, local, path, scope);
+            let copied = reads.copying.map(|copying| copying.copied).unwrap_or_default();
+            linear.then_some(copied)
+        };
+        let every = linear_with(None)?;
+        let mut order = FxHashMap::default();
+        for expression in scope.expressions() {
+            visit(expression, &mut |expression| {
+                let next = order.len();
+                order.entry(std::ptr::from_ref(expression)).or_insert(next);
+            });
+        }
+        let last = every.iter().copied().max_by_key(|at| order.get(at).copied());
+        match last.and_then(|last| linear_with(Some(last))) {
+            Some(but_last) => Some(but_last),
+            None => Some(every),
         }
     }
 
@@ -1668,6 +1795,9 @@ impl<'p> Webs<'p> {
         };
         let node = self.value(&arguments[position])[0];
         self.operated.push(node);
+        if !operation.reads() {
+            self.written.push(node);
+        }
         let entries = operation.walks() || operation.copied().copies();
         if entries && self.holds_maps(self.shapes[&made].value) {
             // The callback is handed the maps the values hold, which it may keep.
@@ -1725,6 +1855,9 @@ impl<'p> Webs<'p> {
         }
         let node = self.value(&arguments[position])[0];
         self.operated.push(node);
+        if !operation.reads() {
+            self.written.push(node);
+        }
         if self.explaining.is_some() {
             let name = SmolStr::new(format!("array {operation:?}"));
             self.note_site(node, Err(name), &arguments[position], Some(&arguments[position]));
@@ -1775,6 +1908,9 @@ impl<'p> Webs<'p> {
         }
         let node = self.value(map)[0];
         self.operated.push(node);
+        if !operation.reads() {
+            self.written.push(node);
+        }
         if self.explaining.is_some() {
             let name = SmolStr::new(format!("object {operation:?}"));
             self.note_site(node, Err(name), map, Some(map));
@@ -1942,20 +2078,46 @@ impl<'p> Webs<'p> {
         fold
     }
 
+    /// The arguments a fold's step is applied to, which it reads on every turn: a map among them
+    /// is the one its parameter holds, which is a tree unless nothing writes it
+    /// ([`Webs::frozen_webs`]), as each turn must see it as it was.
     fn captured(&mut self, applied: &'p [Expression], parameters: &'p [Local]) {
         for (argument, parameter) in applied.iter().zip(parameters) {
-            self.expression(argument);
-            if self.holds_maps(parameter.monotype) {
-                let captured = self.local(parameter.id, parameter.monotype);
-                let why = self.because(
-                    Reason::CapturedByClosure,
-                    Some(argument),
-                    Some(parameter),
-                    "closed over by a fold's step",
-                );
-                self.force_trees(&captured, &why);
+            if !self.holds_maps(parameter.monotype) || argument.monotype != parameter.monotype {
+                self.expression(argument);
+                continue;
+            }
+            let handed = self.value(argument);
+            let captured = self.local(parameter.id, parameter.monotype);
+            self.soft(handed, captured.clone(), Flow::Call, argument);
+            let why = self.because(
+                Reason::CapturedByClosure,
+                Some(argument),
+                Some(parameter),
+                "closed over by a fold's step",
+            );
+            for node in captured {
+                self.nonlinear.push((node, why.clone(), None));
+                self.captured.push((node, why.clone()));
             }
         }
+    }
+
+    /// The maps that folds' steps close over and that are converted to trees: the step runs on
+    /// every turn, and would convert the map on each.
+    fn converted_captures(&mut self, settled: &Settled) -> Vec<(Node, Why)> {
+        let mut leaving = FxHashSet::default();
+        for converted in &settled.converted_slots {
+            if !converted.into_native {
+                leaving.insert(root_of(&mut self.parents, converted.from));
+            }
+        }
+        let captured = self.captured.clone();
+        let converted = captured.into_iter().filter(|&(node, _)| {
+            let root = root_of(&mut self.parents, node);
+            !settled.tree[root] && leaving.contains(&root)
+        });
+        converted.collect()
     }
 
     fn bindings(&mut self, scope: &'p Expression, bindings: &'p [Binding]) {
@@ -2356,7 +2518,8 @@ impl<'p> Webs<'p> {
             let settled = self.settle(Hope::None);
             let mut forced = vec![];
             for linear in &self.linear {
-                if settled.tree[root_of(&mut self.parents, linear.node)] {
+                let root = root_of(&mut self.parents, linear.node);
+                if settled.tree[root] {
                     continue;
                 }
                 let (layouts, monotypes, shapes) = (&mut self.layouts, self.monotypes, self.shapes);
@@ -2368,7 +2531,11 @@ impl<'p> Webs<'p> {
                     to_tree: &settled.to_tree,
                     holds: &mut holds,
                 };
-                if !is_linear(&mut shapes, linear.local, &linear.path, linear.scope.scope()) {
+                let ordered =
+                    is_linear(&mut shapes, linear.local, &linear.path, linear.scope.scope());
+                let frozen = self.frozen.contains(&root)
+                    && converted_once(root, &settled, &repetition, &mut self.parents);
+                if !ordered && !frozen {
                     forced.push((linear.node, linear.local));
                 }
             }
@@ -2381,7 +2548,8 @@ impl<'p> Webs<'p> {
                     }
                     continue;
                 }
-                let refused = self.refused_conversions(&settled, &repetition);
+                let mut refused = self.converted_captures(&settled);
+                refused.extend(self.refused_conversions(&settled, &repetition));
                 if refused.is_empty() {
                     return self.decided(settled);
                 }
@@ -2826,6 +2994,28 @@ impl Webs<'_> {
     }
 }
 
+/// Whether the web at `root`, which is never written ([`Webs::frozen_webs`]), is converted to a
+/// tree in one place at most, in code that does not run repeatedly: its locals may read and hand
+/// it on anywhere else, as nothing changes it, but each conversion sorts it again.
+fn converted_once(
+    root: Node,
+    settled: &Settled,
+    repetition: &Repetition,
+    parents: &mut [Node],
+) -> bool {
+    let mut leaving = settled
+        .converted_slots
+        .iter()
+        .filter(|converted| !converted.into_native && root_of(parents, converted.from) == root);
+    match (leaving.next(), leaving.next()) {
+        (None, _) => true,
+        (Some(converted), None) => {
+            repetition.scope(converted.at).is_none_or(|scope| !repetition.repeats(scope))
+        }
+        _ => false,
+    }
+}
+
 /// Whether a local uses the map it holds, by the labels that lead to it, linearly in `scope`.
 fn is_linear(shapes: &mut impl Shapes, local: LocalId, path: &[SmolStr], scope: Scope<'_>) -> bool {
     if path.is_empty() {
@@ -3115,12 +3305,31 @@ fn handed_back(
     fits.then_some(handed)
 }
 
-/// Whether the call is an array iteration that runs a callback on the spot.
+/// Whether the call is an array iteration, or a sort, that runs a callback on the spot.
 fn runs_callback_now(call: &Expression, callback: &Expression) -> bool {
-    let ExpressionKind::Foreign { foreign: Foreign::Call { boundary, .. }, .. } = &call.kind else {
-        return false;
+    let ExpressionKind::Foreign { foreign, .. } = &call.kind else { return false };
+    let iterates = match foreign {
+        Foreign::Call { boundary, .. } => boundary.iteration.is_some(),
+        _ => false,
     };
-    boundary.iteration.is_some() && matches!(callback.kind, ExpressionKind::Lambda { .. })
+    let sorts = foreign.calls(crate::foreign::ARRAY_SORT_BY);
+    (iterates || sorts) && matches!(callback.kind, ExpressionKind::Lambda { .. })
+}
+
+/// Whether the call runs a callback on the spot: as [`runs_callback_now`], or a map operation
+/// that only reads its map, a filter, a map of values or a walk, which runs its callback while
+/// it reads and keeps nothing of it.
+fn runs_callback_while_reading(
+    operations: &FxHashMap<FunctionId, MapOperation>,
+    call: &Expression,
+    callback: &Expression,
+) -> bool {
+    if runs_callback_now(call, callback) {
+        return true;
+    }
+    let ExpressionKind::Apply { function, arguments } = &call.kind else { return false };
+    let reads = map_operation(operations, function, arguments).is_some_and(MapOperation::reads);
+    reads && matches!(callback.kind, ExpressionKind::Lambda { .. })
 }
 
 /// The uniqueness framework's view of the map operations: those that read a map only peek at it.
@@ -3132,11 +3341,50 @@ struct Reads<'o> {
     holds: &'o mut dyn FnMut(MonotypeId) -> bool,
     /// The seeds of folds such a closure reads, which the folds copy.
     copies: &'o mut FxHashSet<*const Expression>,
+    /// The hand-overs taken to be copies, which are reads then ([`Webs::copied_hand_overs`]).
+    copying: Option<Copying<'o>>,
+}
+
+/// Which hand-overs of a map to the program's functions [`Reads`] takes to be copies.
+struct Copying<'o> {
+    repetition: &'o Repetition,
+    /// The hand-over that hands on the map itself.
+    excluded: Option<*const Expression>,
+    copied: Vec<*const Expression>,
+}
+
+impl Copying<'_> {
+    /// Whether `argument` is a hand-over to one of the program's functions, called with all its
+    /// parameters, in code that runs once, which is then copied.
+    fn copies(
+        &mut self,
+        program: &Program,
+        operations: &FxHashMap<FunctionId, MapOperation>,
+        call: &Expression,
+        argument: &Expression,
+    ) -> bool {
+        let ExpressionKind::Apply { function, arguments } = &call.kind else { return false };
+        let ExpressionKind::Function(id) = function.kind else { return false };
+        let at = std::ptr::from_ref(argument);
+        let once = self.repetition.scope(at).is_some_and(|scope| !self.repetition.repeats(scope));
+        let called = !operations.contains_key(&id)
+            && program.function(id).parameters.len() == arguments.len();
+        if !once || !called || self.excluded == Some(at) {
+            return false;
+        }
+        if !self.copied.contains(&at) {
+            self.copied.push(at);
+        }
+        true
+    }
 }
 
 impl Shapes for Reads<'_> {
     fn inspects(&mut self, call: &Expression, argument: &Expression) -> bool {
         read_by(self.program, self.operations, self.readers, call, argument)
+            || self.copying.as_mut().is_some_and(|copying| {
+                copying.copies(self.program, self.operations, call, argument)
+            })
     }
 
     fn is_spine(&mut self, _cell: MonotypeId, _field: MonotypeId) -> bool {
@@ -3148,7 +3396,7 @@ impl Shapes for Reads<'_> {
     }
 
     fn runs_now(&mut self, call: &Expression, callback: &Expression) -> bool {
-        runs_callback_now(call, callback)
+        runs_callback_while_reading(self.operations, call, callback)
     }
 
     fn effects_only_peek(&self) -> bool {
@@ -3209,7 +3457,7 @@ impl Shapes for Ordering<'_> {
     }
 
     fn runs_now(&mut self, call: &Expression, callback: &Expression) -> bool {
-        runs_callback_now(call, callback)
+        runs_callback_while_reading(self.operations, call, callback)
     }
 
     fn effects_only_peek(&self) -> bool {

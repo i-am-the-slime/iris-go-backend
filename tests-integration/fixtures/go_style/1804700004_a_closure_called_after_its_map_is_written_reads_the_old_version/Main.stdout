@@ -1,0 +1,8 @@
+-- a closure made before a write, called after it
+(Just 4) (Just 9) (Just 99) Nothing
+-- closures kept in an array, called after the map was written
+[true,true] 0
+-- a closure kept in each turn's state, called after later turns wrote the map
+[0,11,21,21,31] (Just 3)
+-- a fold's step that closes over a map and writes it on every turn
+[(Tuple 2 3),(Tuple 5 4),(Tuple 7 4)]

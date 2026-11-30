@@ -1,0 +1,13 @@
+-- looked up by the closures of concatMap, filter and sortBy
+[true,false,false,true,true,true,true,false,false,false,false,false,false]
+['b','a']
+['b','d','a','c']
+4 ['a','b','c','d']
+-- looked up by a fold's step that closes over it
+6
+14
+-- a fold's own map, whose step also reads the closed-over one
+[(Tuple 'a' 2),(Tuple 'b' 4),(Tuple 'c' 3),(Tuple 'd' 4)] (Just [true])
+[(Tuple 'a' 1),(Tuple 'b' 2),(Tuple 'c' 3),(Tuple 'd' 8)] 4
+-- a loop that writes its map, and reads it in closures between the writes
+[(Tuple 1 3),(Tuple 2 3),(Tuple 3 0),(Tuple 4 2)]

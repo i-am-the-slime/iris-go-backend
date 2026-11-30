@@ -5,7 +5,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 package internal
 
 import (
-	"fixture/Data/Maybe"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"math/bits"
 )
@@ -24,11 +23,6 @@ var SharedMapLeaf = &Map{}
 type Tally struct {
 	ByKey *Map
 	Total int
-}
-
-type Tuple struct {
-	Second Tally
-	First  int
 }
 
 type Entries struct {
@@ -85,126 +79,6 @@ func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
 	return keys, values
 }
 
-func Node(node0 int, node1 int, node2 int, node3 int, node4 *Map, node5 *Map) *Map {
-	return &Map{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
-}
-
-func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
-		}
-		if r.Node0 > 1 {
-			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
-		}
-		return UnsafeNode(k, v, l, r)
-	}
-	lh := l.Node0
-	lk := l.Node2
-	lv := l.Node3
-	ll := l.Node4
-	lr := l.Node5
-	if r != SharedMapLeaf {
-		rh := r.Node0
-		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
-		}
-		if lh > rh+1 {
-			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
-		}
-	}
-	if r == SharedMapLeaf {
-		if lh > 1 {
-			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
-		}
-	}
-	return UnsafeNode(k, v, l, r)
-}
-
-func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			return Node(1, 1, k, v, l, r)
-		}
-		return Node(1+r.Node0, 1+r.Node1, k, v, l, r)
-	}
-	h1 := l.Node0
-	s1 := l.Node1
-	if r == SharedMapLeaf {
-		return Node(1+h1, 1+s1, k, v, l, r)
-	}
-	h2 := r.Node0
-	result := max(h1, h2)
-	return Node(1+result, 1+s1+r.Node1, k, v, l, r)
-}
-
-func LookupGo(k int, value *Map) maybe.Int {
-	for {
-		if value == SharedMapLeaf {
-			return maybe.NoInt
-		}
-		mk := value.Node2
-		mv := value.Node3
-		ml := value.Node4
-		mr := value.Node5
-		if k < mk {
-			value = ml
-			continue
-		}
-		if k == mk {
-			return maybe.JustInt(mv)
-		}
-		value = mr
-	}
-}
-
-func InsertGo(k int, v int, value *Map) *Map {
-	if value == SharedMapLeaf {
-		return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
-	}
-	mk := value.Node2
-	mv := value.Node3
-	ml := value.Node4
-	mr := value.Node5
-	if k < mk {
-		return UnsafeBalancedNode(mk, mv, InsertGo(k, v, ml), mr)
-	}
-	if k == mk {
-		return Node(value.Node0, value.Node1, k, v, ml, mr)
-	}
-	return UnsafeBalancedNode(mk, mv, ml, InsertGo(k, v, mr))
-}
-
-func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
-	if rl != SharedMapLeaf {
-		var result int
-		if rr == SharedMapLeaf {
-			result = 0
-		} else {
-			result = rr.Node0
-		}
-		if rl.Node0 > result {
-			return UnsafeNode(rl.Node2, rl.Node3, UnsafeNode(k, v, l, rl.Node4), UnsafeNode(rk, rv, rl.Node5, rr))
-		}
-	}
-	return UnsafeNode(rk, rv, UnsafeNode(k, v, l, rl), rr)
-}
-
-func UnsafeBalancedNodeRotateRight(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
-	if lr != SharedMapLeaf {
-		var result int
-		if ll == SharedMapLeaf {
-			result = 0
-		} else {
-			result = ll.Node0
-		}
-		if result <= lr.Node0 {
-			return UnsafeNode(lr.Node2, lr.Node3, UnsafeNode(lk, lv, ll, lr.Node4), UnsafeNode(k, v, lr.Node5, r))
-		}
-	}
-	return UnsafeNode(lk, lv, ll, UnsafeNode(k, v, lr, r))
-}
-
 func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
 	var cells alloc.Cells[Map]
 	return TreeFromKeysChunked(keys, values, low, high, &cells)
@@ -234,22 +108,29 @@ func TreeFromTable(table map[int]int) *Map {
 	return TreeFromKeys(keys, values, 0, len(keys))
 }
 
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
-
-type Int struct {
-	Just int
-	Tag  uint8
+func TableFromTreeInto(node *Map, table2 map[int]int) map[int]int {
+	for {
+		if node == SharedMapLeaf {
+			return table2
+		}
+		key := node.Node2
+		value := node.Node3
+		left := node.Node4
+		right := node.Node5
+		table := TableFromTreeInto(left, table2)
+		table[key] = value
+		node, table2 = right, table
+	}
 }
 
-var NoInt = Int{Tag: TagNothing}
-
-func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+func TableFromTree(tree *Map) map[int]int {
+	var result int
+	if tree == SharedMapLeaf {
+		result = 0
+	} else {
+		result = tree.Node1
+	}
+	return TableFromTreeInto(tree, make(map[int]int, result))
 }
 
 // main.go
@@ -257,7 +138,6 @@ package main
 
 import (
 	"fixture/Data/Map/Internal"
-	"fixture/Data/Maybe"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
@@ -269,41 +149,19 @@ func initializeMain_() int {
 	accumulator := shared.Looped{Tally: shared.Tally{Total: 0, ByKey: make(map[int]int)}, Repeats: 0}
 	for value := 1; value < 201; value++ {
 		key := value % 30
-		scrutinee := countFromHashed([]int{key, key + 1}, 0, 0, accumulator.Tally)
+		scrutinee := countFrom([]int{key, key + 1}, 0, 0, accumulator.Tally)
 		accumulator = shared.Looped{Tally: scrutinee.Second, Repeats: accumulator.Repeats + scrutinee.First}
 	}
-	scrutinee2 := countFromHashed([]int{1, 2, 3}, 0, 0, shared.Tally{Total: 0, ByKey: make(map[int]int)})
-	record := scrutinee2.Second
-	start := internal.Tally{ByKey: internal.TreeFromTable(record.ByKey), Total: record.Total}
-	scrutinee3 := countFrom([]int{1}, 0, 0, start)
+	scrutinee2 := countFrom([]int{1, 2, 3}, 0, 0, shared.Tally{Total: 0, ByKey: make(map[int]int)})
+	start := scrutinee2.Second
+	record := internal.Tally{ByKey: internal.TreeFromTable(start.ByKey), Total: start.Total}
+	scrutinee3 := countFrom([]int{1}, 0, 0, shared.Tally{ByKey: internal.TableFromTree(record.ByKey), Total: record.Total})
 	scrutinee4 := countFrom([]int{1, 2}, 0, 0, start)
 	twice := scrutinee3.First*10 + scrutinee4.First
 	return accumulator.Repeats + len(accumulator.Tally.ByKey) + twice
 }
 
-func countFrom(keys []int, position int, seen int, tally internal.Tally) internal.Tuple {
-	for {
-		if position < len(keys) {
-			field := keys[position]
-			scrutinee := internal.LookupGo(field, tally.ByKey)
-			var before int
-			switch scrutinee.Tag {
-			case maybe.TagNothing:
-				before = 0
-			default: // maybe.TagJust
-				before = scrutinee.Just
-			}
-			updated := tally
-			updated.Total = tally.Total + 1
-			updated.ByKey = internal.InsertGo(field, before+1, tally.ByKey)
-			position, seen, tally = position+1, seen+before, updated
-			continue
-		}
-		return internal.Tuple{First: seen, Second: tally}
-	}
-}
-
-func countFromHashed(keys []int, position int, seen int, tally shared.Tally) shared.FirstSecond {
+func countFrom(keys []int, position int, seen int, tally shared.Tally) shared.FirstSecond {
 	for {
 		if position < len(keys) {
 			field := keys[position]
