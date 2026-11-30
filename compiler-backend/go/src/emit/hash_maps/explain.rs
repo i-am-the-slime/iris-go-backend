@@ -31,7 +31,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use files::FileId;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
 use super::uniqueness::Scope;
@@ -112,6 +112,9 @@ named! {
         Escapes = "escapes",
         /// The map is only filtered or mapped into maps that are trees or need no Go map.
         OnlyCopied = "only-copied",
+        /// The map, which nothing writes, and the maps it is handed to, filtered or mapped into
+        /// would be sorted into trees in several places, more than their lookups repay.
+        SortedAgain = "sorted-again",
         /// The map is made, but no operation that a Go map does reads or writes it before it goes
         /// where only a tree may go.
         NoGoMapUse = "no-go-map-use",
@@ -681,6 +684,22 @@ impl<'p> Webs<'p> {
                 }))
             }
         }
+    }
+
+    /// Why a family of Go maps that nothing writes is trees, being sorted into trees at `sorts`
+    /// ([`Webs::sorted_again`]): the first conversion in the source, and the next one.
+    pub(super) fn sorted_again_why(&self, sorts: &FxHashSet<*const Expression>) -> Why {
+        self.explaining?;
+        let mut sorts: Vec<*const Expression> = sorts.iter().copied().collect();
+        sorts.sort_by_key(|&at| position_key(at));
+        let at = self.site_of_expression(sorts[0], "sorted into a tree here");
+        let via = self.site_of_expression(sorts[1], "and sorted again here");
+        Some(Rc::new(Explained {
+            reason: Reason::SortedAgain,
+            how: How::Direct,
+            at,
+            via: Some(via),
+        }))
     }
 
     /// The root of a node's web, leaving the way to it as it is.

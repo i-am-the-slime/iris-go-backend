@@ -751,6 +751,10 @@ struct Webs<'p> {
     frozen: FxHashSet<Node>,
     /// The nodes of the maps that folds' steps close over ([`Webs::captured`]), each with why.
     captured: Vec<(Node, Why)>,
+    /// The lookups and membership tests of a map, each with the node of the map, the call and
+    /// how many lookups a sort of the map costs as much as: what a Go map hashes where a tree
+    /// compares down a path ([`Webs::sorted_again`]).
+    lookups: Vec<(Node, *const Expression, usize)>,
     /// The nodes that a map operation reads the order of, each with the map's expression there.
     ordering: Vec<(Node, *const Expression)>,
     /// The nodes that an operation reads the order of other than by walking the map's values.
@@ -949,6 +953,7 @@ impl<'p> Webs<'p> {
             repetition: None,
             frozen: FxHashSet::default(),
             captured: vec![],
+            lookups: vec![],
             ordering: vec![],
             searched: vec![],
             walks_kept_in_order: true,
@@ -1724,6 +1729,11 @@ impl<'p> Webs<'p> {
         arguments: &'p [Expression],
     ) -> Node {
         let node = self.operation_node(call, operation, arguments);
+        if matches!(operation, MapOperation::Lookup | MapOperation::Member) {
+            let map = operation.map_position().map(|position| arguments[position].monotype);
+            let sort = map.map_or(SORT_AS_LOOKUPS, |map| self.sort_as_lookups(map));
+            self.lookups.push((node, std::ptr::from_ref(call), sort));
+        }
         if let ExpressionKind::Function(id) = function.kind {
             self.calls.push((id, node));
             let map = operation.map_position().map(|position| &arguments[position]);
@@ -2575,6 +2585,9 @@ impl<'p> Webs<'p> {
                 let mut refused = self.converted_captures(&settled);
                 refused.extend(self.refused_conversions(&settled, &repetition));
                 if refused.is_empty() {
+                    refused = self.sorted_again(&settled, &repetition);
+                }
+                if refused.is_empty() {
                     return self.decided(settled);
                 }
                 for (node, why) in refused {
@@ -2650,6 +2663,87 @@ impl<'p> Webs<'p> {
         }
         into_trees.retain(|root| !needed.contains(root));
         into_trees.into_iter().collect()
+    }
+
+    /// The roots of the Go maps that nothing writes and that are sorted into trees more often
+    /// than their lookups repay, each with why: those trees from the start.
+    ///
+    /// A family is the Go maps that nothing writes ([`Webs::frozen_webs`]) and that one hands to
+    /// another: a map, the parameters and locals it reaches, and its filters and maps of values,
+    /// which are as frozen. Each walk in order, fold or `keys` of one of them converts it to a
+    /// tree, sorting all its keys again, where the tree's own filters and maps keep the order
+    /// they were given: as trees, the family is sorted once, where it is made of the Go map
+    /// that built it. What a Go map gains is its lookups, by a hash rather than down a path of
+    /// comparisons; one in code that runs once gains nothing that counts, one in code that runs
+    /// repeatedly, as a callback over the map does, about half of what a conversion of `String`
+    /// keys costs. So a family stays Go maps while its conversions after the first cost no more
+    /// than its repeated lookups gain ([`Webs::sort_as_lookups`]).
+    fn sorted_again(&mut self, settled: &Settled, repetition: &Repetition) -> Vec<(Node, Why)> {
+        let mut families: Vec<Node> = (0..self.parents.len()).collect();
+        let frozen = |webs: &mut Self, node: Node| {
+            let root = webs.root(node);
+            let go_map = !settled.tree[root] && !settled.ordered[root];
+            (go_map && webs.frozen.contains(&root)).then_some(root)
+        };
+        for index in 0..self.soft.len() {
+            let pairs: Vec<(Node, Node)> = {
+                let edge = &self.soft[index];
+                edge.from.iter().copied().zip(edge.to.iter().copied()).collect()
+            };
+            for (from, to) in pairs {
+                if let (Some(from), Some(to)) = (frozen(self, from), frozen(self, to)) {
+                    let (from, to) = (root_of(&mut families, from), root_of(&mut families, to));
+                    families[to] = from;
+                }
+            }
+        }
+        let mut sorts: FxHashMap<Node, FxHashSet<*const Expression>> = FxHashMap::default();
+        for converted in &settled.converted_slots {
+            if converted.into_native {
+                continue;
+            }
+            let Some(web) = frozen(self, converted.from) else { continue };
+            sorts.entry(root_of(&mut families, web)).or_default().insert(converted.at);
+        }
+        sorts.retain(|_, sorts| sorts.len() > 1);
+        if sorts.is_empty() {
+            return vec![];
+        }
+        // The lookups in code that runs repeatedly, and how many of them a sort costs as much as.
+        let mut gains: FxHashMap<Node, (usize, usize)> = FxHashMap::default();
+        for (node, at, sort) in self.lookups.clone() {
+            let Some(web) = frozen(self, node) else { continue };
+            if repetition.scope(at).is_some_and(|scope| repetition.repeats(scope)) {
+                let gain = gains.entry(root_of(&mut families, web)).or_insert((0, sort));
+                *gain = (gain.0 + 1, gain.1.max(sort));
+            }
+        }
+        let mut sorted_again = vec![];
+        for (family, sorts) in sorts {
+            let (lookups, sort) = gains.get(&family).copied().unwrap_or((0, 1));
+            if (sorts.len() - 1) * sort <= lookups {
+                continue;
+            }
+            let why = self.sorted_again_why(&sorts);
+            for node in 0..self.parents.len() {
+                let Some(web) = frozen(self, node) else { continue };
+                if web == node && root_of(&mut families, web) == family {
+                    sorted_again.push((web, why.clone()));
+                }
+            }
+        }
+        sorted_again
+    }
+
+    /// How many lookups in code that runs repeatedly a sort of a map of type `map` costs as much
+    /// as ([`SORT_AS_LOOKUPS`]): one where its keys compare in an instruction.
+    fn sort_as_lookups(&self, map: MonotypeId) -> usize {
+        let Some(shape) = self.shapes.get(&map) else { return SORT_AS_LOOKUPS };
+        let word = matches!(
+            self.monotypes.get(shape.key),
+            Monotype::Int | Monotype::Char | Monotype::Number | Monotype::Int64 | Monotype::UInt64
+        );
+        if word { 1 } else { SORT_AS_LOOKUPS }
     }
 
     /// The nodes of the conversions in code that runs repeatedly, which are refused, each with
@@ -3017,6 +3111,14 @@ impl Webs<'_> {
         idle
     }
 }
+
+/// How many lookups in code that runs repeatedly a conversion of a Go map to a tree costs as
+/// much as ([`Webs::sorted_again`]), where the keys are not machine words. Sorting the keys takes
+/// some comparisons for each, as many as a lookup in the tree does, and building the tree
+/// allocates a node for each; a hash lookup spares only the comparisons, and hashes the key
+/// instead. Measured at 100,000 `String` keys, a conversion took about as long as two loops of
+/// lookups gained; at `Int` keys, which compare in an instruction, about one.
+const SORT_AS_LOOKUPS: usize = 2;
 
 /// Whether the web at `root`, which is never written ([`Webs::frozen_webs`]), is converted to a
 /// tree in one place at most, in code that does not run repeatedly: its locals may read and hand
