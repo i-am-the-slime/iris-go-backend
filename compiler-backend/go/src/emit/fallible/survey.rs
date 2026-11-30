@@ -256,7 +256,7 @@ impl<'s> Survey<'s> {
         let is_call = self.source_shape(value).as_ref() == Some(&shape)
             && matches!(value.unattributed(), GoExpression::Call { .. });
         let construction = match self.source_shape(value).as_ref() == Some(&shape) {
-            true => self.shapes[&shape].construction(value),
+            true => self.shapes.get(&shape).and_then(|shape| shape.construction(value)),
             false => None,
         };
         let is_construction = construction.is_some();
@@ -293,10 +293,10 @@ impl<'s> Survey<'s> {
         match statement {
             GoStatement::Define { names, values }
                 if let ([local], [value]) = (names.as_slice(), values.as_slice())
-                    && self.callable.contains_key(local)
+                    && let Some(shape) = self.callable.get(local)
                     && matches!(value.unattributed(), GoExpression::Function { .. }) =>
             {
-                let shape = self.callable[&names[0]].clone();
+                let shape = shape.clone();
                 self.converted_literal(&mut values[0], &shape);
             }
             GoStatement::Define { names, values } if names.len() == 1 && values.len() == 1 => {
@@ -342,12 +342,12 @@ impl<'s> Survey<'s> {
                         self.expression(value);
                         continue;
                     };
-                    let shape = self.candidates[&local].shape.clone();
-                    let constructs = self.shapes[&shape].construction(value).is_some();
-                    let found = self.candidates.get_mut(&local);
-                    let candidate = found.expect("invariant violated: a candidate");
-                    candidate.reassigned = true;
-                    candidate.escapes |= !constructs;
+                    let shape = self.candidate_shape(&local);
+                    let constructs = shape.is_some_and(|shape| shape.construction(value).is_some());
+                    if let Some(candidate) = self.candidates.get_mut(&local) {
+                        candidate.reassigned = true;
+                        candidate.escapes |= !constructs;
+                    }
                     self.source(&local, value);
                     stored.push(local);
                 }
@@ -364,9 +364,9 @@ impl<'s> Survey<'s> {
                 }
             }
             GoStatement::Switch { value: Some(scrutinee), cases, default }
-                if let Some(local) = self.tagged(scrutinee) =>
+                if let Some(local) = self.tagged(scrutinee)
+                    && let Some(shape) = self.candidate_shape(&local) =>
             {
-                let shape = &self.shapes[&self.candidates[&local].shape];
                 let sides = cases.iter().map(|case| {
                     let sides = case.values.iter().map(|value| shape.is_left_tag(value));
                     let sides: Vec<Option<bool>> = sides.collect();
@@ -474,6 +474,12 @@ impl<'s> Survey<'s> {
     }
 
     /// The candidate whose tag the value reads.
+    /// The shape of the candidate's type, which the survey knows for every candidate it makes.
+    fn candidate_shape(&self, local: &str) -> Option<&'s EitherShape> {
+        let shapes: &'s FxHashMap<String, EitherShape> = self.shapes;
+        shapes.get(&self.candidates.get(local)?.shape)
+    }
+
     fn tagged(&self, value: &GoExpression) -> Option<String> {
         let GoExpression::Field { value, name } = value.unattributed() else { return None };
         let GoExpression::Identifier(local) = value.unattributed() else { return None };
@@ -492,7 +498,7 @@ impl<'s> Survey<'s> {
             Some(local) => (local, right),
             None => (self.tagged(right)?, left),
         };
-        let is_left = self.shapes[&self.candidates[&local].shape].is_left_tag(tag)?;
+        let is_left = self.candidate_shape(&local)?.is_left_tag(tag)?;
         Some((local, (*operator == GoBinaryOperator::Equal) == is_left))
     }
 
@@ -505,10 +511,9 @@ impl<'s> Survey<'s> {
             }
             GoExpression::Field { value: inner, name }
                 if let GoExpression::Identifier(local) = inner.unattributed()
-                    && self.candidates.contains_key(local) =>
+                    && let Some(shape) = self.candidate_shape(local) =>
             {
                 let local = local.clone();
-                let shape = &self.shapes[&self.candidates[&local].shape];
                 let known = self.known_side(&local);
                 let shared = shape.shares_field() && *name == shape.left_field;
                 let left_read = *name == shape.left_field;

@@ -260,15 +260,10 @@ impl Walk for SplitCalls<'_> {
             {
                 let head = head.clone();
                 for (index, argument) in arguments.iter_mut().enumerate() {
-                    if let Some(shape) = self.chosen[&head].get(&index)
-                        && !passable(argument, &self.shapes[shape])
-                        && let Some(slots) = self.chosen.get_mut(&head)
-                    {
-                        slots.remove(&index);
-                    }
+                    self.drop_unpassable(&head, index, argument);
                     self.expression(argument);
                 }
-                if self.chosen[&head].is_empty() {
+                if self.chosen.get(&head).is_some_and(FxHashMap::is_empty) {
                     self.chosen.remove(&head);
                 }
             }
@@ -276,6 +271,18 @@ impl Walk for SplitCalls<'_> {
                 self.chosen.remove(name.as_str());
             }
             value => go_traversal::expression(self, value),
+        }
+    }
+}
+
+impl SplitCalls<'_> {
+    /// Drops the split parameter at the index unless the argument can be passed to it. An argument
+    /// that calls the same function again may already have dropped them all.
+    fn drop_unpassable(&mut self, head: &str, index: usize, argument: &GoExpression) {
+        let Some(slots) = self.chosen.get_mut(head) else { return };
+        let Some(shape) = slots.get(&index) else { return };
+        if !self.shapes.get(shape).is_some_and(|shape| passable(argument, shape)) {
+            slots.remove(&index);
         }
     }
 }
@@ -325,6 +332,11 @@ impl Check<'_> {
 
     /// The function and parameter position, for a parameter of the declaration that returns
     /// two results.
+    /// The shape of the function's parameter at the position, while it is still one to split.
+    fn own_slot(&self, function: &str, position: usize) -> Option<&String> {
+        self.conventions.parameters.get(function)?.get(&position)
+    }
+
     fn own_parameter(&self, name: &str) -> Option<(String, usize)> {
         let (function, parameters) = self.owner.as_ref()?;
         let index = parameters.iter().position(|parameter| parameter == name)?;
@@ -425,7 +437,7 @@ impl Walk for Check<'_> {
                         }
                         GoExpression::Identifier(name)
                             if let Some((function, position)) = self.own_parameter(name)
-                                && self.conventions.parameters[&function][&position] == *shape => {}
+                                && self.own_slot(&function, position) == Some(shape) => {}
                         _ => {
                             let head = head.clone().expect("invariant violated: a named callee");
                             if let Some(slots) = self.conventions.parameters.get_mut(&head) {
