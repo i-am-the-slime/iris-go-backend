@@ -498,6 +498,11 @@ where
         if let Foreign::HashMap(operation) = foreign {
             return self.hash_map_operation(*operation, arguments, monotype, out);
         }
+        if let Foreign::ArrayWithRoom = foreign {
+            let room = self.value(&arguments[0], out)?;
+            let slice = GoExpression::Type(self.go_type(monotype)?);
+            return Ok(builtin_call(GoBuiltin::Make, vec![slice, GoExpression::Integer(0), room]));
+        }
         if let Foreign::Range = foreign {
             let range = self.go_function(GoFunction { package: GoPackage::Array, name: "Range" });
             let values = self.values(arguments, out)?;

@@ -106,12 +106,20 @@ use crate::monomorphic::traversal::{
 };
 use crate::monomorphic::{
     Alternative, Binding, Expression, ExpressionKind, Function, FunctionId, FunctionSpelling,
-    Guard, Guarded, Literal, Local, LocalId, PatternKind, Program,
+    Guard, Guarded, Literal, Local, LocalId, Pattern, PatternKind, Program,
 };
-use crate::monotype::{Monotype, MonotypeId, Monotypes};
+use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes};
 use crate::primitives::{KnownLocal, known_local};
 
 const LIST_MODULE: &str = "Data.List.Types";
+
+const MAP_MODULE: &str = "Data.Map.Internal";
+
+const TREE_NODE: &str = "Node";
+
+const TREE_NODE_FIELDS: usize = 6;
+
+const TREE_SIZE_FIELD: usize = 1;
 
 /// The most expression nodes a function may have to be inlined to be seen through.
 const LARGEST_INLINED: usize = 40;
@@ -130,15 +138,22 @@ pub(super) fn stream_lists<Q>(
 {
     let list_module = modules.indices().find(|&module| modules.name(module) == LIST_MODULE);
     let Some(list_file) = list_module.map(|module| modules.file(module)) else { return };
-    let lists = list_types(program, monotypes, list_file, context);
+    let lists = named_types(program, monotypes, list_file, "List", context);
     if lists.is_empty() {
         return;
     }
+    let map_module = modules.indices().find(|&module| modules.name(module) == MAP_MODULE);
+    let trees = match map_module {
+        Some(module) => named_types(program, monotypes, modules.file(module), "Map", context),
+        None => FxHashSet::default(),
+    };
     let next_local = crate::emit::reuse::first_unused_local(program);
     let mut streams = Streams {
         functions: std::mem::take(&mut program.functions),
         monotypes,
         lists,
+        trees,
+        appending: false,
         next_local,
         shapes: FxHashMap::default(),
         accumulators: FxHashMap::default(),
@@ -156,11 +171,11 @@ pub(super) fn stream_lists<Q>(
     program.functions = streams.functions;
 }
 
-/// Every `Data.List.Types.List` type the program mentions.
-fn list_types<Q>(
+fn named_types<Q>(
     program: &Program,
     monotypes: &Monotypes,
-    list_file: files::FileId,
+    file: files::FileId,
+    type_name: &str,
     context: &mut Context<'_, Q>,
 ) -> FxHashSet<MonotypeId>
 where
@@ -173,8 +188,8 @@ where
             return;
         }
         if let Monotype::Data(data) = monotypes.get(monotype)
-            && data.file_id == list_file
-            && context.type_name(data.file_id, data.item).is_ok_and(|name| name == "List")
+            && data.file_id == file
+            && context.type_name(data.file_id, data.item).is_ok_and(|name| name == type_name)
         {
             lists.insert(monotype);
         }
@@ -261,6 +276,8 @@ struct Streams<'s> {
     functions: Vec<Function>,
     monotypes: &'s mut Monotypes,
     lists: FxHashSet<MonotypeId>,
+    trees: FxHashSet<MonotypeId>,
+    appending: bool,
     next_local: u32,
     shapes: FxHashMap<FunctionId, Shape>,
     accumulators: FxHashMap<FunctionId, Accumulator>,
@@ -740,7 +757,10 @@ impl Streams<'_> {
                 );
                 let step = Step { state, element, next };
                 let empty = Expression::new(ExpressionKind::Array(vec![]), monotype);
-                self.fold_array_of_list(expression, empty, &step, &mut hoisted)?
+                let appending = std::mem::replace(&mut self.appending, true);
+                let folded = self.fold_array_of_list(expression, empty, &step, &mut hoisted);
+                self.appending = appending;
+                folded?
             }
             _ => return None,
         };
@@ -922,7 +942,10 @@ impl Streams<'_> {
         let step = Step { state, element, next };
         let empty = Expression::new(ExpressionKind::Array(vec![]), array);
         let mut hoisted = vec![];
-        let folded = self.fold(list, Direction::Left, empty, &step, &mut hoisted)?;
+        let appending = std::mem::replace(&mut self.appending, true);
+        let folded = self.fold(list, Direction::Left, empty, &step, &mut hoisted);
+        self.appending = appending;
+        let folded = folded?;
         Some(let_bindings(hoisted, folded))
     }
 
@@ -1204,6 +1227,12 @@ impl Streams<'_> {
                 // The tail is folded first in either direction only once the builder's own
                 // elements are known to be folded, so that nothing is derived in vain.
                 let (derived, extras) = self.derive(id, tail, direction, step)?;
+                let mut arguments = arguments.to_vec();
+                let mut room = vec![];
+                let seed = match direction {
+                    Direction::Left => self.with_room(id, tail, &mut arguments, seed, &mut room),
+                    Direction::Right => seed,
+                };
                 let mut passed: Vec<Expression> = arguments
                     .iter()
                     .enumerate()
@@ -1216,7 +1245,9 @@ impl Streams<'_> {
                         passed.push(seed);
                         passed.extend(extras);
                         let inner = call(derived, derived_type, passed, step.state.monotype);
-                        self.fold(&arguments[tail], direction, inner, step, hoisted)
+                        let folded =
+                            self.fold(&arguments[tail], direction, inner, step, hoisted)?;
+                        Some(let_bindings(room, folded))
                     }
                     Direction::Right => {
                         let rest = self.fold(&arguments[tail], direction, seed, step, hoisted)?;
@@ -1262,6 +1293,133 @@ impl Streams<'_> {
             }
             _ => self.accumulated(id, arguments, direction, seed, step),
         }
+    }
+
+    fn with_room(
+        &mut self,
+        id: FunctionId,
+        tail: usize,
+        arguments: &mut [Expression],
+        seed: Expression,
+        room: &mut Vec<Binding>,
+    ) -> Expression {
+        let empty = matches!(&seed.kind, ExpressionKind::Array(elements) if elements.is_empty());
+        if !self.appending || !empty {
+            return seed;
+        }
+        let Some((position, node)) = self.tree_walk(id, tail) else { return seed };
+        let tree = match arguments[position].kind {
+            ExpressionKind::Local(_) => arguments[position].clone(),
+            _ => {
+                let local = self.fresh("tree", arguments[position].monotype);
+                let value = std::mem::replace(&mut arguments[position], local.expression());
+                room.push(Binding { local: local.clone(), value });
+                local.expression()
+            }
+        };
+        let size = self.tree_size(tree, &node);
+        let foreign = &Foreign::ArrayWithRoom;
+        Expression::new(ExpressionKind::Foreign { foreign, arguments: vec![size] }, seed.monotype)
+    }
+
+    fn tree_walk(&self, id: FunctionId, tail: usize) -> Option<(usize, Pattern)> {
+        let function = &self.functions[id.0 as usize];
+        let ExpressionKind::Case { scrutinees, alternatives } = &function.body.kind else {
+            return None;
+        };
+        let [scrutinee] = scrutinees.as_slice() else { return None };
+        let ExpressionKind::Local(walked) = scrutinee.kind else { return None };
+        let position = function.parameters.iter().position(|parameter| parameter.id == walked)?;
+        if position == tail || !self.trees.contains(&scrutinee.monotype) {
+            return None;
+        }
+        let mut node = None;
+        for alternative in alternatives {
+            let ([pattern], Guarded::Unconditional(body)) =
+                (alternative.patterns.as_slice(), &alternative.body)
+            else {
+                return None;
+            };
+            let subtrees: Vec<LocalId> = match &pattern.kind {
+                PatternKind::Constructor { data, constructor, arguments }
+                    if self.is_tree_node(data, *constructor, arguments) =>
+                {
+                    node = Some(pattern.clone());
+                    arguments
+                        .iter()
+                        .filter_map(|argument| match &argument.kind {
+                            PatternKind::Variable(local)
+                                if local.monotype == scrutinee.monotype =>
+                            {
+                                Some(local.id)
+                            }
+                            _ => None,
+                        })
+                        .collect()
+                }
+                PatternKind::Constructor { arguments, .. } if arguments.is_empty() => vec![],
+                PatternKind::Wildcard => vec![],
+                _ => return None,
+            };
+            if self.conses(body) > 1 || !walks_each_once(body, id, position, &subtrees) {
+                return None;
+            }
+        }
+        node.map(|node| (position, node))
+    }
+
+    fn is_tree_node(&self, data: &DataType, constructor: usize, fields: &[Pattern]) -> bool {
+        let named = self.monotypes.constructor_name(data, constructor);
+        let int = |field: &Pattern| matches!(self.monotypes.get(field.monotype), Monotype::Int);
+        fields.len() == TREE_NODE_FIELDS
+            && named.is_some_and(|name| name == TREE_NODE)
+            && int(&fields[TREE_SIZE_FIELD])
+    }
+
+    fn conses(&self, expression: &Expression) -> usize {
+        let mut count = 0;
+        visit(expression, &mut |node| {
+            let consed = matches!(node.kind, ExpressionKind::Construct { constructor: 1, .. });
+            count += usize::from(consed && self.is_list(node.monotype));
+        });
+        count
+    }
+
+    fn tree_size(&mut self, tree: Expression, node: &Pattern) -> Expression {
+        let PatternKind::Constructor { data, constructor, arguments } = &node.kind else {
+            unreachable!("invariant violated: a tree's node is a constructor pattern")
+        };
+        let size_type = arguments[TREE_SIZE_FIELD].monotype;
+        let size = self.fresh("size", size_type);
+        let fields = arguments.iter().enumerate().map(|(index, argument)| {
+            let kind = match index == TREE_SIZE_FIELD {
+                true => PatternKind::Variable(size.clone()),
+                false => PatternKind::Wildcard,
+            };
+            Pattern { kind, monotype: argument.monotype }
+        });
+        let kind = PatternKind::Constructor {
+            data: data.clone(),
+            constructor: *constructor,
+            arguments: fields.collect(),
+        };
+        let sized = Pattern { kind, monotype: node.monotype };
+        let leaf = Pattern { kind: PatternKind::Wildcard, monotype: node.monotype };
+        let zero = Expression::new(ExpressionKind::Literal(Literal::Int(0)), size_type);
+        let alternatives = vec![
+            Alternative {
+                patterns: vec![sized],
+                body: Guarded::Unconditional(size.expression()),
+                position: None,
+            },
+            Alternative {
+                patterns: vec![leaf],
+                body: Guarded::Unconditional(zero),
+                position: None,
+            },
+        ];
+        let kind = ExpressionKind::Case { scrutinees: vec![tree], alternatives };
+        Expression::new(kind, size_type)
     }
 
     /// A transformer's step run inside `step`, over the list the transformer walks.
@@ -2256,4 +2414,34 @@ fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, &Expressi
         matches!(reference.kind, ExpressionKind::Local(id) if id == first.id || id == second.id)
     });
     reads_only_the_pair.then_some((first, second, comparison))
+}
+
+fn walks_each_once(
+    body: &Expression,
+    walker: FunctionId,
+    position: usize,
+    subtrees: &[LocalId],
+) -> bool {
+    let mut walked = vec![];
+    let mut calls = 0;
+    let mut mentions = 0;
+    let mut stray = false;
+    visit(body, &mut |node| match &node.kind {
+        ExpressionKind::Function(id) if *id == walker => mentions += 1,
+        ExpressionKind::Apply { function, arguments } if matches!(function.kind, ExpressionKind::Function(id) if id == walker) =>
+        {
+            calls += 1;
+            match arguments.get(position).map(|argument| &argument.kind) {
+                Some(ExpressionKind::Local(local)) if subtrees.contains(local) => {
+                    walked.push(*local)
+                }
+                _ => stray = true,
+            }
+        }
+        _ => {}
+    });
+    let visits = walked.len();
+    walked.sort();
+    walked.dedup();
+    !stray && calls == mentions && walked.len() == visits
 }

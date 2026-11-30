@@ -766,6 +766,7 @@ impl<'p, 'u> Engine<'p, 'u> {
         let builds_an_array = matches!(
             foreign,
             Foreign::Snoc
+                | Foreign::ArrayWithRoom
                 | Foreign::ArrayUpdated
                 | Foreign::ArrayInserted
                 | Foreign::ArrayDeleted
