@@ -244,8 +244,6 @@ passes! {
     SimplifyBranches = "simplify-branches", Optional, Persistent;
     /// Joins neighbouring `if`s that test the same thing into one.
     JoinRepeatedTests = "join-repeated-tests", Optional, Persistent;
-    /// Reads a found call's answers instead of the `Maybe` packed from them.
-    ReadFoundAnswers = "read-found-answers", Optional, Persistent;
     /// Compares `Maybe Char`s whole instead of by tag and value.
     CompareCharsWhole = "compare-chars-whole", Optional, Persistent;
     /// Moves a test into each branch it is followed by.

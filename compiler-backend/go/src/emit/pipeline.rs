@@ -363,7 +363,6 @@ where
         run(PassId::SimplifyBranches, &|d| branches::simplify_branches(d));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::JoinRepeatedTests, &|d| merging::join_repeated_tests(d));
-        run(PassId::ReadFoundAnswers, &|d| unpacked::read_found_answers(d));
         run(PassId::AssignConditions, &|d| {
             conditions::assign_conditions(d, conditions::Arms::Valued)
         });

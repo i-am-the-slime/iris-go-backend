@@ -33,6 +33,7 @@ func ArrayString(array []string) string {
 package main
 
 import (
+	"fixture/Data/Maybe"
 	"fixture/Data/Show"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
@@ -52,10 +53,16 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	value, found := prim.CodeUnitCharAt(0, "abc")
+	var codeUnitCharAt maybe.Char
+	if found {
+		codeUnitCharAt = maybe.Char(value)
+	} else {
+		codeUnitCharAt = maybe.NoChar
+	}
 	var result string
-	if found && value == 'a' {
+	if codeUnitCharAt == 'a' {
 		result = "starts with a"
-	} else if found {
+	} else if codeUnitCharAt != maybe.NoChar {
 		result = "starts otherwise"
 	} else {
 		result = "empty"
