@@ -605,6 +605,7 @@ impl<'f> Counter<'f> {
             unreachable!("invariant violated: a field case is not a case")
         };
         let mut paths = Paths::empty();
+        let mut matched = vec![];
         for (position, scrutinee) in scrutinees.iter().enumerate() {
             let depth = self.depth(scrutinee);
             let scrutinised = match &scrutinee.kind {
@@ -622,7 +623,10 @@ impl<'f> Counter<'f> {
                 _ if depth.is_some() && self.only_reads_case(shapes, field, expression) => {
                     Paths::event(Event::Peek)
                 }
-                _ if depth.is_some() => Paths::event(Event::Consume),
+                _ if depth.is_some() => {
+                    matched.push(position);
+                    Paths::empty()
+                }
                 _ => self.count(shapes, scrutinee),
             };
             paths = paths.then(scrutinised);
@@ -630,20 +634,42 @@ impl<'f> Counter<'f> {
         let mut guards = Paths::empty();
         let mut bodies = Paths::nothing();
         for alternative in alternatives {
+            let matching = self.matching(shapes, &matched, &alternative.patterns);
             match &alternative.body {
-                Guarded::Unconditional(body) => bodies = bodies.or(self.count(shapes, body)),
+                Guarded::Unconditional(body) => {
+                    bodies = bodies.or(matching.then(self.count(shapes, body)));
+                }
                 Guarded::Guards(branches) => {
                     for branch in branches {
                         for guard in &branch.guards {
                             guards = guards.then(self.count(shapes, guard.value()));
                         }
-                        bodies = bodies.or(self.count(shapes, &branch.body));
+                        let body = self.count(shapes, &branch.body);
+                        bodies = bodies.or(matching.then(body));
                     }
                 }
             }
         }
         let bodies = if alternatives.is_empty() { Paths::empty() } else { bodies };
         paths.then(guards).then(bodies)
+    }
+
+    /// What an alternative does to the record or sum that holds the followed field, matched at
+    /// the positions `matched`: it consumes it where its patterns bind a local that may hold the
+    /// field's cells, and only peeks at it otherwise, as `_ -> state` keeps nothing of it.
+    fn matching(&self, shapes: &mut impl Shapes, matched: &[usize], patterns: &[Pattern]) -> Paths {
+        if matched.is_empty() {
+            return Paths::empty();
+        }
+        let binds = matched.iter().any(|&position| {
+            let mut bound = vec![];
+            pattern_locals(&patterns[position], &mut bound);
+            bound.iter().any(|local| shapes.holds_cells(local.monotype))
+        });
+        match binds {
+            true => Paths::event(Event::Consume),
+            false => Paths::event(Event::Peek),
+        }
     }
 
     fn only_reads_case(
@@ -724,7 +750,7 @@ fn only_read(
     expression: &Expression,
 ) -> bool {
     match followed_depth(target, field, expression) {
-        Some(Ok(_)) => return false,
+        Some(Ok(_)) => return !shapes.holds_cells(expression.monotype),
         Some(Err(())) => return true,
         None => {}
     }
@@ -736,7 +762,10 @@ fn only_read(
                 return false;
             }
             arguments.iter().all(|argument| match followed_depth(target, field, argument) {
-                Some(Ok(_)) => shapes.only_reads(expression, argument),
+                Some(Ok(_)) => {
+                    !shapes.holds_cells(argument.monotype)
+                        || shapes.only_reads(expression, argument)
+                }
                 Some(Err(())) => true,
                 None => only_read(shapes, target, field, argument),
             })

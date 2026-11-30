@@ -1,0 +1,12 @@
+-- a ledger audited halfway keeps that version while the second half runs on a copy
+active 200 (Just 92) 81
+frozen 200 audit
+-- machines kept as the values of a map, changed by alter and read by lookups
+running 1 4 (Just 2)
+running 1 4 Nothing
+none
+-- a machine run on from a version that is read again afterwards
+running 2 2
+running 2 5
+running 2 4
+running 2 2

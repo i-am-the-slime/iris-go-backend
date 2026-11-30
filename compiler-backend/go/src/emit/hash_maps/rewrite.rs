@@ -12,7 +12,7 @@ use smol_str::SmolStr;
 
 use super::{
     Conversion, Decided, Knot, Layouts, MapShape, PRODUCT_LABELS, Representation, fields_of,
-    is_fold_left, sum_label,
+    is_fold_left, is_sum_knot, sum_label,
 };
 use crate::foreign::{Foreign, Iteration, Operator};
 use crate::maps::{HashMapOperation, MapOperation};
@@ -371,9 +371,97 @@ impl<'r> Rewrite<'r> {
             let monotype = value.monotype;
             return hash_map(HashMapOperation::Copy, vec![value], monotype);
         }
+        if self.holds_sums(tree) {
+            return match self.monotypes.get(tree).clone() {
+                Monotype::Data(data) if self.retype(tree, representations) == tree => {
+                    self.copied_constructors(value, tree, &data, representations)
+                }
+                _ => self.copied_fields(value, tree, representations),
+            };
+        }
         let trees = vec![Representation::Tree; representations.len()];
         let converted = self.convert(value, tree, representations, &trees);
         self.convert(converted, tree, &trees, representations)
+    }
+
+    /// Whether values of the type hold sums' maps ([`Rewrite::retype_sum`]), which no conversion
+    /// through the tree can copy: their type is the same in every representation.
+    fn holds_sums(&mut self, tree: MonotypeId) -> bool {
+        let layout = self.layouts.layout(self.monotypes, self.shapes, tree);
+        let unfoldings = &self.layouts.unfoldings;
+        layout.knots.iter().flatten().any(|&knot| is_sum_knot(knot, unfoldings))
+    }
+
+    /// A copy of a record, or of a product that is one, rebuilt of copies of its fields.
+    fn copied_fields(
+        &mut self,
+        value: Expression,
+        tree: MonotypeId,
+        representations: &[Representation],
+    ) -> Expression {
+        let target = self.retype(tree, representations);
+        let layout = self.layouts.layout(self.monotypes, self.shapes, tree);
+        let Some(fields) = fields_of(self.monotypes, tree) else {
+            unreachable!("invariant violated: a copied value that is neither a sum nor a record")
+        };
+        let mut bindings = vec![];
+        let record = self.named("record", value, &mut bindings);
+        let mut built = vec![];
+        for field in fields.iter() {
+            let range = layout
+                .field(&field.label)
+                .map_or(0..0, |slots| slots.start..slots.start + slots.width);
+            let representations = &representations[range];
+            let monotype = self.retype(field.monotype, representations);
+            let label = field.label.clone();
+            let access = ExpressionKind::Access { record: Box::new(record.clone()), label };
+            let read = Expression::new(access, monotype);
+            built.push((field.label.clone(), self.copied(read, field.monotype, representations)));
+        }
+        let_in(bindings, Expression::new(ExpressionKind::Record(built), target))
+    }
+
+    /// A copy of a sum, or of a product that holds sums, rebuilt by its constructor of copies of
+    /// its fields.
+    fn copied_constructors(
+        &mut self,
+        value: Expression,
+        tree: MonotypeId,
+        data: &DataType,
+        representations: &[Representation],
+    ) -> Expression {
+        let layout = self.layouts.layout(self.monotypes, self.shapes, tree);
+        let Some(now) = self.monotypes.known_constructors(data) else {
+            unreachable!("invariant violated: a copied data type whose constructors are unknown")
+        };
+        let before = self.retyped_sums.get(data).cloned().unwrap_or_else(|| now.clone());
+        let product = now.len() == 1;
+        let mut alternatives = vec![];
+        for (index, (before, now)) in before.iter().zip(now.iter()).enumerate() {
+            let locals = now.fields.iter().map(|&field| self.fresh("field", field));
+            let locals: Vec<Local> = locals.collect();
+            let mut arguments = vec![];
+            for (position, (local, &field)) in locals.iter().zip(&before.fields).enumerate() {
+                let label = match product {
+                    true => SmolStr::new_static(PRODUCT_LABELS[position]),
+                    false => sum_label(index, position),
+                };
+                let copied = match layout.field(&label) {
+                    Some(slots) => {
+                        let range = slots.start..slots.start + slots.width;
+                        self.copied(local.expression(), field, &representations[range])
+                    }
+                    None => local.expression(),
+                };
+                arguments.push(copied);
+            }
+            let pattern = constructor(data, index, locals.iter().map(variable).collect(), tree);
+            let kind =
+                ExpressionKind::Construct { data: data.clone(), constructor: index, arguments };
+            alternatives.push(alternative(pattern, Expression::new(kind, tree)));
+        }
+        let case = ExpressionKind::Case { scrutinees: vec![value], alternatives };
+        Expression::new(case, tree)
     }
 
     /// A value of type `tree` whose slots are in the representations `from`, as one whose slots

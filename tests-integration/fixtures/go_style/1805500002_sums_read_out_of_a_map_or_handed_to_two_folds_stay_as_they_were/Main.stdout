@@ -1,0 +1,17 @@
+-- a machine read out of a map stays as it was while the map runs on
+3 running 3 4 (Just 1)
+-- a machine read out of a map and kept by a closure stays as it was
+(Just 1) Nothing running 3 4 (Just 1)
+-- a machine read out of a map and written leaves the map as it was
+4 idle 3 Nothing
+running 2 3 Nothing
+-- versions of a machine handed to two folds and read after both
+running 2 2
+running 2 5
+running 2 4
+running 2 2
+-- a machine returned beside the version it came from
+idle 30 idle 29
+-- a machine that each round of a loop runs on from stays as it was
+["running 2 5","running 2 4","running 2 4","running 2 5","running 2 3"]
+running 2 4

@@ -834,6 +834,8 @@ struct Webs<'p> {
     knots: FxHashMap<Knot, Node>,
     built_anew: FxHashSet<FunctionId>,
     tying: bool,
+    /// Whether the sum being found is read out of a map only to be read ([`Webs::borrows`]).
+    borrowing: Option<(*const Expression, MonotypeId)>,
     handing: Vec<(Node, MonotypeId)>,
     bound_steps: FxHashMap<LocalId, &'p Expression>,
     /// The node of the map each filter or map of values makes ([`Webs::copy_of`]), by its call.
@@ -1022,6 +1024,7 @@ impl<'p> Webs<'p> {
             knots: FxHashMap::default(),
             built_anew: FxHashSet::default(),
             tying: true,
+            borrowing: None,
             handing: vec![],
             bound_steps: FxHashMap::default(),
             copied: FxHashMap::default(),
@@ -1151,10 +1154,17 @@ impl<'p> Webs<'p> {
     /// map or an array keeps, where they are a sum's: the sum's maps would be shared with the
     /// container's, and every version of a sum is of one representation.
     fn force_sum_trees(&mut self, monotype: MonotypeId, slots: &[Node], at: &Expression) {
+        let borrowed = match self.borrowing {
+            Some((scrutinee, value)) if scrutinee == std::ptr::from_ref(at) => {
+                self.layout(value).knots.iter().flatten().copied().collect()
+            }
+            _ => FxHashSet::default(),
+        };
         let layout = self.layout(monotype);
         for (&node, knot) in slots.iter().zip(&layout.knots) {
             if let Some(knot) = *knot
                 && is_sum_knot(knot, &self.layouts.unfoldings)
+                && !borrowed.contains(&knot)
             {
                 let why = self.because(
                     Reason::StoredInContainer,
@@ -1452,11 +1462,13 @@ impl<'p> Webs<'p> {
         scope: Scope<'p>,
     ) -> Option<Vec<*const Expression>> {
         let layout = self.layout(local.monotype);
+        let unfoldings = &self.layouts.unfoldings;
         let record = matches!(self.monotypes.get(local.monotype), Monotype::Record(_));
-        let plain = layout.knots.iter().all(Option::is_none)
+        let data = matches!(self.monotypes.get(local.monotype), Monotype::Data(_));
+        let plain = layout.knots.iter().flatten().all(|&knot| is_sum_knot(knot, unfoldings))
             && !layout.objects.iter().any(|&object| object)
             && !layout.maps.iter().any(|map| self.shapes.get(map).is_some_and(|shape| shape.array));
-        if !plain || !(record || self.is_map(local.monotype)) {
+        if !plain || !(record || data || self.is_map(local.monotype)) {
             return None;
         }
         let local = local.id;
@@ -2297,7 +2309,12 @@ impl<'p> Webs<'p> {
     fn scrutinees(&mut self, scrutinees: &'p [Expression], alternatives: &'p [Alternative]) {
         for (position, scrutinee) in scrutinees.iter().enumerate() {
             let slots = if self.holds_maps(scrutinee.monotype) {
+                let borrowing = self
+                    .borrows(scrutinee, position, alternatives)
+                    .map(|value| (std::ptr::from_ref(scrutinee), value));
+                let outer = std::mem::replace(&mut self.borrowing, borrowing);
                 let slots = self.value(scrutinee);
+                self.borrowing = outer;
                 if self.is_map(scrutinee.monotype) {
                     let why =
                         self.because(Reason::MatchedAsTree, Some(scrutinee), None, "matched on");
@@ -2417,6 +2434,88 @@ impl<'p> Webs<'p> {
                 }
             }
         }
+    }
+
+    /// Whether a `case` on what a map operation reads out of a map, such as
+    /// `case Map.lookup id accounts of Just account -> describe account`, only borrows the sum it
+    /// reads: every alternative only reads the locals it binds to the sum's maps, keeps none of
+    /// them in a closure, and touches no other map, so that nothing can write the map the sum is
+    /// read out of while they are read. The type of the map's values, whose slots are borrowed:
+    /// those of the sum that are its slots, which the map holds as the sum does ([`Knot`]).
+    fn borrows(
+        &mut self,
+        scrutinee: &Expression,
+        position: usize,
+        alternatives: &'p [Alternative],
+    ) -> Option<MonotypeId> {
+        let ExpressionKind::Apply { function, arguments } = &scrutinee.kind else { return None };
+        let operation = self.operation(function, arguments)?;
+        let map = arguments.get(operation.map_position()?)?.monotype;
+        if self.is_map(scrutinee.monotype) || !self.is_map(map) {
+            return None;
+        }
+        let only_read = alternatives.iter().all(|alternative| {
+            let mut bound = vec![];
+            for pattern in &alternative.patterns {
+                pattern_locals(pattern, &mut bound);
+            }
+            let mut borrowed = vec![];
+            pattern_locals(&alternative.patterns[position], &mut borrowed);
+            let bound: FxHashSet<LocalId> = bound.iter().map(|local| local.id).collect();
+            let scope = Scope::Guarded(&alternative.body);
+            let touches_others = scope.expressions().into_iter().any(|body| {
+                let mut touches = false;
+                visit(body, &mut |expression| {
+                    if let ExpressionKind::Local(id) = expression.kind
+                        && !bound.contains(&id)
+                        && self
+                            .layouts
+                            .layout(self.monotypes, self.shapes, expression.monotype)
+                            .width
+                            > 0
+                    {
+                        touches = true;
+                    }
+                });
+                touches
+            });
+            !touches_others
+                && borrowed.into_iter().all(|local| {
+                    !self.holds_maps(local.monotype) || self.only_peeked(local.id, scope)
+                })
+        });
+        only_read.then_some(self.shapes[&map].value)
+    }
+
+    /// Whether a local is only read in `scope`, by no closure.
+    fn only_peeked(&mut self, local: LocalId, scope: Scope<'p>) -> bool {
+        let captured = scope.expressions().into_iter().any(|body| {
+            let mut captured = false;
+            visit(body, &mut |expression| {
+                if let ExpressionKind::Lambda { body, .. } = &expression.kind {
+                    visit(body, &mut |inner| {
+                        captured |= matches!(inner.kind, ExpressionKind::Local(id) if id == local);
+                    });
+                }
+            });
+            captured
+        });
+        if captured {
+            return false;
+        }
+        let (layouts, monotypes, shapes) = (&mut self.layouts, self.monotypes, self.shapes);
+        let mut holds = |monotype| layouts.layout(monotypes, shapes, monotype).width > 0;
+        let mut ignored = FxHashSet::default();
+        let mut reads = Reads {
+            program: self.program,
+            operations: self.operations,
+            readers: self.readers,
+            holds: &mut holds,
+            copies: &mut ignored,
+            copying: None,
+        };
+        let usage = uniqueness::usage(&mut reads, local, None, &FxHashSet::default(), scope);
+        matches!(usage, uniqueness::Usage::Untouched | uniqueness::Usage::Peeked)
     }
 
     fn binds_maps(&mut self, pattern: &Pattern) -> bool {
@@ -3572,7 +3671,7 @@ struct Copying<'o> {
 
 impl Copying<'_> {
     /// Whether `argument` is a hand-over to one of the program's functions, called with all its
-    /// parameters, in code that runs once, which is then copied.
+    /// parameters, or the seed of a fold, in code that runs once, which is then copied.
     fn copies(
         &mut self,
         program: &Program,
@@ -3580,12 +3679,18 @@ impl Copying<'_> {
         call: &Expression,
         argument: &Expression,
     ) -> bool {
-        let ExpressionKind::Apply { function, arguments } = &call.kind else { return false };
-        let ExpressionKind::Function(id) = function.kind else { return false };
         let at = std::ptr::from_ref(argument);
         let once = self.repetition.scope(at).is_some_and(|scope| !self.repetition.repeats(scope));
-        let called = !operations.contains_key(&id)
-            && program.function(id).parameters.len() == arguments.len();
+        let called = match &call.kind {
+            ExpressionKind::Apply { function, arguments } => match function.kind {
+                ExpressionKind::Function(id) => {
+                    !operations.contains_key(&id)
+                        && program.function(id).parameters.len() == arguments.len()
+                }
+                _ => false,
+            },
+            _ => seeds(call, argument),
+        };
         if !once || !called || self.excluded == Some(at) {
             return false;
         }
