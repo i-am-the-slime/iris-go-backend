@@ -27,7 +27,6 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::aliases::target_root;
 use super::locals::NUMBERED;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{
@@ -466,78 +465,6 @@ fn binds(statement: &mut GoStatement, name: &str) -> bool {
     found
 }
 
-pub(super) fn drop_repeated_bounds_tests(
-    declarations: &mut [GoDeclaration],
-    effects: &Effects,
-    helpers: &FxHashSet<String>,
-) {
-    let keeping = Keeping::of(declarations, effects, helpers);
-    for declaration in declarations.iter_mut() {
-        let GoDeclaration::Function { body, .. } = declaration else { continue };
-        let written = written_names(body);
-        let tests = definitions(body).into_iter().filter(|(name, test)| {
-            !written.contains(name) && is_bounds_test(test) && reads(test).is_disjoint(&written)
-        });
-        let tests: Vec<(String, GoExpression)> = tests.collect();
-        for (name, test) in tests {
-            let through_pointer = has_dereference(&test);
-            let rendered = format!("{test:?}");
-            let test = Test { name, rendered, through_pointer, keeping: &keeping };
-            go_traversal::each_block(body, |block| test.drop_repeats(block));
-        }
-    }
-}
-
-/// A bounds test bound to a name. Nothing assigns what it reads; when it reads
-/// a length through a pointer, a call or a write through a pointer could
-/// still change that length.
-struct Test<'k, 'e> {
-    name: String,
-    rendered: String,
-    through_pointer: bool,
-    keeping: &'k Keeping<'e>,
-}
-
-impl Test<'_, '_> {
-    /// After `name := test`, in `if name { ... }`, each `if test { body }` that
-    /// nothing before it in the branch could have falsified becomes `body`.
-    fn drop_repeats(&self, block: &mut [GoStatement]) {
-        let defines = |statement: &GoStatement| matches!(statement, GoStatement::Define { names, .. } if names.as_slice() == [self.name.clone()]);
-        let Some(definition) = block.iter().position(defines) else { return };
-        for statement in &mut block[definition + 1..] {
-            if let GoStatement::If { condition, then, .. } = statement
-                && matches!(condition, GoExpression::Identifier(tested) if *tested == self.name)
-            {
-                self.inline_passed(then);
-            }
-            if self.may_falsify(statement) {
-                return;
-            }
-        }
-    }
-
-    fn inline_passed(&self, block: &mut Vec<GoStatement>) {
-        let mut position = 0;
-        while position < block.len() {
-            if let GoStatement::If { condition, then, .. } = &mut block[position]
-                && format!("{condition:?}") == self.rendered
-            {
-                let then = std::mem::take(then);
-                block.splice(position..=position, then);
-                continue;
-            }
-            if self.may_falsify(&mut block[position]) {
-                return;
-            }
-            position += 1;
-        }
-    }
-
-    fn may_falsify(&self, statement: &mut GoStatement) -> bool {
-        self.through_pointer && !self.keeping.keeps(std::slice::from_mut(statement))
-    }
-}
-
 /// `index >= 0 && int(index) < len(elements)`, or its upper half alone.
 pub(super) fn is_bounds_test(test: &GoExpression) -> bool {
     let below = |value: &GoExpression| {
@@ -554,83 +481,6 @@ pub(super) fn is_bounds_test(test: &GoExpression) -> bool {
         }
         test => below(test),
     }
-}
-
-/// The single-name definitions of a function's top-level and nested blocks.
-fn definitions(body: &mut Vec<GoStatement>) -> Vec<(String, GoExpression)> {
-    let mut found = vec![];
-    go_traversal::each_block(body, |block| {
-        for statement in block.iter() {
-            if let GoStatement::Define { names, values } = statement
-                && let ([name], [value]) = (names.as_slice(), values.as_slice())
-            {
-                found.push((name.clone(), value.clone()));
-            }
-        }
-    });
-    let mut counts = rustc_hash::FxHashMap::default();
-    for (name, _) in &found {
-        *counts.entry(name.clone()).or_insert(0) += 1;
-    }
-    found.retain(|(name, _)| counts[name] == 1);
-    found
-}
-
-/// The names a function assigns, binds more than once, or takes the address
-/// of. An element written through a pointer or slice leaves the name as it
-/// was, and a loop's variable is bound once.
-fn written_names(body: &mut Vec<GoStatement>) -> FxHashSet<String> {
-    struct Written(FxHashSet<String>, FxHashSet<String>);
-    impl Written {
-        /// A second binding of a name counts as a write of it.
-        fn bind(&mut self, name: &str) {
-            if !self.1.insert(name.to_string()) {
-                self.0.insert(name.to_string());
-            }
-        }
-    }
-    impl Walk for Written {
-        fn statement(&mut self, statement: &mut GoStatement) {
-            match statement {
-                GoStatement::Assign { targets, .. } => {
-                    for target in targets.iter() {
-                        if let Some(root) = assigned_root(target) {
-                            self.0.insert(root.to_string());
-                        }
-                    }
-                }
-                GoStatement::Define { names, .. } => names.iter().for_each(|name| self.bind(name)),
-                GoStatement::Variable { name, .. }
-                | GoStatement::IfAssert { name, .. }
-                | GoStatement::Counting { variable: name, .. }
-                | GoStatement::CountingDown { variable: name, .. } => self.bind(&name.clone()),
-                GoStatement::Range { index, element, .. } => {
-                    index.iter().for_each(|index| self.bind(index));
-                    self.bind(element);
-                }
-                _ => {}
-            }
-            go_traversal::statement(self, statement);
-        }
-
-        fn expression(&mut self, value: &mut GoExpression) {
-            match value {
-                GoExpression::Address(inner) => {
-                    if let Some(root) = target_root(inner) {
-                        self.0.insert(root.to_string());
-                    }
-                }
-                GoExpression::Function { parameters, .. } => {
-                    parameters.iter().for_each(|(name, _)| self.bind(name));
-                }
-                _ => {}
-            }
-            go_traversal::expression(self, value);
-        }
-    }
-    let mut written = Written(FxHashSet::default(), FxHashSet::default());
-    written.block(body);
-    written.0
 }
 
 /// The local an assignment changes: itself or one of its fields. Writing an
@@ -651,20 +501,6 @@ pub(super) fn reads(value: &GoExpression) -> FxHashSet<String> {
             if let GoExpression::Identifier(name) = expression {
                 found.insert(name.clone());
             }
-        },
-    );
-    found
-}
-
-fn has_dereference(value: &GoExpression) -> bool {
-    let mut found = false;
-    go_traversal::each_expression_in_statement(
-        &mut GoStatement::Expression(value.clone()),
-        |expression| {
-            found |= matches!(
-                expression,
-                GoExpression::Unary { operator: GoUnaryOperator::Dereference, .. }
-            );
         },
     );
     found

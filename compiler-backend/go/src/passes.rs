@@ -204,20 +204,14 @@ passes! {
     PromoteArrayParameters = "promote-array-parameters", Optional, Persistent;
     /// Keeps the cells of parameters in locals.
     KeepParameterCells = "keep-parameter-cells", Optional, Persistent;
-    /// Keeps cells that never leave a function in locals.
-    KeepConfinedCells = "keep-confined-cells", Optional, Persistent;
     /// Joins updates of a value shared between branches.
     JoinSharedUpdates = "join-shared-updates", Optional, Persistent;
     /// Reads the fields of a range loop's element in place instead of copying it.
     ReadElementsInPlace = "read-elements-in-place", Optional, Persistent;
-    /// Turns two found peeks poked back crosswise at the same indices into a swap.
-    SwapCrosswisePokes = "swap-crosswise-pokes", Optional, Persistent;
     /// Tests a packed `Maybe`'s tag by the test it was packed from.
     TestPackedTags = "test-packed-tags", Optional, Persistent;
     /// Reads a mutable array through one load of its slice.
     ReadHeadersOnce = "read-headers-once", Optional, Persistent;
-    /// Drops bounds tests that an earlier one already made.
-    DropRepeatedBoundsTests = "drop-repeated-bounds-tests", Optional, Persistent;
     /// Guards accesses to the same array by one combined bounds test.
     GuardAccessesTogether = "guard-accesses-together", Optional, Persistent;
     /// Drops the bounds tests that the ranges of the indices prove.

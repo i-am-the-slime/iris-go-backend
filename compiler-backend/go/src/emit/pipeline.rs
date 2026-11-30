@@ -11,12 +11,12 @@ use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, blocks, branch_tests,
     branches, builders, carried_maybes, cells, chunks, closures, code_points, composites,
-    conditions, confined, constant_fields, deduplicate, diverging, divisions, equality, forwarders,
-    fresh, groups, guards, hash_maps, headers, immediate, in_place, index_arrays, inlining,
-    intervals, invariants, joins, known, labelled, lengths, lines, loads, maybe, merging,
-    narrow_fields, presized_objects, probes, ranges, references, reuse, scalars, scratch_keys,
-    sharing, shorthands, singletons, stacks, string_walks, swaps, text, unpacked, unreferenced,
-    updates, upsert, vector, wrappers,
+    conditions, constant_fields, deduplicate, diverging, divisions, equality, forwarders, fresh,
+    groups, guards, hash_maps, headers, immediate, in_place, index_arrays, inlining, intervals,
+    invariants, joins, known, labelled, lengths, lines, loads, maybe, merging, narrow_fields,
+    presized_objects, probes, ranges, references, reuse, scalars, scratch_keys, sharing,
+    shorthands, singletons, stacks, string_walks, text, unpacked, unreferenced, updates, upsert,
+    vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -275,18 +275,8 @@ where
         run(PassId::KeepParameterCells, &|d| {
             cells::keep_parameter_cells_in_locals(d, &helpers, &self.effects, &never_recovering)
         });
-        run(PassId::KeepConfinedCells, &|d| {
-            confined::keep_confined_cells_in_locals(
-                d,
-                self.foreign_packages,
-                &helpers,
-                &self.effects,
-                &never_recovering,
-            )
-        });
         run(PassId::JoinSharedUpdates, &|d| joins::join_shared_updates(d));
         run(PassId::ReadElementsInPlace, &|d| ranges::read_elements_in_place(d));
-        run(PassId::SwapCrosswisePokes, &|d| swaps::swap_crosswise_pokes(d));
     }
 
     fn hoist_and_allocate(
@@ -547,9 +537,6 @@ fn prove_bounds(
     let mut run = |id, pass: &dyn Fn(&mut [GoDeclaration])| plan.run(id, declarations, pass);
     run(PassId::TestPackedTags, &|d| unpacked::test_packed_tags_by_their_tests(d));
     run(PassId::ReadHeadersOnce, &|d| headers::read_headers_once(d, effects, pure_helpers));
-    run(PassId::DropRepeatedBoundsTests, &|d| {
-        headers::drop_repeated_bounds_tests(d, effects, pure_helpers)
-    });
     run(PassId::GuardAccessesTogether, &|d| {
         guards::guard_accesses_together(d, effects, pure_helpers)
     });
