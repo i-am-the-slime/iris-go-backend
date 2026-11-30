@@ -326,7 +326,7 @@ where
         Ok(self.close(opened.body))
     }
 
-    fn owned_arrays<'e>(
+    pub(super) fn owned_arrays<'e>(
         &mut self,
         callback: &Callback<'e>,
         accumulator_position: usize,
@@ -1134,7 +1134,7 @@ fn carried_place(accumulator: &str, place: &Place) -> GoExpression {
     }
 }
 
-fn appended_every_step(
+pub(super) fn appended_every_step(
     callback: &Callback<'_>,
     accumulator_position: usize,
     place: &Place,
@@ -1144,7 +1144,7 @@ fn appended_every_step(
     appends_every_step(carried, body)
 }
 
-fn grown(clipped: GoStatement, count: GoExpression) -> GoStatement {
+pub(super) fn grown(clipped: GoStatement, count: GoExpression) -> GoStatement {
     let GoStatement::Assign { targets, mut values } = clipped else { return clipped };
     let clip = values.remove(0);
     let is_slice_clip = matches!(&clip, GoExpression::Call { function, .. }

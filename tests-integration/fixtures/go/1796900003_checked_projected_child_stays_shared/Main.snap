@@ -490,7 +490,8 @@ var main_ = initializeMain_()
 
 func initializeMain_() []int {
 	result := projectedChild(1000)
-	return []int{result.Probed, list_redblack.Length(result.Trees), types.Sum(redblack_types.MapSize(result.Trees)), types.Sum(redblack_types.Map_(redblack.Checksum, result.Trees)), list_redblack.Length(mainGoReusing(redblack_types.SharedListTreeNil, result.Trees))}
+	b := mainGoFolded(result.Trees, 0)
+	return []int{result.Probed, list_redblack.Length(result.Trees), types.Sum(redblack_types.MapSize(result.Trees)), types.Sum(redblack_types.Map_(redblack.Checksum, result.Trees)), b}
 }
 
 func projectedChild(steps int) redblack_types.ProbedTrees {
@@ -661,6 +662,21 @@ func projectedChildGo(tree *redblack.Tree, kept *redblack_types.ListTree, probed
 	return projectedChildGoOrProjectedChildGoChecked(shared.ProjectedChildGoStep, tree, kept, probed, n, false)
 }
 
+func mainGoFolded(list *redblack_types.ListTree, state int) int {
+	for {
+		if list == redblack_types.SharedListTreeNil {
+			return state
+		}
+		x := list.Cons0
+		xs := list.Cons1
+		if !(redblack.BlackHeight(x) > 0 && redblack.Ordered(-1000000, 1000000, x)) {
+			list, state = xs, state+1
+			continue
+		}
+		list = xs
+	}
+}
+
 func projectedChildGoChecked(tree *redblack.Tree, kept *redblack_types.ListTree, probed int, n int, treeOwned bool) redblack_types.ProbedTrees {
 	return projectedChildGoOrProjectedChildGoChecked(shared.ProjectedChildGoCheckedStep, tree, kept, probed, n, treeOwned)
 }
@@ -736,22 +752,6 @@ matched3:
 	return projectedChildGoChecked(next, result, probed, n-1, !(n%7 == 0))
 }
 
-func mainGoReusing(acc *redblack_types.ListTree, list *redblack_types.ListTree) *redblack_types.ListTree {
-	var listTreeCells alloc.Cells[redblack_types.ListTree]
-	for {
-		if list == redblack_types.SharedListTreeNil {
-			return list_redblack.Reverse(acc)
-		}
-		x := list.Cons0
-		xs := list.Cons1
-		if !(redblack.BlackHeight(x) > 0 && redblack.Ordered(-1000000, 1000000, x)) {
-			acc, list = listTreeCells.New(redblack_types.ListTree{Cons0: x, Cons1: acc}), xs
-			continue
-		}
-		list = xs
-	}
-}
-
 func main() {
 	texts := make([]string, 0, len(main_))
 	for _, element := range main_ {
@@ -776,21 +776,6 @@ func LengthGo(b int, value *redblack_types.ListTree) int {
 		}
 		as := value.Cons1
 		b, value = b+1, as
-	}
-}
-
-func Reverse(list *redblack_types.ListTree) *redblack_types.ListTree {
-	return ReverseGo(redblack_types.SharedListTreeNil, list)
-}
-
-func ReverseGo(acc *redblack_types.ListTree, list *redblack_types.ListTree) *redblack_types.ListTree {
-	for {
-		if list == redblack_types.SharedListTreeNil {
-			return acc
-		}
-		xs := list.Cons1
-		list.Cons1 = acc
-		acc, list = list, xs
 	}
 }
 

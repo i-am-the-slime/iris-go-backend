@@ -6,38 +6,6 @@ package plus
 
 var Empty []struct{} = []struct{}{}
 
-// Data/List/Types/types.go
-package types
-
-import "fixture/Data/Maybe"
-
-type List struct {
-	Cons0 string
-	Cons1 *List
-}
-
-var SharedListNil = &List{}
-
-type Tuple struct {
-	First  string
-	Second *List
-}
-
-type MaybeTupleStringListString struct {
-	Just Tuple
-	Tag  uint8
-}
-
-var NoTupleStringListString = MaybeTupleStringListString{Tag: maybe.TagNothing}
-
-func JustTupleStringListString(just Tuple) MaybeTupleStringListString {
-	return MaybeTupleStringListString{Tag: maybe.TagJust, Just: just}
-}
-
-func Cons(cons0 string, cons1 *List) *List {
-	return &List{Cons0: cons0, Cons1: cons1}
-}
-
 // Data/Map/Internal/internal.go
 package internal
 
@@ -192,11 +160,6 @@ const TagNothing = 0
 
 const TagJust = 1
 
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 type Int struct {
 	Just int
 	Tag  uint8
@@ -212,19 +175,10 @@ type Char int64
 
 const NoChar Char = 1 << 32
 
-// Data/Tuple/tuple.go
-package tuple
-
-type Tuple struct {
-	First  any
-	Second any
-}
-
 // main.go
 package main
 
 import (
-	"fixture/Data/List/Types"
 	"fixture/Data/Map/Internal"
 	"fixture/Data/Maybe"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
@@ -321,32 +275,19 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited map[stri
 		for key := range accumulator {
 			delete(unvisitedCaptured, key)
 		}
-		steps, level, unvisited = steps+1, arraypkg.Unfoldr(func(value types.MaybeTupleStringListString) bool {
-			return value.Tag == maybe.TagNothing
-		}, func(value types.MaybeTupleStringListString) types.Tuple {
-			return value.Just
-		}, func(value types.Tuple) string {
-			return value.First
-		}, func(value types.Tuple) *types.List {
-			return value.Second
-		}, func(xs *types.List) types.MaybeTupleStringListString {
-			if xs == types.SharedListNil {
-				return types.NoTupleStringListString
-			}
-			return types.JustTupleStringListString(types.Tuple{First: xs.Cons0, Second: xs.Cons1})
-		}, ladderLengthClimbGo(internal.TreeFromTable(accumulator), types.SharedListNil)), unvisitedCaptured
+		steps, level, unvisited = steps+1, ladderLengthClimbGoFolded(internal.TreeFromTable(accumulator), []string{}), unvisitedCaptured
 	}
 }
 
-func ladderLengthClimbGo(m_ *internal.Map, z_ *types.List) *types.List {
+func ladderLengthClimbGoFolded(m_ *internal.Map, state []string) []string {
 	for {
 		if m_ == internal.SharedMapLeaf {
-			return z_
+			return state
 		}
 		k := m_.Node2
 		l := m_.Node4
 		r := m_.Node5
-		m_, z_ = l, types.Cons(k, ladderLengthClimbGo(r, z_))
+		m_, state = r, append(ladderLengthClimbGoFolded(l, state), k)
 	}
 }
 

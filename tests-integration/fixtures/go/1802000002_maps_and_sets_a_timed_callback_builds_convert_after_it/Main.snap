@@ -1,65 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/List/Types/types.go
-package types
-
-import "fixture/Data/Maybe"
-
-type ListInt struct {
-	Cons1 *ListInt
-	Cons0 int
-}
-
-var SharedListIntNil = &ListInt{}
-
-type TupleInt struct {
-	Second *ListInt
-	First  int
-}
-
-type MaybeTupleIntListInt struct {
-	Just TupleInt
-	Tag  uint8
-}
-
-var NoTupleIntListInt = MaybeTupleIntListInt{Tag: maybe.TagNothing}
-
-func JustTupleIntListInt(just TupleInt) MaybeTupleIntListInt {
-	return MaybeTupleIntListInt{Tag: maybe.TagJust, Just: just}
-}
-
-type ListString struct {
-	Cons0 string
-	Cons1 *ListString
-}
-
-var SharedListStringNil = &ListString{}
-
-type TupleString struct {
-	First  string
-	Second *ListString
-}
-
-type MaybeTupleStringListString struct {
-	Just TupleString
-	Tag  uint8
-}
-
-var NoTupleStringListString = MaybeTupleStringListString{Tag: maybe.TagNothing}
-
-func JustTupleStringListString(just TupleString) MaybeTupleStringListString {
-	return MaybeTupleStringListString{Tag: maybe.TagJust, Just: just}
-}
-
-func ConsListInt(cons0 int, cons1 *ListInt) *ListInt {
-	return &ListInt{Cons0: cons0, Cons1: cons1}
-}
-
-func ConsListString(cons0 string, cons1 *ListString) *ListString {
-	return &ListString{Cons0: cons0, Cons1: cons1}
-}
-
 // Data/Map/Internal/internal.go
 package internal
 
@@ -186,28 +127,6 @@ type MaybeTupleTupleStringIntMapIterStringInt struct {
 }
 
 var SharedMapIterStringIterLeaf = &MapIterString{Tag: MapIterStringIterLeaf}
-
-type MapIntUnit struct {
-	Node3 struct{}
-	Node4 *MapIntUnit
-	Node5 *MapIntUnit
-	Node0 int
-	Node1 int
-	Node2 int
-}
-
-var SharedMapIntUnitLeaf = &MapIntUnit{}
-
-type MapStringUnit struct {
-	Node3 struct{}
-	Node2 string
-	Node4 *MapStringUnit
-	Node5 *MapStringUnit
-	Node0 int
-	Node1 int
-}
-
-var SharedMapStringUnitLeaf = &MapStringUnit{}
 
 var NoTupleTupleIntIntMapIterIntInt = MaybeTupleTupleIntIntMapIterIntInt{Tag: maybe.TagNothing}
 
@@ -453,10 +372,32 @@ func SortedStringEntries[V any](table map[string]V, compare func(string, string)
 	return keys, values
 }
 
+type MapIntUnit struct {
+	Node3 struct{}
+	Node4 *MapIntUnit
+	Node5 *MapIntUnit
+	Node0 int
+	Node1 int
+	Node2 int
+}
+
+var SharedMapIntUnitLeaf = &MapIntUnit{}
+
 type EntriesOfArrayIntArrayUnit struct {
 	Keys   []int
 	Values []struct{}
 }
+
+type MapStringUnit struct {
+	Node3 struct{}
+	Node2 string
+	Node4 *MapStringUnit
+	Node5 *MapStringUnit
+	Node0 int
+	Node1 int
+}
+
+var SharedMapStringUnitLeaf = &MapStringUnit{}
 
 type EntriesOfArrayStringArrayUnit struct {
 	Keys   []string
@@ -901,7 +842,6 @@ func ArrayTupleIntInt(array []TupleInt) string {
 package main
 
 import (
-	"fixture/Data/List/Types"
 	"fixture/Data/Map/Internal"
 	"fixture/Data/Maybe"
 	"fixture/Data/Show"
@@ -994,20 +934,7 @@ func main() {
 		table[14] = struct{}{}
 		return table
 	})
-	mainffi.Log(show.ArrayInt(array.Unfoldr(func(value types.MaybeTupleIntListInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value types.MaybeTupleIntListInt) types.TupleInt {
-		return value.Just
-	}, func(value types.TupleInt) int {
-		return value.First
-	}, func(value types.TupleInt) *types.ListInt {
-		return value.Second
-	}, func(xs *types.ListInt) types.MaybeTupleIntListInt {
-		if xs == types.SharedListIntNil {
-			return types.NoTupleIntListInt
-		}
-		return types.JustTupleIntListInt(types.TupleInt{First: xs.Cons0, Second: xs.Cons1})
-	}, mainGo(internal.TreeFromTable4(intSet), types.SharedListIntNil))))
+	mainffi.Log(show.ArrayInt(mainGoFolded(internal.TreeFromTable4(intSet), []int{})))
 	wordSet := mainffi.Timed(func(_ struct{}) map[string]struct{} {
 		table := make(map[string]struct{})
 		table["pear"] = struct{}{}
@@ -1019,42 +946,29 @@ func main() {
 		table["fig"] = struct{}{}
 		return table
 	})
-	mainffi.Log(show.ArrayString(array.Unfoldr(func(value types.MaybeTupleStringListString) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value types.MaybeTupleStringListString) types.TupleString {
-		return value.Just
-	}, func(value types.TupleString) string {
-		return value.First
-	}, func(value types.TupleString) *types.ListString {
-		return value.Second
-	}, func(xs *types.ListString) types.MaybeTupleStringListString {
-		if xs == types.SharedListStringNil {
-			return types.NoTupleStringListString
-		}
-		return types.JustTupleStringListString(types.TupleString{First: xs.Cons0, Second: xs.Cons1})
-	}, mainGo2(internal.TreeFromTable5(wordSet), types.SharedListStringNil))))
+	mainffi.Log(show.ArrayString(mainGoFolded2(internal.TreeFromTable5(wordSet), []string{})))
 }
 
-func mainGo(m_ *internal.MapIntUnit, z_ *types.ListInt) *types.ListInt {
+func mainGoFolded(m_ *internal.MapIntUnit, state []int) []int {
 	for {
 		if m_ == internal.SharedMapIntUnitLeaf {
-			return z_
+			return state
 		}
 		k := m_.Node2
 		l := m_.Node4
 		r := m_.Node5
-		m_, z_ = l, types.ConsListInt(k, mainGo(r, z_))
+		m_, state = r, append(mainGoFolded(l, state), k)
 	}
 }
 
-func mainGo2(m_ *internal.MapStringUnit, z_ *types.ListString) *types.ListString {
+func mainGoFolded2(m_ *internal.MapStringUnit, state []string) []string {
 	for {
 		if m_ == internal.SharedMapStringUnitLeaf {
-			return z_
+			return state
 		}
 		k := m_.Node2
 		l := m_.Node4
 		r := m_.Node5
-		m_, z_ = l, types.ConsListString(k, mainGo2(r, z_))
+		m_, state = r, append(mainGoFolded2(l, state), k)
 	}
 }

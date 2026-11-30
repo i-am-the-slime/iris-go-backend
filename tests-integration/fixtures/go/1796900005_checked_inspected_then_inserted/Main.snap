@@ -661,7 +661,6 @@ import (
 	"fixture/shared"
 	"fixture/shared/Data.List+RedBlack"
 	"fixture/shared/RedBlack+Data.List.Types"
-	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"strings"
@@ -671,7 +670,8 @@ var main_ = initializeMain_()
 
 func initializeMain_() []int {
 	result := mainGoReusing(redblack.SharedTreeLeaf, redblack_types.SharedListTreeNil, 0, 1500)
-	return []int{result.Inspected, list_redblack.Length(result.Trees), types.Sum(redblack_types.MapSize(result.Trees)), types.Sum(redblack_types.Map_(redblack.Checksum, result.Trees)), list_redblack.Length(mainGoReusing2(redblack_types.SharedListTreeNil, result.Trees))}
+	b := mainGoFolded(result.Trees, 0)
+	return []int{result.Inspected, list_redblack.Length(result.Trees), types.Sum(redblack_types.MapSize(result.Trees)), types.Sum(redblack_types.Map_(redblack.Checksum, result.Trees)), b}
 }
 
 func member(key int, value *redblack.Tree) bool {
@@ -735,6 +735,21 @@ func mainGo(tree *redblack.Tree, kept *redblack_types.ListTree, inspected int, n
 	}
 }
 
+func mainGoFolded(list *redblack_types.ListTree, state int) int {
+	for {
+		if list == redblack_types.SharedListTreeNil {
+			return state
+		}
+		x := list.Cons0
+		xs := list.Cons1
+		if !(redblack.BlackHeight(x) > 0 && redblack.Ordered(-1000000, 1000000, x)) {
+			list, state = xs, state+1
+			continue
+		}
+		list = xs
+	}
+}
+
 func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, inspected int, n int) redblack_types.MainGoResult {
 	if n <= 0 {
 		return redblack_types.MainGoResult{Inspected: inspected, Trees: redblack_types.Cons(tree, kept)}
@@ -774,22 +789,6 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, inspected
 		result2 = 0
 	}
 	return mainGoReusingChecked(next, result, inspected+result2, n-1, !(n%9 == 0) && !(n%3 == 0))
-}
-
-func mainGoReusing2(acc *redblack_types.ListTree, list *redblack_types.ListTree) *redblack_types.ListTree {
-	var listTreeCells alloc.Cells[redblack_types.ListTree]
-	for {
-		if list == redblack_types.SharedListTreeNil {
-			return list_redblack.Reverse(acc)
-		}
-		x := list.Cons0
-		xs := list.Cons1
-		if !(redblack.BlackHeight(x) > 0 && redblack.Ordered(-1000000, 1000000, x)) {
-			acc, list = listTreeCells.New(redblack_types.ListTree{Cons0: x, Cons1: acc}), xs
-			continue
-		}
-		list = xs
-	}
 }
 
 func mainGoReusingChecked(tree *redblack.Tree, kept *redblack_types.ListTree, inspected int, n int, treeOwned bool) redblack_types.MainGoResult {
@@ -859,21 +858,6 @@ func LengthGo(b int, value *redblack_types.ListTree) int {
 		}
 		as := value.Cons1
 		b, value = b+1, as
-	}
-}
-
-func Reverse(list *redblack_types.ListTree) *redblack_types.ListTree {
-	return ReverseGo(redblack_types.SharedListTreeNil, list)
-}
-
-func ReverseGo(acc *redblack_types.ListTree, list *redblack_types.ListTree) *redblack_types.ListTree {
-	for {
-		if list == redblack_types.SharedListTreeNil {
-			return acc
-		}
-		xs := list.Cons1
-		list.Cons1 = acc
-		acc, list = list, xs
 	}
 }
 

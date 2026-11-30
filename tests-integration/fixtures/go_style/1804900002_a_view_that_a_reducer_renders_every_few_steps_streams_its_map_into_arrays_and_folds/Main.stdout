@@ -1,0 +1,41 @@
+task3,task5,task6 | effort 17 | open 3 | first task1 task2  | heavy [5,6] | reversed [6,5,3,2,1] | all false any true | titles task1task2task3task5task6
+task1,task2,task3,task6,task7,task8,task9,task11,task12 | effort 29 | open 9 | first task5  | heavy [5,6,5] | reversed [5,4,2,1,0,6,5,3,2,1] | all false any true | titles task1task2task3task5task6task7task8task9task11task12
+task5,task6,task7,task8,task9,task11,task12,task13,task14,task15,task17,task18 | effort 43 | open 12 | first task1 task2 task3  | heavy [5,6,5,6] | reversed [4,3,1,0,6,5,4,2,1,0,6,5,3,2,1] | all false any true | titles task1task2task3task5task6task7task8task9task11task12task13task14task15task17task18
+task1,task2,task3,task5,task6,task7,task8,task9,task11,task12,task13,task14,task15,task17,task18,task19,task20,task21,task23,task24 | effort 59 | open 20 | first  | heavy [5,6,5,6,5,6] | reversed [3,2,0,6,5,4,3,1,0,6,5,4,2,1,0,6,5,3,2,1] | all false any false | titles task1task2task3task5task6task7task8task9task11task12task13task14task15task17task18task19task20task21task23task24
+task1,task6,task7,task8,task9,task11,task12,task13,task14,task15,task17,task18,task19,task20,task21,task23,task24,task25,task26,task27,task29,task30 | effort 77 | open 22 | first task2 task3 task5  | heavy [5,6,5,6,5,6,5,6] | reversed [2,1,6,5,4,3,2,0,6,5,4,3,1,0,6,5,4,2,1,0,6,5,3,2,1] | all false any true | titles task1task2task3task5task6task7task8task9task11task12task13task14task15task17task18task19task20task21task23task24task25task26task27task29task30
+task3,task5,task6,task7,task8,task9,task11,task12,task13,task14,task15,task17,task18,task19,task20,task21,task23,task24,task25,task26,task27,task29,task30,task31,task32,task33,task35,task36 | effort 90 | open 28 | first task1 task2  | heavy [5,6,5,6,5,6,5,6,5] | reversed [1,0,5,4,3,2,1,6,5,4,3,2,0,6,5,4,3,1,0,6,5,4,2,1,0,6,5,3,2,1] | all false any true | titles task1task2task3task5task6task7task8task9task11task12task13task14task15task17task18task19task20task21task23task24task25task26task27task29task30task31task32task33task35task36
+-- the last frame, by effect
+task1 1
+task2 2
+task3 3
+task5 5
+task6 6
+task7 0
+task8 1
+task9 2
+task11 4
+task12 5
+task13 6
+task14 0
+task15 1
+task17 3
+task18 4
+task19 5
+task20 6
+task21 0
+task23 2
+task24 3
+task25 4
+task26 5
+task27 6
+task29 1
+task30 2
+task31 3
+task32 4
+task33 5
+task35 0
+task36 1
+task37 2
+task38 3
+task39 4
+task40 5

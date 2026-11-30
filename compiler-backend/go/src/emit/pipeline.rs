@@ -12,8 +12,8 @@ use super::{
     carried_maybes, cells, chunks, code_points, composites, conditions, diverging, divisions,
     forwarders, fresh, groups, guards, hash_maps, headers, in_place, index_arrays, inlining,
     intervals, joins, known, lengths, lines, maybe, merging, narrow_fields, probes, ranges,
-    references, reuse, scalars, scratch_keys, shorthands, singletons, stacks, string_walks, text,
-    unpacked, unreferenced, updates, upsert, vector, wrappers,
+    references, reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams,
+    string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -113,6 +113,10 @@ where
                 )
             });
             plan.explain(lines.unwrap_or_default());
+            plan.run(PassId::StreamLists, &mut program, |program| {
+                let mut context = crate::context::Context::new(self.queries);
+                streams::stream_lists(program, self.monotypes, self.modules, &mut context)
+            });
             plan.run(PassId::StacksNewestLast, &mut program, |program| {
                 stacks::keep_stacks_newest_last(program, self.monotypes)
             });

@@ -1,0 +1,37 @@
+-- values and keys into arrays
+["Beloved","Emma","Kim","Dune","Ubik"]
+[1,2,4,7,9]
+["award","classic","novel","sf"]
+["award","classic","novel","sf"]
+[324,160,190,412,202]
+-- folds of the values
+1288
+5
+false true
+Beloved;Emma;Kim;Dune;Ubik;
+Beloved;Emma;Kim;Dune;Ubik;
+4
+-- filters, maps, reversals and sorts on the way
+3
+["Beloved","Dune","Ubik"]
+[202,412,190,160,324]
+1288
+["Emma","Kim","Ubik","Beloved","Dune"]
+160, 190
+1, 7, 9
+-- entries
+["1Beloved","2Emma","4Kim","7Dune","9Ubik"]
+[325,162,194,419,211]
+-- effects over the values
+for Beloved
+for Emma
+for Kim
+for Dune
+for Ubik
+tag award
+tag classic
+tag novel
+tag sf
+-- empty
+[]
+0

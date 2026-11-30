@@ -1,25 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/List/Types/types.go
-package types
-
-import "fixture/Data/Tuple"
-
-type ListTupleStringBoolean struct {
-	Cons0 tuple.TupleBoolean
-	Cons1 *ListTupleStringBoolean
-}
-
-var SharedListTupleStringBooleanNil = &ListTupleStringBoolean{}
-
-type ListTupleStringString struct {
-	Cons0 tuple.TupleString
-	Cons1 *ListTupleStringString
-}
-
-var SharedListTupleStringStringNil = &ListTupleStringString{}
-
 // Data/Show/show.go
 package show
 
@@ -47,88 +28,39 @@ type TupleString struct {
 package main
 
 import (
-	"fixture/Data/List/Types"
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
-	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
+	"slices"
 	"strings"
 )
 
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	cell := mainGoReusing(0, types.SharedListTupleStringBooleanNil)
-	elements := []tuple.TupleBoolean{}
-	for {
-		if cell == types.SharedListTupleStringBooleanNil {
-			break
-		}
-		elements = append(elements, cell.Cons0)
-		cell = cell.Cons1
-	}
-	mapped := make([]string, len(elements))
-	for index := range elements {
-		mapped[index] = show.Show(elements[index].Second)
-	}
-	cell2 := mainGoReusing2(0, types.SharedListTupleStringStringNil)
-	elements2 := []tuple.TupleString{}
-	for {
-		if cell2 == types.SharedListTupleStringStringNil {
-			break
-		}
-		elements2 = append(elements2, cell2.Cons0)
-		cell2 = cell2.Cons1
-	}
-	mapped2 := make([]string, len(elements2))
-	for index := range elements2 {
-		mapped2[index] = elements2[index].Second
-	}
-	return array.Append(mapped, mapped2)
+	return array.Append(mainGoFolded(0, []string{}), mainGoFolded2(0, []string{}))
 }
 
-func mainGoReusing(source int, memo *types.ListTupleStringBoolean) *types.ListTupleStringBoolean {
-	var listTupleStringBooleanCells alloc.Cells[types.ListTupleStringBoolean]
+func mainGoFolded(source int, state []string) []string {
+	state = slices.Clip(state)
 	for {
 		if source < 2 {
-			source, memo = source+1, listTupleStringBooleanCells.New(types.ListTupleStringBoolean{Cons0: tuple.TupleBoolean{First: "label", Second: []bool{true, false}[source]}, Cons1: memo})
+			source, state = source+1, append(state, show.Show((tuple.TupleBoolean{First: "label", Second: []bool{true, false}[source]}).Second))
 			continue
 		}
-		return mainGoGoReusing2(types.SharedListTupleStringBooleanNil, memo)
+		return state
 	}
 }
 
-func mainGoReusing2(source int, memo *types.ListTupleStringString) *types.ListTupleStringString {
-	var listTupleStringStringCells alloc.Cells[types.ListTupleStringString]
+func mainGoFolded2(source int, state []string) []string {
+	state = slices.Clip(state)
 	for {
 		if source < 1 {
-			source, memo = source+1, listTupleStringStringCells.New(types.ListTupleStringString{Cons0: tuple.TupleString{First: "label", Second: []string{"kept"}[source]}, Cons1: memo})
+			source, state = source+1, append(state, (tuple.TupleString{First: "label", Second: []string{"kept"}[source]}).Second)
 			continue
 		}
-		return mainGoGoReusing(types.SharedListTupleStringStringNil, memo)
-	}
-}
-
-func mainGoGoReusing(b *types.ListTupleStringString, value *types.ListTupleStringString) *types.ListTupleStringString {
-	for {
-		if value == types.SharedListTupleStringStringNil {
-			return b
-		}
-		as := value.Cons1
-		value.Cons1 = b
-		b, value = value, as
-	}
-}
-
-func mainGoGoReusing2(b *types.ListTupleStringBoolean, value *types.ListTupleStringBoolean) *types.ListTupleStringBoolean {
-	for {
-		if value == types.SharedListTupleStringBooleanNil {
-			return b
-		}
-		as := value.Cons1
-		value.Cons1 = b
-		b, value = value, as
+		return state
 	}
 }
 

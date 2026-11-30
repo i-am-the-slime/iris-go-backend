@@ -1,81 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/List/Types/types.go
-package types
-
-import (
-	"fixture/Data/Maybe"
-	"fixture/shared"
-)
-
-type ListTodo struct {
-	Cons0 shared.Todo
-	Cons1 *ListTodo
-}
-
-var SharedListTodoNil = &ListTodo{}
-
-type ListListTodo struct {
-	Cons0 *ListTodo
-	Cons1 *ListListTodo
-}
-
-var SharedListListTodoNil = &ListListTodo{}
-
-type ListString struct {
-	Cons0 string
-	Cons1 *ListString
-}
-
-var SharedListStringNil = &ListString{}
-
-type ListInt struct {
-	Cons1 *ListInt
-	Cons0 int
-}
-
-var SharedListIntNil = &ListInt{}
-
-type Tuple struct {
-	Second *ListInt
-	First  int
-}
-
-type MaybeTupleIntListInt struct {
-	Just Tuple
-	Tag  uint8
-}
-
-var NoTupleIntListInt = MaybeTupleIntListInt{Tag: maybe.TagNothing}
-
-func JustTupleIntListInt(just Tuple) MaybeTupleIntListInt {
-	return MaybeTupleIntListInt{Tag: maybe.TagJust, Just: just}
-}
-
-func ConsListString(cons0 string, cons1 *ListString) *ListString {
-	return &ListString{Cons0: cons0, Cons1: cons1}
-}
-
-func ConsListInt(cons0 int, cons1 *ListInt) *ListInt {
-	return &ListInt{Cons0: cons0, Cons1: cons1}
-}
-
-func Sum(value *ListInt) int {
-	return SumGo(0, value)
-}
-
-func SumGo(b int, value *ListInt) int {
-	for {
-		if value == SharedListIntNil {
-			return b
-		}
-		a := value.Cons0
-		as := value.Cons1
-		b, value = b+a, as
-	}
-}
-
 // Data/Map/Internal/internal.go
 package internal
 
@@ -166,18 +91,6 @@ func TreeFromTable(table *shared.OrderedMap[int, struct{}]) *MapUnit {
 	return TreeFromKeys(keys, values, 0, len(keys))
 }
 
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
-
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 // Data/Set/set.go
 package set
 
@@ -242,25 +155,14 @@ func ArrayString(array []string) string {
 	return string(AppendShowArrayString(nil, array))
 }
 
-// Data/Tuple/tuple.go
-package tuple
-
-type Tuple struct {
-	First  any
-	Second any
-}
-
 // main.go
 package main
 
 import (
-	"fixture/Data/List/Types"
 	"fixture/Data/Map/Internal"
-	"fixture/Data/Maybe"
 	"fixture/Data/Set"
 	"fixture/Data/Show"
 	"fixture/shared"
-	"github.com/i-am-the-slime/iris-go/alloc"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
@@ -314,19 +216,9 @@ func initializeMain_() []string {
 var initial internal.Model = internal.Model{Todos: internal.SharedMapTodoLeaf, Next: 0, Views: []string{}}
 
 func view(todos *shared.OrderedMap[int, shared.Todo]) string {
-	accumulator := types.SharedListTodoNil
-	var listRecordDoneEffortTitleCells alloc.Cells[types.ListTodo]
-	for _, value := range todos.Backward() {
-		accumulator = listRecordDoneEffortTitleCells.New(types.ListTodo{Cons0: value, Cons1: accumulator})
-	}
-	cell := viewChunkedRevMap(types.SharedListListTodoNil, accumulator)
-	elements := []string{}
-	for {
-		if cell == types.SharedListStringNil {
-			break
-		}
-		elements = append(elements, cell.Cons0)
-		cell = cell.Cons1
+	accumulator := make([]string, 0, todos.Len())
+	for _, value := range todos.All() {
+		accumulator = append(accumulator, value.Title)
 	}
 	copied := new(shared.OrderedMap[int, struct{}])
 	for key := range todos.All() {
@@ -338,10 +230,9 @@ func view(todos *shared.OrderedMap[int, shared.Todo]) string {
 			copied2.Insert(key, value)
 		}
 	}
-	accumulator2 := types.SharedListTodoNil
-	var listRecordDoneEffortTitleCells2 alloc.Cells[types.ListTodo]
-	for _, value := range todos.Backward() {
-		accumulator2 = listRecordDoneEffortTitleCells2.New(types.ListTodo{Cons0: value, Cons1: accumulator2})
+	accumulator2 := 0
+	for _, value := range todos.All() {
+		accumulator2 += value.Effort
 	}
 	accumulator3 := 0
 	for _, value := range todos.All() {
@@ -372,7 +263,7 @@ func view(todos *shared.OrderedMap[int, shared.Todo]) string {
 		}
 	}
 	text := []byte("keyed (fromFoldable ")
-	accumulator5 := types.SharedListIntNil
+	accumulator5 := []int{}
 	copied3 := new(shared.OrderedMap[int, shared.Todo])
 	for key, value := range todos.All() {
 		if key > 1 && !value.Done {
@@ -383,121 +274,30 @@ func view(todos *shared.OrderedMap[int, shared.Todo]) string {
 	for key := range copied3.All() {
 		copied4.Insert(key, struct{}{})
 	}
-	var listIntCells alloc.Cells[types.ListInt]
-	for key := range copied4.Backward() {
-		accumulator5 = listIntCells.New(types.ListInt{Cons0: key, Cons1: accumulator5})
+	accumulator5 = slices.Grow(slices.Clip(accumulator5), copied4.Len())
+	for key := range copied4.All() {
+		accumulator5 = append(accumulator5, key)
 	}
-	text = show.AppendShowArrayInt(text, arraypkg.Unfoldr(func(value types.MaybeTupleIntListInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value types.MaybeTupleIntListInt) types.Tuple {
-		return value.Just
-	}, func(value types.Tuple) int {
-		return value.First
-	}, func(value types.Tuple) *types.ListInt {
-		return value.Second
-	}, func(xs *types.ListInt) types.MaybeTupleIntListInt {
-		if xs == types.SharedListIntNil {
-			return types.NoTupleIntListInt
-		}
-		return types.JustTupleIntListInt(types.Tuple{First: xs.Cons0, Second: xs.Cons1})
-	}, accumulator5))
+	text = show.AppendShowArrayInt(text, accumulator5)
 	text = append(text, ')')
 	text2 := []byte("labelled ")
-	accumulator6 := types.SharedListStringNil
+	accumulator6 := []string{}
 	copied5 := new(shared.OrderedMap[int, string])
 	for key, value := range todos.All() {
 		copied5.Insert(key, strconv.Itoa(key)+value.Title)
 	}
-	var listStringCells alloc.Cells[types.ListString]
-	for _, value := range copied5.Backward() {
-		accumulator6 = listStringCells.New(types.ListString{Cons0: value, Cons1: accumulator6})
+	accumulator6 = slices.Grow(slices.Clip(accumulator6), copied5.Len())
+	for _, value := range copied5.All() {
+		accumulator6 = append(accumulator6, value)
 	}
-	elements2 := []string{}
-	for {
-		if accumulator6 == types.SharedListStringNil {
-			break
-		}
-		elements2 = append(elements2, accumulator6.Cons0)
-		accumulator6 = accumulator6.Cons1
-	}
-	text2 = show.AppendShowArrayString(text2, elements2)
-	return prim.StringJoinWith(" | ", []string{show.ArrayString(elements), show.ArrayInt(direct.FromFoldable(func(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int]) func(*direct.ConsList[int]) func(*internal.MapUnit) *direct.ConsList[int] {
+	text2 = show.AppendShowArrayString(text2, accumulator6)
+	return prim.StringJoinWith(" | ", []string{show.ArrayString(accumulator), show.ArrayInt(direct.FromFoldable(func(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int]) func(*direct.ConsList[int]) func(*internal.MapUnit) *direct.ConsList[int] {
 		return func(x *direct.ConsList[int]) func(*internal.MapUnit) *direct.ConsList[int] {
 			return func(members *internal.MapUnit) *direct.ConsList[int] {
 				return set.Foldr(f, x, members)
 			}
 		}
-	}, internal.TreeFromTable(copied))), "open " + strconv.Itoa(copied2.Len()), "effort " + strconv.Itoa(types.Sum(viewChunkedRevMap2(types.SharedListListTodoNil, accumulator2))), "left " + strconv.Itoa(accumulator3), "right " + accumulator4, "all done " + strconv.FormatBool(every), "any done " + strconv.FormatBool(found), string(text), string(text2)})
-}
-
-func viewChunkedRevMap(chunksAcc *types.ListListTodo, chunk *types.ListTodo) *types.ListString {
-	var listListRecordDoneEffortTitleCells alloc.Cells[types.ListListTodo]
-	for {
-		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 != types.SharedListTodoNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListRecordDoneEffortTitleCells.New(types.ListListTodo{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
-		}
-		var result *types.ListString
-		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 == types.SharedListTodoNil {
-			result = types.ConsListString(chunk.Cons0.Title, types.ConsListString(chunk.Cons1.Cons0.Title, types.SharedListStringNil))
-		} else if chunk != types.SharedListTodoNil && chunk.Cons1 == types.SharedListTodoNil {
-			result = types.ConsListString(chunk.Cons0.Title, types.SharedListStringNil)
-		} else {
-			result = types.SharedListStringNil
-		}
-		return viewChunkedRevMapReverseUnrolledMap(chunksAcc, result)
-	}
-}
-
-func viewChunkedRevMapReverseUnrolledMap(list *types.ListListTodo, acc *types.ListString) *types.ListString {
-	var listStringCells alloc.Cells[types.ListString]
-	for {
-		if list != types.SharedListListTodoNil && list.Cons0 != types.SharedListTodoNil && list.Cons0.Cons1 != types.SharedListTodoNil && list.Cons0.Cons1.Cons1 != types.SharedListTodoNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listStringCells.New(types.ListString{Cons0: x1.Title, Cons1: listStringCells.New(types.ListString{Cons0: x2.Title, Cons1: listStringCells.New(types.ListString{Cons0: x3.Title, Cons1: acc})})})
-			continue
-		}
-		return acc
-	}
-}
-
-func viewChunkedRevMap2(chunksAcc *types.ListListTodo, chunk *types.ListTodo) *types.ListInt {
-	var listListRecordDoneEffortTitleCells alloc.Cells[types.ListListTodo]
-	for {
-		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 != types.SharedListTodoNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListRecordDoneEffortTitleCells.New(types.ListListTodo{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
-		}
-		var result *types.ListInt
-		if chunk != types.SharedListTodoNil && chunk.Cons1 != types.SharedListTodoNil && chunk.Cons1.Cons1 == types.SharedListTodoNil {
-			result = types.ConsListInt(chunk.Cons0.Effort, types.ConsListInt(chunk.Cons1.Cons0.Effort, types.SharedListIntNil))
-		} else if chunk != types.SharedListTodoNil && chunk.Cons1 == types.SharedListTodoNil {
-			result = types.ConsListInt(chunk.Cons0.Effort, types.SharedListIntNil)
-		} else {
-			result = types.SharedListIntNil
-		}
-		return viewChunkedRevMapReverseUnrolledMap2(chunksAcc, result)
-	}
-}
-
-func viewChunkedRevMapReverseUnrolledMap2(list *types.ListListTodo, acc *types.ListInt) *types.ListInt {
-	var listIntCells alloc.Cells[types.ListInt]
-	for {
-		if list != types.SharedListListTodoNil && list.Cons0 != types.SharedListTodoNil && list.Cons0.Cons1 != types.SharedListTodoNil && list.Cons0.Cons1.Cons1 != types.SharedListTodoNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listIntCells.New(types.ListInt{Cons0: x1.Effort, Cons1: listIntCells.New(types.ListInt{Cons0: x2.Effort, Cons1: listIntCells.New(types.ListInt{Cons0: x3.Effort, Cons1: acc})})})
-			continue
-		}
-		return acc
-	}
+	}, internal.TreeFromTable(copied))), "open " + strconv.Itoa(copied2.Len()), "effort " + strconv.Itoa(accumulator2), "left " + strconv.Itoa(accumulator3), "right " + accumulator4, "all done " + strconv.FormatBool(every), "any done " + strconv.FormatBool(found), string(text), string(text2)})
 }
 
 func main() {

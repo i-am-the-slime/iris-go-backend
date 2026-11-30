@@ -93,6 +93,7 @@ mod singletons;
 mod sorting;
 mod stacks;
 mod standard;
+mod streams;
 mod string_walks;
 mod strings;
 mod text;

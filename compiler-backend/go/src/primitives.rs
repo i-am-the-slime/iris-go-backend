@@ -61,6 +61,31 @@ pub fn known(module: &str, name: &str) -> Option<Primitive> {
     }
 }
 
+/// A local function of a very stable library, which a pass recognises by what it does there.
+/// Lifting names a local after its own name wherever it is inlined, so a lifted function is
+/// known by its local name; each pass still checks its shape before relying on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KnownLocal {
+    /// `Data.List.Types`' `listMap`'s `chunkedRevMap`, which maps a list in chunks of three.
+    MapChunks,
+    /// Its `reverseUnrolledMap`, which maps the chunks back in order.
+    MapUnrolled,
+    /// `Data.List`'s `sortBy`'s `mergeAll`, which merges the runs `sequences` finds.
+    SortMerge,
+    /// `sortBy`'s `sequences`, which splits the list into runs by its comparison.
+    SortRuns,
+}
+
+pub fn known_local(local: &str) -> Option<KnownLocal> {
+    match local {
+        "chunkedRevMap" => Some(KnownLocal::MapChunks),
+        "reverseUnrolledMap" => Some(KnownLocal::MapUnrolled),
+        "mergeAll" => Some(KnownLocal::SortMerge),
+        "sequences" => Some(KnownLocal::SortRuns),
+        _ => None,
+    }
+}
+
 pub struct ResultsVariant {
     pub module: &'static str,
     pub foreign: &'static str,

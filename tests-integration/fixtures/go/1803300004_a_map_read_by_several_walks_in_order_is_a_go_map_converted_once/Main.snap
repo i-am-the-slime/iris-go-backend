@@ -1,35 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/List/Types/types.go
-package types
-
-type List struct {
-	Cons1 *List
-	Cons0 int
-}
-
-var SharedListNil = &List{}
-
-func Cons(cons0 int, cons1 *List) *List {
-	return &List{Cons0: cons0, Cons1: cons1}
-}
-
-func Sum(value *List) int {
-	return SumGo(0, value)
-}
-
-func SumGo(b int, value *List) int {
-	for {
-		if value == SharedListNil {
-			return b
-		}
-		a := value.Cons0
-		as := value.Cons1
-		b, value = b+a, as
-	}
-}
-
 // Data/Map/Internal/internal.go
 package internal
 
@@ -339,7 +310,6 @@ type Tuple struct {
 package main
 
 import (
-	"fixture/Data/List/Types"
 	"fixture/Data/Map/Internal"
 	"fixture/Data/Maybe"
 	"fixture/Data/Set"
@@ -381,28 +351,28 @@ func initializeMain_() []tuple.Read {
 			}
 		}
 	}, internal.Void(counts))
-	argument2 := types.Sum(mainGo(counts, types.SharedListNil))
+	b := mainGoFolded(counts, 0)
 	var result int
 	if counts == internal.SharedMapIntLeaf {
 		result = 0
 	} else {
 		result = counts.Node1
 	}
-	argument3 := direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
+	argument2 := direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
 		return func(x *direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
 			return func(members *internal.MapUnit) *direct.ConsList[string] {
 				return set.Foldr(f, x, members)
 			}
 		}
 	}, internal.Void(none))
-	argument4 := types.Sum(mainGo(none, types.SharedListNil))
+	b2 := mainGoFolded2(none, 0)
 	var result2 int
 	if none == internal.SharedMapIntLeaf {
 		result2 = 0
 	} else {
 		result2 = none.Node1
 	}
-	return []tuple.Read{{Keys: argument, Total: argument2, Size: result, Entries: array.Unfoldr(func(value internal.MaybeTupleTupleStringIntMapIterStringInt) bool {
+	return []tuple.Read{{Keys: argument, Total: b, Size: result, Entries: array.Unfoldr(func(value internal.MaybeTupleTupleStringIntMapIterStringInt) bool {
 		return value.Tag == maybe.TagNothing
 	}, func(value internal.MaybeTupleTupleStringIntMapIterStringInt) internal.Tuple {
 		return value.Just
@@ -410,7 +380,7 @@ func initializeMain_() []tuple.Read {
 		return value.First
 	}, func(value internal.Tuple) *internal.MapIter {
 		return value.Second
-	}, internal.StepUnfoldrGo, internal.IterNode(counts, internal.SharedMapIterIterLeaf))}, {Keys: argument3, Total: argument4, Size: result2, Entries: array.Unfoldr(func(value internal.MaybeTupleTupleStringIntMapIterStringInt) bool {
+	}, internal.StepUnfoldrGo, internal.IterNode(counts, internal.SharedMapIterIterLeaf))}, {Keys: argument2, Total: b2, Size: result2, Entries: array.Unfoldr(func(value internal.MaybeTupleTupleStringIntMapIterStringInt) bool {
 		return value.Tag == maybe.TagNothing
 	}, func(value internal.MaybeTupleTupleStringIntMapIterStringInt) internal.Tuple {
 		return value.Just
@@ -421,15 +391,27 @@ func initializeMain_() []tuple.Read {
 	}, internal.StepUnfoldrGo, internal.IterNode(none, internal.SharedMapIterIterLeaf))}}
 }
 
-func mainGo(m_ *internal.MapInt, z_ *types.List) *types.List {
+func mainGoFolded(m_ *internal.MapInt, state int) int {
 	for {
 		if m_ == internal.SharedMapIntLeaf {
-			return z_
+			return state
 		}
 		v := m_.Node3
 		l := m_.Node4
 		r := m_.Node5
-		m_, z_ = l, types.Cons(v, mainGo(r, z_))
+		m_, state = r, mainGoFolded(l, state)+v
+	}
+}
+
+func mainGoFolded2(m_ *internal.MapInt, state int) int {
+	for {
+		if m_ == internal.SharedMapIntLeaf {
+			return state
+		}
+		v := m_.Node3
+		l := m_.Node4
+		r := m_.Node5
+		m_, state = r, mainGoFolded2(l, state)+v
 	}
 }
 

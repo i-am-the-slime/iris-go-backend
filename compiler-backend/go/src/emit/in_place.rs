@@ -168,7 +168,9 @@ fn in_place_variant(
         through.block(&mut body);
     }
     return_through(&mut body, &pointer, variants);
-    go_traversal::each_block(&mut body, merge_copies_of_copies);
+    let mut declared = Declared(parameters.iter().map(|(name, _)| name.clone()).collect());
+    declared.block(&mut body);
+    go_traversal::each_block(&mut body, |block| merge_copies_of_copies(block, &declared.0));
     take_over_copies(&mut body, &pointer);
     go_traversal::each_block(&mut body, |block| alias_field_snapshots(block, &pointer));
     go_traversal::each_block(&mut body, store_into_branches);
@@ -341,7 +343,7 @@ fn expression_mentions(value: &GoExpression, name: &str) -> bool {
 /// update `later` begins continues in `earlier`, which then holds what the copy would. That
 /// leaves one copy of the pointee to take over, `earlier`, where each step of an update had
 /// made its own.
-fn merge_copies_of_copies(block: &mut Vec<GoStatement>) {
+fn merge_copies_of_copies(block: &mut Vec<GoStatement>, locals: &FxHashSet<String>) {
     if !significant(block, 0)
         .last()
         .is_some_and(|last| matches!(block[last], GoStatement::Return(_)))
@@ -350,19 +352,24 @@ fn merge_copies_of_copies(block: &mut Vec<GoStatement>) {
     }
     let mut position = 0;
     while position < block.len() {
-        if !merge_copy_at(block, position) {
+        if !merge_copy_at(block, position, locals) {
             position += 1;
         }
     }
 }
 
-fn merge_copy_at(block: &mut Vec<GoStatement>, position: usize) -> bool {
+fn merge_copy_at(
+    block: &mut Vec<GoStatement>,
+    position: usize,
+    locals: &FxHashSet<String>,
+) -> bool {
     let GoStatement::Define { names, values } = &block[position] else { return false };
     let ([later], [GoExpression::Identifier(earlier)]) = (names.as_slice(), values.as_slice())
     else {
         return false;
     };
-    if later == earlier || earlier == "nil" {
+    // A package-level value, as a shared empty list, is no copy the update may continue in.
+    if later == earlier || !locals.contains(earlier) {
         return false;
     }
     let (later, earlier) = (later.clone(), earlier.clone());
@@ -785,6 +792,26 @@ impl Walk for Shared {
             }
             _ => go_traversal::expression(self, value),
         }
+    }
+}
+
+/// The names a function's parameters and statements declare.
+struct Declared(FxHashSet<String>);
+
+impl Walk for Declared {
+    fn statement(&mut self, statement: &mut GoStatement) {
+        match statement {
+            GoStatement::Define { names, .. } => self.0.extend(names.iter().cloned()),
+            GoStatement::Variable { name, .. } => {
+                self.0.insert(name.clone());
+            }
+            GoStatement::Range { index, element, .. } => {
+                self.0.extend(index.iter().cloned());
+                self.0.insert(element.clone());
+            }
+            _ => {}
+        }
+        go_traversal::statement(self, statement);
     }
 }
 

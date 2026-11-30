@@ -9,6 +9,8 @@
 //! it sees its writes. Its keys are in the order of their `Ord`: Go's own for Ints and Chars,
 //! JavaScript's code-unit order for Strings, as `prim.CompareString` has it.
 
+use super::iteration::{appended_every_step, grown};
+use super::ownership::Place;
 use super::{Emitter, binary, builtin_call, call, identifier_expression};
 use crate::error::GoResult;
 use crate::foreign::GoFunction;
@@ -271,6 +273,32 @@ where
             }
         }
         let table = self.value(&arguments[table_position], out)?;
+        // An array the step only appends to grows in place, from room for every entry when
+        // every step appends.
+        let owned = match accumulated {
+            Some(position) => self.owned_arrays(&callback, position, monotype),
+            None => vec![],
+        };
+        let owned: Vec<_> =
+            owned.into_iter().filter(|(place, _)| matches!(place, Place::Whole)).collect();
+        let table = match owned.is_empty() {
+            true => table,
+            false => self.hoist_table(table, out),
+        };
+        for (place, _) in &owned {
+            let clipped = self.clip(&result, place, monotype);
+            let every_step =
+                accumulated.is_some_and(|position| appended_every_step(&callback, position, place));
+            match every_step {
+                true => out.push(grown(clipped, method(table.clone(), "Len", vec![]))),
+                false => out.push(clipped),
+            }
+        }
+        let owned_nodes: Vec<*const Expression> = owned
+            .iter()
+            .flat_map(|(_, nodes)| nodes.iter().map(|node| std::ptr::from_ref(*node)))
+            .collect();
+        self.owned_snocs.extend(owned_nodes.iter().copied());
         let key_name = match key {
             Some(position) => self.loop_variable(&callback, position, "key"),
             None => "_".into(),
@@ -283,7 +311,11 @@ where
         if let Some(position) = accumulated {
             passed.insert(position.min(passed.len()), identifier_expression(&result));
         }
-        let answer = self.callback_value(&callback, passed, &mut body)?;
+        let answer = self.callback_value(&callback, passed, &mut body);
+        for node in &owned_nodes {
+            self.owned_snocs.remove(node);
+        }
+        let answer = answer?;
         match operation {
             HashMapOperation::Searched { every } => {
                 out.push(GoStatement::Define {

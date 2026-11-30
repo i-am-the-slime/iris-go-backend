@@ -146,6 +146,8 @@ passes! {
     Simplify = "simplify", Required, Persistent;
     /// Merges monomorphic functions with identical bodies.
     MergeFunctions = "merge-functions", Optional, Persistent;
+    /// Streams a list a known producer builds into the one consumer that reads it, unbuilt.
+    StreamLists = "stream-lists", Optional, InPlace;
     /// Keeps arrays the program only uses as stacks newest last, so a push appends.
     StacksNewestLast = "stacks-newest-last", Optional, InPlace;
     /// Adds function variants that reuse the cells of arguments nothing else sees.
