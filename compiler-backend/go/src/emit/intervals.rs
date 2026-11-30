@@ -44,7 +44,6 @@ use super::headers::{Effects, Keeping};
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement};
 use analysis::Analysis;
-pub(super) use analysis::splice;
 use program::{FunctionTable, Plan};
 
 pub(super) fn prove_bounds(

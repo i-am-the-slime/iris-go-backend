@@ -173,7 +173,7 @@ fn flatten_conjuncts(condition: GoExpression, into: &mut Vec<GoExpression>) {
 
 /// Replaces the statement at `position` with `statements` when their names cannot clash:
 /// no other statement of the block binds a name they bind, and none after them reads one.
-pub(in crate::emit) fn splice(
+fn splice(
     body: &mut Vec<GoStatement>,
     position: usize,
     statements: Vec<GoStatement>,

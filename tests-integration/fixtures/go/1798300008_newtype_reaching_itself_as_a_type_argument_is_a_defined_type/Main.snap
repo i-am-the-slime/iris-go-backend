@@ -33,8 +33,7 @@ func main() {
 			listen(listener, env)
 		}
 	}
-	env2 := Env{Listeners: listeners}
-	original2(original("first"))(env2)
+	original2(original("first"))(Env{Listeners: listeners})
 	original3 := func(text string) func(Env) {
 		return func(ignored Env) {
 			say(text, ignored)
@@ -45,10 +44,10 @@ func main() {
 			listen(listener, env)
 		}
 	}
-	original4(original3("second"))(env2)
+	original4(original3("second"))(Env{Listeners: listeners})
 	heard := listeners.Value
 	for _, action := range heard {
-		action(env2)
+		action(Env{Listeners: listeners})
 	}
 }
 

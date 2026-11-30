@@ -9,13 +9,12 @@ use super::lines::SetAside;
 use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
-    Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, blocks, branch_tests,
-    builders, carried_maybes, cells, chunks, closures, code_points, composites, conditions,
-    diverging, divisions, forwarders, fresh, groups, guards, hash_maps, headers, in_place,
-    index_arrays, inlining, intervals, invariants, joins, known, lengths, lines, loads, maybe,
-    merging, narrow_fields, probes, ranges, references, reuse, scalars, scratch_keys, sharing,
-    shorthands, singletons, stacks, string_walks, text, unpacked, unreferenced, updates, upsert,
-    vector, wrappers,
+    Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, branch_tests, builders,
+    carried_maybes, cells, chunks, closures, code_points, composites, conditions, diverging,
+    divisions, forwarders, fresh, groups, guards, hash_maps, headers, in_place, index_arrays,
+    inlining, intervals, joins, known, lengths, lines, maybe, merging, narrow_fields, probes,
+    ranges, references, reuse, scalars, scratch_keys, shorthands, singletons, stacks, string_walks,
+    text, unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -241,13 +240,11 @@ where
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::UpdateInPlace, &|d| updates::update_in_place(d));
         run(PassId::SplitStructLocals, &|d| scalars::split_struct_locals(d, &structs));
-        run(PassId::StoreFieldsInPlace, &|d| scalars::store_fields_in_place(d, &structs));
         run(PassId::CarryMaybesApart, &|d| carried_maybes::carry_maybes_apart(d, &boxed_justs));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::InlineCalledCellLoops, &|d| inlining::inline_called_cell_loops(d, &structs));
         run(PassId::InlineCellConstructors, &|d| inlining::inline_cell_constructors(d));
         run(PassId::ForwardConstructedFields, &|d| cells::forward_constructed_fields(d));
-        run(PassId::SubstituteCellAliases, &|d| cells::substitute_cell_aliases(d));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::UpdateStructsInPlace, &|d| in_place::update_structs_in_place(d, &structs));
         run(PassId::PromoteReferences, &|d| references::promote_references(d));
@@ -296,9 +293,6 @@ where
         plan.run(PassId::HoistLoopInvariantLengths, declarations, |declarations| {
             lengths::hoist_loop_invariant_lengths(declarations, &mut names, &taken)
         });
-        plan.run(PassId::HoistLoopInvariants, declarations, |declarations| {
-            invariants::hoist_loop_invariants(declarations, &mut names, &taken)
-        });
         plan.run(PassId::ReadAsciiHeads, declarations, |declarations| {
             ascii_heads::read_ascii_heads(declarations, &mut names, &taken)
         });
@@ -312,9 +306,6 @@ where
         if chunked == Some(true) || !workers.is_empty() {
             self.imports.insert(GoPackage::Alloc.path().into());
         }
-        plan.run(PassId::AllocateNestedCellsTogether, declarations, |declarations| {
-            blocks::allocate_nested_cells_together(declarations, &mut names, &taken)
-        });
         self.adopt_workers(workers, lines_aside);
     }
 
@@ -356,7 +347,6 @@ where
         let forwarders = forwarders::Forwarders::new(self.foreign_packages);
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::EndBlocksAtDivergence, &|d| diverging::end_blocks_at_divergence(d));
-        run(PassId::ReuseFieldReads, &|d| loads::reuse_field_reads(d));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::JoinRepeatedTests, &|d| merging::join_repeated_tests(d));
         run(PassId::AssignConditions, &|d| {
@@ -371,14 +361,6 @@ where
         });
         run(PassId::BuildLookedUpKeysInScratch, &|d| {
             scratch_keys::build_looked_up_keys_in_scratch(d, &global)
-        });
-        plan.run(PassId::ShareRepeatedConstructions, declarations, |declarations| {
-            let mut record_value_name = |type_name: &str| {
-                let (&monotype, _) =
-                    self.record_names.iter().find(|(_, name)| *name == type_name)?;
-                Some(self.value_base(monotype))
-            };
-            sharing::share_repeated_constructions(declarations, &mut record_value_name)
         });
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::CallForwarded, &|d| forwarders.call_forwarded(d));
@@ -503,7 +485,6 @@ fn prove_bounds(
         guards::guard_accesses_together(d, effects, pure_helpers)
     });
     run(PassId::ProveBounds, &|d| intervals::prove_bounds(d, effects, pure_helpers));
-    run(PassId::ReadProvenTests, &|d| unpacked::read_proven_tests(d));
     run(PassId::ReduceConstantDivisions, &|d| divisions::reduce_constant_divisions(d));
     run(PassId::UseShorthands, &|d| shorthands::use_shorthands(d));
 }

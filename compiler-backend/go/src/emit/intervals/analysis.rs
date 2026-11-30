@@ -5,8 +5,6 @@ mod statements;
 mod values;
 mod visits;
 
-pub(in crate::emit) use rewrites::splice;
-
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::constraints::{Kind, State, Symbol, Value, ZERO, kind_of_type};

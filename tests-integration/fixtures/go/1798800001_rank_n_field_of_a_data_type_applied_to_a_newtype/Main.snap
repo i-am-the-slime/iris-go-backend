@@ -38,10 +38,11 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	continue_ := scoped.Layer
-	continue_2 := labelled.Layer
-	return []string{continue_.ForString(3, category.Identity), strconv.Itoa(continue_.ForInt(4, func(_ string) int {
+	continue_2 := scoped.Layer
+	continue_3 := labelled.Layer
+	return []string{continue_.ForString(3, category.Identity), strconv.Itoa(continue_2.ForInt(4, func(_ string) int {
 		return 7
-	})), continue_2(shared.LabelScope{Scope: 5, Label: "outer"}, category.Identity)}
+	})), continue_3(shared.LabelScope{Scope: 5, Label: "outer"}, category.Identity)}
 }
 
 var scoped LayerInt = LayerInt{Layer: RunScopeString{ForInt: func(depth int, done func(string) int) int {

@@ -206,9 +206,9 @@ func initializeMain_() []string {
 	}
 	array9 := []int{10, 20}
 	bound := []int{}
-	array10 := []int{1, 1, 1}
 	for _, n := range array9 {
 		scanned13 := n
+		array10 := []int{1, 1, 1}
 		for _, element := range array10 {
 			scanned13 = semiring.Add(scanned13, element)
 			bound = append(bound, scanned13)

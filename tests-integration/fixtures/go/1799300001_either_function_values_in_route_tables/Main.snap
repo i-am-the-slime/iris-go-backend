@@ -49,9 +49,8 @@ func TooLarge(field0 int) Problem {
 }
 
 func main() {
-	is := []int{-5, 7, 80}
 	for _, index := range []int{0, 1, 2, 3} {
-		for _, i := range is {
+		for _, i := range []int{-5, 7, 80} {
 			var handler func(int) (int, ProblemFailure)
 			if uint(index) < uint(len(routes.Handlers)) {
 				handler = routes.Handlers[index]

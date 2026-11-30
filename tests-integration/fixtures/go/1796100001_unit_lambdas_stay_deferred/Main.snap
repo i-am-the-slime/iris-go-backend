@@ -70,8 +70,8 @@ func answer() int {
 
 func shifted(n int, array2 []int) []int {
 	mapped := make([]int, len(array2))
-	step, count := array.RangeSteps(1, n)
 	for index, x := range array2 {
+		step, count := array.RangeSteps(1, n)
 		accumulator := 0
 		for index2 := range count {
 			value := 1 + index2*step
@@ -83,8 +83,8 @@ func shifted(n int, array2 []int) []int {
 }
 
 func checked(n int, xs []int) {
-	step, count := array.RangeSteps(1, n)
 	for _, i := range xs {
+		step, count := array.RangeSteps(1, n)
 		accumulator := 0
 		for index := range count {
 			value := 1 + index*step

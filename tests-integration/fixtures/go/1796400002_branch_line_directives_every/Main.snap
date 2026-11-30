@@ -121,7 +121,9 @@ func main() {
 //line Main.purs:59:3
 	}
 //line Main.purs:59:3
-	if /*line Main.purs:58:13*/ accumulator /*line Main.purs:59:3*/ != 1892.0 || count != 43 {
+	_, count2 := array.RangeSteps(1, counter+40)
+//line Main.purs:59:3
+	if /*line Main.purs:58:13*/ accumulator /*line Main.purs:59:3*/ != 1892.0 || count2 != 43 {
 //line Main.purs:60:5
 		effectexception.Throw("the total is wrong")
 //line Main.purs:59:3

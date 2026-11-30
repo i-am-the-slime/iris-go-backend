@@ -52,10 +52,6 @@ const (
 	EitherRight
 )
 
-func Right(right Step) Either {
-	return Either{Tag: EitherRight, Right: right}
-}
-
 func Emit(emit []int) Step {
 	return Step{Tag: StepEmit, Emit: emit}
 }
@@ -70,17 +66,16 @@ func main() {
 }
 
 func foldPulledFPullFF(ref *shared.Ref[int], ref2 *shared.Ref[int], ref3 *shared.Ref[int], i int, context struct{}) (struct{}, either.StringFailure) {
-	step2 := Step{Tag: StepEnd}
-	eitherStringStep := Right(step2)
 	for {
 		i2 := ref2.Value
-		var result Either
+		var step2 Step
+		var err either.StringFailure
 		if i2 <= 0 {
-			result = eitherStringStep
+			step2, err = Step{Tag: StepEnd}, either.StringFailure{}
 		} else {
 			i3 := ref3.Value
 			if i3 >= i {
-				result = eitherStringStep
+				step2, err = Step{Tag: StepEnd}, either.StringFailure{}
 			} else {
 				y := i3 + 64
 				stop := min(i, y)
@@ -100,38 +95,36 @@ func foldPulledFPullFF(ref *shared.Ref[int], ref2 *shared.Ref[int], ref3 *shared
 					taken = array.Slice(0, i2, mapped)
 				}
 				ref2.Value = i2 - len(taken)
-				result = Right(Emit(taken))
+				step2, err = Emit(taken), either.StringFailure{}
 			}
 		}
-		switch result.Tag {
-		case EitherLeft:
-			return struct{}{}, either.StringFailure{Failed: true, Left: result.Left}
-		default: // EitherRight
-			switch result.Right.Tag {
-			case StepEnd:
-				return struct{}{}, either.StringFailure{}
-			default: // StepEmit
-				var err either.StringFailure
-				var chunk []int = result.Right.Emit
-				index := 0
-			foldPulledFPullFFFrom:
-				for {
-					if index < len(chunk) {
-						n := chunk[index]
-						s := ref.Value
-						s_ := s + n
-						ref.Value = s_
-						index += 1
-						continue
-					}
-					err = either.StringFailure{}
-					break foldPulledFPullFFFrom
+		if err.Failed {
+			return struct{}{}, err
+		}
+		switch step2.Tag {
+		case StepEnd:
+			return struct{}{}, either.StringFailure{}
+		default: // StepEmit
+			var err2 either.StringFailure
+			var chunk []int = step2.Emit
+			index := 0
+		foldPulledFPullFFFrom:
+			for {
+				if index < len(chunk) {
+					n := chunk[index]
+					s := ref.Value
+					s_ := s + n
+					ref.Value = s_
+					index += 1
+					continue
 				}
-				if err.Failed {
-					return struct{}{}, err
-				}
-				continue
+				err2 = either.StringFailure{}
+				break foldPulledFPullFFFrom
 			}
+			if err2.Failed {
+				return struct{}{}, err2
+			}
+			continue
 		}
 	}
 }

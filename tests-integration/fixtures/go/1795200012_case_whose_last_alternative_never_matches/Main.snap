@@ -11,6 +11,10 @@ type List struct {
 
 var SharedListNil = &List{}
 
+func Cons(cons0 struct{}, cons1 *List) *List {
+	return &List{Cons0: cons0, Cons1: cons1}
+}
+
 // Data/Maybe/maybe.go
 package maybe
 
@@ -49,13 +53,9 @@ func initializeMain_() []int {
 		default: // maybe.TagJust
 			result2 = maybe.NoInt.Just
 		}
-		listUnits := make([]list.List, 3)
-		listUnits[0] = list.List{Cons0: struct{}{}, Cons1: &listUnits[1]}
-		listUnits[1] = list.List{Cons0: struct{}{}, Cons1: &listUnits[2]}
-		listUnits[2] = list.List{Cons0: struct{}{}, Cons1: list.SharedListNil}
 		result = mainGo(func(x int) int {
 			return x
-		}, &listUnits[0])(result2)
+		}, list.Cons(struct{}{}, list.Cons(struct{}{}, list.Cons(struct{}{}, list.SharedListNil))))(result2)
 	default: // maybe.TagJust
 		result = maybe.NoInt.Just
 	}
@@ -69,13 +69,9 @@ func initializeMain_() []int {
 		default: // maybe.TagJust
 			result2 = maybe.NoInt.Just
 		}
-		listUnits2 := make([]list.List, 3)
-		listUnits2[0] = list.List{Cons0: struct{}{}, Cons1: &listUnits2[1]}
-		listUnits2[1] = list.List{Cons0: struct{}{}, Cons1: &listUnits2[2]}
-		listUnits2[2] = list.List{Cons0: struct{}{}, Cons1: list.SharedListNil}
 		result3 = mainGo(func(x int) int {
 			return x
-		}, &listUnits2[0])(result2)
+		}, list.Cons(struct{}{}, list.Cons(struct{}{}, list.Cons(struct{}{}, list.SharedListNil))))(result2)
 	default: // maybe.TagJust
 		result3 = maybe.NoInt.Just
 	}
@@ -89,13 +85,9 @@ func initializeMain_() []int {
 		default: // maybe.TagJust
 			result2 = maybe.NoInt.Just
 		}
-		listUnits3 := make([]list.List, 3)
-		listUnits3[0] = list.List{Cons0: struct{}{}, Cons1: &listUnits3[1]}
-		listUnits3[1] = list.List{Cons0: struct{}{}, Cons1: &listUnits3[2]}
-		listUnits3[2] = list.List{Cons0: struct{}{}, Cons1: list.SharedListNil}
 		result4 = mainGo(func(x int) int {
 			return x
-		}, &listUnits3[0])(result2)
+		}, list.Cons(struct{}{}, list.Cons(struct{}{}, list.Cons(struct{}{}, list.SharedListNil))))(result2)
 	default: // maybe.TagJust
 		result4 = maybe.NoInt.Just
 	}

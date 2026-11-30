@@ -399,11 +399,7 @@ func initializeMain_() []string {
 var deep = initializeDeep()
 
 func initializeDeep() *Nested {
-	nesteds := make([]Nested, 3)
-	nesteds[0] = Nested{Tag: NestedNest, Nest: &nesteds[1]}
-	nesteds[1] = Nested{Tag: NestedNest, Nest: &nesteds[2]}
-	nesteds[2] = Nested{Tag: NestedFlat, Flat: shared.Convert3([][]int{{1, 2}, {3}})}
-	return &nesteds[0]
+	return &Nested{Tag: NestedNest, Nest: &Nested{Tag: NestedNest, Nest: &Nested{Tag: NestedFlat, Flat: shared.Convert3([][]int{{1, 2}, {3}})}}}
 }
 
 func foldMap(visit func(any) string, nested *Nested) string {

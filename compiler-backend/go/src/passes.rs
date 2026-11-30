@@ -176,8 +176,6 @@ passes! {
     UpdateInPlace = "update-in-place", Optional, Persistent;
     /// Keeps a struct local as one Go local per field.
     SplitStructLocals = "split-struct-locals", Optional, Persistent;
-    /// Stores the changed fields of a struct local instead of building it again.
-    StoreFieldsInPlace = "store-fields-in-place", Optional, Persistent;
     /// Carries a local `Maybe` of a record as whether it is a `Just` and the record.
     CarryMaybesApart = "carry-maybes-apart", Optional, Persistent;
     /// Inlines the loops over cells that a function calls.
@@ -186,8 +184,6 @@ passes! {
     InlineCellConstructors = "inline-cell-constructors", Optional, Persistent;
     /// Forwards the fields of a constructed cell to their readers.
     ForwardConstructedFields = "forward-constructed-fields", Optional, Persistent;
-    /// Substitutes locals that only rename a cell.
-    SubstituteCellAliases = "substitute-cell-aliases", Optional, Persistent;
     /// Writes a large record stepped through a loop in place through a pointer.
     UpdateStructsInPlace = "update-structs-in-place", Optional, InPlace;
     /// Passes arrays a function only reads and writes by pointer.
@@ -206,8 +202,6 @@ passes! {
     GuardAccessesTogether = "guard-accesses-together", Optional, Persistent;
     /// Drops the bounds tests that the ranges of the indices prove.
     ProveBounds = "prove-bounds", Optional, Persistent;
-    /// Reads a tag test that the bounds proved as its constant.
-    ReadProvenTests = "read-proven-tests", Optional, Persistent;
     /// Computes Euclidean `div` and `mod` by Go's operators or cheaper helpers where they agree.
     ReduceConstantDivisions = "reduce-constant-divisions", Optional, Persistent;
     /// Writes shorter Go for what emission spells out, such as `max` and `min`.
@@ -220,20 +214,14 @@ passes! {
     WalkStringsByOffset = "walk-strings-by-offset", Optional, Persistent;
     /// Views the strings a loop indexes, and counts the lengths it keeps, once before it.
     HoistLoopInvariantLengths = "hoist-loop-invariant-lengths", Optional, Persistent;
-    /// Hoists values that a loop does not change out of it.
-    HoistLoopInvariants = "hoist-loop-invariants", Optional, Persistent;
     /// Reads a string's head as a byte where it is ASCII.
     ReadAsciiHeads = "read-ascii-heads", Optional, Persistent;
     /// Allocates the cells a loop links into a growing structure in chunks.
     AllocateLinkedCellsInChunks = "allocate-linked-cells-in-chunks", Optional, Persistent;
     /// Allocates the cells a recursive function builds into its result in chunks.
     AllocateBuiltCellsInChunks = "allocate-built-cells-in-chunks", Optional, Persistent;
-    /// Allocates the cells of one type that one expression nests together.
-    AllocateNestedCellsTogether = "allocate-nested-cells-together", Optional, Persistent;
     /// Ends each block at its first diverging statement.
     EndBlocksAtDivergence = "end-blocks-at-divergence", Optional, Persistent;
-    /// Reuses an earlier read of a field that is still in scope.
-    ReuseFieldReads = "reuse-field-reads", Optional, Persistent;
     /// Joins neighbouring `if`s that test the same thing into one.
     JoinRepeatedTests = "join-repeated-tests", Optional, Persistent;
     /// Compares `Maybe Char`s whole instead of by tag and value.
@@ -248,8 +236,6 @@ passes! {
     CountInsteadOfListingIndices = "count-instead-of-listing-indices", Optional, Persistent;
     /// Builds a concatenated key that is only looked up in a scratch buffer.
     BuildLookedUpKeysInScratch = "build-looked-up-keys-in-scratch", Optional, Persistent;
-    /// Shares constructions repeated with the same constant fields.
-    ShareRepeatedConstructions = "share-repeated-constructions", Optional, Persistent;
     /// Calls the Go functions that foreign forwarders forward to directly.
     CallForwarded = "call-forwarded", Optional, Persistent;
     /// Drops definitions left without a reference; required, as Go rejects an unused local.

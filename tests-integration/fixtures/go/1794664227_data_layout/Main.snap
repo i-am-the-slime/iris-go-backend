@@ -24,16 +24,18 @@ func Val(val int) *Expr {
 	return &Expr{Tag: ExprVal, Val: int32(val)}
 }
 
+func Mul(field0 *Expr, field1 *Expr) *Expr {
+	return &Expr{Tag: ExprMul, Field0: field0, Field1: field1}
+}
+
+func Sub(field0 *Expr, field1 *Expr) *Expr {
+	return &Expr{Tag: ExprSub, Field0: field0, Field1: field1}
+}
+
 var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
-	exprs := make([]Expr, 5)
-	exprs[0] = Expr{Tag: ExprSub, Field0: &exprs[1], Field1: &exprs[4]}
-	exprs[1] = Expr{Tag: ExprMul, Field0: &exprs[2], Field1: &exprs[3]}
-	exprs[2] = Expr{Tag: ExprVal, Val: 2}
-	exprs[3] = Expr{Tag: ExprVal, Val: 3}
-	exprs[4] = Expr{Tag: ExprVal, Val: 4}
-	return shared.MainResult{Expression: evaluateAdd(Val(1), &exprs[0]), Shapes: []string{"circle 1.0", "square 2.0", "label atrue", "caption bfalse", "point"}, Items: []int{0, 3, 12}, Colours: []string{"red", "green", "blue"}, Sample: "strue0.53"}
+	return shared.MainResult{Expression: evaluateAdd(Val(1), Sub(Mul(Val(2), Val(3)), Val(4))), Shapes: []string{"circle 1.0", "square 2.0", "label atrue", "caption bfalse", "point"}, Items: []int{0, 3, 12}, Colours: []string{"red", "green", "blue"}, Sample: "strue0.53"}
 }
 
 func evaluate(expr *Expr) int {

@@ -218,9 +218,8 @@ func traversals() {
 	journal.Log("second")
 	journal.Log("third")
 	journal.Log("nested")
-	inners := []string{"a", "b"}
 	for _, outer := range []int{1, 2} {
-		for _, inner := range inners {
+		for _, inner := range []string{"a", "b"} {
 			journal.Log(strconv.Itoa(outer) + inner)
 		}
 	}

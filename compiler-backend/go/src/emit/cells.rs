@@ -315,55 +315,6 @@ fn forward_at(block: &mut [GoStatement], position: usize, fixed: &FxHashSet<Stri
     true
 }
 
-pub(super) fn substitute_cell_aliases(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations.iter_mut() {
-        if !matches!(declaration, GoDeclaration::Function { .. }) {
-            continue;
-        }
-        let fixed = fixed_names(declaration);
-        let mut allocations = FxHashSet::default();
-        go_traversal::each_block_in_declaration(declaration, |block| {
-            for statement in block.iter() {
-                if let GoStatement::Define { names, values } = statement
-                    && let [name] = names.as_slice()
-                    && let [GoExpression::Address(_)] = values.as_slice()
-                    && fixed.contains(name)
-                {
-                    allocations.insert(name.clone());
-                }
-            }
-        });
-        go_traversal::each_block_in_declaration(declaration, |block| {
-            let mut position = 0;
-            while position < block.len() {
-                let alias = match &block[position] {
-                    GoStatement::Define { names, values } => match (&names[..], &values[..]) {
-                        ([alias], [GoExpression::Identifier(cell)])
-                            if fixed.contains(alias) && allocations.contains(cell) =>
-                        {
-                            Some((alias.clone(), cell.clone()))
-                        }
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                let Some((alias, cell)) = alias else {
-                    position += 1;
-                    continue;
-                };
-                for statement in &mut block[position + 1..] {
-                    go_traversal::each_expression_in_statement(statement, |expression| {
-                        if is_named(expression, &alias) {
-                            *expression = GoExpression::Identifier(cell.clone());
-                        }
-                    });
-                }
-                block.remove(position);
-            }
-        });
-    }
-}
-
 struct FieldReads<'a> {
     name: &'a str,
     fields: &'a [(String, GoExpression)],

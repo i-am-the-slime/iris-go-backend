@@ -52,9 +52,10 @@ func initializeMain_() []string {
 	} else {
 		result = -1
 	}
+	elements2 := finished.Stack
 	var result2 int
-	if len(elements) > 1 {
-		result2 = elements[len(elements)-2]
+	if len(elements2) > 1 {
+		result2 = elements2[len(elements2)-2]
 	} else {
 		result2 = -1
 	}

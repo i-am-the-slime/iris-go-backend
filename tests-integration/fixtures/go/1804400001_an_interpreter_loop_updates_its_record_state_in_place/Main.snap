@@ -84,10 +84,8 @@ func initializeMain_() []string {
 }
 
 func mainLoop(machine shared.Machine) shared.Machine {
-	op := Op{Tag: OpAddTop}
-	op2 := Op{Tag: OpPop}
 	for {
-		elements := []Op{Push(1), Push(2), op, Skip(1), op2, {Tag: OpCount}, Push(5), op2, op, op, {Tag: OpStop}, Push(9)}
+		elements := []Op{Push(1), Push(2), {Tag: OpAddTop}, Skip(1), {Tag: OpPop}, {Tag: OpCount}, Push(5), {Tag: OpPop}, {Tag: OpAddTop}, {Tag: OpAddTop}, {Tag: OpStop}, Push(9)}
 		within := uint(machine.Counter) < uint(len(elements))
 		var element MaybeOp
 		if within {

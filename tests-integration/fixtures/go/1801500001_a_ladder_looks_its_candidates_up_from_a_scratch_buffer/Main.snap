@@ -251,7 +251,6 @@ func ladderLength(begin string, end string, words []string) int {
 
 func ladderLengthClimb(end string, steps int, level []string, unvisited map[string]struct{}) int {
 	var scratch []byte
-	array := []rune{'a', 'c', 'd', 'g', 'h', 'i', 'l', 'o', 't'}
 	for {
 		unvisitedCaptured := unvisited
 		if len(level) == 0 {
@@ -281,6 +280,7 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited map[stri
 			step, count := arraypkg.RangeSteps(0, wordUnits.Length()-1)
 			for index := range count {
 				position := index * step
+				array := []rune{'a', 'c', 'd', 'g', 'h', 'i', 'l', 'o', 't'}
 				for _, letter := range array {
 					var result2 bool
 					if uint(position) < uint(len(wordASCII)) {

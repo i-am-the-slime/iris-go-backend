@@ -9,8 +9,6 @@ use crate::syntax::{GoBinaryOperator, GoDeclaration, GoExpression, GoStatement, 
 
 use super::aliases::writes;
 use super::headers::fresh;
-use super::intervals::splice;
-use super::locals::NUMBERED;
 
 pub(super) fn test_packed_tags_by_their_tests(declarations: &mut [GoDeclaration]) {
     for declaration in declarations {
@@ -21,90 +19,6 @@ pub(super) fn test_packed_tags_by_their_tests(declarations: &mut [GoDeclaration]
             }
         });
     }
-}
-
-/// A test bound by [`test_packed_tags_by_their_tests`] that the bounds proved is read as its
-/// constant.
-pub(super) fn read_proven_tests(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
-        each_block_in_declaration(declaration, |block| {
-            let mut position = 0;
-            while position < block.len() {
-                let Some((test, value)) = constant_test(&block[position]) else {
-                    position += 1;
-                    continue;
-                };
-                let rest = &mut block[position + 1..];
-                if !test.starts_with("within")
-                    || !test.contains(NUMBERED)
-                    || rest.iter_mut().any(|statement| writes(statement, &test))
-                {
-                    position += 1;
-                    continue;
-                }
-                for statement in rest.iter_mut() {
-                    go_traversal::each_expression_in_statement(statement, |expression| {
-                        if matches!(expression, GoExpression::Identifier(name) if *name == test) {
-                            *expression = GoExpression::Boolean(value);
-                        }
-                    });
-                    go_traversal::each_expression_in_statement(statement, drop_constant_conjuncts);
-                }
-                block.remove(position);
-            }
-        });
-        each_block_in_declaration(declaration, enter_passed_branches);
-    }
-}
-
-/// `test := true` or `test := false`.
-fn constant_test(statement: &GoStatement) -> Option<(String, bool)> {
-    let GoStatement::Define { names, values } = statement else { return None };
-    match (names.as_slice(), values.as_slice()) {
-        ([test], [GoExpression::Boolean(value)]) => Some((test.clone(), *value)),
-        _ => None,
-    }
-}
-
-fn enter_passed_branches(block: &mut Vec<GoStatement>) {
-    let mut position = 0;
-    while position < block.len() {
-        let passed = match &mut block[position] {
-            GoStatement::If { condition: GoExpression::Boolean(true), then, .. } => {
-                std::mem::take(then)
-            }
-            _ => {
-                position += 1;
-                continue;
-            }
-        };
-        if let Err(passed) = splice(block, position, passed) {
-            if let GoStatement::If { then, otherwise, .. } = &mut block[position] {
-                *then = passed;
-                otherwise.clear();
-            }
-            position += 1;
-        }
-    }
-}
-
-/// `test` for `true && test` and `false || test`, which a constant left for a proven test
-/// would leave.
-fn drop_constant_conjuncts(expression: &mut GoExpression) {
-    let GoExpression::Binary { operator, left, right } = expression else { return };
-    drop_constant_conjuncts(left);
-    drop_constant_conjuncts(right);
-    let neutral = match operator {
-        GoBinaryOperator::LogicalAnd => true,
-        GoBinaryOperator::LogicalOr => false,
-        _ => return,
-    };
-    let kept = match (left.as_ref(), right.as_ref()) {
-        (GoExpression::Boolean(constant), _) if *constant == neutral => right.as_ref().clone(),
-        (_, GoExpression::Boolean(constant)) if *constant == neutral => left.as_ref().clone(),
-        _ => return,
-    };
-    *expression = kept;
 }
 
 /// `var maybe T` followed by `if test { maybe = JustT(value) } else { maybe = NoT }`, with the

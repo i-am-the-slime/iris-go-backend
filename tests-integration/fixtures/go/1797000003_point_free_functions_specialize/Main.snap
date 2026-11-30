@@ -82,18 +82,22 @@ func sortByCompareInsertFrom(array []int, i int, length int) {
 			for {
 				if i2 > 0 {
 					index := i2 - 1
+					within := true
 					var peeked maybe.Int
 					peeked = maybe.JustInt(array[index])
+					within2 := true
 					var peeked2 maybe.Int
 					peeked2 = maybe.JustInt(array[i2])
-					x := peeked.Just
-					y := peeked2.Just
-					if x > y {
-						index2 := i2 - 1
-						array[index2] = y
-						array[i2] = x
-						i2 -= 1
-						continue
+					if within && within2 {
+						x := peeked.Just
+						y := peeked2.Just
+						if x > y {
+							index2 := i2 - 1
+							array[index2] = y
+							array[i2] = x
+							i2 -= 1
+							continue
+						}
 					}
 					break sortByIntCompareSink
 				}
@@ -114,18 +118,22 @@ func sortByDescendingInsertFrom(array []int, i int, length int) {
 			for {
 				if i2 > 0 {
 					index := i2 - 1
+					within := true
 					var peeked maybe.Int
 					peeked = maybe.JustInt(array[index])
+					within2 := true
 					var peeked2 maybe.Int
 					peeked2 = maybe.JustInt(array[i2])
-					x := peeked.Just
-					y := peeked2.Just
-					if y > x {
-						index2 := i2 - 1
-						array[index2] = y
-						array[i2] = x
-						i2 -= 1
-						continue
+					if within && within2 {
+						x := peeked.Just
+						y := peeked2.Just
+						if y > x {
+							index2 := i2 - 1
+							array[index2] = y
+							array[i2] = x
+							i2 -= 1
+							continue
+						}
 					}
 					break sortByIntDescendingSink
 				}

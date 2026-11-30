@@ -131,11 +131,7 @@ func initializeMain_() []string {
 		bodyMass = accMass2
 		bodyX += bodyVx
 		bodyY += bodyVy
-		mapped[index].Mass = bodyMass
-		mapped[index].Vx = bodyVx
-		mapped[index].Vy = bodyVy
-		mapped[index].X = bodyX
-		mapped[index].Y = bodyY
+		mapped[index] = shared.Body{Mass: bodyMass, Vx: bodyVx, Vy: bodyVy, X: bodyX, Y: bodyY}
 	}
 	record := tally([]int{1, 2, 3, 4})
 	accumulatorCells := 0

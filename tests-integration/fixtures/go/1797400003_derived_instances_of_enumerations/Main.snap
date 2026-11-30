@@ -138,6 +138,10 @@ func Leaf(leaf int) *Expression {
 	return &Expression{Tag: ExpressionLeaf, Leaf: int32(leaf)}
 }
 
+func Add(add0 *Expression, add1 *Expression) *Expression {
+	return &Expression{Tag: ExpressionAdd, Add0: add0, Add1: add1}
+}
+
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
@@ -188,11 +192,7 @@ func initializeMain_() []string {
 	for index, element := range suits {
 		mapped3[index] = isSpades(element)
 	}
-	expressions := make([]Expression, 3)
-	expressions[0] = Expression{Tag: ExpressionAdd, Add0: &expressions[1], Add1: &expressions[2]}
-	expressions[1] = Expression{Tag: ExpressionLeaf, Leaf: 2}
-	expressions[2] = Expression{Tag: ExpressionLeaf, Leaf: 3}
-	return []string{datashow.ArrayString(mapped), datashow.ArrayBoolean(built), datashow.ArrayString(mapped2), ordering.ArrayOrdering(built2), datashow.ArrayBoolean(built3), datashow.ArrayInt([]int{scaledAdd(3, Leaf(1), &expressions[0])}), datashow.ArrayBoolean(mapped3)}
+	return []string{datashow.ArrayString(mapped), datashow.ArrayBoolean(built), datashow.ArrayString(mapped2), ordering.ArrayOrdering(built2), datashow.ArrayBoolean(built3), datashow.ArrayInt([]int{scaledAdd(3, Leaf(1), Add(Leaf(2), Leaf(3)))}), datashow.ArrayBoolean(mapped3)}
 }
 
 func describe(card Card) string {

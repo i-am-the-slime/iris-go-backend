@@ -127,12 +127,12 @@ func initializeMain_() []string {
 	first := prim.ShowNumber(accumulator / float64(41))
 	first2 := show.ArrayInt(clamped(numbers))
 	bound := []string{}
-	array := []shared.Rule{{Name: "positive", Check: func(n int) bool {
-		return n > 0
-	}}, {Name: "small", Check: func(n int) bool {
-		return n < 3
-	}}}
 	for n := 0; n < 5; n++ {
+		array := []shared.Rule{{Name: "positive", Check: func(n2 int) bool {
+			return n2 > 0
+		}}, {Name: "small", Check: func(n2 int) bool {
+			return n2 < 3
+		}}}
 		for _, rule := range array {
 			if rule.Check(n) {
 				bound = append(bound, rule.Name)

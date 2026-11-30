@@ -62,18 +62,10 @@ func Ins(kx int, vx bool, value *Tree) *Tree {
 		if a2 != SharedTreeLeaf && a2.Node0 == ColorRed {
 			scrutinee := Ins(kx, vx, a2)
 			if scrutinee != SharedTreeLeaf && scrutinee.Node1 != SharedTreeLeaf && scrutinee.Node1.Node0 == ColorRed {
-				trees := make([]Tree, 3)
-				trees[0] = Tree{Node0: ColorRed, Node1: &trees[1], Node2: scrutinee.Node2, Node3: scrutinee.Node3, Node4: &trees[2], Unique: 3}
-				trees[1] = Tree{Node0: ColorBlack, Node1: scrutinee.Node1.Node1, Node2: scrutinee.Node1.Node2, Node3: scrutinee.Node1.Node3, Node4: scrutinee.Node1.Node4}
-				trees[2] = Tree{Node0: ColorBlack, Node1: scrutinee.Node4, Node2: int32(ky2), Node3: vy2, Node4: b2}
-				return &trees[0]
+				return &Tree{Node0: ColorRed, Node1: Node(ColorBlack, scrutinee.Node1.Node1, int(scrutinee.Node1.Node2), scrutinee.Node1.Node3, scrutinee.Node1.Node4), Node2: scrutinee.Node2, Node3: scrutinee.Node3, Node4: Node(ColorBlack, scrutinee.Node4, ky2, vy2, b2), Unique: 3}
 			}
 			if scrutinee != SharedTreeLeaf && scrutinee.Node4 != SharedTreeLeaf && scrutinee.Node4.Node0 == ColorRed {
-				trees2 := make([]Tree, 3)
-				trees2[0] = Tree{Node0: ColorRed, Node1: &trees2[1], Node2: scrutinee.Node4.Node2, Node3: scrutinee.Node4.Node3, Node4: &trees2[2], Unique: 3}
-				trees2[1] = Tree{Node0: ColorBlack, Node1: scrutinee.Node1, Node2: scrutinee.Node2, Node3: scrutinee.Node3, Node4: scrutinee.Node4.Node1}
-				trees2[2] = Tree{Node0: ColorBlack, Node1: scrutinee.Node4.Node4, Node2: int32(ky2), Node3: vy2, Node4: b2}
-				return &trees2[0]
+				return &Tree{Node0: ColorRed, Node1: Node(ColorBlack, scrutinee.Node1, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4.Node1), Node2: scrutinee.Node4.Node2, Node3: scrutinee.Node4.Node3, Node4: Node(ColorBlack, scrutinee.Node4.Node4, ky2, vy2, b2), Unique: 3}
 			}
 			if scrutinee != SharedTreeLeaf {
 				return &Tree{Node0: ColorBlack, Node1: Node(ColorRed, scrutinee.Node1, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4), Node2: int32(ky2), Node3: vy2, Node4: b2, Unique: 1}
@@ -88,18 +80,10 @@ func Ins(kx int, vx bool, value *Tree) *Tree {
 	if b2 != SharedTreeLeaf && b2.Node0 == ColorRed {
 		scrutinee := Ins(kx, vx, b2)
 		if scrutinee != SharedTreeLeaf && scrutinee.Node1 != SharedTreeLeaf && scrutinee.Node1.Node0 == ColorRed {
-			trees3 := make([]Tree, 3)
-			trees3[0] = Tree{Node0: ColorRed, Node1: &trees3[1], Node2: scrutinee.Node1.Node2, Node3: scrutinee.Node1.Node3, Node4: &trees3[2], Unique: 3}
-			trees3[1] = Tree{Node0: ColorBlack, Node1: a2, Node2: int32(ky2), Node3: vy2, Node4: scrutinee.Node1.Node1}
-			trees3[2] = Tree{Node0: ColorBlack, Node1: scrutinee.Node1.Node4, Node2: scrutinee.Node2, Node3: scrutinee.Node3, Node4: scrutinee.Node4}
-			return &trees3[0]
+			return &Tree{Node0: ColorRed, Node1: Node(ColorBlack, a2, ky2, vy2, scrutinee.Node1.Node1), Node2: scrutinee.Node1.Node2, Node3: scrutinee.Node1.Node3, Node4: Node(ColorBlack, scrutinee.Node1.Node4, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4), Unique: 3}
 		}
 		if scrutinee != SharedTreeLeaf && scrutinee.Node4 != SharedTreeLeaf && scrutinee.Node4.Node0 == ColorRed {
-			trees4 := make([]Tree, 3)
-			trees4[0] = Tree{Node0: ColorRed, Node1: &trees4[1], Node2: scrutinee.Node2, Node3: scrutinee.Node3, Node4: &trees4[2], Unique: 3}
-			trees4[1] = Tree{Node0: ColorBlack, Node1: a2, Node2: int32(ky2), Node3: vy2, Node4: scrutinee.Node1}
-			trees4[2] = Tree{Node0: ColorBlack, Node1: scrutinee.Node4.Node1, Node2: scrutinee.Node4.Node2, Node3: scrutinee.Node4.Node3, Node4: scrutinee.Node4.Node4}
-			return &trees4[0]
+			return &Tree{Node0: ColorRed, Node1: Node(ColorBlack, a2, ky2, vy2, scrutinee.Node1), Node2: scrutinee.Node2, Node3: scrutinee.Node3, Node4: Node(ColorBlack, scrutinee.Node4.Node1, int(scrutinee.Node4.Node2), scrutinee.Node4.Node3, scrutinee.Node4.Node4), Unique: 3}
 		}
 		if scrutinee != SharedTreeLeaf {
 			return &Tree{Node0: ColorBlack, Node1: a2, Node2: int32(ky2), Node3: vy2, Node4: Node(ColorRed, scrutinee.Node1, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4), Unique: 2}

@@ -304,9 +304,7 @@ func initializeMain_() []string {
 	record := initial
 	owned := shared.Model{Next: record.Next, Todos: internal.TableFromTree(record.Todos), Views: record.Views}
 	owned.Views = slices.Clip(owned.Views)
-	message := Message{Tag: MessageView}
-	message2 := Message{Tag: MessageClearCompleted}
-	array := arraypkg.Append([]Message{Add("milk", 1), Add("bread", 2), Add("eggs", 3), message, Toggle(1), Toggle(3), message, message2, message, Add("jam", 5), {Tag: MessageDouble}, Toggle(2), message, Remove(4), Add("tea", 1), message, Toggle(2), Toggle(5), message2, message}, append(arraypkg.Replicate(3, Add("rice", 2)), message))
+	array := arraypkg.Append([]Message{Add("milk", 1), Add("bread", 2), Add("eggs", 3), {Tag: MessageView}, Toggle(1), Toggle(3), {Tag: MessageView}, {Tag: MessageClearCompleted}, {Tag: MessageView}, Add("jam", 5), {Tag: MessageDouble}, Toggle(2), {Tag: MessageView}, Remove(4), Add("tea", 1), {Tag: MessageView}, Toggle(2), Toggle(5), {Tag: MessageClearCompleted}, {Tag: MessageView}}, append(arraypkg.Replicate(3, Add("rice", 2)), Message{Tag: MessageView}))
 	for _, element := range array {
 		updateInPlace(&owned, element)
 	}

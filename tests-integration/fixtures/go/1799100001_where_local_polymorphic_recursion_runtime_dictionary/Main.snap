@@ -64,11 +64,7 @@ const (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	nesteds := make([]Nested, 3)
-	nesteds[0] = Nested{Tag: NestedNest, Nest: &nesteds[1]}
-	nesteds[1] = Nested{Tag: NestedNest, Nest: &nesteds[2]}
-	nesteds[2] = Nested{Tag: NestedFlat, Flat: shared.Convert([][]int{{1, 2}, {3}})}
-	return []string{showLocal(&Nested{Tag: NestedFlat, Flat: int(1)}), showLocal(&nesteds[0]), mainGoNest(&Nested{Tag: NestedFlat, Flat: shared.Convert2([]bool{true})})}
+	return []string{showLocal(&Nested{Tag: NestedFlat, Flat: int(1)}), showLocal(&Nested{Tag: NestedNest, Nest: &Nested{Tag: NestedNest, Nest: &Nested{Tag: NestedFlat, Flat: shared.Convert([][]int{{1, 2}, {3}})}}}), mainGoNest(&Nested{Tag: NestedFlat, Flat: shared.Convert2([]bool{true})})}
 }
 
 var showLocal func(*Nested) string = showLocalGo

@@ -129,12 +129,16 @@ func sortByOrder2(xs []int) []int {
 }
 
 func sortByCompareSwap(array []int, i int, j int) {
+	within := true
 	var peeked maybe.Int
 	peeked = maybe.JustInt(array[i])
+	within2 := true
 	var peeked2 maybe.Int
 	peeked2 = maybe.JustInt(array[j])
-	array[i] = peeked2.Just
-	array[j] = peeked.Just
+	if within && within2 {
+		array[i] = peeked2.Just
+		array[j] = peeked.Just
+	}
 }
 
 func sortByCompareQuicksort(array []int, low int, high int) {
