@@ -4,7 +4,7 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Control/Category/category.go
 package category
 
-func Pure(x any) any {
+func Identity(x any) any {
 	return x
 }
 
@@ -334,7 +334,7 @@ func initializeMain_() []string {
 		}
 	}, func(coerced any) any {
 		return func() any {
-			return category.Pure(coerced)
+			return pureEffect(coerced)
 		}
 	}, func(coerced func(any) any) func(any) any {
 		original := func(inner func() any) any {
@@ -618,6 +618,10 @@ func foldlArray(step func(any) func(any) any, initial any, wrapped *WrappedArray
 
 func mapWrapped(change func(any) any, wrapped *WrappedArray) *WrappedArray {
 	return &WrappedArray{Wrapped: array.Map(change, wrapped.Wrapped)}
+}
+
+func pureEffect(x any) any {
+	return x
 }
 
 func applyEffect(change func() func(any) any, inner func() any) any {
@@ -930,7 +934,7 @@ func checkedTraversableDictionaryFoldable1Functor0(foldMap *DictionaryToFunction
 				original := func(wrapped *Wrapped2) any {
 					return dictionary.Apply0.Functor0.Map(func(coerced any) any {
 						return WrappedWrapped(coerced)
-					})(runApply0PureToFunction(traverseCaptured, dictionary)(category.Pure)(wrapped.Wrapped))
+					})(runApply0PureToFunction(traverseCaptured, dictionary)(category.Identity)(wrapped.Wrapped))
 				}
 				return func(coerced any) any {
 					typed, _ := coerced.(*Wrapped)

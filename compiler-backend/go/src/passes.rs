@@ -270,8 +270,6 @@ passes! {
     CallConstructorFunctions = "call-constructor-functions", Optional, Persistent;
     /// Puts the directives set-lines-aside took out back; required, or the lines are lost.
     RestoreLines = "restore-lines", Required, Persistent;
-    /// Merges Go declarations that read the same apart from their names.
-    MergeIdenticalDeclarations = "merge-identical-declarations", Optional, Persistent;
     /// Puts the line directives in front of their code; required for the lines the flags ask for.
     AttributeSpans = "attribute-spans", Required, Persistent;
     /// Settles array boxes, round trips and generic aliases; required, or types are left unsettled.

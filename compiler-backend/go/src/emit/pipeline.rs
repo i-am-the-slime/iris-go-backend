@@ -11,11 +11,11 @@ use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, blocks, branch_tests,
     branches, builders, carried_maybes, cells, chunks, closures, code_points, composites,
-    conditions, deduplicate, diverging, divisions, forwarders, fresh, groups, guards, hash_maps,
-    headers, in_place, index_arrays, inlining, intervals, invariants, joins, known, labelled,
-    lengths, lines, loads, maybe, merging, narrow_fields, presized_objects, probes, ranges,
-    references, reuse, scalars, scratch_keys, sharing, shorthands, singletons, stacks,
-    string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
+    conditions, diverging, divisions, forwarders, fresh, groups, guards, hash_maps, headers,
+    in_place, index_arrays, inlining, intervals, invariants, joins, known, labelled, lengths,
+    lines, loads, maybe, merging, narrow_fields, presized_objects, probes, ranges, references,
+    reuse, scalars, scratch_keys, sharing, shorthands, singletons, stacks, string_walks, text,
+    unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -78,7 +78,7 @@ where
             lines::restore(declarations, aside)
         });
     }
-    let (declarations, mut homes) = emitter.deduplicate(plan, declarations, inputs.modules);
+    let mut homes = emitter.module_homes(inputs.modules);
     let all = emitter.complete_declarations(plan, declarations, &effects, &pure_helpers)?;
     let all = emitter.place_in_modules(all, &mut homes, inputs.modules)?;
     let mut files = emitter.split_into_packages(all, inputs.modules, inputs.module_path)?;
@@ -403,36 +403,11 @@ where
         .unwrap_or(Ok(()))
     }
 
-    fn deduplicate(
-        &mut self,
-        plan: &Plan,
-        declarations: Vec<GoDeclaration>,
-        modules: &Modules,
-    ) -> (Vec<GoDeclaration>, FxHashMap<String, ModuleIndex>) {
-        let mut homes: FxHashMap<String, ModuleIndex> = std::mem::take(&mut self.homes)
+    fn module_homes(&mut self, modules: &Modules) -> FxHashMap<String, ModuleIndex> {
+        std::mem::take(&mut self.homes)
             .into_iter()
             .filter_map(|(name, file)| Some((name, modules.index(file)?)))
-            .collect();
-        // The homes of the declarations each declaration stands for.
-        let mut merged: FxHashMap<String, Vec<Option<ModuleIndex>>> = FxHashMap::default();
-        let mut merge_homes = |from: &str, into: &str| {
-            let from_homes = merged.remove(from).unwrap_or_else(|| vec![homes.get(from).copied()]);
-            merged
-                .entry(into.to_string())
-                .or_insert_with(|| vec![homes.get(into).copied()])
-                .extend(from_homes);
-        };
-        let distinct =
-            plan.transform(PassId::MergeIdenticalDeclarations, declarations, |declarations| {
-                deduplicate::merge_identical_declarations(declarations, &mut merge_homes)
-            });
-        for (name, merged_homes) in merged {
-            match modules.common_home(&merged_homes) {
-                Some(home) => homes.insert(name, home),
-                None => homes.remove(&name),
-            };
-        }
-        (distinct, homes)
+            .collect()
     }
 
     fn complete_declarations(

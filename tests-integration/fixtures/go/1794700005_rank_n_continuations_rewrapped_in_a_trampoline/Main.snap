@@ -67,7 +67,7 @@ func loop(i int, total int) M {
 	}
 	return func(env int, more func(func(struct{}) Step) Step, failure func(Failure) Step, done func(int) Step) Step {
 		return more(func(_ struct{}) Step {
-			return ask(env+i, more, failure, func(shifted int) Step {
+			return askParse(env+i, more, failure, func(shifted int) Step {
 				m := countdown(prim.IntModPositive(i, 3))
 				return more(func(_ struct{}) Step {
 					return more(func(_ struct{}) Step {
@@ -84,17 +84,17 @@ func loop(i int, total int) M {
 	}
 }
 
-var ask M = func(env int, _ func(func(struct{}) Step) Step, _ func(Failure) Step, done func(int) Step) Step {
+var askParse M = func(env int, _ func(func(struct{}) Step) Step, _ func(Failure) Step, done func(int) Step) Step {
 	return done(env)
 }
 
 func countdown(n int) M {
 	if n <= 0 {
-		return ask
+		return askEmpty
 	}
 	return func(env int, more func(func(struct{}) Step) Step, failure func(Failure) Step, done func(int) Step) Step {
 		return more(func(_ struct{}) Step {
-			return ask(env, more, failure, func(_ int) Step {
+			return askEmpty(env, more, failure, func(_ int) Step {
 				n2 := countdown(n - 1)
 				return more(func(_ struct{}) Step {
 					return n2(env, more, failure, done)
@@ -102,6 +102,10 @@ func countdown(n int) M {
 			})
 		})
 	}
+}
+
+var askEmpty M = func(env int, _ func(func(struct{}) Step) Step, _ func(Failure) Step, done func(int) Step) Step {
+	return done(env)
 }
 
 func mainGo(value Step) Step {

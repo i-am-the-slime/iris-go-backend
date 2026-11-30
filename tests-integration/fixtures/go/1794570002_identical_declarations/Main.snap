@@ -14,10 +14,16 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{opsForLeft.Describe(opsForLeft.Double(1)), opsForLeft.Describe(opsForLeft.Double(2)), opsForLeft.Describe(opsForLeft.Double(3))}
+	return []string{opsForLeft.Describe(opsForLeft.Double(1)), opsForLeft.Describe(opsForLeft.Double(2)), opsForRight.Describe(opsForRight.Double(3))}
 }
 
 var opsForLeft shared.Ops = shared.Ops{Double: func(n int) int {
+	return n * 2
+}, Describe: func(n int) string {
+	return "n = " + strconv.Itoa(n)
+}}
+
+var opsForRight shared.Ops = shared.Ops{Double: func(n int) int {
 	return n * 2
 }, Describe: func(n int) string {
 	return "n = " + strconv.Itoa(n)

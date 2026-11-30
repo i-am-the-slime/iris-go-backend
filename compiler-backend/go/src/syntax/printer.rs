@@ -13,6 +13,7 @@ use super::{
 };
 use crate::foreign::LineCoverage;
 
+#[cfg(test)]
 impl GoDeclaration {
     pub fn render(&self) -> String {
         let mut printer = Printer::default();

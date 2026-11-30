@@ -57,7 +57,7 @@ func StringValue(stringValue0 Equal, stringValue1 string) *ValueString {
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{strconv.Itoa(evaluateInt(IntValue(refl, 41)) + 1), evaluateString(StringValue(refl, "left"))}
+	return []string{strconv.Itoa(evaluateInt(IntValue(reflInt, 41)) + 1), evaluateString(StringValue(reflString, "left"))}
 }
 
 func evaluateInt(value *ValueInt) int {
@@ -72,7 +72,7 @@ func evaluateInt(value *ValueInt) int {
 	}
 }
 
-var refl Equal = Equal{}
+var reflInt Equal = Equal{}
 
 func evaluateString(value *ValueString) string {
 	for {
@@ -85,6 +85,8 @@ func evaluateString(value *ValueString) string {
 		}
 	}
 }
+
+var reflString Equal = Equal{}
 
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")
