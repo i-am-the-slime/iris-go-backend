@@ -1,0 +1,7 @@
+-- every seventh version of a record, kept in a list while the loop updates it
+{ last: 35, seen: 35, total: 630 }
+{ last: 28, seen: 28, total: 406 }
+{ last: 21, seen: 21, total: 231 }
+{ last: 14, seen: 14, total: 105 }
+{ last: 7, seen: 7, total: 28 }
+{ last: 40, seen: 40, total: 820 }

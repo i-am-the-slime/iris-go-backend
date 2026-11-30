@@ -1,0 +1,16 @@
+-- every tenth version of a map, kept in a list while the loop inserts on
+17 (Just 37) (Just { key: 16, value: 50 })
+17 (Just 37) (Just { key: 16, value: 33 })
+17 (Just 20) (Just { key: 16, value: 16 })
+17 (Just 20) (Just { key: 16, value: 16 })
+10 (Just 3) (Just { key: 10, value: 10 })
+17
+-- every tenth version of a map, kept in an array while the loop inserts on
+10 (Just { key: 10, value: 100 })
+20 (Just { key: 20, value: 400 })
+30 (Just { key: 30, value: 900 })
+40 (Just { key: 40, value: 1600 })
+50 (Just { key: 50, value: 2500 })
+50
+-- one version of a map, kept by a closure while the loop inserts on
+20 50

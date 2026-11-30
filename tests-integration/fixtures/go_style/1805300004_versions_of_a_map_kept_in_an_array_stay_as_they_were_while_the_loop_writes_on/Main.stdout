@@ -1,0 +1,10 @@
+-- every twelfth version of a book kept in an array while the loop writes on
+30 (Just { key: (Tuple 26 0), value: 28 }) (Just { key: (Tuple 100 0), value: 30 })
+30 (Just { key: (Tuple 47 0), value: 4 }) (Just { key: (Tuple 100 0), value: 30 })
+30 (Just { key: (Tuple 57 0), value: 7 }) (Just { key: (Tuple 100 0), value: 30 })
+30 (Just { key: (Tuple 19 1), value: 48 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 49 1), value: 60 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 70 1), value: 28 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 8 1), value: 84 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 38 1), value: 96 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 48 1), value: 100 }) (Just { key: (Tuple 100 1), value: 40 })

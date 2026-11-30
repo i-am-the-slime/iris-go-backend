@@ -1,0 +1,15 @@
+-- every eighth version of a book keyed by pairs, kept in a list while the loop writes on
+12
+30 (Just { key: (Tuple 38 1), value: 96 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 18 1), value: 88 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 74 1), value: 70 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 70 1), value: 28 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 59 1), value: 64 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 39 1), value: 56 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 19 1), value: 48 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 60 0), value: 18 }) (Just { key: (Tuple 100 1), value: 40 })
+30 (Just { key: (Tuple 53 1), value: 1 }) (Just { key: (Tuple 100 0), value: 30 })
+30 (Just { key: (Tuple 47 0), value: 4 }) (Just { key: (Tuple 100 0), value: 30 })
+30 (Just { key: (Tuple 35 1), value: 14 }) (Just { key: (Tuple 100 0), value: 30 })
+30 (Just { key: (Tuple 20 0), value: 6 }) (Just { key: (Tuple 100 0), value: 30 })
+30 (Just { key: (Tuple 48 1), value: 100 }) (Just { key: (Tuple 100 1), value: 40 })

@@ -1,0 +1,12 @@
+-- every tenth version of a book keyed by a custom price, kept in a list while the loop writes on
+15 (Just { key: Bid 1, value: 72 }) (Just { key: Bid 93, value: 100 })
+16 (Just { key: Bid 1, value: 72 }) (Just { key: Bid 74, value: 90 })
+18 (Just { key: Bid 1, value: 72 }) (Just { key: Bid 55, value: 80 })
+18 (Just { key: Bid 2, value: 2 }) (Just { key: Bid 36, value: 70 })
+18 (Just { key: Bid 2, value: 2 }) (Just { key: Bid 30, value: 26 })
+18 (Just { key: Bid 2, value: 2 }) (Just { key: Bid 95, value: 50 })
+19 (Just { key: Bid 2, value: 2 }) (Just { key: Bid 76, value: 40 })
+20 (Just { key: Bid 2, value: 2 }) (Just { key: Bid 62, value: 2 })
+20 (Just { key: Bid 2, value: 2 }) (Just { key: Bid 89, value: 6 })
+20 (Just { key: Bid 2, value: 2 }) (Just { key: Ask 7, value: 7 })
+15 (Just { key: Bid 1, value: 72 }) (Just { key: Bid 93, value: 100 })

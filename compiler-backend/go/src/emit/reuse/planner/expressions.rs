@@ -282,13 +282,12 @@ impl<C: Cells> Planner<'_, C> {
         {
             return false;
         }
-        let saved = self.plan.clone();
+        let speculation = self.speculate();
         self.owned.insert(accumulator.id, vec![]);
         if self.expression(body, false, &mut vec![], &mut vec![]).is_owned() {
             return true;
         }
-        self.owned.remove(&accumulator.id);
-        self.plan = saved;
+        self.retract(speculation);
         false
     }
 
@@ -298,13 +297,12 @@ impl<C: Cells> Planner<'_, C> {
         {
             return false;
         }
-        let saved = self.plan.clone();
+        let speculation = self.speculate();
         self.owned_records.insert(accumulator.id);
         if self.expression(body, false, &mut vec![], &mut vec![]).is_owned() {
             return true;
         }
-        self.owned_records.remove(&accumulator.id);
-        self.plan = saved;
+        self.retract(speculation);
         false
     }
 

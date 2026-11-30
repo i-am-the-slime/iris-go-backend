@@ -32,6 +32,14 @@ pub(super) struct Planner<'a, C> {
     consulted: Vec<Ownership>,
 }
 
+struct Speculation {
+    owned: FxHashMap<LocalId, Vec<LocalId>>,
+    owned_records: FxHashSet<LocalId>,
+    checked: FxHashMap<LocalId, Dynamic>,
+    use_companions: FxHashMap<*const Expression, Expression>,
+    plan: Plan,
+}
+
 impl<C: Cells> Shapes for Planner<'_, C> {
     fn inspects(&mut self, call: &Expression, argument: &Expression) -> bool {
         inspects(&self.facts.inspecting, self.cells, call, argument)
@@ -73,6 +81,24 @@ impl<'a, C: Cells> Planner<'a, C> {
         let id = LocalId(self.next_local);
         self.next_local += 1;
         id
+    }
+
+    fn speculate(&self) -> Speculation {
+        Speculation {
+            owned: self.owned.clone(),
+            owned_records: self.owned_records.clone(),
+            checked: self.checked.clone(),
+            use_companions: self.use_companions.clone(),
+            plan: self.plan.clone(),
+        }
+    }
+
+    fn retract(&mut self, speculation: Speculation) {
+        self.owned = speculation.owned;
+        self.owned_records = speculation.owned_records;
+        self.checked = speculation.checked;
+        self.use_companions = speculation.use_companions;
+        self.plan = speculation.plan;
     }
 
     fn truth(&self, value: bool) -> Expression {
