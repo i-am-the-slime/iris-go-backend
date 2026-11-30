@@ -5,12 +5,14 @@
 //! `insertWith`, `alter` and `update` become the lookups and writes that do them, with the
 //! function they apply bound to what it is given.
 
+use std::sync::Arc;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
 use super::{
     Conversion, Decided, Knot, Layouts, MapShape, PRODUCT_LABELS, Representation, fields_of,
-    is_fold_left,
+    is_fold_left, sum_label,
 };
 use crate::foreign::{Foreign, Iteration, Operator};
 use crate::maps::{HashMapOperation, MapOperation};
@@ -19,7 +21,7 @@ use crate::monomorphic::{
     Alternative, Binding, Expression, ExpressionKind, Function, FunctionId, Guarded, Literal,
     Local, LocalId, Pattern, PatternKind, Program,
 };
-use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes, RecordField};
+use crate::monotype::{DataConstructor, DataType, Monotype, MonotypeId, Monotypes, RecordField};
 
 mod conversions;
 mod objects;
@@ -43,6 +45,8 @@ pub(super) struct Rewrite<'r> {
     builders: FxHashMap<MonotypeId, FunctionId>,
     layouts: Layouts,
     retyped: FxHashMap<(MonotypeId, Vec<Representation>), MonotypeId>,
+    /// The constructors of each sum whose fields hold native maps, as they were before.
+    retyped_sums: FxHashMap<DataType, Arc<[DataConstructor]>>,
     origin: Option<files::FileId>,
 }
 
@@ -69,6 +73,7 @@ impl<'r> Rewrite<'r> {
             builders: FxHashMap::default(),
             layouts,
             retyped: FxHashMap::default(),
+            retyped_sums: FxHashMap::default(),
             origin,
         }
     }
@@ -170,6 +175,10 @@ impl<'r> Rewrite<'r> {
             if !representations.iter().any(|slot| slot.is_native()) {
                 continue;
             }
+            if !self.layouts.unfoldings.contains_key(&unfolding) {
+                self.retype_sum(unfolding, &representations);
+                continue;
+            }
             let Monotype::Record(fields) = self.monotypes.get(unfolding).clone() else {
                 unreachable!("invariant violated: an unfolding that is no record")
             };
@@ -184,6 +193,46 @@ impl<'r> Rewrite<'r> {
             let fields: Vec<RecordField> = fields.collect();
             self.monotypes.redefine(unfolding, Monotype::Record(fields.into()));
         }
+    }
+
+    /// A sum some of whose slots are native: its constructors' fields hold them as such, for
+    /// every value of it.
+    fn retype_sum(&mut self, sum: MonotypeId, representations: &[Representation]) {
+        let layout = self.layouts.layout(self.monotypes, self.shapes, sum);
+        let Monotype::Data(data) = self.monotypes.get(sum).clone() else {
+            unreachable!("invariant violated: a sum's knot that is no data type")
+        };
+        let Some(constructors) = self.monotypes.known_constructors(&data) else {
+            unreachable!("invariant violated: a sum whose constructors are unknown")
+        };
+        let mut fields = vec![];
+        for (index, constructor) in constructors.iter().enumerate() {
+            let retyped = constructor.fields.iter().enumerate().map(|(position, &field)| {
+                match layout.field(&sum_label(index, position)) {
+                    Some(slots) => {
+                        let range = slots.start..slots.start + slots.width;
+                        self.retype(field, &representations[range])
+                    }
+                    None => field,
+                }
+            });
+            fields.push(retyped.collect());
+        }
+        self.retyped_sums.insert(data.clone(), constructors);
+        self.monotypes.redefine_fields(&data, fields);
+    }
+
+    /// The fields of a sum's constructor as they were and as they are, where the sum holds
+    /// native maps ([`Rewrite::retype_sum`]).
+    fn retyped_sum_fields(
+        &self,
+        data: &DataType,
+        constructor: usize,
+    ) -> Option<Vec<(MonotypeId, MonotypeId)>> {
+        let before = self.retyped_sums.get(data)?.get(constructor)?;
+        let now = self.monotypes.known_constructors(data)?;
+        let now = now.get(constructor)?;
+        Some(before.fields.iter().copied().zip(now.fields.iter().copied()).collect())
     }
 
     fn build_constants_anew(&mut self) {
@@ -637,7 +686,20 @@ impl<'r> Rewrite<'r> {
             PatternKind::Record(fields) => {
                 fields.iter_mut().for_each(|(_, field)| self.retype_bound(field));
             }
-            PatternKind::Array(patterns) | PatternKind::Constructor { arguments: patterns, .. } => {
+            PatternKind::Constructor { data, constructor, arguments } => {
+                let retyped = self.retyped_sum_fields(data, *constructor);
+                for (position, argument) in arguments.iter_mut().enumerate() {
+                    match retyped.as_ref().and_then(|fields| fields.get(position)) {
+                        Some(&(original, field))
+                            if original != field && argument.monotype == original =>
+                        {
+                            self.retype_pattern(argument, original, field);
+                        }
+                        _ => self.retype_bound(argument),
+                    }
+                }
+            }
+            PatternKind::Array(patterns) => {
                 patterns.iter_mut().for_each(|pattern| self.retype_bound(pattern));
             }
             PatternKind::Wildcard | PatternKind::Literal(_) => {}

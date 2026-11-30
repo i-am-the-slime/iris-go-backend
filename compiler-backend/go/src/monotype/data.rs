@@ -244,6 +244,18 @@ impl Monotypes {
         self.constructors.insert(data, constructors.into());
     }
 
+    /// Gives a data type that conversion has met fields of other types, as a sum whose maps are
+    /// Go maps holds them ([`crate::maps`]).
+    pub fn redefine_fields(&mut self, data: &DataType, fields: Vec<Vec<MonotypeId>>) {
+        let Some(constructors) = self.constructors.get(data) else { return };
+        let redefined = constructors
+            .iter()
+            .zip(fields)
+            .map(|(constructor, fields)| DataConstructor { fields, ..constructor.clone() });
+        let redefined: Arc<[DataConstructor]> = redefined.collect();
+        self.constructors.insert(data.clone(), redefined);
+    }
+
     pub fn constructor_name(&self, data: &DataType, constructor: usize) -> Option<SmolStr> {
         Some(self.constructors.get(data)?.get(constructor)?.name.clone())
     }

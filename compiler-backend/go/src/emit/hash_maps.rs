@@ -16,7 +16,10 @@
 //! A value has a *slot* for every map it holds: a map has one, a record one for each map its
 //! fields hold, in the order of its fields ([`Layout`]), and every slot is a node of a web. A
 //! product, a data type of one constructor such as `Tuple`, holds its maps as a record of its
-//! fields does, and is that record where it holds Go maps.
+//! fields does, and is that record where it holds Go maps. A sum, a data type of more
+//! constructors such as `Maybe`, holds the maps of each constructor's fields in slots that are
+//! the same for every value of it ([`sum_fields`]): its constructors hold Go maps in all its
+//! values or in none.
 //!
 //! Anything else a version of the map meets, a function that walks the tree or a value that
 //! keeps it, takes the tree: the map's entries are sorted once by key and built into a balanced
@@ -554,6 +557,54 @@ fn product_fields(monotypes: &Monotypes, data: &DataType) -> Option<Vec<Monotype
     fits.then(|| constructor.fields.clone())
 }
 
+/// The fields of a sum, a data type of more than one constructor that nothing refutes and that
+/// holds no value of itself, each labelled by its constructor and its place ([`sum_label`]).
+///
+/// A sum is retyped as a whole: its constructors hold Go maps for every value of it or for none,
+/// so each of its slots is a [`Knot`] of its own, unless the map is one of a knot already.
+fn sum_fields(
+    monotypes: &Monotypes,
+    monotype: MonotypeId,
+    data: &DataType,
+) -> Option<Arc<[RecordField]>> {
+    if monotypes.variant_row(data).is_some() || monotypes.exists_family(data).is_some() {
+        return None;
+    }
+    let constructors = monotypes.known_constructors(data)?;
+    if constructors.len() < 2 || constructors.iter().any(|constructor| constructor.refuted) {
+        return None;
+    }
+    let mut fields = constructors.iter().flat_map(|constructor| constructor.fields.iter());
+    let holds_itself = fields.any(|&field| {
+        field == monotype
+            || matches!(
+                monotypes.get(field),
+                Monotype::Data(inner) | Monotype::Recursive(inner) if inner == data
+            )
+    });
+    if holds_itself {
+        return None;
+    }
+    let labelled = constructors.iter().enumerate().flat_map(|(index, constructor)| {
+        let fields = constructor.fields.iter().enumerate();
+        fields.map(move |(position, &monotype)| RecordField {
+            label: sum_label(index, position),
+            monotype,
+        })
+    });
+    Some(labelled.collect())
+}
+
+/// The label of the slots of a sum's constructor's field.
+fn sum_label(constructor: usize, position: usize) -> SmolStr {
+    SmolStr::new(format!("{constructor}.{position}"))
+}
+
+/// Whether a knot is one of a sum's slots, rather than of a recursive type's unfolding.
+fn is_sum_knot(knot: Knot, unfoldings: &FxHashMap<MonotypeId, MonotypeId>) -> bool {
+    !unfoldings.contains_key(&knot.unfolding)
+}
+
 fn option_fields(monotypes: &Monotypes, data: &DataType) -> Option<(usize, Vec<MonotypeId>)> {
     let constructors = monotypes.known_constructors(data)?;
     if constructors.len() < 2 || constructors.iter().any(|constructor| constructor.refuted) {
@@ -603,10 +654,13 @@ impl Layouts {
         } else if let Some(fields) = fields_of(monotypes, monotype) {
             self.fields(monotypes, shapes, monotype, &fields)
         } else if let Monotype::Data(data) = monotypes.get(monotype)
-            && let Some((_, fields)) = option_fields(monotypes, data)
+            && let Some(fields) = sum_fields(monotypes, monotype, data)
         {
-            let layout = self.fields(monotypes, shapes, monotype, &labelled(&fields));
-            if layout.is_knotted() { layout } else { Layout::default() }
+            let mut layout = self.fields(monotypes, shapes, monotype, &fields);
+            for (slot, knot) in layout.knots.iter_mut().enumerate() {
+                knot.get_or_insert(Knot { unfolding: monotype, slot });
+            }
+            layout
         } else {
             Layout::default()
         };
@@ -776,7 +830,7 @@ struct Webs<'p> {
     could_take: Vec<bool>,
     /// The seeds of folds that closures read off maps they close over ([`Decided::copies`]).
     copies: FxHashSet<*const Expression>,
-    record_seeds: Vec<(*const Expression, Slots)>,
+    record_seeds: Vec<(*const Expression, MonotypeId, Slots)>,
     knots: FxHashMap<Knot, Node>,
     built_anew: FxHashSet<FunctionId>,
     tying: bool,
@@ -1071,16 +1125,46 @@ impl<'p> Webs<'p> {
         left.width > 0 && left.is_knotted() && left.knots == right.knots
     }
 
-    fn holding_constructor(&mut self, monotype: MonotypeId) -> Option<usize> {
+    /// The labels of the slots that a constructor's arguments fill: a product's by their order,
+    /// a sum's by the constructor and their order ([`sum_label`]).
+    fn constructor_labels(
+        &mut self,
+        monotype: MonotypeId,
+        constructor: usize,
+        count: usize,
+    ) -> Option<Vec<SmolStr>> {
         if self.is_map(monotype) {
             return None;
         }
         let Monotype::Data(data) = self.monotypes.get(monotype) else { return None };
         if product_fields(self.monotypes, data).is_some() {
-            return Some(0);
+            let labels = PRODUCT_LABELS.iter().take(count);
+            return Some(labels.map(|&label| SmolStr::new_static(label)).collect());
         }
-        let (holding, _) = option_fields(self.monotypes, data)?;
-        self.holds_maps(monotype).then_some(holding)
+        if !self.holds_maps(monotype) {
+            return None;
+        }
+        Some((0..count).map(|position| sum_label(constructor, position)).collect())
+    }
+
+    /// Makes trees of the slots of a value that some code the webs do not see made out of what a
+    /// map or an array keeps, where they are a sum's: the sum's maps would be shared with the
+    /// container's, and every version of a sum is of one representation.
+    fn force_sum_trees(&mut self, monotype: MonotypeId, slots: &[Node], at: &Expression) {
+        let layout = self.layout(monotype);
+        for (&node, knot) in slots.iter().zip(&layout.knots) {
+            if let Some(knot) = *knot
+                && is_sum_knot(knot, &self.layouts.unfoldings)
+            {
+                let why = self.because(
+                    Reason::StoredInContainer,
+                    Some(at),
+                    None,
+                    "a sum read out of a map or an array, which still keeps its maps",
+                );
+                self.force_tree(node, why);
+            }
+        }
     }
 
     fn fresh_object(&mut self) -> Node {
@@ -1222,8 +1306,13 @@ impl<'p> Webs<'p> {
         }
         self.tying = true;
         let seeds = std::mem::take(&mut self.record_seeds);
-        for (seed, slots) in seeds {
+        for (seed, monotype, slots) in seeds {
             if self.copies.contains(&seed) {
+                let layout = self.layout(monotype);
+                let sums = slots.iter().zip(&layout.knots).filter(|&(_, knot)| {
+                    knot.is_some_and(|knot| is_sum_knot(knot, &self.layouts.unfoldings))
+                });
+                let sums: Vec<Node> = sums.map(|(&node, _)| node).collect();
                 let why = self.explaining.map(|_| {
                     let detail = "the seed of a fold whose closure reads off a map it closes over";
                     Explained::direct(
@@ -1232,6 +1321,7 @@ impl<'p> Webs<'p> {
                     )
                 });
                 self.force_object_trees(&slots, &why);
+                self.force_trees(&sums, &why);
                 for node in slots {
                     let root = self.root(node);
                     if self.arrays[root] {
@@ -1475,7 +1565,9 @@ impl<'p> Webs<'p> {
                     if self.is_map(expression.monotype) {
                         return vec![node];
                     }
-                    return self.fresh_slots(expression.monotype, false);
+                    let answer = self.fresh_slots(expression.monotype, false);
+                    self.force_sum_trees(expression.monotype, &answer, expression);
+                    return answer;
                 }
                 if let Some(id) = self.called(function, arguments.len()) {
                     self.arguments(expression, id, arguments);
@@ -1542,7 +1634,11 @@ impl<'p> Webs<'p> {
                 let node = self.array_operation_node(operation, arguments);
                 match operation {
                     ArrayOperation::Updated => vec![node],
-                    _ => self.fresh_slots(expression.monotype, false),
+                    _ => {
+                        let answer = self.fresh_slots(expression.monotype, false);
+                        self.force_sum_trees(expression.monotype, &answer, expression);
+                        answer
+                    }
                 }
             }
             ExpressionKind::Array(elements) if self.is_map(expression.monotype) => {
@@ -1578,14 +1674,10 @@ impl<'p> Webs<'p> {
                 self.record(expression, fields)
             }
             ExpressionKind::Construct { constructor, arguments, .. }
-                if let Some(holding) = self.holding_constructor(expression.monotype) =>
+                if let Some(labels) =
+                    self.constructor_labels(expression.monotype, *constructor, arguments.len()) =>
             {
-                if *constructor == holding {
-                    self.record(expression, PRODUCT_LABELS.iter().copied().zip(arguments))
-                } else {
-                    arguments.iter().for_each(|argument| self.expression(argument));
-                    self.fresh_slots(expression.monotype, false)
-                }
+                self.record(expression, labels.into_iter().zip(arguments))
             }
             ExpressionKind::Coerce(inner)
                 if self.is_map(expression.monotype)
@@ -1656,17 +1748,17 @@ impl<'p> Webs<'p> {
         self.because_with(reason, Some(expression), None, || detail)
     }
 
-    /// A record built of its fields, or a product of its arguments: each map a field holds is
-    /// stored in the value's slot.
-    fn record(
+    /// A record built of its fields, or a product or a sum of its arguments: each map a field
+    /// holds is stored in the value's slot.
+    fn record<Label: AsRef<str>>(
         &mut self,
         expression: &'p Expression,
-        fields: impl Iterator<Item = (&'p str, &'p Expression)>,
+        fields: impl Iterator<Item = (Label, &'p Expression)>,
     ) -> Slots {
         let layout = self.layout(expression.monotype);
         let slots = self.fresh_slots(expression.monotype, false);
         for (label, value) in fields {
-            match layout.field(label) {
+            match layout.field(label.as_ref()) {
                 Some(field) => {
                     let stored = self.value(value);
                     let place = slots[field.start..field.start + field.width].to_vec();
@@ -2072,7 +2164,7 @@ impl<'p> Webs<'p> {
         let seeded = self.value(seed);
         let seeds_array = self.shapes.get(&seed.monotype).is_some_and(|shape| shape.array);
         if !self.is_map(seed.monotype) || seeds_array {
-            self.record_seeds.push((std::ptr::from_ref(seed), seeded.clone()));
+            self.record_seeds.push((std::ptr::from_ref(seed), seed.monotype, seeded.clone()));
         }
         self.soft(seeded, fold.clone(), Flow::Seed, seed);
         let Some(step) = self.fold_step(callback) else {
@@ -2304,13 +2396,14 @@ impl<'p> Webs<'p> {
             }
             PatternKind::Constructor { constructor, arguments, .. }
                 if slots.is_some()
-                    && let Some(holding) = self.holding_constructor(pattern.monotype) =>
+                    && let Some(labels) = self.constructor_labels(
+                        pattern.monotype,
+                        *constructor,
+                        arguments.len(),
+                    ) =>
             {
-                if *constructor != holding {
-                    return;
-                }
                 let layout = self.layout(pattern.monotype);
-                for (label, argument) in PRODUCT_LABELS.iter().zip(arguments) {
+                for (label, argument) in labels.iter().zip(arguments) {
                     let field = slots.zip(layout.field(label)).and_then(|(slots, field)| {
                         let slots = &slots[field.start..field.start + field.width];
                         self.matched(Some(slots), argument, field.monotype)

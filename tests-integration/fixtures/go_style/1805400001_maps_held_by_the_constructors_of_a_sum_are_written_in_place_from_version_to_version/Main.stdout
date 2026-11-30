@@ -1,0 +1,8 @@
+-- a machine whose states hold a map writes it on from state to state
+running 2 84 (Just 4)
+running 3 84 (Just 4)
+-- a phase that holds a record of a map collects into it until it is done
+collecting 300 (Just 18)
+done 17
+-- a map that may be missing starts again whenever it is dropped
+(Just 29) (Just 973)

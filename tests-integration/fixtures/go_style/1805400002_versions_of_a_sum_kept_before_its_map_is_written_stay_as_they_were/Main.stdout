@@ -1,0 +1,24 @@
+-- a machine kept before it runs on stays as it was
+running 2 34 Nothing
+running 5 85 (Just 396)
+-- two machines that share one map each run on their own version
+running 4 84 (Just 4)
+running 1 29 Nothing
+5
+-- a machine a closure keeps stays as it was while another version runs on
+Nothing (Just 9)
+idle 84 (Just 2)
+-- machines kept in an array and in a map stay as they were while one runs on
+["idle 17 Nothing","running 1 17 Nothing"]
+(Just "idle 17 Nothing")
+running 2 84 (Just 699)
+-- a machine saved on every turn of a fold keeps the map it had then
+["idle 0 Nothing","idle 1 Nothing","idle 2 Nothing","running 1 3 Nothing","running 2 4 Nothing","running 3 5 Nothing","running 4 6 Nothing","running 5 7 Nothing","idle 7 Nothing","running 1 8 Nothing","running 2 9 Nothing","running 3 10 Nothing"]
+running 4 11 Nothing
+-- a machine kept in a record beside the version run on from it
+running 4 84 (Just 4)
+idle 17 Nothing
+-- a machine read again after its map was written reads it as it was
+idle 10 (Just 7)
+-- a map that may be missing, changed through a copy, stays as it was
+(Just 1) (Just 2) (Just 2)
