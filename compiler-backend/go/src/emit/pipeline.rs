@@ -386,7 +386,6 @@ where
         });
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::CallForwarded, &|d| forwarders.call_forwarded(d));
-        run(PassId::DropCallsOfEmptyFunctions, &|d| unreferenced::drop_calls_of_empty_functions(d));
         run(PassId::DropUnreferencedDefinitions, &|d| {
             unreferenced::drop_unreferenced_definitions(d)
         });

@@ -260,8 +260,6 @@ passes! {
     ShareRepeatedConstructions = "share-repeated-constructions", Optional, Persistent;
     /// Calls the Go functions that foreign forwarders forward to directly.
     CallForwarded = "call-forwarded", Optional, Persistent;
-    /// Drops calls of local functions that do nothing.
-    DropCallsOfEmptyFunctions = "drop-calls-of-empty-functions", Optional, Persistent;
     /// Drops definitions left without a reference; required, as Go rejects an unused local.
     DropUnreferencedDefinitions = "drop-unreferenced-definitions", Required, Persistent;
     /// Returns an `Either` as Go's `(A, EFailure)` instead of a struct.

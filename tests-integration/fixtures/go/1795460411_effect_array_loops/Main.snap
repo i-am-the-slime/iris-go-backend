@@ -1,6 +1,5 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
-assertion_line: 33
 ---
 // Data/Either/either.go
 package either
@@ -382,8 +381,11 @@ func large() {
 	for _, i := range values {
 		total += i
 	}
+	function := func(_ int) {
+	}
 	for _, effect := range arraypkg.Map(func(i int) func() {
 		return func() {
+			function(i)
 		}
 	}, values) {
 		effect()
