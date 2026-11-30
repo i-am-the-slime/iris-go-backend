@@ -17,6 +17,10 @@ const (
 	EitherRight
 )
 
+func Left(left maybe.Boolean) Either {
+	return Either{Tag: EitherLeft, Left: left}
+}
+
 // Data/Maybe/maybe.go
 package maybe
 
@@ -33,15 +37,20 @@ package main
 
 import (
 	"fixture/Data/Either"
+	"fixture/Data/Maybe"
 	"os"
 )
 
 func main_() int {
-	var scrutineeTag uint8 = either.EitherLeft
+	scrutinee := either.Left(maybe.NoBoolean)
 	var result bool
-	switch scrutineeTag {
+	switch scrutinee.Tag {
 	case either.EitherLeft:
-		result = false
+		if scrutinee.Left == maybe.NoBoolean {
+			result = false
+		} else {
+			result = false
+		}
 	default:
 		result = false
 	}

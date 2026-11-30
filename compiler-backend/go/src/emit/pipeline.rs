@@ -10,12 +10,12 @@ use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, blocks, branch_tests,
-    branches, builders, carried_maybes, cells, chunks, closures, code_points, composites,
-    conditions, diverging, divisions, forwarders, fresh, groups, guards, hash_maps, headers,
-    in_place, index_arrays, inlining, intervals, invariants, joins, known, labelled, lengths,
-    lines, loads, maybe, merging, narrow_fields, presized_objects, probes, ranges, references,
-    reuse, scalars, scratch_keys, sharing, shorthands, singletons, stacks, string_walks, text,
-    unpacked, unreferenced, updates, upsert, vector, wrappers,
+    builders, carried_maybes, cells, chunks, closures, code_points, composites, conditions,
+    diverging, divisions, forwarders, fresh, groups, guards, hash_maps, headers, in_place,
+    index_arrays, inlining, intervals, invariants, joins, known, lengths, lines, loads, maybe,
+    merging, narrow_fields, presized_objects, probes, ranges, references, reuse, scalars,
+    scratch_keys, sharing, shorthands, singletons, stacks, string_walks, text, unpacked,
+    unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -230,9 +230,7 @@ where
         let boxed_justs = self.boxed_justs();
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::InlineWrappers, &|d| wrappers::inline_wrappers(d));
-        run(PassId::UnlabelBlocks, &|d| labelled::unlabel_blocks(d));
         run(PassId::DropKnownTests, &|d| known::drop_known_tests(d));
-        run(PassId::MergeIdenticalBranches, &|d| merging::merge_identical_branches(d));
         run(PassId::DropClipsOfFreshSlices, &|d| fresh::drop_clips_of_fresh_slices(d));
         run(PassId::PresizeFilledObjects, &|d| presized_objects::presize_filled_objects(d));
         run(PassId::PromoteReferences, &|d| references::promote_references(d));
@@ -360,7 +358,6 @@ where
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::EndBlocksAtDivergence, &|d| diverging::end_blocks_at_divergence(d));
         run(PassId::ReuseFieldReads, &|d| loads::reuse_field_reads(d));
-        run(PassId::SimplifyBranches, &|d| branches::simplify_branches(d));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::JoinRepeatedTests, &|d| merging::join_repeated_tests(d));
         run(PassId::AssignConditions, &|d| {

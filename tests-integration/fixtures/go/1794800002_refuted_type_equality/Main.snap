@@ -63,7 +63,9 @@ func initializeMain_() []string {
 func evaluateInt(value *ValueInt) int {
 	for {
 		switch value.Tag {
-		case ValueIntIntValue, ValueIntAgeValue:
+		case ValueIntIntValue:
+			return int(value.Field1)
+		case ValueIntAgeValue:
 			return int(value.Field1)
 		default: // ValueIntPair
 			value = value.Pair0

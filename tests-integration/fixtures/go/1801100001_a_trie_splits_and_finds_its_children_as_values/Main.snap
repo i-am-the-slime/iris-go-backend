@@ -58,19 +58,27 @@ func initializeMain_() int {
 	}, emptyTrie, mapped)
 	scrutinee := mainGo(trie2.Children)
 	var result int
-	if scrutinee != nil {
-		field := *scrutinee
-		result = field.Passing
-	} else {
+matched:
+	for {
+		if scrutinee != nil {
+			field := *scrutinee
+			result = field.Passing
+			break matched
+		}
 		result = 0
+		break matched
 	}
 	scrutinee2 := mainGo2(trie2.Children)
 	var result2 int
-	if scrutinee2 != nil {
-		field := *scrutinee2
-		result2 = field.Passing
-	} else {
+matched2:
+	for {
+		if scrutinee2 != nil {
+			field := *scrutinee2
+			result2 = field.Passing
+			break matched2
+		}
 		result2 = 0
+		break matched2
 	}
 	return result + result2
 }

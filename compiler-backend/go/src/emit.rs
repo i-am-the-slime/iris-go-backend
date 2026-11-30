@@ -64,7 +64,6 @@ mod json;
 mod kept;
 mod kept_code_units;
 mod known;
-mod labelled;
 mod layout;
 mod lengths;
 mod lines;

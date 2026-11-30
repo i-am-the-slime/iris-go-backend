@@ -91,27 +91,31 @@ func insertedInsertAt(path string, parts []string, treeNode *TreeNode) *TreeNode
 	updated2 := node
 	children := node.Children
 	var result []*TreeNode
-	found2 := false
-	for treeNodeIndex := range children {
-		if children[treeNodeIndex].TreeNode.Name == fieldHead {
-			found2 = true
-			break
-		}
-	}
-	if found2 {
-		mapped := make([]*TreeNode, len(children))
-		for index, other := range children {
-			var result2 *TreeNode
-			if other.TreeNode.Name == fieldHead {
-				result2 = child2
-			} else {
-				result2 = other
+matched:
+	for {
+		found2 := false
+		for treeNodeIndex := range children {
+			if children[treeNodeIndex].TreeNode.Name == fieldHead {
+				found2 = true
+				break
 			}
-			mapped[index] = result2
 		}
-		result = mapped
-	} else {
+		if found2 {
+			mapped := make([]*TreeNode, len(children))
+			for index, other := range children {
+				var result2 *TreeNode
+				if other.TreeNode.Name == fieldHead {
+					result2 = child2
+				} else {
+					result2 = other
+				}
+				mapped[index] = result2
+			}
+			result = mapped
+			break matched
+		}
 		result = arraypkg.Snoc(children, child2)
+		break matched
 	}
 	updated2.Children = result
 	return &TreeNode{TreeNode: updated2}
@@ -153,27 +157,31 @@ func insertedInsertAtReusing(path string, parts []string, treeNode *TreeNode) *T
 	updated2 := node
 	children := node.Children
 	var result []*TreeNode
-	found2 := false
-	for treeNodeIndex := range children {
-		if children[treeNodeIndex].TreeNode.Name == fieldHead {
-			found2 = true
-			break
-		}
-	}
-	if found2 {
-		mapped := make([]*TreeNode, len(children))
-		for index, other := range children {
-			var result2 *TreeNode
-			if other.TreeNode.Name == fieldHead {
-				result2 = child2
-			} else {
-				result2 = other
+matched:
+	for {
+		found2 := false
+		for treeNodeIndex := range children {
+			if children[treeNodeIndex].TreeNode.Name == fieldHead {
+				found2 = true
+				break
 			}
-			mapped[index] = result2
 		}
-		result = mapped
-	} else {
+		if found2 {
+			mapped := make([]*TreeNode, len(children))
+			for index, other := range children {
+				var result2 *TreeNode
+				if other.TreeNode.Name == fieldHead {
+					result2 = child2
+				} else {
+					result2 = other
+				}
+				mapped[index] = result2
+			}
+			result = mapped
+			break matched
+		}
 		result = arraypkg.Snoc(children, child2)
+		break matched
 	}
 	updated2.Children = result
 	return &TreeNode{TreeNode: updated2}

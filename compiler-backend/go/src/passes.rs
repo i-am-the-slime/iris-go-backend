@@ -158,12 +158,8 @@ passes! {
     SetLinesAside = "set-lines-aside", Required, Persistent;
     /// Replaces calls of functions that only hand their parameters on by what they do.
     InlineWrappers = "inline-wrappers", Optional, Persistent;
-    /// Turns labelled loops that never loop into the `if`/`else` they stand for.
-    UnlabelBlocks = "unlabel-blocks", Optional, Persistent;
     /// Drops tests whose outcome the code before them already settled.
     DropKnownTests = "drop-known-tests", Optional, Persistent;
-    /// Merges the branches of an `if` chain that do the same thing.
-    MergeIdenticalBranches = "merge-identical-branches", Optional, Persistent;
     /// Drops the clip of a slice just made empty, which has no spare capacity.
     DropClipsOfFreshSlices = "drop-clips-of-fresh-slices", Optional, Persistent;
     /// Makes an object that a loop over an array fills for as many entries.
@@ -240,8 +236,6 @@ passes! {
     EndBlocksAtDivergence = "end-blocks-at-divergence", Optional, Persistent;
     /// Reuses an earlier read of a field that is still in scope.
     ReuseFieldReads = "reuse-field-reads", Optional, Persistent;
-    /// Simplifies branches whose tests or bodies say the same.
-    SimplifyBranches = "simplify-branches", Optional, Persistent;
     /// Joins neighbouring `if`s that test the same thing into one.
     JoinRepeatedTests = "join-repeated-tests", Optional, Persistent;
     /// Compares `Maybe Char`s whole instead of by tag and value.

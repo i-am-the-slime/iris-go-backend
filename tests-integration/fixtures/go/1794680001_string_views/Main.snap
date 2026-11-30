@@ -248,7 +248,14 @@ func codePointLoopViewsTheText(text string, i int, count int) int {
 		left = codePointAt
 		codePointTake := textPoints.Take(i + 1)
 		var result2 bool
-		if codePointTake == "" {
+		if false {
+			switch left.Tag {
+			case maybe.TagNothing:
+				result2 = true
+			default:
+				result2 = false
+			}
+		} else if codePointTake == "" {
 			switch left.Tag {
 			case maybe.TagNothing:
 				result2 = true
