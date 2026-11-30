@@ -11,12 +11,11 @@ use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, blocks, branch_tests,
     branches, builders, carried_maybes, cells, chunks, closures, code_points, composites,
-    conditions, constant_fields, deduplicate, diverging, divisions, equality, forwarders, fresh,
-    groups, guards, hash_maps, headers, immediate, in_place, index_arrays, inlining, intervals,
-    invariants, joins, known, labelled, lengths, lines, loads, maybe, merging, narrow_fields,
-    presized_objects, probes, ranges, references, reuse, scalars, scratch_keys, sharing,
-    shorthands, singletons, stacks, string_walks, text, unpacked, unreferenced, updates, upsert,
-    vector, wrappers,
+    conditions, constant_fields, deduplicate, diverging, divisions, forwarders, fresh, groups,
+    guards, hash_maps, headers, immediate, in_place, index_arrays, inlining, intervals, invariants,
+    joins, known, labelled, lengths, lines, loads, maybe, merging, narrow_fields, presized_objects,
+    probes, ranges, references, reuse, scalars, scratch_keys, sharing, shorthands, singletons,
+    stacks, string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -231,7 +230,6 @@ where
         let boxed_justs = self.boxed_justs();
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::InlineWrappers, &|d| wrappers::inline_wrappers(d));
-        run(PassId::CompareStructsWhole, &|d| equality::compare_structs_whole(d, &structs));
         run(PassId::UnlabelBlocks, &|d| labelled::unlabel_blocks(d));
         run(PassId::DropKnownTests, &|d| known::drop_known_tests(d));
         run(PassId::MergeIdenticalBranches, &|d| merging::merge_identical_branches(d));

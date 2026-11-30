@@ -34,7 +34,6 @@ mod differences;
 mod diverging;
 mod divisions;
 mod effects;
-mod equality;
 mod erased_slots;
 mod existential;
 mod fallible;

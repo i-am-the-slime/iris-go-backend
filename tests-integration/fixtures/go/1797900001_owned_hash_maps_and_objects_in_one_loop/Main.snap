@@ -112,7 +112,7 @@ func initializeMain_() []string {
 }
 
 func eq(ra Point, rb Point) bool {
-	return ra == rb
+	return ra.X == rb.X && ra.Y == rb.Y
 }
 
 func hash(record Point) int {

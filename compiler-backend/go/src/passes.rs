@@ -158,8 +158,6 @@ passes! {
     SetLinesAside = "set-lines-aside", Required, Persistent;
     /// Replaces calls of functions that only hand their parameters on by what they do.
     InlineWrappers = "inline-wrappers", Optional, Persistent;
-    /// Compares structs with `==` instead of field by field.
-    CompareStructsWhole = "compare-structs-whole", Optional, Persistent;
     /// Turns labelled loops that never loop into the `if`/`else` they stand for.
     UnlabelBlocks = "unlabel-blocks", Optional, Persistent;
     /// Drops tests whose outcome the code before them already settled.

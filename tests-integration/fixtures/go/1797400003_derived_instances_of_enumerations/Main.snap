@@ -210,7 +210,7 @@ func initializeCards() []Card {
 }
 
 func sameCard(a Card, b Card) bool {
-	return a == b
+	return a.Rank == b.Rank && a.Suit == b.Suit
 }
 
 func show(suit Suit) string {
