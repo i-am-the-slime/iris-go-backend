@@ -712,7 +712,9 @@ func run(value *Ap) any {
 		return value.Field1
 	default: // ApApply
 		scrutinee := value.Apply0.(*ApplyE)
-		return run(convert16(scrutinee.First)).(func(any) any)(run(scrutinee.Second))
+		return func(coerced *ApFn) func(any) any {
+			return run(convert16(coerced)).(func(any) any)
+		}(scrutinee.First)(run(scrutinee.Second))
 	}
 }
 

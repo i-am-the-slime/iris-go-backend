@@ -66,7 +66,9 @@ func initializeMain_() []int {
 						return cons(x2, value)
 					}
 				}
-				accumulator = &Sequence{Tag: SequenceZero, Zero: original(convert(PairInt{First: a, Second: accumulator.One0.(int)}))(accumulator.One1)}
+				accumulator = &Sequence{Tag: SequenceZero, Zero: func(coerced PairInt) func(*Sequence) *Sequence {
+					return original(convert(coerced))
+				}(PairInt{First: a, Second: accumulator.One0.(int)})(accumulator.One1)}
 			}
 		}
 		var result int
@@ -108,7 +110,9 @@ func cons(x any, value *Sequence) *Sequence {
 				return cons(x2, value2)
 			}
 		}
-		return &Sequence{Tag: SequenceZero, Zero: original(&Pair{First: x, Second: value.One0})(value.One1)}
+		return &Sequence{Tag: SequenceZero, Zero: func(coerced *Pair) func(*Sequence) *Sequence {
+			return original(coerced)
+		}(&Pair{First: x, Second: value.One0})(value.One1)}
 	}
 }
 

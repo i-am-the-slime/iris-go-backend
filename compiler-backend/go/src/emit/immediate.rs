@@ -15,24 +15,12 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::{is_simple, is_untyped_constant, path_root};
 use crate::go_traversal::{self, Walk};
-use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator};
+use crate::syntax::{GoExpression, GoStatement, GoType, GoUnaryOperator};
 
-pub(super) fn reduce_immediate_calls(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
-        let mut changing = Changing::default();
-        go_traversal::declaration(&mut changing, declaration);
-        go_traversal::declaration(
-            &mut Immediate { changing, free_variables_change: false },
-            declaration,
-        );
-    }
-}
-
-/// [`reduce_immediate_calls`] in one expression, whose free variables may change.
 pub(super) fn reduce_immediate_calls_in(expression: &mut GoExpression) {
     let mut changing = Changing::default();
     changing.expression(expression);
-    Immediate { changing, free_variables_change: true }.expression(expression)
+    Immediate { changing }.expression(expression)
 }
 
 /// Whether an immediately called literal is left in the expression.
@@ -50,7 +38,6 @@ pub(super) fn calls_a_literal(expression: &GoExpression) -> bool {
 
 struct Immediate {
     changing: Changing,
-    free_variables_change: bool,
 }
 
 impl Walk for Immediate {
@@ -64,7 +51,7 @@ impl Walk for Immediate {
 
 impl Immediate {
     fn keeps_value(&self, name: &str) -> bool {
-        let known = !self.free_variables_change || self.changing.declared.contains_key(name);
+        let known = self.changing.declared.contains_key(name);
         known && !self.changing.names.contains(name)
     }
 

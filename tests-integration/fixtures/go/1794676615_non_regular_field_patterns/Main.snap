@@ -70,7 +70,9 @@ func initializeMain_() []int {
 						return cons(x2, value)
 					}
 				}
-				accumulator = &Sequence{Tag: SequenceZero, Zero: original(tuple.Convert(tuple.TupleInt{First: a, Second: accumulator.One0.(int)}))(accumulator.One1)}
+				accumulator = &Sequence{Tag: SequenceZero, Zero: func(coerced tuple.TupleInt) func(*Sequence) *Sequence {
+					return original(tuple.Convert(coerced))
+				}(tuple.TupleInt{First: a, Second: accumulator.One0.(int)})(accumulator.One1)}
 			}
 		}
 		var result int
@@ -118,7 +120,9 @@ func cons(x any, value *Sequence) *Sequence {
 				return cons(x2, value2)
 			}
 		}
-		return &Sequence{Tag: SequenceZero, Zero: original(&tuple.Tuple{First: x, Second: value.One0})(value.One1)}
+		return &Sequence{Tag: SequenceZero, Zero: func(coerced *tuple.Tuple) func(*Sequence) *Sequence {
+			return original(coerced)
+		}(&tuple.Tuple{First: x, Second: value.One0})(value.One1)}
 	}
 }
 

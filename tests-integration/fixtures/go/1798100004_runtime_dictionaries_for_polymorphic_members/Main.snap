@@ -367,7 +367,9 @@ func initializeMain_() []string {
 	}, 2, func() any {
 		return original5()
 	}).(func() any)
-	performed := original7().(int)
+	performed := func() int {
+		return original7().(int)
+	}()
 	original8 := func(change func(any) any) func(*maybe.Maybe) *maybe.Maybe {
 		return func(inner *maybe.Maybe) *maybe.Maybe {
 			return maybe.Apply(change, inner)

@@ -172,8 +172,6 @@ passes! {
     PromoteReferences = "promote-references", Optional, Persistent;
     /// Takes apart composite literals that are only read field by field.
     TakeCompositesApart = "take-composites-apart", Optional, Persistent;
-    /// Reduces function literals called where they are made to what they return.
-    ReduceImmediateCalls = "reduce-immediate-calls", Optional, Persistent;
     /// Defines a boolean that an `if` chain of pure tests assigns as one expression.
     AssignConditions = "assign-conditions", Optional, Persistent;
     /// Runs the bodies of the alternatives of a singleton type directly.

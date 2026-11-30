@@ -117,7 +117,9 @@ func NodeTreeString(node0 string, node1 []*TreeString) *TreeString {
 }
 
 func main() {
-	scrutinee := convert4(category.Identity(convert2(collected)).(*tuple.Tuple))
+	scrutinee := func(coerced Tuple) Tuple {
+		return convert4(category.Identity(convert2(coerced)).(*tuple.Tuple))
+	}(collected)
 	mapped := make([]string, len(scrutinee.Second))
 	for index, element := range scrutinee.Second {
 		mapped[index] = mainRun(mapShow(element))

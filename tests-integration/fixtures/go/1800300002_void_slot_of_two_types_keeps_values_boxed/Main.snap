@@ -52,7 +52,9 @@ func repeatHooks(chosen maybe.Hooks, word string, count int, rounds int) string 
 		case maybe.TagJust:
 			stored := chosen.OnWord.Just
 			original := stored.(func(any) any)
-			result = original(word).(string)
+			result = func(coerced string) string {
+				return original(coerced).(string)
+			}(word)
 		default: // maybe.TagNothing
 			result = word
 		}
@@ -61,7 +63,9 @@ func repeatHooks(chosen maybe.Hooks, word string, count int, rounds int) string 
 		case maybe.TagJust:
 			stored := chosen.OnCount.Just
 			original := stored.(func(any) any)
-			result2 = original(count).(int)
+			result2 = func(coerced int) int {
+				return original(coerced).(int)
+			}(count)
 		default: // maybe.TagNothing
 			result2 = count
 		}
