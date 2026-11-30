@@ -79,6 +79,16 @@ pub(crate) trait Shapes {
     fn coercion_keeps_places(&mut self, _coercion: &Expression) -> Option<bool> {
         None
     }
+    /// Whether `call` only reads `argument` and keeps nothing of it on every way it answers a
+    /// value of the constructor `constructor`, as a check answers `Left` before it writes.
+    fn borrows_answering(
+        &mut self,
+        _call: &Expression,
+        _argument: &Expression,
+        _constructor: usize,
+    ) -> bool {
+        false
+    }
 }
 
 /// One branch of an `if` (`Then`, `Otherwise`) or of a `case` (the alternative, and the guarded
@@ -204,6 +214,22 @@ pub(crate) fn usage(
     }
 }
 
+/// Whether `body` only peeks at `target`, or its field that `path` leads to, on every way it
+/// answers a value of the constructor `constructor`: what a function that checks before it
+/// writes does with a parameter where it fails.
+pub(crate) fn only_peeks_answering(
+    shapes: &mut impl Shapes,
+    target: LocalId,
+    path: Option<&[SmolStr]>,
+    relatives: &FxHashSet<LocalId>,
+    body: &Expression,
+    constructor: usize,
+) -> bool {
+    let forced = Forced::default();
+    let counter = Counter::new(target, path, relatives, &forced);
+    counter.answering(shapes, body, Some(constructor)).never_consumed()
+}
+
 /// The locals that share cells with `target` in `scope`: its ancestors, and the locals that
 /// patterns on it, or on those locals, bind to its spine.
 pub(crate) fn relatives(
@@ -311,6 +337,18 @@ impl<'f> Counter<'f> {
     }
 
     fn count(&self, shapes: &mut impl Shapes, expression: &Expression) -> Paths {
+        self.answering(shapes, expression, None)
+    }
+
+    /// The orders of `expression` on its ways to a value of the constructor `answer`, or on all
+    /// of them without one: a construction of another constructor is no such way, and a call
+    /// that only reads the target on its ways to that constructor peeks at it.
+    fn answering(
+        &self,
+        shapes: &mut impl Shapes,
+        expression: &Expression,
+        answer: Option<usize>,
+    ) -> Paths {
         if let Some(field) = self.field
             && let Some(paths) = self.count_field(shapes, field, expression)
         {
@@ -376,27 +414,28 @@ impl<'f> Counter<'f> {
                 for binding in bindings {
                     paths = paths.then(self.count(shapes, &binding.value));
                 }
-                paths.then(self.count(shapes, body))
+                paths.then(self.answering(shapes, body, answer))
             }
             ExpressionKind::If { condition, then, otherwise } => {
                 let allowed = self.forced.get(&std::ptr::from_ref(expression));
                 let taken = |branch: Branch| allowed.is_none_or(|forced| forced.contains(&branch));
                 let mut branches = Paths::nothing();
                 if taken(Branch::Then) {
-                    branches = branches.or(self.count(shapes, then));
+                    branches = branches.or(self.answering(shapes, then, answer));
                 }
                 if taken(Branch::Otherwise) {
-                    branches = branches.or(self.count(shapes, otherwise));
+                    branches = branches.or(self.answering(shapes, otherwise, answer));
                 }
                 self.count(shapes, condition).then(branches)
             }
             ExpressionKind::Case { scrutinees, alternatives } => {
-                let mut paths = Paths::empty();
+                let mut scrutinised = vec![];
+                let mut answered = None;
                 for (position, scrutinee) in scrutinees.iter().enumerate() {
                     let inspected = alternatives.iter().any(|alternative| {
                         !matches!(alternative.patterns[position].kind, PatternKind::Wildcard)
                     });
-                    let scrutinised = match scrutinee.kind {
+                    let paths = match scrutinee.kind {
                         ExpressionKind::Local(id) if id == self.target => {
                             if inspected {
                                 Paths::event(Event::Peek)
@@ -406,8 +445,19 @@ impl<'f> Counter<'f> {
                         }
                         _ => self.count(shapes, scrutinee),
                     };
-                    paths = paths.then(scrutinised);
+                    let matched = alternatives.iter().any(|alternative| {
+                        matches!(
+                            alternative.patterns[position].kind,
+                            PatternKind::Constructor { .. }
+                        )
+                    });
+                    if answered.is_none() && matched && !paths.never_consumed() {
+                        answered = Some(position);
+                    }
+                    scrutinised.push(paths);
                 }
+                let paths =
+                    scrutinised.iter().fold(Paths::empty(), |paths, &next| paths.then(next));
                 let allowed = self.forced.get(&std::ptr::from_ref(expression));
                 let taken = |index: usize, branch: Option<usize>| {
                     allowed.is_none_or(|allowed| {
@@ -423,36 +473,81 @@ impl<'f> Counter<'f> {
                     })
                 };
                 let mut guards = Paths::empty();
+                for alternative in alternatives {
+                    let Guarded::Guards(branches) = &alternative.body else { continue };
+                    for guard in branches.iter().flat_map(|branch| &branch.guards) {
+                        guards = guards.then(self.count(shapes, guard.value()));
+                    }
+                }
+                // A scrutinee that consumes the target on some of its ways is followed into
+                // each alternative by the ways that answer what its pattern matches: a check
+                // that answers `Left` only having read the target leaves it to that `Left`.
+                let mut answers: FxHashMap<usize, Paths> = FxHashMap::default();
                 let mut bodies = Paths::nothing();
                 for (index, alternative) in alternatives.iter().enumerate() {
+                    let matched = match answered {
+                        None => Paths::empty(),
+                        Some(position) => {
+                            let chosen = match alternative.patterns[position].kind {
+                                PatternKind::Constructor { constructor, .. } => {
+                                    match answers.get(&constructor) {
+                                        Some(&paths) => paths,
+                                        None => {
+                                            let scrutinee = &scrutinees[position];
+                                            let paths = self.answering(
+                                                shapes,
+                                                scrutinee,
+                                                Some(constructor),
+                                            );
+                                            answers.insert(constructor, paths);
+                                            paths
+                                        }
+                                    }
+                                }
+                                _ => scrutinised[position],
+                            };
+                            let mut ordered = Paths::empty();
+                            for (other, &paths) in scrutinised.iter().enumerate() {
+                                let paths = if other == position { chosen } else { paths };
+                                ordered = ordered.then(paths);
+                            }
+                            ordered.then(guards)
+                        }
+                    };
                     match &alternative.body {
                         Guarded::Unconditional(body) => {
                             if taken(index, None) {
-                                bodies = bodies.or(self.count(shapes, body));
+                                let body = self.answering(shapes, body, answer);
+                                bodies = bodies.or(matched.then(body));
                             }
                         }
                         Guarded::Guards(branches) => {
                             for (position, branch) in branches.iter().enumerate() {
-                                for guard in &branch.guards {
-                                    let value = guard.value();
-                                    guards = guards.then(self.count(shapes, value));
-                                }
                                 if taken(index, Some(position)) {
-                                    bodies = bodies.or(self.count(shapes, &branch.body));
+                                    let body = self.answering(shapes, &branch.body, answer);
+                                    bodies = bodies.or(matched.then(body));
                                 }
                             }
                         }
                     }
                 }
                 let bodies = if alternatives.is_empty() { Paths::empty() } else { bodies };
-                paths.then(guards).then(bodies)
+                match answered {
+                    None => paths.then(guards).then(bodies),
+                    Some(_) => bodies,
+                }
             }
             ExpressionKind::Apply { function, arguments } => {
                 let paths = self.count(shapes, function);
-                self.call(shapes, expression, arguments, paths)
+                self.call(shapes, expression, arguments, paths, answer)
             }
             ExpressionKind::Foreign { arguments, .. } => {
-                self.call(shapes, expression, arguments, Paths::empty())
+                self.call(shapes, expression, arguments, Paths::empty(), None)
+            }
+            ExpressionKind::Construct { constructor, .. }
+                if answer.is_some_and(|answer| answer != *constructor) =>
+            {
+                Paths::nothing()
             }
             ExpressionKind::Construct { arguments, .. } => self.stored(shapes, arguments.iter()),
             ExpressionKind::Record(fields) => {
@@ -485,6 +580,7 @@ impl<'f> Counter<'f> {
         call: &Expression,
         arguments: &[Expression],
         mut paths: Paths,
+        answer: Option<usize>,
     ) -> Paths {
         let mut passed = Paths::empty();
         for argument in arguments {
@@ -494,6 +590,13 @@ impl<'f> Counter<'f> {
             }
             if followed && shapes.shares(call, argument) {
                 paths = paths.unordered(Paths::event(Event::Shared));
+                continue;
+            }
+            if followed
+                && let Some(constructor) = answer
+                && shapes.borrows_answering(call, argument, constructor)
+            {
+                paths = paths.unordered(Paths::event(Event::Peek));
                 continue;
             }
             let relative =

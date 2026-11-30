@@ -1,0 +1,12 @@
+-- kept where a command fails
+  slots 27 (Just "guest 13")
+  bookings [(Tuple "guest 1" 3),(Tuple "guest 10" 2),(Tuple "guest 13" 3),(Tuple "guest 14" 3),(Tuple "guest 17" 3),(Tuple "guest 18" 3),(Tuple "guest 2" 2),(Tuple "guest 5" 3),(Tuple "guest 6" 2),(Tuple "guest 9" 3)]
+  misses 0
+-- counted where a command fails
+  slots 27 (Just "guest 13")
+  bookings [(Tuple "guest 1" 3),(Tuple "guest 10" 2),(Tuple "guest 13" 3),(Tuple "guest 14" 3),(Tuple "guest 17" 3),(Tuple "guest 18" 3),(Tuple "guest 2" 2),(Tuple "guest 5" 3),(Tuple "guest 6" 2),(Tuple "guest 9" 3)]
+  misses 6419
+-- a few commands
+  slots 4 Nothing
+  bookings [(Tuple "guest 1" 1),(Tuple "guest 18" 1),(Tuple "guest 6" 1),(Tuple "guest 9" 1)]
+  misses 5

@@ -339,7 +339,7 @@ impl<'r> Rewrite<'r> {
         if expression.monotype != tree {
             as_record(expression);
         }
-        if self.shapes.contains_key(&tree) && natives[0].is_native() {
+        if self.shapes.contains_key(&tree) && natives[0].is_native() && !self.walks(expression) {
             self.native(expression);
             self.size_hint(expression);
         } else {
@@ -354,6 +354,16 @@ impl<'r> Rewrite<'r> {
             }
             None => {}
         }
+    }
+
+    /// Whether the expression is a fold of a map, which answers its accumulator rather than the
+    /// map it walks.
+    fn walks(&self, expression: &Expression) -> bool {
+        let ExpressionKind::Apply { function, arguments } = &expression.kind else { return false };
+        let ExpressionKind::Function(id) = function.kind else { return false };
+        self.operations
+            .get(&id)
+            .is_some_and(|operation| operation.walks() && operation.arity() == arguments.len())
     }
 
     /// A copy of a value whose maps a fold starts from, which the fold may then change in

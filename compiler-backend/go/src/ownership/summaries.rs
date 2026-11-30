@@ -93,6 +93,9 @@ impl Parameter {
 #[derive(Clone, Debug)]
 struct Summary {
     parameters: Vec<Parameter>,
+    /// The constructors of the result, by parameter, on whose ways the function only peeks at
+    /// the parameter.
+    answering: Vec<Vec<usize>>,
 }
 
 /// Every function's summary, by its name, and by its first parameter for the functions whose
@@ -166,6 +169,18 @@ impl Summaries {
             && self.borrows(program, id, position)
     }
 
+    /// The constructors of the result of `function` of `program` on whose ways it only peeks at
+    /// its parameter at `position`; none for a function the summaries do not know.
+    pub(crate) fn answering(
+        &self,
+        program: &Program,
+        function: FunctionId,
+        position: usize,
+    ) -> &[usize] {
+        let Some(summary) = self.summary(program, function) else { return &[] };
+        summary.answering.get(position).map_or(&[], Vec::as_slice)
+    }
+
     /// The summary of a function, found by its name, or for a variant `callers::specialise` made
     /// of it, by the name of the function it copies. A function whose name the analysed program
     /// gives to another as well is found by its first parameter; a name that a variant and a
@@ -200,6 +215,9 @@ struct Analysis<'p> {
     monotypes: &'p Monotypes,
     operations: &'p FxHashMap<FunctionId, MapOperation>,
     parameters: Vec<Vec<Parameter>>,
+    /// The constructors of each function's result on whose ways it only peeks at each
+    /// parameter, as they narrow while they are found.
+    answering: Vec<Vec<Vec<usize>>>,
     /// The bodies seen through the lets that name a field of a local ([`see_through_paths`]),
     /// which are what is analysed.
     seen_through: Vec<Expression>,
@@ -233,7 +251,20 @@ impl<'p> Analysis<'p> {
         let seen_through =
             program.functions.iter().map(|function| see_through_paths(&function.body));
         let seen_through = seen_through.collect();
-        Analysis { program, monotypes, operations, parameters, seen_through }
+        let answering = program.functions.iter().zip(&parameters).enumerate();
+        let answering = answering.map(|(index, (function, parameters))| {
+            let constructors = match operations.contains_key(&FunctionId(index as u32)) {
+                true => vec![],
+                false => result_constructors(monotypes, function.result),
+            };
+            let answering = parameters.iter().map(|parameter| match parameter {
+                Parameter::Places(_) => constructors.clone(),
+                Parameter::Untracked | Parameter::Overflowing => vec![],
+            });
+            answering.collect()
+        });
+        let answering = answering.collect();
+        Analysis { program, monotypes, operations, parameters, answering, seen_through }
     }
 
     /// Every component's members analysed until their summaries stop rising, callees first.
@@ -249,6 +280,7 @@ impl<'p> Analysis<'p> {
                 let mut rose = false;
                 for &member in &members {
                     rose |= self.analyse(member);
+                    rose |= self.narrow(member);
                 }
                 if !rose {
                     break;
@@ -329,12 +361,99 @@ impl<'p> Analysis<'p> {
         uses.collect()
     }
 
+    /// Analyses the function's body once more for the constructors of its result on whose ways
+    /// it only peeks at each parameter, dropping the others; whether any was dropped. A
+    /// parameter it borrows anyway keeps them all.
+    fn narrow(&mut self, id: FunctionId) -> bool {
+        let function = self.program.function(id);
+        let mut narrowed = false;
+        for (position, parameter) in function.parameters.iter().enumerate() {
+            let constructors = &self.answering[id.0 as usize][position];
+            if constructors.is_empty() {
+                continue;
+            }
+            let Parameter::Places(places) = &self.parameters[id.0 as usize][position] else {
+                continue;
+            };
+            if self.parameters[id.0 as usize][position].use_of(&Place::whole()).borrows() {
+                continue;
+            }
+            let body = &self.seen_through[id.0 as usize];
+            let kept: Vec<usize> = constructors
+                .iter()
+                .copied()
+                .filter(|&constructor| {
+                    self.peeks_answering(body, parameter.id, places, constructor)
+                })
+                .collect();
+            if kept.len() < constructors.len() {
+                self.answering[id.0 as usize][position] = kept;
+                narrowed = true;
+            }
+        }
+        narrowed
+    }
+
+    /// Whether the body only peeks at every place of a parameter on its ways to a value of the
+    /// constructor `constructor`, each place followed as [`Analysis::parameter_uses`] does.
+    fn peeks_answering(
+        &self,
+        body: &Expression,
+        parameter: LocalId,
+        places: &[(Place, Use)],
+        constructor: usize,
+    ) -> bool {
+        let labelled: Option<Vec<Vec<SmolStr>>> =
+            places.iter().map(|(place, _)| place.labels()).collect();
+        let Some(labelled) = labelled else {
+            let relatives = pattern_aliases(self.monotypes, body, parameter);
+            let mut shapes = self.shapes(parameter, None);
+            return uniqueness::only_peeks_answering(
+                &mut shapes,
+                parameter,
+                None,
+                &relatives,
+                body,
+                constructor,
+            );
+        };
+        labelled.into_iter().all(|labels| {
+            let mut shapes = self.shapes(parameter, Some(labels.clone()));
+            match labels.is_empty() {
+                true => {
+                    let scope = Scope::Expression(body);
+                    let relatives = uniqueness::relatives(&mut shapes, parameter, &[], scope);
+                    uniqueness::only_peeks_answering(
+                        &mut shapes,
+                        parameter,
+                        None,
+                        &relatives,
+                        body,
+                        constructor,
+                    )
+                }
+                false => {
+                    let none = FxHashSet::default();
+                    uniqueness::only_peeks_answering(
+                        &mut shapes,
+                        parameter,
+                        Some(&labels),
+                        &none,
+                        body,
+                        constructor,
+                    )
+                }
+            }
+        })
+    }
+
     fn shapes(&self, target: LocalId, followed: Option<Vec<SmolStr>>) -> SummaryShapes<'_> {
         SummaryShapes {
             program: self.program,
             monotypes: self.monotypes,
             operations: self.operations,
             parameters: &self.parameters,
+            answering: &self.answering,
             target,
             followed,
         }
@@ -346,8 +465,9 @@ impl<'p> Analysis<'p> {
         for function in &program.functions {
             *named.entry(function.name.clone()).or_default() += 1;
         }
-        for (function, parameters) in program.functions.iter().zip(self.parameters) {
-            let summary = Summary { parameters };
+        let functions = program.functions.iter().zip(self.parameters).zip(self.answering);
+        for ((function, parameters), answering) in functions {
+            let summary = Summary { parameters, answering };
             if named[&function.name] == 1 {
                 summaries.by_name.insert(function.name.clone(), summary);
                 continue;
@@ -358,6 +478,18 @@ impl<'p> Analysis<'p> {
             }
         }
         summaries
+    }
+}
+
+/// The constructors of a result of a sum type, by their index: the ways a function may answer
+/// that a caller's `case` tells apart.
+fn result_constructors(monotypes: &Monotypes, result: MonotypeId) -> Vec<usize> {
+    let (Monotype::Data(data) | Monotype::Recursive(data)) = monotypes.get(result) else {
+        return vec![];
+    };
+    match monotypes.known_constructors(data) {
+        Some(constructors) if constructors.len() > 1 => (0..constructors.len()).collect(),
+        _ => vec![],
     }
 }
 
@@ -441,6 +573,9 @@ pub(crate) struct SummaryShapes<'s> {
     operations: &'s FxHashMap<FunctionId, MapOperation>,
     /// What each function does with its parameters so far, by function.
     parameters: &'s [Vec<Parameter>],
+    /// The constructors of each function's result on whose ways it only peeks at each
+    /// parameter so far, by function.
+    answering: &'s [Vec<Vec<usize>>],
     /// The local followed, and the labels of its field followed instead of all of it.
     target: LocalId,
     followed: Option<Vec<SmolStr>>,
@@ -571,6 +706,34 @@ impl Shapes for SummaryShapes<'_> {
         let layout = |monotype| Layout::of(self.monotypes, monotype);
         Some(layout(coercion.monotype) == layout(inner.monotype))
     }
+
+    fn borrows_answering(
+        &mut self,
+        call: &Expression,
+        argument: &Expression,
+        constructor: usize,
+    ) -> bool {
+        let Some((id, position)) = self.full_call(call, argument) else { return false };
+        self.answering[id.0 as usize].get(position).is_some_and(|kept| kept.contains(&constructor))
+    }
+}
+
+impl SummaryShapes<'_> {
+    /// The program function a call of all its parameters calls, other than a map operation or
+    /// one whose result runs later, and the position of `argument` among them.
+    fn full_call(&self, call: &Expression, argument: &Expression) -> Option<(FunctionId, usize)> {
+        let ExpressionKind::Apply { function, arguments } = &call.kind else { return None };
+        let ExpressionKind::Function(id) = function.kind else { return None };
+        let callee = self.program.function(id);
+        if self.operations.contains_key(&id)
+            || callee.parameters.len() != arguments.len()
+            || self.is_suspended(callee.result)
+        {
+            return None;
+        }
+        let position = arguments.iter().position(|other| std::ptr::eq(other, argument))?;
+        Some((id, position))
+    }
 }
 
 fn same_data(monotypes: &Monotypes, left: MonotypeId, right: MonotypeId) -> bool {
@@ -591,6 +754,15 @@ fn map_operation_use(operation: MapOperation, arguments: usize, position: usize)
     match operation {
         MapOperation::Difference if position == 1 => Use::Borrowed,
         MapOperation::Difference => Use::Linear,
+        // A fold hands its seed to the step, and on to its result.
+        MapOperation::FoldLeft
+        | MapOperation::FoldRight
+        | MapOperation::FoldLeftWithKey
+        | MapOperation::FoldRightWithKey
+            if position == 1 =>
+        {
+            Use::Linear
+        }
         _ if operation.reads() => Use::Borrowed,
         _ if map == Some(position) => Use::Linear,
         _ => Use::Shared,

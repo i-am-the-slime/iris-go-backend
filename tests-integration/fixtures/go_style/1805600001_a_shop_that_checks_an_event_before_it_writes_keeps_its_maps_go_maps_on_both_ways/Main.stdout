@@ -1,0 +1,18 @@
+-- a few events
+  cart [(Tuple 7 5),(Tuple 20 1),(Tuple 46 3),(Tuple 78 2)]
+  revenue 54
+  problems [(Tuple "not in cart" 4)]
+  sold 2 Nothing
+  stock of 7 (Just 40)
+-- many events
+  cart []
+  revenue 17545
+  problems [(Tuple "empty cart" 1579),(Tuple "not in cart" 6000),(Tuple "out of stock" 8181),(Tuple "unknown product" 1091)]
+  sold 50 (Just 40)
+  stock of 7 (Just 0)
+-- on from a first day
+  cart [(Tuple 20 1),(Tuple 78 2)]
+  revenue 11647
+  problems [(Tuple "not in cart" 300),(Tuple "out of stock" 11),(Tuple "unknown product" 54)]
+  sold 50 (Just 40)
+  stock of 7 (Just 0)

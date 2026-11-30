@@ -1,0 +1,3 @@
+[(Tuple 1 1),(Tuple 4 16),(Tuple 7 49),(Tuple 8 64),(Tuple 11 121),(Tuple 14 196),(Tuple 15 225),(Tuple 18 324),(Tuple 21 441),(Tuple 22 484),(Tuple 25 625),(Tuple 28 784)] rejected 388 largest 13
+[(Tuple 0 0),(Tuple 1 1),(Tuple 2 2),(Tuple 3 3),(Tuple 4 4),(Tuple 5 5),(Tuple 6 6),(Tuple 7 7),(Tuple 8 8),(Tuple 9 9),(Tuple 10 10),(Tuple 11 11)] rejected 0 largest 0
+[(Tuple 0 0),(Tuple 1 1),(Tuple 2 2),(Tuple 3 3),(Tuple 4 4),(Tuple 5 5),(Tuple 6 6),(Tuple 7 7),(Tuple 8 8),(Tuple 9 9),(Tuple 10 10),(Tuple 11 11)] rejected 1 largest 13

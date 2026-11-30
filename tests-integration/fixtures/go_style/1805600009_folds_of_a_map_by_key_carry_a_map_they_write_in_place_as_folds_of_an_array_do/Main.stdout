@@ -1,0 +1,9 @@
+-- shipped by folds of the orders
+  shelves [(Tuple 0 244),(Tuple 1 244),(Tuple 2 244),(Tuple 3 244),(Tuple 4 244),(Tuple 5 244),(Tuple 6 244),(Tuple 7 244),(Tuple 8 244),(Tuple 9 244),(Tuple 10 244),(Tuple 11 244),(Tuple 12 244),(Tuple 13 244),(Tuple 14 244),(Tuple 15 244),(Tuple 16 244),(Tuple 17 243),(Tuple 18 242),(Tuple 19 241),(Tuple 20 243),(Tuple 21 242),(Tuple 22 241)]
+  orders 3
+  shipped [(Tuple 0 156),(Tuple 1 156),(Tuple 2 156),(Tuple 3 156),(Tuple 4 156),(Tuple 5 156),(Tuple 6 156),(Tuple 7 156),(Tuple 8 156),(Tuple 9 156),(Tuple 10 156),(Tuple 11 156),(Tuple 12 156),(Tuple 13 156),(Tuple 14 156),(Tuple 15 156),(Tuple 16 156),(Tuple 17 157),(Tuple 18 158),(Tuple 19 159),(Tuple 20 157),(Tuple 21 158),(Tuple 22 159)]
+  listed [1,702,1403]
+-- restocked by a fold of a map of deliveries
+[(Tuple 0 69),(Tuple 1 25),(Tuple 2 50),(Tuple 3 78),(Tuple 4 31),(Tuple 5 56),(Tuple 6 87),(Tuple 7 37),(Tuple 8 62),(Tuple 9 96),(Tuple 10 43),(Tuple 11 68),(Tuple 12 105),(Tuple 13 49),(Tuple 14 74),(Tuple 15 114),(Tuple 16 55),(Tuple 17 80),(Tuple 18 123),(Tuple 19 61),(Tuple 20 86),(Tuple 21 132),(Tuple 22 67)]
+-- counted from a tree into a map that is written
+[(Tuple 0 0),(Tuple 40 9)]

@@ -1,0 +1,12 @@
+-- by either
+  heights [(Tuple 0 7),(Tuple 1 8),(Tuple 2 7),(Tuple 3 7),(Tuple 4 8),(Tuple 5 7),(Tuple 6 8),(Tuple 7 8),(Tuple 8 8)]
+  tops [(Tuple 0 19980),(Tuple 1 19973),(Tuple 2 19994),(Tuple 3 19986),(Tuple 4 19972),(Tuple 5 19987),(Tuple 6 19965),(Tuple 7 19993),(Tuple 8 19982)]
+  errors [(Tuple "empty" 2),(Tuple "full" 5649),(Tuple "nothing to swap" 2)]
+-- by case
+  heights [(Tuple 0 7),(Tuple 1 8),(Tuple 2 7),(Tuple 3 7),(Tuple 4 8),(Tuple 5 7),(Tuple 6 8),(Tuple 7 8),(Tuple 8 8)]
+  tops [(Tuple 0 19980),(Tuple 1 19973),(Tuple 2 19994),(Tuple 3 19986),(Tuple 4 19972),(Tuple 5 19987),(Tuple 6 19965),(Tuple 7 19993),(Tuple 8 19982)]
+  errors []
+-- by except
+  heights [(Tuple 0 7),(Tuple 1 8),(Tuple 2 7),(Tuple 3 7),(Tuple 4 8),(Tuple 5 7),(Tuple 6 8),(Tuple 7 8),(Tuple 8 8)]
+  tops [(Tuple 0 19980),(Tuple 1 19973),(Tuple 2 19994),(Tuple 3 19986),(Tuple 4 19972),(Tuple 5 19987),(Tuple 6 19965),(Tuple 7 19993),(Tuple 8 19982)]
+  errors [(Tuple "empty" 2),(Tuple "full" 5649),(Tuple "nothing to swap" 2)]

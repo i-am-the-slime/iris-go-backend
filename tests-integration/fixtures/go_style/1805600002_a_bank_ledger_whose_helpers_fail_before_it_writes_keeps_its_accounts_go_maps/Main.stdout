@@ -1,0 +1,10 @@
+-- a few events
+  balances [(Tuple 1 0),(Tuple 14 0),(Tuple 15 0),(Tuple 21 0),(Tuple 22 0)]
+  frozen 0
+  movements of 7 Nothing
+  refusals [(Tuple "invalid amount" 4),(Tuple "no such account" 21)]
+-- many events
+  balances [(Tuple 0 7120),(Tuple 1 218),(Tuple 2 4),(Tuple 3 7),(Tuple 4 4088),(Tuple 5 145),(Tuple 6 414),(Tuple 7 39),(Tuple 8 2454),(Tuple 9 42),(Tuple 10 7230),(Tuple 11 1584),(Tuple 12 214),(Tuple 13 100),(Tuple 14 66),(Tuple 15 200),(Tuple 16 1474),(Tuple 17 135),(Tuple 18 12),(Tuple 19 127),(Tuple 20 4680),(Tuple 21 104),(Tuple 22 3762),(Tuple 23 100),(Tuple 24 266),(Tuple 25 410),(Tuple 26 2482),(Tuple 27 2674),(Tuple 28 186),(Tuple 29 194),(Tuple 30 2490),(Tuple 31 137),(Tuple 32 72),(Tuple 33 6349),(Tuple 34 284),(Tuple 35 175),(Tuple 36 36),(Tuple 37 2224),(Tuple 38 160),(Tuple 39 120)]
+  frozen 29
+  movements of 7 (Just 189)
+  refusals [(Tuple "already open" 3871),(Tuple "frozen" 9947),(Tuple "insufficient funds" 954),(Tuple "invalid amount" 3029),(Tuple "no such account" 161),(Tuple "not empty" 828)]

@@ -842,6 +842,9 @@ struct Webs<'p> {
     copied: FxHashMap<*const Expression, Node>,
     /// The node of the map each copy reads, with the node of the map it makes.
     copy_nodes: Vec<(Node, Node)>,
+    /// The node of the map each fold of a map walks, with the slots of its accumulator, which
+    /// only a walk of a Go map hands on as Go maps ([`Webs::walk_fold`]).
+    walked: Vec<(Node, Slots, Why)>,
     /// What a compilation that explains its maps knows, if it does ([`explain`]).
     explaining: Option<&'p Explaining>,
     /// The function being found, while explaining.
@@ -1029,6 +1032,7 @@ impl<'p> Webs<'p> {
             bound_steps: FxHashMap::default(),
             copied: FxHashMap::default(),
             copy_nodes: vec![],
+            walked: vec![],
             explaining,
             current: None,
             cause: vec![],
@@ -1573,7 +1577,11 @@ impl<'p> Webs<'p> {
             },
             ExpressionKind::Apply { function, arguments } => {
                 if let Some(operation) = self.operation(function, arguments) {
-                    let node = self.operation_value(expression, function, operation, arguments);
+                    if operation.walks() && self.holds_maps(expression.monotype) {
+                        return self.walk_fold(expression, function, operation, arguments);
+                    }
+                    let node =
+                        self.operation_value(expression, function, operation, arguments, &[]);
                     if self.is_map(expression.monotype) {
                         return vec![node];
                     }
@@ -1831,8 +1839,9 @@ impl<'p> Webs<'p> {
         function: &Expression,
         operation: MapOperation,
         arguments: &'p [Expression],
+        skipped: &[usize],
     ) -> Node {
-        let node = self.operation_node(call, operation, arguments);
+        let node = self.operation_node(call, operation, arguments, skipped);
         if matches!(operation, MapOperation::Lookup | MapOperation::Member) {
             let map = operation.map_position().map(|position| arguments[position].monotype);
             let sort = map.map_or(SORT_AS_LOOKUPS, |map| self.sort_as_lookups(map));
@@ -1907,12 +1916,16 @@ impl<'p> Webs<'p> {
         call: &Expression,
         operation: MapOperation,
         arguments: &'p [Expression],
+        skipped: &[usize],
     ) -> Node {
         let map = operation.map_position();
         let made = map.map_or(call.monotype, |position| arguments[position].monotype);
         let shaped = self.is_map(made);
         let knotted = shaped && self.holds_knotted_values(made);
         for (position, argument) in arguments.iter().enumerate() {
+            if skipped.contains(&position) {
+                continue;
+            }
             let taken_away = operation == MapOperation::Difference && position == 1;
             if shaped && (Some(position) == map || taken_away) {
                 continue;
@@ -2172,6 +2185,89 @@ impl<'p> Webs<'p> {
         accumulator: usize,
     ) -> Slots {
         let [callback, seed, array] = arguments else { unreachable!() };
+        let detail = "an element of a folded array, which the array keeps";
+        let fold = self.fold_through(expression, callback, seed, accumulator, (array, detail));
+        self.expression(array);
+        fold
+    }
+
+    /// `foldlWithIndex (\key accumulator value -> ...) seed m`, a fold of a map whose
+    /// accumulator holds maps, as a fold of an array: the walk of a Go map is a fold of its
+    /// sorted entries, and hands the accumulator on as it is ([`Webs::walked`]). A fold whose
+    /// step is no lambda or function the webs follow answers trees.
+    fn walk_fold(
+        &mut self,
+        expression: &'p Expression,
+        function: &'p Expression,
+        operation: MapOperation,
+        arguments: &'p [Expression],
+    ) -> Slots {
+        let Some(accumulator) = self.walk_accumulator(operation, arguments) else {
+            self.operation_value(expression, function, operation, arguments, &[]);
+            let why = self.because(
+                Reason::UnknownCode,
+                Some(expression),
+                None,
+                "the accumulator of a fold of a map whose step the webs do not follow",
+            );
+            return self.tree_slots(expression.monotype, why);
+        };
+        let walked = self.operation_value(expression, function, operation, arguments, &[0, 1]);
+        let [callback, seed, map] = arguments else { unreachable!() };
+        let detail = "a key or value of a folded map, which the map keeps";
+        let fold = self.fold_through(expression, callback, seed, accumulator, (map, detail));
+        let why = self.because(
+            Reason::UnsupportedOperation,
+            Some(expression),
+            None,
+            "the accumulator of a fold of a map that it walks as a tree",
+        );
+        self.walked.push((walked, fold.clone(), why));
+        fold
+    }
+
+    /// The position of the accumulator among the parameters of the step of a fold of a map,
+    /// `f accumulator value`, `f value accumulator`, `f key accumulator value` or `f key value
+    /// accumulator`, where the step takes them all and its accumulator is the seed's type.
+    fn walk_accumulator(
+        &self,
+        operation: MapOperation,
+        arguments: &'p [Expression],
+    ) -> Option<usize> {
+        let (accumulator, width) = match operation {
+            MapOperation::FoldLeft => (0, 2),
+            MapOperation::FoldRight => (1, 2),
+            MapOperation::FoldLeftWithKey => (1, 3),
+            MapOperation::FoldRightWithKey => (2, 3),
+            _ => return None,
+        };
+        let [callback, seed, _] = arguments else { return None };
+        let parameters = match self.fold_step(callback)? {
+            FoldStep::Lambda { parameters, .. } => parameters,
+            FoldStep::Applied { function, applied } => {
+                let callee = self.program.function(function);
+                if callee.result != seed.monotype
+                    || callee.parameters.len() != applied.len() + width
+                {
+                    return None;
+                }
+                &callee.parameters[applied.len()..]
+            }
+        };
+        let fits = parameters.len() == width && parameters[accumulator].monotype == seed.monotype;
+        fits.then_some(accumulator)
+    }
+
+    /// A fold's accumulator, from its seed through its step to its result: the step's other
+    /// parameters are the elements of `folded`, which keeps the maps they hold.
+    fn fold_through(
+        &mut self,
+        expression: &'p Expression,
+        callback: &'p Expression,
+        seed: &'p Expression,
+        accumulator: usize,
+        (folded, detail): (&'p Expression, &str),
+    ) -> Slots {
         let fold = self.fresh_slots(expression.monotype, false);
         let seeded = self.value(seed);
         let seeds_array = self.shapes.get(&seed.monotype).is_some_and(|shape| shape.array);
@@ -2202,19 +2298,15 @@ impl<'p> Webs<'p> {
                 (parameters, self.result(function))
             }
         };
-        let element = &parameters[1 - accumulator];
-        if self.holds_maps(element.monotype) {
-            let why = self.because(
-                Reason::StoredInContainer,
-                Some(array),
-                Some(element),
-                "an element of a folded array, which the array keeps",
-            );
+        for (position, element) in parameters.iter().enumerate() {
+            if position == accumulator || !self.holds_maps(element.monotype) {
+                continue;
+            }
+            let why = self.because(Reason::StoredInContainer, Some(folded), Some(element), detail);
             let element = self.local(element.id, element.monotype);
             self.force_trees(&element, &why);
         }
         self.join_slots(&stepped, &fold);
-        self.expression(array);
         fold
     }
 
@@ -2566,7 +2658,7 @@ impl<'p> Webs<'p> {
             ExpressionKind::Function(id) => self.opaque_function(*id, expression),
             ExpressionKind::Apply { function, arguments } => {
                 if let Some(operation) = self.operation(function, arguments) {
-                    self.operation_value(expression, function, operation, arguments);
+                    self.operation_value(expression, function, operation, arguments, &[]);
                     return;
                 }
                 if let Some(id) = self.called(function, arguments.len()) {
@@ -2766,6 +2858,13 @@ impl<'p> Webs<'p> {
                 }
             }
             if forced.is_empty() {
+                let walked = self.accumulators_of_walked_trees(&settled);
+                if !walked.is_empty() {
+                    for (node, why) in walked {
+                        self.force_tree(node, why);
+                    }
+                    continue;
+                }
                 let copied = self.copied_only_into_trees(&settled);
                 if !copied.is_empty() {
                     for node in copied {
@@ -2798,6 +2897,24 @@ impl<'p> Webs<'p> {
                 }
             }
         }
+    }
+
+    /// The Go maps that folds of maps walked as trees answer, with why: a Go map is walked as a
+    /// tree unless it is kept in order, and a tree's fold hands on what its step answers, a tree.
+    fn accumulators_of_walked_trees(&mut self, settled: &Settled) -> Vec<(Node, Why)> {
+        let mut trees = vec![];
+        for (walked, accumulator, why) in self.walked.clone() {
+            let walked = self.root(walked);
+            if !settled.tree[walked] && settled.ordered[walked] {
+                continue;
+            }
+            for node in accumulator {
+                if !settled.tree[self.root(node)] {
+                    trees.push((node, why.clone()));
+                }
+            }
+        }
+        trees
     }
 
     /// The Go maps that are only filtered or mapped into trees: their copies are the trees'
@@ -3498,6 +3615,9 @@ fn map_operation(
 
 struct Readers {
     parameters: FxHashSet<LocalId>,
+    /// The parameters that their functions only read on their ways to some constructors of
+    /// their results, with those constructors ([`Summaries::answering`]).
+    answering: FxHashMap<LocalId, Vec<usize>>,
     handing: FxHashSet<MonotypeId>,
     taken: FxHashSet<*const Expression>,
 }
@@ -3521,7 +3641,9 @@ fn readers(
     });
     let handing = handing.map(|(&map, _)| map).collect();
     let taken = taken_entries(program);
-    let mut readers = Readers { parameters: FxHashSet::default(), handing, taken };
+    let parameters = FxHashSet::default();
+    let answering = FxHashMap::default();
+    let mut readers = Readers { parameters, answering, handing, taken };
     for (index, function) in program.functions.iter().enumerate() {
         let id = FunctionId(index as u32);
         let answers_maps = ownership::Layout::of(monotypes, function.result).is_tracked();
@@ -3529,10 +3651,16 @@ fn readers(
             continue;
         }
         for (position, parameter) in function.parameters.iter().enumerate() {
-            if ownership::Layout::of(monotypes, parameter.monotype).is_tracked()
-                && summaries.borrows(program, id, position)
-            {
+            if !ownership::Layout::of(monotypes, parameter.monotype).is_tracked() {
+                continue;
+            }
+            if summaries.borrows(program, id, position) {
                 readers.parameters.insert(parameter.id);
+                continue;
+            }
+            let answering = summaries.answering(program, id, position);
+            if !answering.is_empty() {
+                readers.answering.insert(parameter.id, answering.to_vec());
             }
         }
     }
@@ -3593,6 +3721,28 @@ fn read_by(
     let ExpressionKind::Function(id) = function.kind else { return false };
     let parameters = &program.function(id).parameters;
     parameters.len() == arguments.len() && readers.parameters.contains(&parameters[position].id)
+}
+
+/// Whether the argument is a map, or a record holding maps, that a call of one of the program's
+/// functions only reads on its ways to a value of the constructor `constructor`.
+fn read_answering(
+    program: &Program,
+    readers: &Readers,
+    call: &Expression,
+    argument: &Expression,
+    constructor: usize,
+) -> bool {
+    let ExpressionKind::Apply { function, arguments } = &call.kind else { return false };
+    let ExpressionKind::Function(id) = function.kind else { return false };
+    let Some(position) = arguments.iter().position(|other| std::ptr::eq(other, argument)) else {
+        return false;
+    };
+    let parameters = &program.function(id).parameters;
+    parameters.len() == arguments.len()
+        && readers
+            .answering
+            .get(&parameters[position].id)
+            .is_some_and(|answering| answering.contains(&constructor))
 }
 
 /// What a call of a foreign hands back of its arguments, as a value of type `result`: its
@@ -3743,6 +3893,15 @@ impl Shapes for Reads<'_> {
 
     fn holds_cells(&mut self, monotype: MonotypeId) -> bool {
         (self.holds)(monotype)
+    }
+
+    fn borrows_answering(
+        &mut self,
+        call: &Expression,
+        argument: &Expression,
+        constructor: usize,
+    ) -> bool {
+        read_answering(self.program, self.readers, call, argument, constructor)
     }
 }
 

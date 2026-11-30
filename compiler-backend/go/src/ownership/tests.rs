@@ -504,6 +504,96 @@ fn a_map_operation_kept_as_a_call_does_what_the_table_says() {
     assert_eq!(summaries.parameter_use(&program, insert, 2, &Place::whole()), Use::Linear);
 }
 
+/// `check m = if … then Fails else Holds (insert 1 1 m)` reads `m` where it fails, and
+/// `step m = case check m of Fails -> insert 2 2 m; Holds n -> n` still has `m` to write there.
+#[test]
+fn a_check_that_only_reads_where_it_fails_leaves_the_map_to_its_caller_there() {
+    let mut world = World::new();
+    let map = world.map();
+    let outcome = world.data("Outcome", &[vec![], vec![map]]);
+    let insert = world.insert();
+    let checked = world.local("m", map);
+    let written = world.call(insert, vec![world.key(), world.key(), checked.expression()]);
+    let holds = construct(&world, outcome, 1, vec![written]);
+    let body = world.conditional(construct(&world, outcome, 0, vec![]), holds);
+    let check = world.function("check", vec![checked], outcome, body);
+    let m = world.local("m", map);
+    let n = world.local("n", map);
+    let failed = world.call(insert, vec![world.key(), world.key(), m.expression()]);
+    let alternatives = vec![
+        alternative(constructor_pattern(&world, outcome, 0, vec![]), failed),
+        alternative(constructor_pattern(&world, outcome, 1, vec![variable(&n)]), n.expression()),
+    ];
+    let scrutinee = world.call(check, vec![m.expression()]);
+    let body = expression(ExpressionKind::Case { scrutinees: vec![scrutinee], alternatives }, map);
+    let step = world.function("step", vec![m], map, body);
+    assert_eq!(world.summaries().answering(&world.program(), check, 0), [0]);
+    assert_eq!(world.uses(step, 0), Use::Linear);
+}
+
+/// `check m = let n = insert 1 1 m in if … then Fails else Holds n` has written `m` before it
+/// fails, and its caller may not write it again there.
+#[test]
+fn a_check_that_writes_before_it_fails_shares_the_map_with_its_caller() {
+    let mut world = World::new();
+    let map = world.map();
+    let outcome = world.data("Outcome", &[vec![], vec![map]]);
+    let insert = world.insert();
+    let checked = world.local("m", map);
+    let written = world.local("n", map);
+    let inserted = world.call(insert, vec![world.key(), world.key(), checked.expression()]);
+    let holds = construct(&world, outcome, 1, vec![written.expression()]);
+    let decided = world.conditional(construct(&world, outcome, 0, vec![]), holds);
+    let body = binding(written, inserted, decided);
+    let check = world.function("check", vec![checked], outcome, body);
+    let m = world.local("m", map);
+    let n = world.local("n", map);
+    let failed = world.call(insert, vec![world.key(), world.key(), m.expression()]);
+    let alternatives = vec![
+        alternative(constructor_pattern(&world, outcome, 0, vec![]), failed),
+        alternative(constructor_pattern(&world, outcome, 1, vec![variable(&n)]), n.expression()),
+    ];
+    let scrutinee = world.call(check, vec![m.expression()]);
+    let body = expression(ExpressionKind::Case { scrutinees: vec![scrutinee], alternatives }, map);
+    let step = world.function("step", vec![m], map, body);
+    assert!(world.summaries().answering(&world.program(), check, 0).is_empty());
+    assert_eq!(world.uses(step, 0), Use::Shared);
+}
+
+/// `retry m = if … then retry (insert 1 1 m) else Fails` fails after a call that wrote `m`: a
+/// recursive function starts from reading its parameter everywhere, and loses that.
+#[test]
+fn a_recursive_check_that_fails_after_writing_does_not_only_read() {
+    let mut world = World::new();
+    let map = world.map();
+    let outcome = world.data("Outcome", &[vec![], vec![map]]);
+    let insert = world.insert();
+    let m = world.local("m", map);
+    let retry = world.declare("retry", vec![m.clone()], outcome);
+    let written = world.call(insert, vec![world.key(), world.key(), m.expression()]);
+    let again = world.call(retry, vec![written]);
+    let body = world.conditional(again, construct(&world, outcome, 0, vec![]));
+    world.define(retry, body);
+    assert!(world.summaries().answering(&world.program(), retry, 0).is_empty());
+}
+
+fn construct(
+    world: &World,
+    monotype: MonotypeId,
+    constructor: usize,
+    arguments: Vec<Expression>,
+) -> Expression {
+    let Monotype::Data(data) = world.monotypes.get(monotype) else {
+        unreachable!("invariant violated: a construction of a type that is no data")
+    };
+    let kind = ExpressionKind::Construct { data: data.clone(), constructor, arguments };
+    expression(kind, monotype)
+}
+
+fn alternative(pattern: Pattern, body: Expression) -> Alternative {
+    Alternative { patterns: vec![pattern], body: Guarded::Unconditional(body), position: None }
+}
+
 fn field(label: &str) -> Place {
     Place(vec![Step::Field(label.into())])
 }
