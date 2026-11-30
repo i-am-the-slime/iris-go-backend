@@ -120,7 +120,7 @@ func FromFoldable(l []tuple.TupleString) *struct {
 	Keys  []string
 	Vals  []int
 } {
-	object2 := object.NewWithCapacity[int](len(l))
+	object2 := object.New[int]()
 	for tupleIndex := range l {
 		object.Poke(l[tupleIndex].First, l[tupleIndex].Second, object2)
 	}

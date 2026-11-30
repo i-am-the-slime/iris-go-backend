@@ -25,7 +25,7 @@ func main_(grid []int, peers []int, words []string) shared.MainResult {
 		}
 	}
 	kept := arraypkg.Range(1, 100)
-	counts := make(map[int]int, len(peers))
+	counts := make(map[int]int)
 	for _, element := range peers {
 		counts[element] += 1
 	}

@@ -162,8 +162,6 @@ passes! {
     DropKnownTests = "drop-known-tests", Optional, Persistent;
     /// Drops the clip of a slice just made empty, which has no spare capacity.
     DropClipsOfFreshSlices = "drop-clips-of-fresh-slices", Optional, Persistent;
-    /// Makes an object that a loop over an array fills for as many entries.
-    PresizeFilledObjects = "presize-filled-objects", Optional, Persistent;
     /// Keeps a reference cell's value in a local where nothing else shares the cell.
     PromoteReferences = "promote-references", Optional, Persistent;
     /// Takes apart composite literals that are only read field by field.

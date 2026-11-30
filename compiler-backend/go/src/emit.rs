@@ -81,7 +81,6 @@ mod overwrite;
 mod ownership;
 mod packages;
 mod pipeline;
-mod presized_objects;
 mod printing;
 mod probes;
 mod project;
