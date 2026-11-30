@@ -798,10 +798,6 @@ impl<'m> Simplifier<'m> {
                 });
                 ExpressionKind::Array(elements.collect())
             }
-            ExpressionKind::Closure { tag, captures } => ExpressionKind::Closure {
-                tag,
-                captures: captures.into_iter().map(|capture| self.expression(capture)).collect(),
-            },
             ExpressionKind::Record(fields) => ExpressionKind::Record(
                 fields.into_iter().map(|(label, value)| (label, self.expression(value))).collect(),
             ),

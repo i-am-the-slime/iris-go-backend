@@ -234,17 +234,6 @@ where
         self.arrange_tracked_slots(1, plan.constructors, fields, tracked)
     }
 
-    /// Orders the slots of a struct whose `tags` constructors keep their
-    /// fields in the named slots.
-    pub(super) fn arrange_slots(
-        &mut self,
-        tags: usize,
-        constructors: Vec<Vec<String>>,
-        fields: Vec<(String, MonotypeId)>,
-    ) -> GoResult<SlotPlan> {
-        self.arrange_tracked_slots(tags, constructors, fields, false)
-    }
-
     fn arrange_tracked_slots(
         &mut self,
         tags: usize,

@@ -102,7 +102,6 @@ impl<C: Cells> Planner<'_, C> {
                 }
             }
             ExpressionKind::Lambda { .. }
-            | ExpressionKind::Closure { .. }
             | ExpressionKind::EffectPure(_)
             | ExpressionKind::EffectBind { .. }
             | ExpressionKind::EffectEach { .. } => {
@@ -540,7 +539,6 @@ fn reads_cell_fields_once(
             true
         }
         ExpressionKind::Lambda { .. }
-        | ExpressionKind::Closure { .. }
         | ExpressionKind::EffectPure(_)
         | ExpressionKind::EffectBind { .. }
         | ExpressionKind::EffectEach { .. } => !mentions_local(expression, record),

@@ -423,8 +423,7 @@ impl<'p> Finder<'p> {
             ExpressionKind::Literal(_) | ExpressionKind::Unit | ExpressionKind::Fail(_) => {
                 array.then(|| self.node())
             }
-            ExpressionKind::Closure { .. }
-            | ExpressionKind::Reuse { .. }
+            ExpressionKind::Reuse { .. }
             | ExpressionKind::UniqueEdge { .. }
             | ExpressionKind::UniqueEdges { .. } => {
                 crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
@@ -555,17 +554,6 @@ impl<'p> Finder<'p> {
                     let slot = Slot::Constructor(data.clone(), *constructor, field);
                     let inner = self.is_array(argument.monotype).then(|| self.slot(slot));
                     self.pattern(function, argument, inner);
-                }
-            }
-            PatternKind::Closure { captures, .. } => {
-                for capture in captures {
-                    self.unfollowed_type(capture.monotype);
-                    let inner = self.is_array(capture.monotype).then(|| {
-                        let inner = self.node();
-                        self.poison(inner);
-                        inner
-                    });
-                    self.pattern(function, capture, inner);
                 }
             }
         }

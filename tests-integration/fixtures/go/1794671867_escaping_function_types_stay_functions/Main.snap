@@ -4,29 +4,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Control/Category/category.go
 package category
 
-type IntToInt struct {
-	K   *IntToInt
-	Tag uint8
-}
-
-const (
-	IntToIntIdentityFn = iota
-	IntToIntChain
-)
-
-var SharedIntToIntIdentityFn = &IntToInt{Tag: IntToIntIdentityFn}
-
-func RunIntToInt(function *IntToInt, x int) int {
-	for {
-		switch function.Tag {
-		case IntToIntIdentityFn:
-			return x
-		default: // IntToIntChain
-			k := function.K
-			function, x = k, x+1
-			continue
-		}
-	}
+func Identity(x int) int {
+	return x
 }
 
 // main.go
@@ -35,28 +14,29 @@ package main
 import (
 	"fixture/Control/Category"
 	"fixture/shared"
-	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/lazy"
 )
 
 var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
-	return shared.MainResult{Summed: category.RunIntToInt(chain(2, category.SharedIntToIntIdentityFn), 1) + category.RunIntToInt(chain(3, category.SharedIntToIntIdentityFn), 1), Memoised: lazy.Defer(func() int {
+	return shared.MainResult{Summed: chain(2, category.Identity)(1) + chain(3, category.Identity)(1), Memoised: lazy.Defer(func() int {
 		return thunks(3, func(_ struct{}) int {
 			return 0
 		})(struct{}{})
 	}).Force()}
 }
 
-func chain(n int, k *category.IntToInt) *category.IntToInt {
-	var intToIntCells alloc.Cells[category.IntToInt]
+func chain(n int, k func(int) int) func(int) int {
 	for {
+		kCaptured := k
 		switch n {
 		case 0:
-			return k
+			return kCaptured
 		default:
-			n, k = n-1, intToIntCells.New(category.IntToInt{Tag: category.IntToIntChain, K: k})
+			n, k = n-1, func(x int) int {
+				return kCaptured(x + 1)
+			}
 			continue
 		}
 	}

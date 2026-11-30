@@ -248,10 +248,6 @@ fn subsumes(earlier: &Pattern, later: &Pattern) -> bool {
         (
             PatternKind::Constructor { constructor: earlier, arguments: x, .. },
             PatternKind::Constructor { constructor: later, arguments: y, .. },
-        )
-        | (
-            PatternKind::Closure { tag: earlier, captures: x },
-            PatternKind::Closure { tag: later, captures: y },
         ) => earlier == later && each(x, y),
         _ => false,
     }

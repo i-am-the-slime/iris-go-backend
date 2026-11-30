@@ -5,59 +5,41 @@ source: tests-integration/src/fixtures/go_backend.rs
 package main
 
 import (
-	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
 )
 
-type Reader struct {
-	Reader *Reader
-	N      int
-	Tag    uint8
-}
-
-const (
-	ReaderMain = iota
-	ReaderPlus
-)
-
-var sharedReaderMain = &Reader{Tag: ReaderMain}
-
 var main_ = initializeMain_()
 
 func initializeMain_() int {
-	return runReader(2, addAll(4, sharedReaderMain))
+	return addAll(4, func(environment int) int {
+		return environment
+	})(2)
 }
 
-func addAll(n int, reader *Reader) *Reader {
-	var readerCells alloc.Cells[Reader]
+func addAll(n int, reader func(int) int) func(int) int {
 	for {
 		switch n {
 		case 0:
 			return reader
 		default:
-			n, reader = n-1, readerCells.New(Reader{Tag: ReaderPlus, N: n, Reader: reader})
+			n2 := n
+			reader2 := reader
+			n, reader = n2-1, func(environment int) int {
+				return plus(n2, reader2, environment)
+			}
 			continue
 		}
 	}
 }
 
-func plus(n int, reader *Reader, environment int) int {
+func plus(n int, reader func(int) int, environment int) int {
 	for {
 		if n > 100 {
 			n -= 100
 			continue
 		}
-		return runReader(environment, reader) + n*environment
-	}
-}
-
-func runReader(environment int, reader *Reader) int {
-	switch reader.Tag {
-	case ReaderMain:
-		return environment
-	default: // ReaderPlus
-		return plus(reader.N, reader.Reader, environment)
+		return reader(environment) + n*environment
 	}
 }
 

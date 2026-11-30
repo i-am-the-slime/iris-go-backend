@@ -132,7 +132,6 @@ pub fn compile_program(
     plan.run(PassId::UnfoldLoops, &mut program, |program| {
         unfold_loops::loop_unfolds(program, &mut monotypes, &modules, &mut context, &mut next_local)
     });
-    let eliminators = emit::Eliminators::find(&program, &monotypes);
     let mut kept = maps::KeptOperations::new(&program, &hash_operations);
     let tree_operations = maps::tree_operations(&program, &monotypes, &modules);
     let specialized = Specialized { program, next_local, thunk_parameters };
@@ -148,7 +147,6 @@ pub fn compile_program(
     let functions = program.functions.len();
     let inputs = emit::EmissionInputs {
         monotypes: &mut monotypes,
-        eliminators: &eliminators,
         queries,
         foreign_packages,
         modules: &modules,

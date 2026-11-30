@@ -19,7 +19,6 @@ pub(super) fn inspecting_functions(program: &Program) -> Vec<bool> {
             ExpressionKind::Apply { function, .. } => {
                 keeps |= !matches!(function.kind, ExpressionKind::Function(_));
             }
-            ExpressionKind::Closure { .. } => keeps = true,
             _ => {}
         });
         if keeps {
@@ -163,7 +162,6 @@ impl<C: Cells> Sequencer<'_, C> {
         match &expression.kind {
             ExpressionKind::Local(id) => *id != local,
             ExpressionKind::Lambda { .. }
-            | ExpressionKind::Closure { .. }
             | ExpressionKind::EffectPure(_)
             | ExpressionKind::EffectBind { .. }
             | ExpressionKind::EffectEach { .. } => !mentions_local(expression, local),

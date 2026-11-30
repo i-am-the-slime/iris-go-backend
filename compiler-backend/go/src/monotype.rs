@@ -353,12 +353,6 @@ impl Monotypes {
         self.instantiated_records.contains(&id)
     }
 
-    /// The one newtype whose representation a function type is, as `Lazy Int`
-    /// is `Unit -> Int`.
-    pub fn function_newtype(&self, id: MonotypeId) -> Option<&DataType> {
-        self.function_newtypes.get(&id)?.as_ref()
-    }
-
     pub fn function(&mut self, argument: MonotypeId, result: MonotypeId) -> MonotypeId {
         self.intern(Monotype::Function(argument, result))
     }

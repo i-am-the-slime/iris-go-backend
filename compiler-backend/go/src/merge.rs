@@ -222,9 +222,7 @@ impl Canonical<'_> {
                 self.local(local);
                 self.pattern(pattern);
             }
-            PatternKind::Array(patterns)
-            | PatternKind::Constructor { arguments: patterns, .. }
-            | PatternKind::Closure { captures: patterns, .. } => {
+            PatternKind::Array(patterns) | PatternKind::Constructor { arguments: patterns, .. } => {
                 patterns.iter_mut().for_each(|pattern| self.pattern(pattern))
             }
             PatternKind::Record(fields) => {

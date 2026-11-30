@@ -41,9 +41,6 @@ pub enum FunctionSpelling {
     Specialized { name: SmolStr, head: Arc<[TypeId]>, types: Arc<[TypeId]> },
     /// A local function lifted out of another, named after both.
     Lifted { parent: SmolStr, local: SmolStr },
-    /// The function that runs the cells of a closed function type, `run`
-    /// followed by the type's name.
-    Dispatch { closure: crate::monotype::MonotypeId },
 }
 
 impl Program {
@@ -177,10 +174,6 @@ pub enum ExpressionKind {
     Lambda {
         parameters: Vec<Local>,
         body: Box<Expression>,
-    },
-    Closure {
-        tag: usize,
-        captures: Vec<Expression>,
     },
     Coerce(Box<Expression>),
     Let {
@@ -354,7 +347,6 @@ pub enum PatternKind {
     Array(Vec<Pattern>),
     Record(Vec<(SmolStr, Pattern)>),
     Constructor { data: DataType, constructor: usize, arguments: Vec<Pattern> },
-    Closure { tag: usize, captures: Vec<Pattern> },
 }
 
 impl Pattern {
@@ -367,9 +359,7 @@ impl Pattern {
                 visit(local);
                 pattern.for_each_local(visit);
             }
-            PatternKind::Array(patterns)
-            | PatternKind::Constructor { arguments: patterns, .. }
-            | PatternKind::Closure { captures: patterns, .. } => {
+            PatternKind::Array(patterns) | PatternKind::Constructor { arguments: patterns, .. } => {
                 patterns.iter().for_each(|pattern| pattern.for_each_local(visit))
             }
             PatternKind::Record(fields) => {
@@ -387,9 +377,7 @@ impl Pattern {
                 visit(local);
                 pattern.for_each_local_mut(visit);
             }
-            PatternKind::Array(patterns)
-            | PatternKind::Constructor { arguments: patterns, .. }
-            | PatternKind::Closure { captures: patterns, .. } => {
+            PatternKind::Array(patterns) | PatternKind::Constructor { arguments: patterns, .. } => {
                 patterns.iter_mut().for_each(|pattern| pattern.for_each_local_mut(visit))
             }
             PatternKind::Record(fields) => {
@@ -405,10 +393,9 @@ impl Pattern {
             PatternKind::Record(fields) => {
                 fields.iter().all(|(_, pattern)| pattern.is_irrefutable())
             }
-            PatternKind::Literal(_)
-            | PatternKind::Array(_)
-            | PatternKind::Constructor { .. }
-            | PatternKind::Closure { .. } => false,
+            PatternKind::Literal(_) | PatternKind::Array(_) | PatternKind::Constructor { .. } => {
+                false
+            }
         }
     }
 }

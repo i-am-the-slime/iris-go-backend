@@ -348,8 +348,7 @@ fn rewrite_pattern(pattern: &mut Pattern, plan: &Plan) {
         PatternKind::Record(fields) => {
             fields.iter_mut().for_each(|(_, field)| rewrite_pattern(field, plan))
         }
-        PatternKind::Constructor { arguments, .. }
-        | PatternKind::Closure { captures: arguments, .. } => {
+        PatternKind::Constructor { arguments, .. } => {
             arguments.iter_mut().for_each(|argument| rewrite_pattern(argument, plan))
         }
         PatternKind::Wildcard | PatternKind::Variable(_) | PatternKind::Literal(_) => {}

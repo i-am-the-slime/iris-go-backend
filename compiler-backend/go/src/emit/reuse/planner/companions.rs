@@ -186,7 +186,6 @@ impl<'e> Search<'e> {
                 self.sites.push(site);
             }
             ExpressionKind::Lambda { .. }
-            | ExpressionKind::Closure { .. }
             | ExpressionKind::EffectPure(_)
             | ExpressionKind::EffectBind { .. }
             | ExpressionKind::EffectEach { .. } => {
@@ -314,9 +313,6 @@ fn shape(pattern: &Pattern) -> Pattern {
             constructor: *constructor,
             arguments: arguments.iter().map(shape).collect(),
         },
-        PatternKind::Closure { tag, captures } => {
-            PatternKind::Closure { tag: *tag, captures: captures.iter().map(shape).collect() }
-        }
     };
     Pattern { kind, monotype: pattern.monotype }
 }

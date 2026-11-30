@@ -75,7 +75,7 @@ where
         match &pattern.kind {
             PatternKind::Wildcard | PatternKind::Variable(_) | PatternKind::Literal(_) => Ok(false),
             PatternKind::Named { pattern, .. } => self.is_refuted(pattern),
-            PatternKind::Array(elements) | PatternKind::Closure { captures: elements, .. } => {
+            PatternKind::Array(elements) => {
                 for element in elements {
                     if self.is_refuted(element)? {
                         return Ok(true);
@@ -157,7 +157,7 @@ where
         match &mut pattern.kind {
             PatternKind::Wildcard | PatternKind::Variable(_) | PatternKind::Literal(_) => Ok(()),
             PatternKind::Named { pattern, .. } => self.field_representations(pattern, converted),
-            PatternKind::Array(elements) | PatternKind::Closure { captures: elements, .. } => {
+            PatternKind::Array(elements) => {
                 for element in elements {
                     self.field_representations(element, converted)?;
                 }

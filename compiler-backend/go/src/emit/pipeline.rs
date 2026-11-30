@@ -1,7 +1,6 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::builders::Worker;
-use super::closures::{ClosureSet, Eliminators};
 use super::declarations::await_fibers;
 use super::hash_maps::explain::Explaining;
 use super::headers::Effects;
@@ -10,11 +9,11 @@ use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, array_parameters, ascii_heads, branch_tests, builders,
-    carried_maybes, cells, chunks, closures, code_points, composites, conditions, diverging,
-    divisions, forwarders, fresh, groups, guards, hash_maps, headers, in_place, index_arrays,
-    inlining, intervals, joins, known, lengths, lines, maybe, merging, narrow_fields, probes,
-    ranges, references, reuse, scalars, scratch_keys, shorthands, singletons, stacks, string_walks,
-    text, unpacked, unreferenced, updates, upsert, vector, wrappers,
+    carried_maybes, cells, chunks, code_points, composites, conditions, diverging, divisions,
+    forwarders, fresh, groups, guards, hash_maps, headers, in_place, index_arrays, inlining,
+    intervals, joins, known, lengths, lines, maybe, merging, narrow_fields, probes, ranges,
+    references, reuse, scalars, scratch_keys, shorthands, singletons, stacks, string_walks, text,
+    unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -22,14 +21,13 @@ use crate::foreign::{ForeignPackages, GoFunction, LineCoverage};
 use crate::maps::KeptOperations;
 use crate::modules::{ModuleIndex, Modules};
 use crate::monomorphic::{FunctionId, Program};
-use crate::monotype::{DataType, MonotypeId, Monotypes};
+use crate::monotype::{DataType, Monotypes};
 use crate::ownership::Summaries;
 use crate::passes::{PassId, Plan};
 use crate::syntax::{DeclarationNames, GoDeclaration, GoPackage};
 
 pub struct EmissionInputs<'a, Q> {
     pub monotypes: &'a mut Monotypes,
-    pub eliminators: &'a Eliminators,
     pub queries: &'a Q,
     pub foreign_packages: &'a ForeignPackages,
     pub modules: &'a Modules,
@@ -59,7 +57,6 @@ where
     emitter.copied_by_containers = copied_by_containers;
     emitter.materialized = reused.materialized;
     emitter.candidates = reused.candidates;
-    emitter.closure_sets = lowered.closure_sets;
     emitter.writes = plan.writes();
     emitter.summaries = lowered.summaries;
     emitter.prepare()?;
@@ -92,7 +89,6 @@ struct Lowered {
     program: Program,
     summaries: Summaries,
     arities: Arities,
-    closure_sets: FxHashMap<MonotypeId, ClosureSet>,
 }
 
 impl<Q> EmissionInputs<'_, Q>
@@ -122,17 +118,7 @@ where
             });
         }
         let arities = crate::arity::choose(&program, self.monotypes);
-        let closure_sets = plan.run(PassId::Defunctionalize, &mut program, |program| {
-            closures::defunctionalize(
-                program,
-                self.monotypes,
-                self.queries,
-                &arities,
-                self.eliminators,
-            )
-        });
-        let closure_sets = closure_sets.transpose()?.unwrap_or_default();
-        Ok(Lowered { program, summaries, arities, closure_sets })
+        Ok(Lowered { program, summaries, arities })
     }
 
     fn reuse_cells(&mut self, lowered: &Lowered) -> GoResult<(Reused, FxHashSet<DataType>)> {

@@ -466,8 +466,7 @@ fn reads(carried: Carried<'_>, expression: &Expression) -> usize {
                 0
             }
         }
-        ExpressionKind::Closure { .. }
-        | ExpressionKind::EffectPure(_)
+        ExpressionKind::EffectPure(_)
         | ExpressionKind::EffectBind { .. }
         | ExpressionKind::EffectEach { .. } => {
             let mut total = 0;
@@ -628,7 +627,6 @@ fn reads_before_write(carried: Carried<'_>, expression: &Expression) -> usize {
                 + others.map(|argument| reads_before_write(carried, argument)).sum::<usize>()
         }
         ExpressionKind::Lambda { .. }
-        | ExpressionKind::Closure { .. }
         | ExpressionKind::EffectPure(_)
         | ExpressionKind::EffectBind { .. }
         | ExpressionKind::EffectEach { .. } => reads(carried, expression),

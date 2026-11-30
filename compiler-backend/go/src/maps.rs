@@ -498,7 +498,7 @@ fn pattern_data(pattern: &Pattern, found: &mut Vec<DataType>) {
             arguments.iter().for_each(|argument| pattern_data(argument, found));
         }
         PatternKind::Named { pattern, .. } => pattern_data(pattern, found),
-        PatternKind::Array(patterns) | PatternKind::Closure { captures: patterns, .. } => {
+        PatternKind::Array(patterns) => {
             patterns.iter().for_each(|pattern| pattern_data(pattern, found));
         }
         PatternKind::Record(fields) => {

@@ -19,7 +19,6 @@ mod carried_maybes;
 mod cases;
 mod cells;
 mod chunks;
-mod closures;
 mod code_points;
 mod coerce;
 mod composites;
@@ -138,7 +137,6 @@ use crate::syntax::{
     GoDeclaration, GoExpression, GoPackage, GoStatement, GoType, Name, SourceLine, statements_names,
 };
 
-pub(crate) use self::closures::Eliminators;
 pub use self::packages::GoSourceFile;
 pub use self::pipeline::{EmissionInputs, emit_program};
 pub use self::vector::{KERNEL_FILE_SUFFIXES, is_kernel_file};
@@ -180,8 +178,6 @@ where
             global_names: FxHashSet::default(),
             record_names: FxHashMap::default(),
             data_layouts: FxHashMap::default(),
-            closure_sets: FxHashMap::default(),
-            closure_layouts: FxHashMap::default(),
             converters: FxHashMap::default(),
             round_trips: vec![],
             typed_slots: FxHashSet::default(),
@@ -356,9 +352,6 @@ struct Emitter<'p, 'm, 'q, Q> {
     lazy_constants: FxHashSet<FunctionId>,
     record_names: FxHashMap<MonotypeId, String>,
     data_layouts: FxHashMap<DataType, DataLayout>,
-    /// The closed function types that are cells, and their structs.
-    closure_sets: FxHashMap<MonotypeId, closures::ClosureSet>,
-    closure_layouts: FxHashMap<MonotypeId, DataLayout>,
     converters: FxHashMap<(MonotypeId, MonotypeId), String>,
     /// The function each constructor used as a value at a function type is.
     constructor_functions: FxHashMap<(DataType, usize, MonotypeId), String>,
@@ -667,12 +660,6 @@ where
                 let data_layout = self.data_layout(data);
                 let product = data_layout.is_ok_and(|layout| layout.kind == DataKind::Product);
                 product && arguments.iter().all(|argument| self.is_total(argument))
-            }
-            PatternKind::Closure { captures, .. } => {
-                let product = self
-                    .closure_layout(pattern.monotype)
-                    .is_ok_and(|layout| layout.kind == DataKind::Product);
-                product && captures.iter().all(|capture| self.is_total(capture))
             }
             PatternKind::Literal(_) | PatternKind::Array(_) => false,
         }
@@ -1269,9 +1256,7 @@ where
             }
             ExpressionKind::Local(id) => !self.uninitialized_locals.contains(id),
             ExpressionKind::Function(id) => !self.program.function(*id).parameters.is_empty(),
-            ExpressionKind::Construct { arguments, .. }
-            | ExpressionKind::Array(arguments)
-            | ExpressionKind::Closure { captures: arguments, .. } => {
+            ExpressionKind::Construct { arguments, .. } | ExpressionKind::Array(arguments) => {
                 arguments.iter().all(|argument| self.is_already_a_value(argument))
             }
             ExpressionKind::Record(fields) => {
@@ -1617,10 +1602,6 @@ where
                     Some(function) => function,
                     None => self.lambda(expression.monotype, parameters, body)?,
                 }
-            }
-            ExpressionKind::Closure { tag, captures } => {
-                let values = self.values(captures, out)?;
-                self.closure_value(expression.monotype, *tag, values)?
             }
             ExpressionKind::Coerce(value) => {
                 let coerced = self.value(value, out)?;

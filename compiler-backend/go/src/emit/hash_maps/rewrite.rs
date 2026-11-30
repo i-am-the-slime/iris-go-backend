@@ -637,9 +637,7 @@ impl<'r> Rewrite<'r> {
             PatternKind::Record(fields) => {
                 fields.iter_mut().for_each(|(_, field)| self.retype_bound(field));
             }
-            PatternKind::Array(patterns)
-            | PatternKind::Constructor { arguments: patterns, .. }
-            | PatternKind::Closure { captures: patterns, .. } => {
+            PatternKind::Array(patterns) | PatternKind::Constructor { arguments: patterns, .. } => {
                 patterns.iter_mut().for_each(|pattern| self.retype_bound(pattern));
             }
             PatternKind::Wildcard | PatternKind::Literal(_) => {}

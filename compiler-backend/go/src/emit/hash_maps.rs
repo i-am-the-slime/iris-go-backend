@@ -2282,9 +2282,7 @@ impl<'p> Webs<'p> {
                     self.pattern(argument, field.as_deref(), scope);
                 }
             }
-            PatternKind::Array(patterns)
-            | PatternKind::Constructor { arguments: patterns, .. }
-            | PatternKind::Closure { captures: patterns, .. } => {
+            PatternKind::Array(patterns) | PatternKind::Constructor { arguments: patterns, .. } => {
                 for pattern in patterns {
                     self.pattern(pattern, None, scope);
                 }
@@ -3231,9 +3229,7 @@ fn pattern_locals<'p>(pattern: &'p Pattern, locals: &mut Vec<&'p Local>) {
         PatternKind::Record(fields) => {
             fields.iter().for_each(|(_, pattern)| pattern_locals(pattern, locals));
         }
-        PatternKind::Array(patterns)
-        | PatternKind::Constructor { arguments: patterns, .. }
-        | PatternKind::Closure { captures: patterns, .. } => {
+        PatternKind::Array(patterns) | PatternKind::Constructor { arguments: patterns, .. } => {
             patterns.iter().for_each(|pattern| pattern_locals(pattern, locals));
         }
         PatternKind::Wildcard | PatternKind::Literal(_) => {}

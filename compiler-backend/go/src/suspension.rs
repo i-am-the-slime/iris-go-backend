@@ -74,9 +74,9 @@ impl Suspension {
                 ExpressionKind::Local(id) => {
                     !parameters.contains(id) && is_effect(node.monotype, monotypes)
                 }
-                ExpressionKind::Access { .. }
-                | ExpressionKind::Coerce(_)
-                | ExpressionKind::Closure { .. } => is_effect(node.monotype, monotypes),
+                ExpressionKind::Access { .. } | ExpressionKind::Coerce(_) => {
+                    is_effect(node.monotype, monotypes)
+                }
                 _ => false,
             };
         });
@@ -97,8 +97,7 @@ fn suspends_directly(function: &Function, monotypes: &Monotypes) -> bool {
             }
             ExpressionKind::Local(_)
             | ExpressionKind::Access { .. }
-            | ExpressionKind::Coerce(_)
-            | ExpressionKind::Closure { .. } => is_effect(node.monotype, monotypes),
+            | ExpressionKind::Coerce(_) => is_effect(node.monotype, monotypes),
             _ => false,
         };
     });

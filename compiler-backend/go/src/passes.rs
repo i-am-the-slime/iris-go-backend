@@ -148,8 +148,6 @@ passes! {
     MergeFunctions = "merge-functions", Optional, Persistent;
     /// Keeps arrays the program only uses as stacks newest last, so a push appends.
     StacksNewestLast = "stacks-newest-last", Optional, InPlace;
-    /// Turns closed function types into tagged cells instead of Go closures.
-    Defunctionalize = "defunctionalize", Optional, Persistent;
     /// Adds function variants that reuse the cells of arguments nothing else sees.
     ReuseCells = "reuse-cells", Optional, InPlace;
     /// Waits for the fibers an `Aff` main starts; required, or main returns before they finish.

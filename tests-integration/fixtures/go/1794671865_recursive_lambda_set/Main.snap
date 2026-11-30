@@ -4,94 +4,48 @@ source: tests-integration/src/fixtures/go_backend.rs
 // main.go
 package main
 
-import (
-	"fixture/shared"
-	"github.com/i-am-the-slime/iris-go/alloc"
-)
-
-type LazyInt struct {
-	Acc *LazyInt
-	Tag uint8
-}
-
-const (
-	LazyIntMain = iota
-	LazyIntBuildThunks
-)
-
-var sharedLazyIntMain = &LazyInt{Tag: LazyIntMain}
-
-type IntToInt struct {
-	K   *IntToInt
-	N   int
-	Tag uint8
-}
-
-const (
-	IntToIntMain = iota
-	IntToIntCountDown
-	IntToIntCountDown2
-)
-
-var sharedIntToIntMain = &IntToInt{Tag: IntToIntMain}
+import "fixture/shared"
 
 var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
-	return shared.MainResult{Forced: force(buildThunks(1000, sharedLazyIntMain)), Continued: countDown(10, sharedIntToIntMain)}
+	return shared.MainResult{Forced: buildThunks(1000, func(_ struct{}) int {
+		return 0
+	})(struct{}{}), Continued: countDown(10, func(x int) int {
+		return x - 1
+	})}
 }
 
-func buildThunks(n int, acc *LazyInt) *LazyInt {
-	var lazyIntCells alloc.Cells[LazyInt]
+func buildThunks(n int, acc func(struct{}) int) func(struct{}) int {
 	for {
+		accCaptured := acc
 		switch n {
 		case 0:
-			return acc
+			return accCaptured
 		default:
-			n, acc = n-1, lazyIntCells.New(LazyInt{Tag: LazyIntBuildThunks, Acc: acc})
+			n, acc = n-1, func(_ struct{}) int {
+				return accCaptured(struct{}{}) + 1
+			}
 			continue
 		}
 	}
 }
 
-func countDown(n int, k *IntToInt) int {
-	var intToIntCells alloc.Cells[IntToInt]
+func countDown(n int, k func(int) int) int {
 	for {
+		kCaptured := k
 		if n == 0 {
-			return runIntToInt(k, 0)
+			return kCaptured(0)
 		}
 		n2 := n
 		if n2&1 == 0 {
-			n, k = n2-1, intToIntCells.New(IntToInt{Tag: IntToIntCountDown, K: k, N: n2})
+			n, k = n2-1, func(x int) int {
+				return kCaptured(x + n2)
+			}
 			continue
 		}
-		n, k = n2-1, intToIntCells.New(IntToInt{Tag: IntToIntCountDown2, K: k})
-	}
-}
-
-func force(lazy *LazyInt) int {
-	switch lazy.Tag {
-	case LazyIntMain:
-		return 0
-	default: // LazyIntBuildThunks
-		return force(lazy.Acc) + 1
-	}
-}
-
-func runIntToInt(function *IntToInt, x int) int {
-	for {
-		switch function.Tag {
-		case IntToIntMain:
-			return x - 1
-		case IntToIntCountDown:
-			k := function.K
-			n := function.N
-			function, x = k, x+n
-			continue
-		default: // IntToIntCountDown2
-			k := function.K
-			function, x = k, x*2
-			continue
+		n, k = n2-1, func(x int) int {
+			return kCaptured(x * 2)
 		}
 	}
 }

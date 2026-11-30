@@ -41,10 +41,6 @@ pub(super) enum NamePart {
     Argument,
 }
 
-fn without_arguments(parts: Vec<NamePart>) -> impl Iterator<Item = NamePart> {
-    parts.into_iter().filter(|part| !matches!(part, NamePart::Argument))
-}
-
 /// How a global is to be spelled once every record has its name.
 #[derive(Debug, Clone)]
 pub(super) enum PendingSpelling {
@@ -207,11 +203,6 @@ where
                 }
                 parts
             }
-            FunctionSpelling::Dispatch { closure } => {
-                let mut parts = vec![NamePart::Text("run".into())];
-                parts.extend(self.closure_parts(closure)?);
-                parts
-            }
             FunctionSpelling::Lifted { parent, local } => {
                 let mut parts = match self.function_parts(&parent)? {
                     Some(parts) => parts,
@@ -225,64 +216,6 @@ where
                 parts
             }
         }))
-    }
-
-    /// The parts of a closed function type's name, as `closures` spells it:
-    /// its newtype's, or its arrows' (`Int -> String` is `IntToString`).
-    pub(super) fn closure_parts(&mut self, monotype: MonotypeId) -> GoResult<Vec<NamePart>> {
-        if let Some(newtype) = self.monotypes.function_newtype(monotype).cloned() {
-            return Ok(without_arguments(self.data_parts(&newtype)?).collect());
-        }
-        let arity = self.arity(monotype);
-        let (arguments, result) = self.leading_arrows(monotype, arity);
-        let mut parts = vec![];
-        for argument in arguments {
-            if !self.is_unit(argument) {
-                self.monotype_parts(argument, &mut parts)?;
-            }
-        }
-        parts.push(NamePart::Text("To".into()));
-        self.monotype_parts(result, &mut parts)?;
-        Ok(parts)
-    }
-
-    fn monotype_parts(&mut self, monotype: MonotypeId, parts: &mut Vec<NamePart>) -> GoResult<()> {
-        let text = |parts: &mut Vec<NamePart>, text: &str| parts.push(NamePart::Text(text.into()));
-        match self.monotypes.get(monotype).clone() {
-            Monotype::Int => text(parts, "Int"),
-            Monotype::Int64 => text(parts, "Int64"),
-            Monotype::UInt64 => text(parts, "UInt64"),
-            Monotype::Number => text(parts, "Number"),
-            Monotype::Boolean => text(parts, "Boolean"),
-            Monotype::Char => text(parts, "Char"),
-            Monotype::String => text(parts, "String"),
-            Monotype::Unit => text(parts, "Unit"),
-            Monotype::Array(element) => {
-                text(parts, "Array");
-                self.monotype_parts(element, parts)?;
-            }
-            Monotype::Effect(result) => {
-                text(parts, "Effect");
-                self.monotype_parts(result, parts)?;
-            }
-            Monotype::Lazy(value) => {
-                text(parts, "Lazy");
-                self.monotype_parts(value, parts)?;
-            }
-            Monotype::ConsList(element) => {
-                text(parts, "ConsList");
-                self.monotype_parts(element, parts)?;
-            }
-            Monotype::Record(fields) => {
-                parts.push(NamePart::Record { monotype, labels: labels_name(&fields) });
-            }
-            Monotype::Data(data) | Monotype::Recursive(data) => {
-                parts.extend(without_arguments(self.data_parts(&data)?))
-            }
-            Monotype::Function(..) => text(parts, "Function"),
-            _ => text(parts, "Value"),
-        }
-        Ok(())
     }
 
     /// The parts of a data type's name: its own, then its arguments'.

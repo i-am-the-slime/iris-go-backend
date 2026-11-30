@@ -23,23 +23,10 @@ package main
 
 import (
 	"fixture/Type/Proxy"
-	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/console"
 	"strconv"
 	"strings"
 )
-
-type CountToFunction struct {
-	AtRunTime *CountToFunction
-	Tag       uint8
-}
-
-const (
-	CountToFunctionMain = iota
-	CountToFunctionReifyComposedIntUse
-)
-
-var sharedCountToFunctionMain = &CountToFunction{Tag: CountToFunctionMain}
 
 var main_ = initializeMain_()
 
@@ -54,7 +41,9 @@ func initializeMain_() []string {
 		return dictionary.Count0.Count(proxy)
 	})), reifyPositiveUseString(12, func(dictionary proxy.Positive, proxy proxy.Proxy) string {
 		return "counted " + strconv.Itoa(dictionary.Count0.Count(proxy))
-	}), strconv.Itoa(reifyComposedUse(5, sharedCountToFunctionMain))}
+	}), strconv.Itoa(reifyComposedUse(5, func(dictionary proxy.Count) func(proxy.Proxy) int {
+		return dictionary.Count
+	}))}
 }
 
 func count(ignored proxy.Proxy) int {
@@ -115,29 +104,22 @@ func reifyPositiveUseInt(wanted int, AtRunTime func(proxy.Positive, proxy.Proxy)
 	}
 }
 
-func reifyComposedUse(wanted int, AtRunTime *CountToFunction) int {
-	var countToFunctionCells alloc.Cells[CountToFunction]
+func reifyComposedUse(wanted int, AtRunTime func(proxy.Count) func(proxy.Proxy) int) int {
 	for {
+		AtRunTimeCaptured := AtRunTime
 		switch wanted {
 		case 1:
-			return runCountToFunction(AtRunTime, proxy.Count{Count: count})(proxy.ProxyProxy)
+			return AtRunTimeCaptured(proxy.Count{Count: count})(proxy.ProxyProxy)
 		default:
-			wanted, AtRunTime = wanted-1, countToFunctionCells.New(CountToFunction{Tag: CountToFunctionReifyComposedIntUse, AtRunTime: AtRunTime})
+			wanted, AtRunTime = wanted-1, func(dictionary proxy.Count) func(proxy.Proxy) int {
+				f := AtRunTimeCaptured(proxy.Count{Count: func(_ proxy.Proxy) int {
+					return 1 + dictionary.Count(proxy.ProxyProxy)
+				}})
+				return func(_ proxy.Proxy) int {
+					return f(proxy.ProxyProxy)
+				}
+			}
 			continue
-		}
-	}
-}
-
-func runCountToFunction(function *CountToFunction, dictionary proxy.Count) func(proxy.Proxy) int {
-	switch function.Tag {
-	case CountToFunctionMain:
-		return dictionary.Count
-	default: // CountToFunctionReifyComposedIntUse
-		f := runCountToFunction(function.AtRunTime, proxy.Count{Count: func(_ proxy.Proxy) int {
-			return 1 + dictionary.Count(proxy.ProxyProxy)
-		}})
-		return func(_ proxy.Proxy) int {
-			return f(proxy.ProxyProxy)
 		}
 	}
 }

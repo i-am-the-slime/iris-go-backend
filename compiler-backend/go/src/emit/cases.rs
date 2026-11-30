@@ -365,8 +365,7 @@ where
                 let Guarded::Unconditional(_) = alternative.body else { return false };
                 let pattern = &alternative.patterns[0];
                 match &pattern.kind {
-                    PatternKind::Constructor { arguments, .. }
-                    | PatternKind::Closure { captures: arguments, .. } => {
+                    PatternKind::Constructor { arguments, .. } => {
                         arguments.iter().all(Pattern::is_irrefutable)
                     }
                     PatternKind::Literal(
@@ -385,9 +384,6 @@ where
             Monotype::Data(_) | Monotype::Function(..) => {
                 let layout = match self.monotypes.get(scrutinee.monotype).clone() {
                     Monotype::Data(data) => self.data_layout(&data)?,
-                    _ if self.has_closure_set(scrutinee.monotype) => {
-                        self.closure_layout(scrutinee.monotype)?
-                    }
                     _ => return Ok(false),
                 };
                 if layout.maybe.as_ref().is_some_and(|maybe| !maybe.is_struct()) {
@@ -424,10 +420,6 @@ where
                 PatternKind::Constructor { data, constructor, .. } => {
                     let layout = self.data_layout(data)?;
                     Some(identifier_expression(&layout.constructors[*constructor].tag))
-                }
-                PatternKind::Closure { tag, .. } => {
-                    let layout = self.closure_layout(pattern.monotype)?;
-                    Some(identifier_expression(&layout.constructors[*tag].tag))
                 }
                 PatternKind::Literal(literal) => Some(self.literal(literal, pattern.monotype)),
                 _ => None,
@@ -508,10 +500,6 @@ where
             PatternKind::Constructor { data, constructor, arguments } => {
                 let layout = self.data_layout(data)?;
                 self.constructor_tests(&layout, *constructor, arguments, path, tests, bindings)?;
-            }
-            PatternKind::Closure { tag, captures } => {
-                let layout = self.closure_layout(pattern.monotype)?;
-                self.constructor_tests(&layout, *tag, captures, path, tests, bindings)?;
             }
         }
         Ok(())

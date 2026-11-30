@@ -190,7 +190,7 @@ impl<C: Cells> Planner<'_, C> {
                 place.owners.push(local.id);
                 self.checked_pattern(inner, place, placing);
             }
-            PatternKind::Array(_) | PatternKind::Record(_) | PatternKind::Closure { .. } => {
+            PatternKind::Array(_) | PatternKind::Record(_) => {
                 let (alternative, body) = (placing.alternative, placing.body);
                 self.pattern(pattern, None, None, alternative, body, placing.stock);
             }
@@ -317,11 +317,6 @@ impl<C: Cells> Planner<'_, C> {
             PatternKind::Record(fields) => {
                 for (_, field) in fields {
                     self.pattern(field, None, None, alternative, body, stock);
-                }
-            }
-            PatternKind::Closure { captures, .. } => {
-                for capture in captures {
-                    self.pattern(capture, None, None, alternative, body, stock);
                 }
             }
             PatternKind::Constructor { data, arguments, .. } => {

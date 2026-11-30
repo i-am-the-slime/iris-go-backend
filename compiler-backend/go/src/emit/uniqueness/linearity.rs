@@ -256,8 +256,7 @@ fn spine_locals(shapes: &mut impl Shapes, pattern: &Pattern, family: &mut FxHash
         PatternKind::Wildcard
         | PatternKind::Literal(_)
         | PatternKind::Array(_)
-        | PatternKind::Record(_)
-        | PatternKind::Closure { .. } => {}
+        | PatternKind::Record(_) => {}
     }
 }
 
@@ -342,7 +341,6 @@ impl<'f> Counter<'f> {
                 paths.repeated()
             }
             ExpressionKind::Lambda { .. }
-            | ExpressionKind::Closure { .. }
             | ExpressionKind::EffectPure(_)
             | ExpressionKind::EffectBind { .. }
             | ExpressionKind::EffectEach { .. } => {
@@ -784,9 +782,7 @@ fn pattern_locals<'p>(pattern: &'p Pattern, locals: &mut Vec<&'p crate::monomorp
             locals.push(local);
             pattern_locals(pattern, locals);
         }
-        PatternKind::Constructor { arguments: patterns, .. }
-        | PatternKind::Array(patterns)
-        | PatternKind::Closure { captures: patterns, .. } => {
+        PatternKind::Constructor { arguments: patterns, .. } | PatternKind::Array(patterns) => {
             patterns.iter().for_each(|pattern| pattern_locals(pattern, locals));
         }
         PatternKind::Record(fields) => {

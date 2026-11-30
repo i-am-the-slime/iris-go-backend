@@ -56,9 +56,9 @@ pub fn for_each_child<'e>(expression: &'e Expression, visitor: &mut impl FnMut(&
             visitor(record);
             for_each_update(updates, visitor);
         }
-        ExpressionKind::Construct { arguments, .. }
-        | ExpressionKind::Foreign { arguments, .. }
-        | ExpressionKind::Closure { captures: arguments, .. } => arguments.iter().for_each(visitor),
+        ExpressionKind::Construct { arguments, .. } | ExpressionKind::Foreign { arguments, .. } => {
+            arguments.iter().for_each(visitor)
+        }
         ExpressionKind::Reuse { cell, arguments, .. } => {
             arguments.iter().for_each(&mut *visitor);
             visitor(cell);
@@ -121,9 +121,7 @@ pub fn for_each_child_mut(expression: &mut Expression, visitor: &mut impl FnMut(
             visitor(record);
             for_each_update_mut(updates, visitor);
         }
-        ExpressionKind::Construct { arguments, .. }
-        | ExpressionKind::Foreign { arguments, .. }
-        | ExpressionKind::Closure { captures: arguments, .. } => {
+        ExpressionKind::Construct { arguments, .. } | ExpressionKind::Foreign { arguments, .. } => {
             arguments.iter_mut().for_each(visitor)
         }
         ExpressionKind::Reuse { cell, arguments, .. } => {

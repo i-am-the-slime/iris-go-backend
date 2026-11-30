@@ -152,31 +152,12 @@ import (
 	"fixture/Data/Semiring"
 	"fixture/Data/Show"
 	"fixture/shared"
-	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"strconv"
 	"strings"
 )
-
-type DictionaryToFunction struct {
-	FoldMap *DictionaryToFunction
-	Tag     uint8
-}
-
-const (
-	DictionaryToFunctionMain = iota
-	DictionaryToFunctionMain2
-	DictionaryToFunctionMain3
-	DictionaryToFunctionCheckedArray
-	DictionaryToFunctionCountedWrappedArrayFoldableDictionary
-	DictionaryToFunctionDescribedWrappedArrayFoldableDictionary
-	DictionaryToFunctionDoubledWrappedArrayFunctorDictionaryFoldableDictionary
-	DictionaryToFunctionCheckedWrappedArrayTraversableDictionaryFoldable1Functor0
-)
-
-var sharedDictionaryToFunctionMain = &DictionaryToFunction{Tag: DictionaryToFunctionMain}
 
 type WrappedArray struct {
 	Wrapped []any
@@ -206,8 +187,6 @@ func convert2(value WrappedArrayInt) *Wrapped {
 	return &Wrapped{Wrapped: shared.Convert(value.Wrapped)}
 }
 
-var sharedDictionaryToFunctionMain2 = &DictionaryToFunction{Tag: DictionaryToFunctionMain2}
-
 func convert3(value *WrappedArray) *Wrapped {
 	if value == nil {
 		return nil
@@ -217,10 +196,6 @@ func convert3(value *WrappedArray) *Wrapped {
 	}
 	return &Wrapped{Wrapped: value.Wrapped, Origin: value}
 }
-
-var sharedDictionaryToFunctionMain3 = &DictionaryToFunction{Tag: DictionaryToFunctionMain3}
-
-var sharedDictionaryToFunctionCheckedArray = &DictionaryToFunction{Tag: DictionaryToFunctionCheckedArray}
 
 type WrappedArray2 struct {
 	Wrapped []any
@@ -236,18 +211,6 @@ func convert4(value *Wrapped) *WrappedArray2 {
 	}
 	return &WrappedArray2{Wrapped: value.Wrapped.([]any)}
 }
-
-type Apply0PureToFunction struct {
-	Traverse *Apply0PureToFunction
-	Tag      uint8
-}
-
-const (
-	Apply0PureToFunctionCheckedArray = iota
-	Apply0PureToFunctionCheckedWrappedArrayTraversableDictionaryFoldable1Functor0
-)
-
-var sharedApply0PureToFunctionCheckedArray = &Apply0PureToFunction{Tag: Apply0PureToFunctionCheckedArray}
 
 type WrappedInt struct {
 	Wrapped any
@@ -432,7 +395,22 @@ func initializeMain_() []string {
 	default: // maybe.TagNothing
 		result3 = "Nothing"
 	}
-	return []string{strconv.Itoa(countedFoldableDictionary(sharedDictionaryToFunctionMain, func(coerced func(any) func(any) any) func(any) func(any) any {
+	return []string{strconv.Itoa(countedFoldableDictionary(func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+		return func(coerced func(any) any) func(any) any {
+			original := func(wrapped *WrappedArray) any {
+				accumulator := dictionary.Mempty
+				for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
+					x := wrapped.Wrapped[index]
+					accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
+				}
+				return accumulator
+			}
+			return func(coerced2 any) any {
+				typed, _ := coerced2.(*Wrapped)
+				return original(convert(typed))
+			}
+		}
+	}, func(coerced func(any) func(any) any) func(any) func(any) any {
 		original := func(initial any) func(*WrappedArray) any {
 			return func(wrapped *WrappedArray) any {
 				return foldlArray(coerced, initial, wrapped)
@@ -458,7 +436,22 @@ func initializeMain_() []string {
 				return original6(convert(typed))
 			}
 		}
-	}, 2, convert2(WrappedArrayInt{Wrapped: []int{1, 2}}))), describedFoldableDictionary(sharedDictionaryToFunctionMain2, func(coerced func(any) func(any) any) func(any) func(any) any {
+	}, 2, convert2(WrappedArrayInt{Wrapped: []int{1, 2}}))), describedFoldableDictionary(func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+		return func(coerced func(any) any) func(any) any {
+			original := func(wrapped *WrappedArray) any {
+				accumulator := dictionary.Mempty
+				for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
+					x := wrapped.Wrapped[index]
+					accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
+				}
+				return accumulator
+			}
+			return func(coerced2 any) any {
+				typed, _ := coerced2.(*Wrapped)
+				return original(convert(typed))
+			}
+		}
+	}, func(coerced func(any) func(any) any) func(any) func(any) any {
 		original := func(initial any) func(*WrappedArray) any {
 			return func(wrapped *WrappedArray) any {
 				return foldlArray(coerced, initial, wrapped)
@@ -492,7 +485,22 @@ func initializeMain_() []string {
 			typed, _ := coerced2.(*Wrapped)
 			return convert3(original(convert(typed)))
 		}
-	}, sharedDictionaryToFunctionMain3, func(coerced func(any) func(any) any) func(any) func(any) any {
+	}, func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+		return func(coerced func(any) any) func(any) any {
+			original := func(wrapped *WrappedArray) any {
+				accumulator := dictionary.Mempty
+				for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
+					x := wrapped.Wrapped[index]
+					accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
+				}
+				return accumulator
+			}
+			return func(coerced2 any) any {
+				typed, _ := coerced2.(*Wrapped)
+				return original(convert(typed))
+			}
+		}
+	}, func(coerced func(any) func(any) any) func(any) func(any) any {
 		original := func(initial any) func(*WrappedArray) any {
 			return func(wrapped *WrappedArray) any {
 				return foldlArray(coerced, initial, wrapped)
@@ -544,7 +552,22 @@ func checked(depth int, values []int) maybe.Int {
 			return maybe.NoInt
 		}
 	default:
-		return checkedTraversableDictionaryFoldable1Functor0(sharedDictionaryToFunctionCheckedArray, func(coerced func(any) func(any) any) func(any) func(any) any {
+		return checkedTraversableDictionaryFoldable1Functor0(func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+			return func(coerced func(any) any) func(any) any {
+				original := func(wrapped *WrappedArray) any {
+					accumulator := dictionary.Mempty
+					for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
+						x := wrapped.Wrapped[index]
+						accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
+					}
+					return accumulator
+				}
+				return func(coerced2 any) any {
+					typed, _ := coerced2.(*Wrapped)
+					return original(convert(typed))
+				}
+			}
+		}, func(coerced func(any) func(any) any) func(any) func(any) any {
 			original := func(initial any) func(*WrappedArray) any {
 				return func(wrapped *WrappedArray) any {
 					return foldlArray(coerced, initial, wrapped)
@@ -600,7 +623,34 @@ func checked(depth int, values []int) maybe.Int {
 				typed, _ := coerced.(*Wrapped)
 				return original2(convert4(typed))
 			}
-		}, sharedApply0PureToFunctionCheckedArray, depth-1, convert2(WrappedArrayInt{Wrapped: values}))
+		}, func(dictionary shared.Apply0Pure) func(func(any) any) func(any) any {
+			original2 := func(visit func(any) any) func(*WrappedArray) any {
+				return func(wrapped *WrappedArray) any {
+					append_ := direct.Appender[any]()
+					accumulator := func(coerced []any) any {
+						return dictionary.Pure(coerced)
+					}([]any{})
+					for _, element := range wrapped.Wrapped {
+						accumulator = dictionary.Apply0.Apply(dictionary.Apply0.Functor0.Map(func(coerced any) any {
+							original := append_(coerced.([]any))
+							return func(coerced2 any) any {
+								return original(coerced2)
+							}
+						})(accumulator))(visit(element))
+					}
+					return dictionary.Apply0.Functor0.Map(func(coerced any) any {
+						return convert3(WrappedWrappedArray(coerced.([]any)))
+					})(accumulator)
+				}
+			}
+			return func(coerced func(any) any) func(any) any {
+				original := original2(coerced)
+				return func(coerced2 any) any {
+					typed, _ := coerced2.(*Wrapped)
+					return original(convert(typed))
+				}
+			}
+		}, depth-1, convert2(WrappedArrayInt{Wrapped: values}))
 	}
 }
 
@@ -649,9 +699,9 @@ func bindMaybe(inner *maybe.Maybe, next func(any) *maybe.Maybe) *maybe.Maybe {
 	}
 }
 
-func countedFoldableDictionary(foldMap *DictionaryToFunction, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, depth int, values any) int {
-	var semigroup0MemptyToFunctionCells alloc.Cells[DictionaryToFunction]
+func countedFoldableDictionary(foldMap func(shared.Semigroup0Mempty) func(func(any) any) func(any) any, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, depth int, values any) int {
 	for {
+		foldMapCaptured := foldMap
 		foldlCaptured := foldl
 		foldrCaptured := foldr
 		switch depth {
@@ -683,7 +733,17 @@ func countedFoldableDictionary(foldMap *DictionaryToFunction, foldl func(func(an
 				}
 			}(0)(values)
 		default:
-			foldMap, foldl, foldr, depth, values = semigroup0MemptyToFunctionCells.New(DictionaryToFunction{Tag: DictionaryToFunctionCountedWrappedArrayFoldableDictionary, FoldMap: foldMap}), func(coerced func(any) func(any) any) func(any) func(any) any {
+			foldMap, foldl, foldr, depth, values = func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+				return func(coerced func(any) any) func(any) any {
+					original := func(wrapped *Wrapped) any {
+						return foldMapCaptured(dictionary)(coerced)(wrapped.Wrapped)
+					}
+					return func(coerced2 any) any {
+						typed, _ := coerced2.(*Wrapped)
+						return original(typed)
+					}
+				}
+			}, func(coerced func(any) func(any) any) func(any) func(any) any {
 				original := func(initial any) func(*Wrapped) any {
 					return func(wrapped *Wrapped) any {
 						return foldlCaptured(coerced)(initial)(wrapped.Wrapped)
@@ -715,9 +775,9 @@ func countedFoldableDictionary(foldMap *DictionaryToFunction, foldl func(func(an
 	}
 }
 
-func describedFoldableDictionary(foldMap *DictionaryToFunction, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, depth int, values any) string {
-	var semigroup0MemptyToFunctionCells alloc.Cells[DictionaryToFunction]
+func describedFoldableDictionary(foldMap func(shared.Semigroup0Mempty) func(func(any) any) func(any) any, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, depth int, values any) string {
 	for {
+		foldMapCaptured := foldMap
 		foldlCaptured := foldl
 		foldrCaptured := foldr
 		switch depth {
@@ -727,7 +787,7 @@ func describedFoldableDictionary(foldMap *DictionaryToFunction, foldl func(func(
 					return semigroup.Append_(s, s2)
 				}
 			}
-			original3 := runDictionaryToFunction(foldMap, shared.Dictionary{Semigroup0: shared.Append{Append: func(coerced any) func(any) any {
+			original3 := foldMapCaptured(shared.Semigroup0Mempty{Semigroup0: shared.Append{Append: func(coerced any) func(any) any {
 				original2 := original(coerced.(string))
 				return func(coerced2 any) any {
 					return original2(coerced2.(string))
@@ -739,7 +799,17 @@ func describedFoldableDictionary(foldMap *DictionaryToFunction, foldl func(func(
 				return original3(coerced).(string)
 			}(values)
 		default:
-			foldMap, foldl, foldr, depth, values = semigroup0MemptyToFunctionCells.New(DictionaryToFunction{Tag: DictionaryToFunctionDescribedWrappedArrayFoldableDictionary, FoldMap: foldMap}), func(coerced func(any) func(any) any) func(any) func(any) any {
+			foldMap, foldl, foldr, depth, values = func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+				return func(coerced func(any) any) func(any) any {
+					original := func(wrapped *Wrapped) any {
+						return foldMapCaptured(dictionary)(coerced)(wrapped.Wrapped)
+					}
+					return func(coerced2 any) any {
+						typed, _ := coerced2.(*Wrapped)
+						return original(typed)
+					}
+				}
+			}, func(coerced func(any) func(any) any) func(any) func(any) any {
 				original := func(initial any) func(*Wrapped) any {
 					return func(wrapped *Wrapped) any {
 						return foldlCaptured(coerced)(initial)(wrapped.Wrapped)
@@ -771,10 +841,10 @@ func describedFoldableDictionary(foldMap *DictionaryToFunction, foldl func(func(
 	}
 }
 
-func doubledFunctorDictionaryFoldableDictionary(map_ func(func(any) any) func(any) any, foldMap *DictionaryToFunction, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, depth int, values any) int {
-	var semigroup0MemptyToFunctionCells alloc.Cells[DictionaryToFunction]
+func doubledFunctorDictionaryFoldableDictionary(map_ func(func(any) any) func(any) any, foldMap func(shared.Semigroup0Mempty) func(func(any) any) func(any) any, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, depth int, values any) int {
 	for {
 		map_Captured := map_
+		foldMapCaptured := foldMap
 		foldlCaptured := foldl
 		foldrCaptured := foldr
 		switch depth {
@@ -802,7 +872,17 @@ func doubledFunctorDictionaryFoldableDictionary(map_ func(func(any) any) func(an
 					typed, _ := coerced2.(*Wrapped)
 					return original(typed)
 				}
-			}, semigroup0MemptyToFunctionCells.New(DictionaryToFunction{Tag: DictionaryToFunctionDoubledWrappedArrayFunctorDictionaryFoldableDictionary, FoldMap: foldMap}), func(coerced func(any) func(any) any) func(any) func(any) any {
+			}, func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+				return func(coerced func(any) any) func(any) any {
+					original := func(wrapped *Wrapped) any {
+						return foldMapCaptured(dictionary)(coerced)(wrapped.Wrapped)
+					}
+					return func(coerced2 any) any {
+						typed, _ := coerced2.(*Wrapped)
+						return original(typed)
+					}
+				}
+			}, func(coerced func(any) func(any) any) func(any) func(any) any {
 				original := func(initial any) func(*Wrapped) any {
 					return func(wrapped *Wrapped) any {
 						return foldlCaptured(coerced)(initial)(wrapped.Wrapped)
@@ -834,10 +914,9 @@ func doubledFunctorDictionaryFoldableDictionary(map_ func(func(any) any) func(an
 	}
 }
 
-func checkedTraversableDictionaryFoldable1Functor0(foldMap *DictionaryToFunction, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, map_ func(func(any) any) func(any) any, sequence func(shared.Apply0Pure) func(any) any, traverse *Apply0PureToFunction, depth int, values any) maybe.Int {
-	var semigroup0MemptyToFunctionCells alloc.Cells[DictionaryToFunction]
-	var apply0PureToFunctionCells alloc.Cells[Apply0PureToFunction]
+func checkedTraversableDictionaryFoldable1Functor0(foldMap func(shared.Semigroup0Mempty) func(func(any) any) func(any) any, foldl func(func(any) func(any) any) func(any) func(any) any, foldr func(func(any) func(any) any) func(any) func(any) any, map_ func(func(any) any) func(any) any, sequence func(shared.Apply0Pure) func(any) any, traverse func(shared.Apply0Pure) func(func(any) any) func(any) any, depth int, values any) maybe.Int {
 	for {
+		foldMapCaptured := foldMap
 		foldlCaptured := foldl
 		foldrCaptured := foldr
 		map_Captured := map_
@@ -855,7 +934,7 @@ func checkedTraversableDictionaryFoldable1Functor0(foldMap *DictionaryToFunction
 				}
 				return maybe.NoInt
 			}
-			original4 := runApply0PureToFunction(traverseCaptured, shared.Apply0Pure{Apply0: shared.Functor0Apply{Functor0: shared.Map{Map: func(coerced func(any) any) func(any) any {
+			original4 := traverseCaptured(shared.Apply0Pure{Apply0: shared.Functor0Apply{Functor0: shared.Map{Map: func(coerced func(any) any) func(any) any {
 				original := func(inner *maybe.Maybe) *maybe.Maybe {
 					return maybe.Map_(coerced, inner)
 				}
@@ -876,7 +955,8 @@ func checkedTraversableDictionaryFoldable1Functor0(foldMap *DictionaryToFunction
 				return maybe.Convert2(original3(coerced.(int)))
 			})
 			scrutinee := func(coerced any) *maybe.Int2 {
-				return maybe.Convert4(original4(coerced).(*maybe.Maybe))
+				typed, _ := original4(coerced).(*maybe.Maybe)
+				return maybe.Convert4(typed)
 			}(values)
 			switch scrutinee.Tag {
 			case maybe.TagJust:
@@ -896,7 +976,17 @@ func checkedTraversableDictionaryFoldable1Functor0(foldMap *DictionaryToFunction
 				return maybe.NoInt
 			}
 		default:
-			foldMap, foldl, foldr, map_, _, traverse, depth, values = semigroup0MemptyToFunctionCells.New(DictionaryToFunction{Tag: DictionaryToFunctionCheckedWrappedArrayTraversableDictionaryFoldable1Functor0, FoldMap: foldMap}), func(coerced func(any) func(any) any) func(any) func(any) any {
+			foldMap, foldl, foldr, map_, _, traverse, depth, values = func(dictionary shared.Semigroup0Mempty) func(func(any) any) func(any) any {
+				return func(coerced func(any) any) func(any) any {
+					original := func(wrapped *Wrapped) any {
+						return foldMapCaptured(dictionary)(coerced)(wrapped.Wrapped)
+					}
+					return func(coerced2 any) any {
+						typed, _ := coerced2.(*Wrapped)
+						return original(typed)
+					}
+				}
+			}, func(coerced func(any) func(any) any) func(any) func(any) any {
 				original := func(initial any) func(*Wrapped) any {
 					return func(wrapped *Wrapped) any {
 						return foldlCaptured(coerced)(initial)(wrapped.Wrapped)
@@ -934,13 +1024,25 @@ func checkedTraversableDictionaryFoldable1Functor0(foldMap *DictionaryToFunction
 				original := func(wrapped *Wrapped2) any {
 					return dictionary.Apply0.Functor0.Map(func(coerced any) any {
 						return WrappedWrapped(coerced)
-					})(runApply0PureToFunction(traverseCaptured, dictionary)(category.Identity)(wrapped.Wrapped))
+					})(traverseCaptured(dictionary)(category.Identity)(wrapped.Wrapped))
 				}
 				return func(coerced any) any {
 					typed, _ := coerced.(*Wrapped)
 					return original(convert6(typed))
 				}
-			}, apply0PureToFunctionCells.New(Apply0PureToFunction{Tag: Apply0PureToFunctionCheckedWrappedArrayTraversableDictionaryFoldable1Functor0, Traverse: traverseCaptured}), depth-1, convert5(&WrappedInt{Wrapped: values})
+			}, func(dictionary shared.Apply0Pure) func(func(any) any) func(any) any {
+				return func(coerced func(any) any) func(any) any {
+					original := func(wrapped *Wrapped) any {
+						return dictionary.Apply0.Functor0.Map(func(coerced2 any) any {
+							return WrappedWrapped(coerced2)
+						})(traverseCaptured(dictionary)(coerced)(wrapped.Wrapped))
+					}
+					return func(coerced2 any) any {
+						typed, _ := coerced2.(*Wrapped)
+						return original(typed)
+					}
+				}
+			}, depth-1, convert5(&WrappedInt{Wrapped: values})
 			continue
 		}
 	}
@@ -994,155 +1096,6 @@ func steppedMonadDictionaryApplicative0Apply0Functor0Bind1Apply0Functor0(map_ fu
 				}
 			}, depth-1
 			continue
-		}
-	}
-}
-
-func runDictionaryToFunction(function *DictionaryToFunction, dictionary shared.Dictionary) func(func(any) any) func(any) any {
-	switch function.Tag {
-	case DictionaryToFunctionMain:
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *WrappedArray) any {
-				accumulator := dictionary.Mempty
-				for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
-					x := wrapped.Wrapped[index]
-					accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
-				}
-				return accumulator
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(convert(typed))
-			}
-		}
-	case DictionaryToFunctionMain2:
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *WrappedArray) any {
-				accumulator := dictionary.Mempty
-				for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
-					x := wrapped.Wrapped[index]
-					accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
-				}
-				return accumulator
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(convert(typed))
-			}
-		}
-	case DictionaryToFunctionMain3:
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *WrappedArray) any {
-				accumulator := dictionary.Mempty
-				for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
-					x := wrapped.Wrapped[index]
-					accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
-				}
-				return accumulator
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(convert(typed))
-			}
-		}
-	case DictionaryToFunctionCheckedArray:
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *WrappedArray) any {
-				accumulator := dictionary.Mempty
-				for index := len(wrapped.Wrapped) - 1; index >= 0; index-- {
-					x := wrapped.Wrapped[index]
-					accumulator = dictionary.Semigroup0.Append(coerced(x))(accumulator)
-				}
-				return accumulator
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(convert(typed))
-			}
-		}
-	case DictionaryToFunctionCountedWrappedArrayFoldableDictionary:
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *Wrapped) any {
-				return runDictionaryToFunction(function.FoldMap, dictionary)(coerced)(wrapped.Wrapped)
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(typed)
-			}
-		}
-	case DictionaryToFunctionDescribedWrappedArrayFoldableDictionary:
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *Wrapped) any {
-				return runDictionaryToFunction(function.FoldMap, dictionary)(coerced)(wrapped.Wrapped)
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(typed)
-			}
-		}
-	case DictionaryToFunctionDoubledWrappedArrayFunctorDictionaryFoldableDictionary:
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *Wrapped) any {
-				return runDictionaryToFunction(function.FoldMap, dictionary)(coerced)(wrapped.Wrapped)
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(typed)
-			}
-		}
-	default: // DictionaryToFunctionCheckedWrappedArrayTraversableDictionaryFoldable1Functor0
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *Wrapped) any {
-				return runDictionaryToFunction(function.FoldMap, dictionary)(coerced)(wrapped.Wrapped)
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(typed)
-			}
-		}
-	}
-}
-
-func runApply0PureToFunction(function *Apply0PureToFunction, dictionary shared.Apply0Pure) func(func(any) any) func(any) any {
-	switch function.Tag {
-	case Apply0PureToFunctionCheckedArray:
-		original2 := func(visit func(any) any) func(*WrappedArray) any {
-			return func(wrapped *WrappedArray) any {
-				append_ := direct.Appender[any]()
-				accumulator := func(coerced []any) any {
-					return dictionary.Pure(coerced)
-				}([]any{})
-				for _, element := range wrapped.Wrapped {
-					accumulator = dictionary.Apply0.Apply(dictionary.Apply0.Functor0.Map(func(coerced any) any {
-						original := append_(coerced.([]any))
-						return func(coerced2 any) any {
-							return original(coerced2)
-						}
-					})(accumulator))(visit(element))
-				}
-				return dictionary.Apply0.Functor0.Map(func(coerced any) any {
-					return convert3(WrappedWrappedArray(coerced.([]any)))
-				})(accumulator)
-			}
-		}
-		return func(coerced func(any) any) func(any) any {
-			original := original2(coerced)
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(convert(typed))
-			}
-		}
-	default: // Apply0PureToFunctionCheckedWrappedArrayTraversableDictionaryFoldable1Functor0
-		return func(coerced func(any) any) func(any) any {
-			original := func(wrapped *Wrapped) any {
-				return dictionary.Apply0.Functor0.Map(func(coerced2 any) any {
-					return WrappedWrapped(coerced2)
-				})(runApply0PureToFunction(function.Traverse, dictionary)(coerced)(wrapped.Wrapped))
-			}
-			return func(coerced2 any) any {
-				typed, _ := coerced2.(*Wrapped)
-				return original(typed)
-			}
 		}
 	}
 }
@@ -1251,6 +1204,15 @@ func foldLanes(xs []int, initial int) int {
 // shared/shared.go
 package shared
 
+type Append struct {
+	Append func(any) func(any) any
+}
+
+type Semigroup0Mempty struct {
+	Semigroup0 Append
+	Mempty     any
+}
+
 func Convert(value []int) any {
 	converted := make([]any, len(value))
 	for index, element := range value {
@@ -1271,15 +1233,6 @@ type Functor0Apply struct {
 type Apply0Pure struct {
 	Apply0 Functor0Apply
 	Pure   func(any) any
-}
-
-type Append struct {
-	Append func(any) func(any) any
-}
-
-type Dictionary struct {
-	Semigroup0 Append
-	Mempty     any
 }
 
 // note: Main.counted takes its Foldable dictionary at run time, because polymorphic recursion reaches it at ever larger types; only this definition is slower

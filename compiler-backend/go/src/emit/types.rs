@@ -48,9 +48,6 @@ where
             }
             Monotype::OrderedMap(key, value) => self.ordered_map_type(key, value)?,
             Monotype::Record(_) => self.record_go_type(monotype)?,
-            Monotype::Function(..) if self.has_closure_set(monotype) => {
-                self.closure_layout(monotype)?.go_type()
-            }
             Monotype::Function(..) => {
                 let arity = self.arity(monotype);
                 let (arguments, result) = self.leading_arrows(monotype, arity);
@@ -161,11 +158,6 @@ where
     }
 
     /// Whether two monotypes are one Go type, as Go sees it through aliases.
-    pub(super) fn has_closure_set(&mut self, monotype: MonotypeId) -> bool {
-        let monotype = self.monotypes.without_causes(monotype);
-        self.closure_sets.contains_key(&monotype)
-    }
-
     pub(super) fn same_go_type(&mut self, left: MonotypeId, right: MonotypeId) -> GoResult<bool> {
         let mut left = self.go_type(left)?;
         let mut right = self.go_type(right)?;
@@ -284,7 +276,6 @@ where
                 {
                     pending.push(payload)
                 }
-                Monotype::Function(..) if self.has_closure_set(monotype) => {}
                 Monotype::Function(argument, result) => pending.extend([argument, result]),
                 Monotype::Array(inner)
                 | Monotype::FixedArray(_, inner)
