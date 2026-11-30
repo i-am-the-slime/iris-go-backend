@@ -1,0 +1,4 @@
+-- the best price is looked up before the book that holds it is written
+[(Tuple 90 3),(Tuple 91 2),(Tuple 92 2),(Tuple 93 2),(Tuple 94 1)]
+[(Tuple 101 3),(Tuple 102 2),(Tuple 103 2),(Tuple 104 1),(Tuple 105 3)]
+34 3816

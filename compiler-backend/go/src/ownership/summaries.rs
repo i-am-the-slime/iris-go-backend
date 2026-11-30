@@ -137,6 +137,17 @@ impl Summaries {
         self.parameter_use(program, function, position, &Place::whole()).borrows()
     }
 
+    /// Whether `function` of `program` consumes its parameter at `position` at most once and
+    /// keeps nothing of it but what it hands on there, as a function that writes it does.
+    pub(crate) fn uses_linearly(
+        &self,
+        program: &Program,
+        function: FunctionId,
+        position: usize,
+    ) -> bool {
+        self.parameter_use(program, function, position, &Place::whole()) == Use::Linear
+    }
+
     /// Whether `call`, a call of a function of `program` with all its arguments, only peeks at
     /// `argument`, one of them.
     pub(crate) fn borrowed_by(

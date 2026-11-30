@@ -153,6 +153,18 @@ impl Walk for Substitution<'_> {
             }
             return;
         }
+        // A second test of the entry, `value, found2 := table[key]`, finds it where the first
+        // did: `value, found2 := old, true`.
+        if let GoStatement::Define { names, values } = statement
+            && names.len() == 2
+            && let [value] = values.as_slice()
+            && value == self.entry
+        {
+            *values =
+                vec![GoExpression::Identifier(self.value.to_string()), GoExpression::Boolean(true)];
+            *self.replaced = true;
+            return;
+        }
         go_traversal::statement(self, statement);
     }
 

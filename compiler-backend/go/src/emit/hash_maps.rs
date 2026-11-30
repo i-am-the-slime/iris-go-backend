@@ -63,6 +63,7 @@ use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes, RecordField};
 use crate::ownership::{self, Summaries};
 
 mod callers;
+mod early_reads;
 pub(crate) mod explain;
 mod in_place;
 mod repetition;
@@ -88,6 +89,12 @@ pub(crate) fn operations_used(
     if operations.is_empty() {
         return (FxHashSet::default(), vec![]);
     }
+    let mut early = Program { functions: program.functions.clone(), entry: program.entry };
+    let early_summaries = read_early(&mut early, monotypes, operations, summaries);
+    let (program, summaries) = match &early_summaries {
+        Some(early_summaries) => (&early, early_summaries),
+        None => (program, summaries),
+    };
     let mut marked_program = Program { functions: vec![], entry: program.entry };
     let mut marked_operations = FxHashMap::default();
     let mut originals = FxHashMap::default();
@@ -150,6 +157,8 @@ pub(super) fn choose_hash_maps(
     summaries: &Summaries,
     explaining: Option<&Explaining>,
 ) -> Vec<Line> {
+    let early_summaries = read_early(program, monotypes, operations, summaries);
+    let summaries = early_summaries.as_ref().unwrap_or(summaries);
     let mut operations = operations.clone();
     let marked = in_place::mark_in_place(program, monotypes, &mut operations, summaries);
     let remarked;
@@ -185,6 +194,23 @@ pub(super) fn choose_hash_maps(
     }
     Rewrite::new(program, monotypes, operations, &shapes, webs).rewrite();
     lines
+}
+
+/// Moves the reads of maps' old versions before the writes that follow them ([`early_reads`]);
+/// the summaries of the program as it is then, where any read moved.
+fn read_early(
+    program: &mut Program,
+    monotypes: &Monotypes,
+    operations: &FxHashMap<FunctionId, MapOperation>,
+    summaries: &Summaries,
+) -> Option<Summaries> {
+    let shapes = map_shapes(program, monotypes, operations);
+    if shapes.is_empty() {
+        return None;
+    }
+    let readers = readers(program, monotypes, operations, &shapes, summaries);
+    early_reads::read_before_writes(program, monotypes, operations, &shapes, &readers, summaries)
+        .then(|| Summaries::analyse(program, monotypes, operations))
 }
 
 /// What the program's map values do, as found and decided, and what they could be with

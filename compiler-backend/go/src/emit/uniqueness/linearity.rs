@@ -458,6 +458,15 @@ impl<'f> Counter<'f> {
             ExpressionKind::Record(fields) => {
                 self.stored(shapes, fields.iter().map(|(_, value)| value))
             }
+            // An update is a construction of the record it copies and of its new fields:
+            // `model { todos = todos, open = size todos }` sizes `todos` before storing it.
+            ExpressionKind::Update { record, updates } => {
+                let mut values = vec![record.as_ref()];
+                for update in updates {
+                    update_values(update, &mut values);
+                }
+                self.stored(shapes, values.into_iter())
+            }
             _ => {
                 let mut children = vec![];
                 for_each_child(expression, &mut |child| children.push(child));

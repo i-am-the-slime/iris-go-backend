@@ -485,6 +485,7 @@ func main() {
 	table[1] = 10
 	table[2] = 20
 	before := internal.TreeFromTable(table)
+	read := strconv.Itoa(internal.Size(before))
 	scrutinee := internal.LookupGo(3, before)
 	var result5 string
 	switch scrutinee.Tag {
@@ -493,7 +494,7 @@ func main() {
 	default: // maybe.TagNothing
 		result5 = "Nothing"
 	}
-	argument := result5 + " "
+	read2 := result5 + " "
 	scrutinee2 := internal.LookupGo(3, internal.InsertGo(3, 30, before))
 	var result6 string
 	switch scrutinee2.Tag {
@@ -502,7 +503,7 @@ func main() {
 	default: // maybe.TagNothing
 		result6 = "Nothing"
 	}
-	mainffi.Log(prim.Concat(argument, result6, " ", strconv.Itoa(internal.Size(before))))
+	mainffi.Log(prim.Concat(read2, result6, " ", read))
 	mainffi.Log("-- sums count from zero, other combinations from the first value")
 	accumulator3 := make(map[int]int)
 	for key := 1; key < 8; key++ {
