@@ -10,11 +10,11 @@ use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, branch_tests,
     builders, carried_maybes, cells, chunks, code_points, composites, conditions, counted_loops,
-    diverging, divisions, first_found, forwarders, fresh, groups, guards, hash_maps, headers,
-    in_place, index_arrays, inlining, intervals, joins, known, lanes, lengths, lines, maybe,
-    merging, narrow_fields, probes, ranges, references, reuse, scalars, scratch_keys, shorthands,
-    singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates, upsert,
-    vector, wrappers,
+    diverging, divisions, filled_objects, first_found, forwarders, fresh, groups, guards,
+    hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes, lengths,
+    lines, maybe, merging, narrow_fields, probes, ranges, references, reuse, scalars, scratch_keys,
+    shorthands, singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates,
+    upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -223,6 +223,7 @@ where
         run(PassId::InlineWrappers, &|d| wrappers::inline_wrappers(d));
         run(PassId::DropKnownTests, &|d| known::drop_known_tests(d));
         run(PassId::DropClipsOfFreshSlices, &|d| fresh::drop_clips_of_fresh_slices(d));
+        run(PassId::PresizeFilledObjects, &|d| filled_objects::presize_filled_objects(d));
         run(PassId::PromoteReferences, &|d| references::promote_references(d));
         run(PassId::TakeCompositesApart, &|d| composites::take_composites_apart(d));
         run(PassId::AssignConditions, &|d| {

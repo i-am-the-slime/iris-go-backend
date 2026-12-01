@@ -1,0 +1,9 @@
+[(Tuple "0" 1),(Tuple "21" 4),(Tuple "k1" 2),(Tuple "k2" 3),(Tuple "k4" 5),(Tuple "k5" 6)]
+40 (Just 11) (Just 4)
+[(Tuple "0" 4),(Tuple "42" 22),(Tuple "84" 40),(Tuple "126" 58),(Tuple "168" 76),(Tuple "210" 94),(Tuple "252" 112),(Tuple "k2" 10),(Tuple "k4" 16),(Tuple "k8" 28),(Tuple "k10" 34),(Tuple "k14" 46),(Tuple "k16" 52),(Tuple "k20" 64),(Tuple "k22" 70),(Tuple "k26" 82),(Tuple "k28" 88),(Tuple "k32" 100),(Tuple "k34" 106),(Tuple "k38" 118)]
+Nothing (Just 46)
+[(Tuple "0" 1),(Tuple "k1" 2),(Tuple "k2" 3),(Tuple "k4" 5),(Tuple "k5" 6),(Tuple "k7" 8),(Tuple "k8" 9),(Tuple "k20" 21),(Tuple "k22" 23),(Tuple "k23" 24),(Tuple "k25" 26),(Tuple "k26" 27),(Tuple "k28" 29),(Tuple "k29" 30),(Tuple "k31" 32),(Tuple "k32" 33),(Tuple "k34" 35),(Tuple "k35" 36),(Tuple "k37" 38),(Tuple "k38" 39)]
+[(Tuple "0" 1),(Tuple "21" 4),(Tuple "k1" 2),(Tuple "zz" 7),(Tuple "k2" 3),(Tuple "k4" 5),(Tuple "k5" 6)]
+70 (Just 6) (Just 6)
+40 6
+true
