@@ -53,7 +53,9 @@ where
             | Primitive::ToUnsigned
             | Primitive::ReadJson
             | Primitive::WriteJson
-            | Primitive::GenericShow => Ok(None),
+            | Primitive::GenericShow
+            | Primitive::GenericEq
+            | Primitive::GenericCompare => Ok(None),
         }
     }
 

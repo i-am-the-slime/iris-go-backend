@@ -7,6 +7,7 @@ use files::FileId;
 use indexing::{IndexedTermItemKind, TermItemId};
 use smol_str::SmolStr;
 
+use super::generic_compare::Relation;
 use super::{Definition, Reference, Scope, SpecializationKey, Specializer, int64};
 use crate::dictionary::{Dictionary, Reflected};
 use crate::error::{GoResult, UnsupportedState};
@@ -160,6 +161,17 @@ where
                     && let Some(shown) = self.generic_show(scope, &dictionaries, monotype)?
                 {
                     return Ok(shown);
+                }
+                let relation = match crate::primitives::known(&module.name, &name) {
+                    Some(Primitive::GenericEq) => Some(Relation::Equality),
+                    Some(Primitive::GenericCompare) => Some(Relation::Ordering),
+                    _ => None,
+                };
+                if let Some(relation) = relation
+                    && let Some(related) =
+                        self.generic_relation(scope, relation, &dictionaries, monotype)?
+                {
+                    return Ok(related);
                 }
                 let declared = module.checked.lookup_term_item_type(term);
                 let (signedness, inherited) = self.key_signedness(scope, &types, &[], declared)?;

@@ -31,6 +31,8 @@ pub enum Primitive {
     ReadJson,
     WriteJson,
     GenericShow,
+    GenericEq,
+    GenericCompare,
 }
 
 pub fn known(module: &str, name: &str) -> Option<Primitive> {
@@ -57,6 +59,8 @@ pub fn known(module: &str, name: &str) -> Option<Primitive> {
         ("Yoga.JSON", "readJSON") => Some(Primitive::ReadJson),
         ("Yoga.JSON", "writeJSON") => Some(Primitive::WriteJson),
         ("Data.Show.Generic", "genericShow") => Some(Primitive::GenericShow),
+        ("Data.Eq.Generic", "genericEq") => Some(Primitive::GenericEq),
+        ("Data.Ord.Generic", "genericCompare") => Some(Primitive::GenericCompare),
         _ => None,
     }
 }

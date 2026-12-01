@@ -1,0 +1,6 @@
+[Dot,Dot,(Circle 1.0),(Circle 2.5),(Box 0 Desc 1),(Box 1 Desc 9),(Box 1 Desc 5),(Box 1 Desc 5),(Tagged "a" (Just 3) false),(Tagged "b" Nothing true),(Tagged "b" (Just 2) false),(Tagged "b" (Just 2) true)]
+[(Tagged "b" (Just 2) true),(Box 1 Desc 5),Dot,(Circle 2.5),(Box 1 Desc 9),(Tagged "b" Nothing true),(Circle 1.0),(Tagged "a" (Just 3) false),(Box 0 Desc 1),(Tagged "b" (Just 2) false)]
+[1,2,2,1,1,1,1,1,1,2,1,2]
+LT true GT
+GT true true
+(Circle 0.0) (Box 3 Desc 2)

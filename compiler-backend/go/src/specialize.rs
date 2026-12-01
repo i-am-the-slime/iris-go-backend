@@ -36,6 +36,7 @@ mod existential;
 mod expressions;
 mod floating;
 mod foreign;
+mod generic_compare;
 mod growth;
 mod hash_map;
 mod instantiation;
