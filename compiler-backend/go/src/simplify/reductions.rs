@@ -83,10 +83,21 @@ impl Simplifier<'_> {
         monotype: MonotypeId,
     ) -> Result<Expression, Vec<Expression>> {
         match iteration {
-            Some(Iteration::FoldLeft) => match self.composed_stages(foreign, arguments, monotype) {
-                Ok(applied) => Ok(applied),
-                Err(arguments) => self.seeded_choice(arguments, monotype),
-            },
+            Some(Iteration::FoldLeft) => {
+                let arguments = match self.composed_stages(foreign, arguments, monotype) {
+                    Ok(applied) => return Ok(applied),
+                    Err(arguments) => arguments,
+                };
+                let arguments = match self.kept_constructor(arguments, monotype) {
+                    Ok(kept) => return Ok(kept),
+                    Err(arguments) => arguments,
+                };
+                let arguments = match self.appended_each(arguments, monotype) {
+                    Ok(mapped) => return Ok(mapped),
+                    Err(arguments) => arguments,
+                };
+                self.seeded_choice(arguments, monotype)
+            }
             Some(Iteration::FoldRight) => self.leftward(arguments, monotype),
             Some(Iteration::Map) if self.maps_identity(&arguments) => {
                 let array = arguments
@@ -178,6 +189,61 @@ impl Simplifier<'_> {
             otherwise: Box::new(Expression::new(every, monotype)),
         };
         Ok(Expression::new(chosen, monotype))
+    }
+
+    fn appended_each(
+        &mut self,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Result<Expression, Vec<Expression>> {
+        if !appends_each_step(&arguments) {
+            return Err(arguments);
+        }
+        let [step, _, array] = <[Expression; 3]>::try_from(arguments)
+            .unwrap_or_else(|_| unreachable!("invariant violated: a fold has three arguments"));
+        let ExpressionKind::Lambda { mut parameters, body } = step.kind else {
+            unreachable!("invariant violated: the step was just matched as a lambda")
+        };
+        let ExpressionKind::Foreign { mut arguments, .. } = body.kind else {
+            unreachable!("invariant violated: the step was just matched as a snoc")
+        };
+        let appended = arguments.pop().expect("invariant violated: a snoc has two arguments");
+        let current = parameters.swap_remove(1);
+        let callback = self.monotypes.function(current.monotype, appended.monotype);
+        let callback = Expression::new(
+            ExpressionKind::Lambda { parameters: vec![current], body: Box::new(appended) },
+            callback,
+        );
+        Ok(self.foreign(&foreign::ARRAY_MAP, vec![callback, array], monotype))
+    }
+
+    fn kept_constructor(
+        &mut self,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Result<Expression, Vec<Expression>> {
+        let Some((carried, element, kept)) = kept_step(&arguments) else { return Err(arguments) };
+        let [_, initial, array] = <[Expression; 3]>::try_from(arguments)
+            .unwrap_or_else(|_| unreachable!("invariant violated: a fold has three arguments"));
+        let ExpressionKind::Construct { data, constructor, arguments: mut fields } = initial.kind
+        else {
+            unreachable!("invariant violated: a kept fold starts from a constructor")
+        };
+        let seed = fields.pop().expect("invariant violated: the kept constructor has one field");
+        let carried = match carried {
+            Some(carried) => carried,
+            None => self.named_local("state", seed.monotype),
+        };
+        let state = seed.monotype;
+        let step = self.monotypes.function(element.monotype, state);
+        let step = self.monotypes.function(state, step);
+        let step = Expression::new(
+            ExpressionKind::Lambda { parameters: vec![carried, element], body: Box::new(kept) },
+            step,
+        );
+        let folded = self.foreign(foreign::array_fold(), vec![step, seed, array], state);
+        let arguments = vec![folded];
+        Ok(Expression::new(ExpressionKind::Construct { data, constructor, arguments }, monotype))
     }
 
     fn seeded_choice(
@@ -624,4 +690,62 @@ fn only_computes_scalars(expression: &Expression) -> bool {
         }
         _ => is_discardable(expression),
     }
+}
+
+fn kept_step(arguments: &[Expression]) -> Option<(Option<Local>, Local, Expression)> {
+    let [step, initial, _] = arguments else { return None };
+    let ExpressionKind::Construct { data, constructor, arguments: fields } = &initial.kind else {
+        return None;
+    };
+    if fields.len() != 1 {
+        return None;
+    }
+    let ExpressionKind::Lambda { parameters, body } = &step.kind else { return None };
+    let [accumulator, element] = parameters.as_slice() else { return None };
+    let ExpressionKind::Case { scrutinees, alternatives } = &body.kind else { return None };
+    let ([scrutinee], [first, ..]) = (scrutinees.as_slice(), alternatives.as_slice()) else {
+        return None;
+    };
+    if !matches!(scrutinee.kind, ExpressionKind::Local(local) if local == accumulator.id) {
+        return None;
+    }
+    let ([pattern], Guarded::Unconditional(kept)) = (first.patterns.as_slice(), &first.body)
+    else {
+        return None;
+    };
+    let PatternKind::Constructor { data: matched, constructor: matched_constructor, arguments } =
+        &pattern.kind
+    else {
+        return None;
+    };
+    let [field] = arguments.as_slice() else { return None };
+    let carried = match &field.kind {
+        PatternKind::Variable(local) => Some(local.clone()),
+        PatternKind::Wildcard => None,
+        _ => return None,
+    };
+    let ExpressionKind::Construct { data: built, constructor: built_constructor, arguments } =
+        &kept.kind
+    else {
+        return None;
+    };
+    let [kept] = arguments.as_slice() else { return None };
+    let same = matched == data && built == data;
+    let same = same && matched_constructor == constructor && built_constructor == constructor;
+    (same && !mentions_local(kept, accumulator.id)).then(|| (carried, element.clone(), kept.clone()))
+}
+
+fn appends_each_step(arguments: &[Expression]) -> bool {
+    let [step, initial, _] = arguments else { return false };
+    if !matches!(&initial.kind, ExpressionKind::Array(elements) if elements.is_empty()) {
+        return false;
+    }
+    let ExpressionKind::Lambda { parameters, body } = &step.kind else { return false };
+    let [accumulator, _] = parameters.as_slice() else { return false };
+    let ExpressionKind::Foreign { foreign: Foreign::Snoc, arguments } = &body.kind else {
+        return false;
+    };
+    let [onto, appended] = arguments.as_slice() else { return false };
+    let onto_accumulator = matches!(onto.kind, ExpressionKind::Local(local) if local == accumulator.id);
+    onto_accumulator && !mentions_local(appended, accumulator.id)
 }
