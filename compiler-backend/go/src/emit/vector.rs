@@ -13,7 +13,7 @@
 //! func foldLanes(xs []float64, initial float64) float64 {
 //!     acc0 := simd.BroadcastFloat64s(math.Copysign(0, -1))
 //!     ...
-//!     for ; i < len(xs)-4*step+1; i += 4 * step {
+//!     for ; i < len(xs)-8*step+1; i += 8 * step {
 //!         x0 := simd.LoadFloat64s(xs[i : i+step])
 //!         acc0 = acc0.Add(x0)
 //!         ...
@@ -55,6 +55,10 @@ use crate::primitives::{Int64Operation, Signedness};
 use crate::syntax::{
     GoDeclaration, GoExpression, GoFile, GoImport, GoPackage, GoStatement, Reference, SourceLine,
 };
+
+/// The vectors a fold adds into side by side, enough to keep every vector unit of a core busy
+/// while each addition waits on the one before it.
+const ACCUMULATORS: usize = 8;
 
 const NEON_CONSTRAINT: &str = "goexperiment.simd && arm64";
 const PORTABLE_CONSTRAINT: &str = "goexperiment.simd && wasm";
@@ -1471,11 +1475,17 @@ impl Kernel {
                     (Reduction::Max | Reduction::Min, _) => "initial",
                 };
                 let _ = writeln!(out, "\tacc0 := {package}.Broadcast{vector}({identity})");
-                out.push_str("\tacc1, acc2, acc3 := acc0, acc0, acc0\n");
+                let others: Vec<String> =
+                    (1..ACCUMULATORS).map(|copy| format!("acc{copy}")).collect();
+                let copies = vec!["acc0"; others.len()].join(", ");
+                let _ = writeln!(out, "\t{} := {copies}", others.join(", "));
                 out.push_str(&flavor.step(self.element, "acc0.Len()"));
                 out.push_str("\ti := 0\n");
-                let _ = writeln!(out, "\tfor ; i < {length}-4*step+1; i += 4 * step {{");
-                for copy in 0..4 {
+                let _ = writeln!(
+                    out,
+                    "\tfor ; i < {length}-{ACCUMULATORS}*step+1; i += {ACCUMULATORS} * step {{"
+                );
+                for copy in 0..ACCUMULATORS {
                     self.vector_body(flavor, Some(copy), &mut out, |kernel, spelling| {
                         let _ = kernel;
                         let value = spelling.vector(step);
@@ -1484,11 +1494,12 @@ impl Kernel {
                 }
                 out.push_str("\t}\n");
                 let pair = |left: &str, right: &str| combine_vectors(*reduction, left, right);
-                let _ = writeln!(
-                    out,
-                    "\tacc0 = {}",
-                    pair(&pair("acc0", "acc1"), &pair("acc2", "acc3"))
-                );
+                let mut sums: Vec<String> =
+                    (0..ACCUMULATORS).map(|copy| format!("acc{copy}")).collect();
+                while sums.len() > 1 {
+                    sums = sums.chunks(2).map(|two| pair(&two[0], &two[1])).collect();
+                }
+                let _ = writeln!(out, "\tacc0 = {}", sums[0]);
                 let _ = writeln!(out, "\tvar lanes [{}]{scalar}", flavor.widest(self.element));
                 out.push_str("\tacc0.Store(lanes[:])\n");
                 out.push_str("\taccumulator := initial\n");
@@ -1569,16 +1580,24 @@ impl Kernel {
         let mut spelling = self.spelling(copy, accumulator);
         spelling.flavor = Some(flavor);
         for lane in lanes {
-            let (low, high) = match copy {
-                None | Some(0) => ("i".to_string(), "i+step".to_string()),
-                Some(1) => ("i+step".to_string(), "i+2*step".to_string()),
-                Some(copy) => (format!("i+{copy}*step"), format!("i+{}*step", copy + 1)),
+            let input = input_name(lane);
+            let (source, low, high) = match copy {
+                None => (input.to_string(), "i".to_string(), "i+step".to_string()),
+                Some(copy) => {
+                    // A fold's round reads one chunk of each input, whose constant length lets Go
+                    // drop the bounds tests of the loads from it.
+                    let chunk = format!("{input}Chunk");
+                    if copy == 0 {
+                        let end = format!("i+{ACCUMULATORS}*step");
+                        let _ = writeln!(out, "\t\t{chunk} := {input}[i : {end} : {end}]");
+                    }
+                    (chunk, format!("{copy}*step"), format!("{}*step", copy + 1))
+                }
             };
             let _ = writeln!(
                 out,
-                "\t\t{} := {package}.Load{vector}({}[{low} : {high}])",
+                "\t\t{} := {package}.Load{vector}({source}[{low} : {high}])",
                 spelling.lane(lane),
-                input_name(lane)
             );
         }
         for index in bound {
