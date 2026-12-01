@@ -694,7 +694,8 @@ where
         if let Foreign::Argonaut(
             crate::foreign::Argonaut::Decode { .. }
             | crate::foreign::Argonaut::ReadText { .. }
-            | crate::foreign::Argonaut::DecodeString,
+            | crate::foreign::Argonaut::DecodeString
+            | crate::foreign::Argonaut::ObjectOf,
         ) = foreign
         {
             let name = self.temporary("decoded");
@@ -778,13 +779,19 @@ where
         if foreign.calls(crate::foreign::KEYED_EMPTY) {
             return self.shared_empty(foreign, monotype, "emptyHashMap");
         }
+        if let Some(test) = self.json_kind_test(foreign, arguments, out)? {
+            return Ok(test);
+        }
         if let Foreign::Call { function, boundary, .. } = *foreign {
             let values = self.boundary_arguments(arguments, boundary, monotype, true, out)?;
             if let Some(standard) = self.standard_call(function, &values, arguments) {
                 return Ok(standard);
             }
             let function = self.boundary_function(function, boundary, monotype)?;
-            let result = call(function, values);
+            let result = match self.text_member(foreign, arguments) {
+                Some(member) => member,
+                None => call(function, values),
+            };
             if boundary.found
                 && let Some(constructors) = boundary.maybe
             {

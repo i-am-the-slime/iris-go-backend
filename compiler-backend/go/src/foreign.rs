@@ -21,11 +21,11 @@ pub use imports::{
     APPENDER, ARRAY_ALL, ARRAY_ANY, ARRAY_APPEND, ARRAY_APPLY, ARRAY_CONCAT, ARRAY_DELETE_AT,
     ARRAY_FOLD, ARRAY_FOLD_RIGHT, ARRAY_FROM_LIST, ARRAY_INSERT_AT, ARRAY_MAP_WITH_INDEX,
     ARRAY_REPLICATE, ARRAY_REVERSE, ARRAY_SCANL, ARRAY_SLICE, ARRAY_SORT_BY, ARRAY_TAIL,
-    ARRAY_THAW, ARRAY_THAW_OWNED, ARRAY_UNCONS, ARRAY_UNSAFE_THAW, ARRAY_UNZIP, EFFECT_FOLD,
-    FOREIGN_RECORD, FROM_CHAR_ARRAY, INT_DIVIDE, INT_MODULO, MUTABLE_PEEK_UNSAFE, MUTABLE_WITHIN,
-    OBJECT_DELETE, OBJECT_FROM_ENTRIES, OBJECT_INDEX, OBJECT_INSERT, OBJECT_KEYS, OBJECT_LOOKUP,
-    OBJECT_SIZE, SEQUENCE_ARRAY, SHOW_NUMBER, STRING_TO_LOWER, STRING_TO_UPPER, STRING_TRIM,
-    TO_CHAR_ARRAY, TRAVERSAL_FOLD, TRAVERSE_BALANCED, WELL_FORMED_STRING, array_fold,
+    ARRAY_THAW, ARRAY_THAW_OWNED, ARRAY_UNCONS, ARRAY_UNSAFE_THAW, ARRAY_UNZIP, CASE_JSON,
+    EFFECT_FOLD, FOREIGN_RECORD, FROM_CHAR_ARRAY, INT_DIVIDE, INT_MODULO, MUTABLE_PEEK_UNSAFE,
+    MUTABLE_WITHIN, OBJECT_DELETE, OBJECT_FROM_ENTRIES, OBJECT_INDEX, OBJECT_INSERT, OBJECT_KEYS,
+    OBJECT_LOOKUP, OBJECT_SIZE, SEQUENCE_ARRAY, SHOW_NUMBER, STRING_TO_LOWER, STRING_TO_UPPER,
+    STRING_TRIM, TO_CHAR_ARRAY, TRAVERSAL_FOLD, TRAVERSE_BALANCED, WELL_FORMED_STRING, array_fold,
     array_fold_right, effect_fold,
 };
 pub use opacity::{ForeignShape, ForeignSignature, Opacity, OpaqueDeclaration, foreign_opacity};
@@ -184,6 +184,9 @@ pub enum Argonaut {
     /// leaves. It is the ordinary decoder applied to the Json; the leaves are there for a
     /// `DecodeString` whose decoder it is.
     Decode { leaves: usize },
+    /// `decodeJson` to `Object Json`, of its ordinary decoder and the Json: the object itself,
+    /// which has nothing to decode in its values, rather than a copy.
+    ObjectOf,
     /// The fork's `decodeJsonStringImpl abi fallback decoder text`: `fallback text`, which the
     /// simplifier makes a `ReadText` when the decoder is a `Decode`.
     DecodeString,
@@ -525,6 +528,7 @@ impl Foreign {
                 2 + leaves
             }
             Foreign::Argonaut(Argonaut::DecodeString) => 4,
+            Foreign::Argonaut(Argonaut::ObjectOf) => 2,
             Foreign::UnsafeCoerce | Foreign::Identity | Foreign::EffectPure => 1,
             Foreign::Throw | Foreign::Crash | Foreign::MakeAff | Foreign::AssocArray => 1,
             Foreign::ForkFiber | Foreign::NewFiber | Foreign::NewSupervisedFiber => 2,

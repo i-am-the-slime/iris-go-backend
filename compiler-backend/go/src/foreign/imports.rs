@@ -209,6 +209,7 @@ pub const OBJECT_INSERT: Foreign = object("Insert", 3, PLAIN);
 pub const OBJECT_DELETE: Foreign = object("Remove", 2, PLAIN);
 
 pub const OBJECT_LOOKUP: Foreign = object("Lookup", 4, found(1, 0));
+pub const CASE_JSON: Foreign = argonaut("CaseJson", 7);
 
 pub const OBJECT_SIZE: Foreign = object("Size", 1, PLAIN);
 
@@ -509,7 +510,7 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
         "stringifyWithIndent",
         call(GoPackage::Argonaut, "StringifyWithIndent", 2, PLAIN),
     ),
-    ("Data.Argonaut.Core", "_caseJson", argonaut("CaseJson", 7)),
+    ("Data.Argonaut.Core", "_caseJson", CASE_JSON),
     ("Data.Argonaut.Core", "_compare", argonaut("Compare", 5)),
     ("Data.Argonaut.Parser", "_jsonParser", argonaut("JsonParser", 3)),
     ("Effect.AVar", "empty", perform_in(GoPackage::AVar, "Empty", 0, INSTANTIATE)),

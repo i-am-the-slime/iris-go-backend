@@ -1,0 +1,6 @@
+(Right { bags: [(Bag { keys: "{\"2\":true,\"b\":1,\"a\":[]}", size: 3 })], events: [(View "/a" (Just 3)),(View "/b" Nothing),(View "/c" Nothing),(Purchase 8 [{ quantity: 2, sku: "s" }])] })
+(Right { bags: [], events: [(View "/d" Nothing)] })
+(Left (AtKey "events" (AtIndex 0 (AtKey "duration" (TypeMismatch "Integer")))))
+(Left (AtKey "events" (AtIndex 0 (AtKey "items" MissingValue))))
+(Left (AtKey "events" (AtIndex 0 (TypeMismatch "Event"))))
+(Left (AtKey "bags" (AtIndex 0 (TypeMismatch "Object"))))

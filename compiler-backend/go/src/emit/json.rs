@@ -76,9 +76,21 @@ where
         sink: Sink,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<()> {
-        self.import(GoPackage::ForeignValue);
         let text = self.value(text, out)?;
         let text = self.hoist(text, "text", out);
+        self.json_read_text(slow, text, result, sink, out)
+    }
+
+    /// `json_read` of text already in Go.
+    pub(super) fn json_read_text(
+        &mut self,
+        slow: &Expression,
+        text: GoExpression,
+        result: MonotypeId,
+        sink: Sink,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<()> {
+        self.import(GoPackage::ForeignValue);
         let success = match self.monotypes.get(result).clone() {
             Monotype::Data(data) if self.maybe_payload(&data)?.is_some() => "Just",
             _ => "Right",
@@ -405,6 +417,11 @@ where
             }
             _ => self.json_decode(monotype, locals, out),
         }
+    }
+
+    /// `json_decode` of a scalar, an array or a record, which needs no locals of its own.
+    pub(super) fn json_decode_plain(&mut self, monotype: MonotypeId) -> GoResult<GoExpression> {
+        self.json_decode(monotype, &mut Locals::default(), &mut vec![])
     }
 
     /// One value of the type read in place: a scalar by the decoder's method, an optional

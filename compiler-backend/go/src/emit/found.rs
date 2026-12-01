@@ -156,7 +156,11 @@ where
                 let values = self.boundary_arguments(arguments, boundary, monotype, true, out)?;
                 let function = self.boundary_function(function, boundary, monotype)?;
                 let record = self.found_record(boundary.record_result, monotype)?;
-                (super::call(function, values), record)
+                let called = match self.text_member(foreign, arguments) {
+                    Some(member) => member,
+                    None => super::call(function, values),
+                };
+                (called, record)
             }
             None => {
                 let key = self.value(&arguments[0], out)?;

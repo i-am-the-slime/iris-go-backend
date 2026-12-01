@@ -43,8 +43,11 @@ where
         if (module, name) != (CLASS_MODULE, "decodeJson") || self.argonaut_ordinary {
             return Ok(None);
         }
-        let mut leaves = vec![];
         let root = Dictionary::Instance(std::sync::Arc::new(instance.clone()));
+        if self.is_object_of_json(instance)? {
+            return self.argonaut_object_of(scope, member, root, monotype).map(Some);
+        }
+        let mut leaves = vec![];
         if !self.argonaut_reads(&root, None, &mut leaves)? {
             return Ok(None);
         }
@@ -88,6 +91,45 @@ where
         arguments.extend(decoders);
         let body = Expression::new(ExpressionKind::Foreign { foreign, arguments }, either);
         Ok(Some(self.lambda(vec![parameter], body)))
+    }
+
+    /// Whether the instance is argonaut-codecs' `decodeJson` to `Object Json`.
+    fn is_object_of_json(&mut self, instance: &InstanceDictionary) -> GoResult<bool> {
+        let own = |specializer: &mut Self, instance: &InstanceDictionary, expected: &str| {
+            let (module, _) = specializer.instance_declaration(instance.origin)?;
+            let name = specializer.instance_name(instance.origin)?;
+            GoResult::Ok(module.name == CLASS_MODULE && name == expected)
+        };
+        if !own(self, instance, "decodeForeignObject")? {
+            return Ok(false);
+        }
+        match instance.context.first() {
+            Some(Dictionary::Instance(inner)) => own(self, inner, "decodeJsonJson"),
+            _ => Ok(false),
+        }
+    }
+
+    /// `\json -> Foreign::Argonaut(ObjectOf)(ordinary, json)`.
+    fn argonaut_object_of(
+        &mut self,
+        scope: &mut Scope,
+        member: (FileId, TermItemId),
+        root: Dictionary,
+        monotype: MonotypeId,
+    ) -> GoResult<Expression> {
+        self.argonaut_ordinary = true;
+        let ordinary =
+            self.member_reference(scope, member, root, &Substitution::default(), vec![], monotype);
+        self.argonaut_ordinary = false;
+        let ordinary = ordinary?;
+        let Some((json, either)) = self.monotypes.function_parts(monotype) else {
+            return Ok(ordinary);
+        };
+        let parameter = self.fresh_local("json".into(), json);
+        let foreign = Foreign::Argonaut(Argonaut::ObjectOf).interned();
+        let arguments = vec![ordinary, parameter.expression()];
+        let body = Expression::new(ExpressionKind::Foreign { foreign, arguments }, either);
+        Ok(self.lambda(vec![parameter], body))
     }
 
     /// Whether the decoding reads a value by the dictionary itself, a record, array, Maybe or

@@ -8,6 +8,7 @@ mod aliases;
 mod appends;
 mod application;
 mod argonaut;
+mod argonaut_objects;
 mod array_parameters;
 mod ascii_heads;
 mod boxing;
@@ -232,6 +233,7 @@ where
             argonaut_decoders: FxHashMap::default(),
             argonaut_leaves: FxHashMap::default(),
             reading_argonaut: false,
+            argonaut_text: None,
             json_encoders: FxHashMap::default(),
             foreign_error_shows: FxHashMap::default(),
             maybe_helpers: maybe::MaybeHelpers::new(),
@@ -443,6 +445,8 @@ struct Emitter<'p, 'm, 'q, Q> {
     argonaut_leaves: FxHashMap<MonotypeId, Expression>,
     /// Whether the decoders being declared are argonaut's rather than Yoga.JSON's.
     reading_argonaut: bool,
+    /// The program's object decoder being emitted from text, inside a leaf's decoder.
+    argonaut_text: Option<argonaut_objects::TextObject>,
     json_encoders: FxHashMap<MonotypeId, String>,
     /// The function that shows a Yoga.JSON read's errors, by the type of the errors.
     foreign_error_shows: FxHashMap<MonotypeId, String>,
@@ -822,7 +826,8 @@ where
                 foreign:
                     crate::foreign::Foreign::Argonaut(
                         hook @ (crate::foreign::Argonaut::Decode { .. }
-                        | crate::foreign::Argonaut::DecodeString),
+                        | crate::foreign::Argonaut::DecodeString
+                        | crate::foreign::Argonaut::ObjectOf),
                     ),
                 arguments,
             } => self.argonaut_decode(*hook, arguments, expression.monotype, mode, sink, out),
