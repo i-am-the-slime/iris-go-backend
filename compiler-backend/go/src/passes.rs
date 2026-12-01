@@ -214,6 +214,10 @@ passes! {
     CloseCountedLoops = "close-counted-loops", Optional, Persistent;
     /// Reads a string's code points once instead of at every test.
     ReadCodePointsOnce = "read-code-points-once", Optional, Persistent;
+    /// Counts a prefix of ASCII characters in a loop that calls the predicate directly.
+    CountAsciiPrefixesInPlace = "count-ascii-prefixes-in-place", Optional, Persistent;
+    /// Adds up the code points of a string as it is produced, without producing it.
+    SumCodePointsAtSource = "sum-code-points-at-source", Optional, Persistent;
     /// Counts a string's length only as far as a comparison needs.
     CountLengthsUpToComparisons = "count-lengths-up-to-comparisons", Optional, Persistent;
     /// Walks a string by byte offset instead of by code point index.

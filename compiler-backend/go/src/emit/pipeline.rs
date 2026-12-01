@@ -9,12 +9,12 @@ use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, branch_tests,
-    builders, carried_maybes, cells, chunks, code_points, composites, conditions, counted_loops,
-    diverging, divisions, filled_objects, first_found, forwarders, fresh, groups, guards,
-    hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes, lengths,
-    lines, maybe, merging, narrow_fields, probes, ranges, references, reuse, scalars, scratch_keys,
-    shorthands, singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates,
-    upsert, vector, wrappers,
+    builders, carried_maybes, cells, chunks, code_point_sums, code_points, composites, conditions,
+    counted_loops, diverging, divisions, filled_objects, first_found, forwarders, fresh, groups,
+    guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
+    lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
+    reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams, string_walks, text,
+    unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -275,6 +275,12 @@ where
         });
         plan.run(PassId::CountLengthsUpToComparisons, declarations, |declarations| {
             lengths::count_lengths_up_to_comparisons(declarations)
+        });
+        plan.run(PassId::SumCodePointsAtSource, declarations, |declarations| {
+            code_point_sums::sum_code_points_at_source(declarations)
+        });
+        plan.run(PassId::CountAsciiPrefixesInPlace, declarations, |declarations| {
+            prefix_counts::count_ascii_prefixes_in_place(declarations)
         });
         let names = declarations.iter_mut().map(GoDeclaration::declared_names);
         let mut names: Vec<DeclarationNames> = names.collect();
