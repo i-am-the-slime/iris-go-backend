@@ -398,6 +398,23 @@ where
         };
         let type_ = self.go_type(key)?;
         let mut arguments = vec![table, compare];
+        if leading < leaves.len() {
+            // The String after the Ints, which sorts by its first bytes before the comparison.
+            let text = match &leaves[leading] {
+                (path, monotype) if matches!(self.monotypes.get(*monotype), Monotype::String) => {
+                    let leaf = path
+                        .iter()
+                        .fold(identifier_expression("key"), |value, name| field(value, name));
+                    GoExpression::Function {
+                        parameters: vec![("key".into(), type_.clone())],
+                        result: Some(GoType::String),
+                        body: vec![GoStatement::Return(Some(leaf))],
+                    }
+                }
+                _ => identifier_expression("nil"),
+            };
+            arguments.push(text);
+        }
         for (path, _) in &leaves[..leading] {
             let key_parameter = identifier_expression("key");
             let leaf = path.iter().fold(key_parameter, |value, name| field(value, name));
@@ -610,8 +627,10 @@ const ENTRIES_SOURCE: &str =
 ";
 
 // The keys of a product whose leading fields are integers, sorted by those fields first as
-// `sortedFieldEntries` sorts all of them, and then each run of keys equal in them by `compare`.
-const LEADING_FIELD_ENTRIES_SOURCE: &str = "func {name}[K comparable, V any](table map[K]V, compare func(K, K) int, fields ...func(K) int64) ([]K, []V) {
+// `sortedFieldEntries` sorts all of them, and then each run of keys equal in them by the first 8
+// bytes of the String field after them, when there is one and those bytes order the keys as their
+// code units do, and by `compare` where those are equal too.
+const LEADING_FIELD_ENTRIES_SOURCE: &str = "func {name}[K comparable, V any](table map[K]V, compare func(K, K) int, text func(K) string, fields ...func(K) int64) ([]K, []V) {
 \tcount := len(table)
 \tkeys := make([]K, 0, count)
 \tvalues := make([]V, 0, count)
@@ -619,27 +638,53 @@ const LEADING_FIELD_ENTRIES_SOURCE: &str = "func {name}[K comparable, V any](tab
 \t\tkeys = append(keys, key)
 \t\tvalues = append(values, value)
 \t}
-\tinsertion := func(keys []K, values []V) {
-\t\tfor index := 1; index < len(keys); index++ {
-\t\t\tkey, value := keys[index], values[index]
-\t\t\tat := index
-\t\t\tfor ; at > 0 && compare(keys[at-1], key) > 0; at-- {
-\t\t\t\tkeys[at], values[at] = keys[at-1], values[at-1]
+\t// The first bytes of each key's String, big-endian, when they order the keys.
+\tvar prefixes []uint64
+\tif text != nil {
+\t\tprefixes = make([]uint64, count)
+\t\tfor index, key := range keys {
+\t\t\twords := text(key)
+\t\t\tvar prefix uint64
+\t\t\tfor at := 0; at < 8 && at < len(words); at++ {
+\t\t\t\tif words[at] >= 0xEE {
+\t\t\t\t\tprefixes = nil
+\t\t\t\t\tbreak
+\t\t\t\t}
+\t\t\t\tprefix |= uint64(words[at]) << (56 - 8*at)
 \t\t\t}
-\t\t\tkeys[at], values[at] = key, value
+\t\t\tif prefixes == nil {
+\t\t\t\tbreak
+\t\t\t}
+\t\t\tprefixes[index] = prefix
 \t\t}
 \t}
-\tif count <= 32 {
-\t\tinsertion(keys, values)
-\t\treturn keys, values
+\t// Within a run of keys equal in their Ints, the first bytes of their Strings come first.
+\twithinRuns := false
+\tbefore := func(left int, right int) int {
+\t\tif withinRuns && prefixes != nil && prefixes[left] != prefixes[right] {
+\t\t\tif prefixes[left] < prefixes[right] {
+\t\t\t\treturn -1
+\t\t\t}
+\t\t\treturn 1
+\t\t}
+\t\treturn compare(keys[left], keys[right])
 \t}
 \torder := make([]int32, count)
 \tfor index := range order {
 \t\torder[index] = int32(index)
 \t}
+\tinsertion := func(run []int32) {
+\t\tfor index := 1; index < len(run); index++ {
+\t\t\tat, moved := index, run[index]
+\t\t\tfor ; at > 0 && before(int(run[at-1]), int(moved)) > 0; at-- {
+\t\t\t\trun[at] = run[at-1]
+\t\t\t}
+\t\t\trun[at] = moved
+\t\t}
+\t}
 \tspare := make([]int32, count)
 \tdigits := make([]uint64, count)
-\tfor field := len(fields) - 1; field >= 0; field-- {
+\tfor field := len(fields) - 1; field >= 0 && count > 32; field-- {
 \t\tproject := fields[field]
 \t\tlowest := project(keys[0])
 \t\thighest := lowest
@@ -668,39 +713,34 @@ const LEADING_FIELD_ENTRIES_SOURCE: &str = "func {name}[K comparable, V any](tab
 \t\t\torder, spare = spare, order
 \t\t}
 \t}
-\tsortedKeys := make([]K, count)
-\tsortedValues := make([]V, count)
-\tfor index, at := range order {
-\t\tsortedKeys[index], sortedValues[index] = keys[at], values[at]
-\t}
-\tsameFields := func(left K, right K) bool {
+\tsameFields := func(left int32, right int32) bool {
 \t\tfor _, project := range fields {
-\t\t\tif project(left) != project(right) {
+\t\t\tif project(keys[left]) != project(keys[right]) {
 \t\t\t\treturn false
 \t\t\t}
 \t\t}
 \t\treturn true
 \t}
-\tfor low := 0; low < count; {
+\tif count <= 32 {
+\t\tinsertion(order)
+\t}
+\twithinRuns = true
+\tfor low := 0; low < count && count > 32; {
 \t\thigh := low + 1
-\t\tfor high < count && sameFields(sortedKeys[low], sortedKeys[high]) {
+\t\tfor high < count && sameFields(order[low], order[high]) {
 \t\t\thigh++
 \t\t}
 \t\tif high-low <= 16 {
-\t\t\tinsertion(sortedKeys[low:high], sortedValues[low:high])
+\t\t\tinsertion(order[low:high])
 \t\t} else {
-\t\t\tfor index := low; index < high; index++ {
-\t\t\t\torder[index-low] = int32(index)
-\t\t\t}
-\t\t\trun := order[:high-low]
-\t\t\tslices.SortFunc(run, func(left int32, right int32) int { return compare(sortedKeys[left], sortedKeys[right]) })
-\t\t\tfor index, at := range run {
-\t\t\t\tkeys[index], values[index] = sortedKeys[at], sortedValues[at]
-\t\t\t}
-\t\t\tcopy(sortedKeys[low:high], keys[:high-low])
-\t\t\tcopy(sortedValues[low:high], values[:high-low])
+\t\t\tslices.SortFunc(order[low:high], func(left int32, right int32) int { return before(int(left), int(right)) })
 \t\t}
 \t\tlow = high
+\t}
+\tsortedKeys := make([]K, count)
+\tsortedValues := make([]V, count)
+\tfor index, at := range order {
+\t\tsortedKeys[index], sortedValues[index] = keys[at], values[at]
 \t}
 \treturn sortedKeys, sortedValues
 }

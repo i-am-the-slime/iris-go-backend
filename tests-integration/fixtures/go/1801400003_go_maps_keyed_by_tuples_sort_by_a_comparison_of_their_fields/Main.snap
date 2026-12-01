@@ -51,7 +51,9 @@ func initializeMain_() int {
 		m[tuple.Tuple{First: int32(k % 7), Second: strconv.Itoa(k % 3)}] = k
 		accumulator2 = m
 	}
-	_, values := shared.SortedLeadingFieldEntries(accumulator2, tuple.CompareKeys, func(key tuple.Tuple) int64 {
+	_, values := shared.SortedLeadingFieldEntries(accumulator2, tuple.CompareKeys, func(key tuple.Tuple) string {
+		return key.Second
+	}, func(key tuple.Tuple) int64 {
 		return int64(int(key.First))
 	})
 	for _, value := range values {
@@ -88,7 +90,7 @@ import (
 	"slices"
 )
 
-func SortedLeadingFieldEntries[K comparable, V any](table map[K]V, compare func(K, K) int, fields ...func(K) int64) ([]K, []V) {
+func SortedLeadingFieldEntries[K comparable, V any](table map[K]V, compare func(K, K) int, text func(K) string, fields ...func(K) int64) ([]K, []V) {
 	count := len(table)
 	keys := make([]K, 0, count)
 	values := make([]V, 0, count)
@@ -96,27 +98,53 @@ func SortedLeadingFieldEntries[K comparable, V any](table map[K]V, compare func(
 		keys = append(keys, key)
 		values = append(values, value)
 	}
-	insertion := func(keys []K, values []V) {
-		for index := 1; index < len(keys); index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && compare(keys[at-1], key) > 0; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
+	// The first bytes of each key's String, big-endian, when they order the keys.
+	var prefixes []uint64
+	if text != nil {
+		prefixes = make([]uint64, count)
+		for index, key := range keys {
+			words := text(key)
+			var prefix uint64
+			for at := 0; at < 8 && at < len(words); at++ {
+				if words[at] >= 0xEE {
+					prefixes = nil
+					break
+				}
+				prefix |= uint64(words[at]) << (56 - 8*at)
 			}
-			keys[at], values[at] = key, value
+			if prefixes == nil {
+				break
+			}
+			prefixes[index] = prefix
 		}
 	}
-	if count <= 32 {
-		insertion(keys, values)
-		return keys, values
+	// Within a run of keys equal in their Ints, the first bytes of their Strings come first.
+	withinRuns := false
+	before := func(left int, right int) int {
+		if withinRuns && prefixes != nil && prefixes[left] != prefixes[right] {
+			if prefixes[left] < prefixes[right] {
+				return -1
+			}
+			return 1
+		}
+		return compare(keys[left], keys[right])
 	}
 	order := make([]int32, count)
 	for index := range order {
 		order[index] = int32(index)
 	}
+	insertion := func(run []int32) {
+		for index := 1; index < len(run); index++ {
+			at, moved := index, run[index]
+			for ; at > 0 && before(int(run[at-1]), int(moved)) > 0; at-- {
+				run[at] = run[at-1]
+			}
+			run[at] = moved
+		}
+	}
 	spare := make([]int32, count)
 	digits := make([]uint64, count)
-	for field := len(fields) - 1; field >= 0; field-- {
+	for field := len(fields) - 1; field >= 0 && count > 32; field-- {
 		project := fields[field]
 		lowest := project(keys[0])
 		highest := lowest
@@ -145,39 +173,34 @@ func SortedLeadingFieldEntries[K comparable, V any](table map[K]V, compare func(
 			order, spare = spare, order
 		}
 	}
-	sortedKeys := make([]K, count)
-	sortedValues := make([]V, count)
-	for index, at := range order {
-		sortedKeys[index], sortedValues[index] = keys[at], values[at]
-	}
-	sameFields := func(left K, right K) bool {
+	sameFields := func(left int32, right int32) bool {
 		for _, project := range fields {
-			if project(left) != project(right) {
+			if project(keys[left]) != project(keys[right]) {
 				return false
 			}
 		}
 		return true
 	}
-	for low := 0; low < count; {
+	if count <= 32 {
+		insertion(order)
+	}
+	withinRuns = true
+	for low := 0; low < count && count > 32; {
 		high := low + 1
-		for high < count && sameFields(sortedKeys[low], sortedKeys[high]) {
+		for high < count && sameFields(order[low], order[high]) {
 			high++
 		}
 		if high-low <= 16 {
-			insertion(sortedKeys[low:high], sortedValues[low:high])
+			insertion(order[low:high])
 		} else {
-			for index := low; index < high; index++ {
-				order[index-low] = int32(index)
-			}
-			run := order[:high-low]
-			slices.SortFunc(run, func(left int32, right int32) int { return compare(sortedKeys[left], sortedKeys[right]) })
-			for index, at := range run {
-				keys[index], values[index] = sortedKeys[at], sortedValues[at]
-			}
-			copy(sortedKeys[low:high], keys[:high-low])
-			copy(sortedValues[low:high], values[:high-low])
+			slices.SortFunc(order[low:high], func(left int32, right int32) int { return before(int(left), int(right)) })
 		}
 		low = high
+	}
+	sortedKeys := make([]K, count)
+	sortedValues := make([]V, count)
+	for index, at := range order {
+		sortedKeys[index], sortedValues[index] = keys[at], values[at]
 	}
 	return sortedKeys, sortedValues
 }
