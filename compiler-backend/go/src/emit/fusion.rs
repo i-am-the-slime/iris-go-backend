@@ -97,6 +97,10 @@ enum Source<'e> {
     /// The arrays of `xs <> ys` or `concat xss`, one after the other: a loop over the parts
     /// around a loop over each.
     Parts(GoExpression),
+    Sorted {
+        array: GoExpression,
+        steps: Steps,
+    },
 }
 
 pub(super) struct EntryLoop {
@@ -282,6 +286,7 @@ impl<'e> Pipeline<'e> {
             Source::Range { first, last } => GoExpression::Integer(last - first + 1),
             Source::Stepping(steps) => steps.count.clone(),
             Source::Replicate { count, .. } => count.clone(),
+            Source::Sorted { steps, .. } => steps.count.clone(),
             Source::Zip(zip) => zip.count.clone(),
             Source::Guard { .. } | Source::Parts(_) => return None,
             Source::Entries(object) => length(field(object.clone(), "Keys")),
@@ -304,6 +309,7 @@ where
         self.stage_parts(array, demand, false).is_some()
             || range_bounds(array).is_some()
             || self.unfolded_range(array).is_some()
+            || (demand.order == Order::Forward && self.sorts_ints_ascending(array))
             || (demand.order == Order::Forward && self.generated(array).is_some())
     }
 
@@ -504,6 +510,9 @@ where
             (_, None) if entries && let Some(object) = keys_of(current) => {
                 let object = self.value(object, out)?;
                 Source::Entries(self.hoist(object, "object", out))
+            }
+            (_, None) if demand.order == Order::Forward && self.sorts_ints_ascending(current) => {
+                self.sorted_steps(current, out)?
             }
             (_, None) if may_count && !demand.breaks && self.has_parts(current) => {
                 Source::Parts(self.parts(current, out)?)
@@ -806,6 +815,33 @@ where
             .then_some(UnfoldedRange { first: &arguments[counter], last })
     }
 
+    fn sorted_steps(
+        &mut self,
+        sort: &Expression,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<Source<'static>> {
+        let ExpressionKind::Foreign { arguments, .. } = &sort.kind else {
+            unreachable!("invariant violated: a sort is a foreign call")
+        };
+        let values = self.value(&arguments[2], out)?;
+        let values = self.hoist(values, "values", out);
+        let function = GoFunction { package: GoPackage::Array, name: "SortedSteps" };
+        let sorted_steps = self.go_function(function);
+        let names = ["sorted", "first", "step"].map(|base| self.temporary(base));
+        out.push(GoStatement::Define {
+            names: names.to_vec(),
+            values: vec![super::call(sorted_steps, vec![values])],
+        });
+        let [sorted, first, step] = names.map(|name| identifier_expression(&name));
+        let count = self.temporary("count");
+        out.push(GoStatement::Define {
+            names: vec![count.clone()],
+            values: vec![length(sorted.clone())],
+        });
+        let steps = Steps { first, step, count: identifier_expression(&count) };
+        Ok(Source::Sorted { array: sorted, steps })
+    }
+
     fn counted_up(
         &mut self,
         UnfoldedRange { first, last }: UnfoldedRange<'_>,
@@ -1084,6 +1120,16 @@ where
                 }
                 return Ok((Header::Positions { index, count }, prefix));
             }
+            (Source::Sorted { array, steps }, Order::Forward) => {
+                let count = steps.count.clone();
+                if element == "_" {
+                    return Ok((Header::Positions { index, count }, vec![]));
+                }
+                let index = index.unwrap_or_else(|| self.temporary("index"));
+                let value = sorted_element(array, &steps, &index);
+                let prefix = vec![GoStatement::Define { names: vec![element], values: vec![value] }];
+                return Ok((Header::Positions { index: Some(index), count }, prefix));
+            }
             (Source::Zip(zip), Order::Forward) => {
                 if element == "_" {
                     return Ok((Header::Positions { index, count: zip.count }, vec![]));
@@ -1122,7 +1168,10 @@ where
                     "invariant violated: an object's entries are read forwards, without positions"
                 )
             }
-            (Source::Replicate { .. } | Source::Zip(_) | Source::Guard { .. }, Order::Backward) => {
+            (
+                Source::Replicate { .. } | Source::Zip(_) | Source::Guard { .. } | Source::Sorted { .. },
+                Order::Backward,
+            ) => {
                 unreachable!("invariant violated: generated arrays are read forwards")
             }
             (Source::Parts(_), _) => {
@@ -1168,6 +1217,7 @@ where
             }
             Source::Stepping(steps) => stepped_value(&steps, index),
             Source::Replicate { value, .. } => value,
+            Source::Sorted { array, steps } => sorted_element(array, &steps, index),
             Source::Guard { .. } | Source::Entries(_) | Source::Parts(_) => {
                 unreachable!(
                     "invariant violated: a guard, an object or parts are not read by position"
@@ -1724,6 +1774,10 @@ fn past_bindings(mut expression: &Expression) -> &Expression {
 
 /// The element at `index` of a range: `first + index*step`, which wraps like the range's own
 /// arithmetic.
+fn sorted_element(array: GoExpression, steps: &Steps, index: &str) -> GoExpression {
+    GoExpression::Index { value: Box::new(array), index: Box::new(stepped_value(steps, index)) }
+}
+
 fn stepped_value(steps: &Steps, index: &str) -> GoExpression {
     let position = identifier_expression(index);
     let offset = match steps.step {

@@ -295,7 +295,8 @@ fn counts_a_range(before: &[GoStatement], count: &str) -> bool {
                 counted == count && function.is_qualified(GoPackage::Array, "RangeSteps")
             }
             ([counted], [GoExpression::Call { function, .. }]) => {
-                counted == count && function.is_builtin(GoBuiltin::Max)
+                counted == count
+                    && (function.is_builtin(GoBuiltin::Max) || function.is_builtin(GoBuiltin::Len))
             }
             _ => false,
         }

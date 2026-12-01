@@ -61,6 +61,21 @@ impl<'p, 'q, Q> Emitter<'p, '_, 'q, Q>
 where
     Q: checking::ExternalQueries,
 {
+    pub(super) fn sorts_ints_ascending(&self, sort: &Expression) -> bool {
+        let ExpressionKind::Foreign { foreign, arguments } = &sort.kind else { return false };
+        let [compare, from_ordering, array] = arguments.as_slice() else { return false };
+        if !foreign.calls(crate::foreign::ARRAY_SORT_BY) {
+            return false;
+        }
+        let ints = match self.monotypes.get(array.monotype) {
+            Monotype::Array(element) => matches!(self.monotypes.get(*element), Monotype::Int),
+            _ => false,
+        };
+        ints && self.primitive_ordering(compare, from_ordering).is_some_and(|ordering| {
+            ordering.primitive == Primitive::Int && ordering.is_identity()
+        })
+    }
+
     pub(super) fn primitive_sort(
         &mut self,
         arguments: &[Expression],
