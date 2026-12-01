@@ -6,6 +6,7 @@ package internal
 
 import (
 	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/intset"
 	"math/bits"
 )
 
@@ -23,55 +24,6 @@ var SharedMapLeaf = &Map{}
 type Entries struct {
 	Keys   []int
 	Values []struct{}
-}
-
-func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	lowest, highest := keys[0], keys[0]
-	for _, key := range keys {
-		lowest = min(lowest, key)
-		highest = max(highest, key)
-	}
-	base := uint64(int64(lowest))
-	span := uint64(int64(highest)) - base
-	spareKeys := make([]K, count)
-	spareValues := make([]V, count)
-	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-		var starts [256]int
-		for _, key := range keys {
-			starts[byte((uint64(int64(key))-base)>>shift)]++
-		}
-		total := 0
-		for digit := range starts {
-			starts[digit], total = total, total+starts[digit]
-		}
-		for index, key := range keys {
-			digit := byte((uint64(int64(key)) - base) >> shift)
-			at := starts[digit]
-			spareKeys[at], spareValues[at] = key, values[index]
-			starts[digit] = at + 1
-		}
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	return keys, values
 }
 
 func TreeFromKeys(keys []int, values []struct{}, low int, high int) *Map {
@@ -92,11 +44,11 @@ func TreeFromKeysChunked(keys []int, values []struct{}, low int, high int, cells
 	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
-func TreeFromTable(table map[int]struct{}) *Map {
+func TreeFromTable(table *intset.Set) *Map {
 	var entries Entries
 	var keys []int
 	var values []struct{}
-	keys2, values2 := SortedIntegerEntries(table)
+	keys2, values2 := table.Entries()
 	entries = Entries{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
@@ -110,17 +62,16 @@ import (
 	"fixture/Data/Map/Internal"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/intset"
 	"strconv"
 )
 
 var main_ = initializeMain_()
 
 func initializeMain_() shared.Folded {
-	accumulator := make(map[int]struct{})
+	accumulator := new(intset.Set)
 	for value := 1; value < 501; value++ {
-		set := accumulator
-		set[value*value%97] = struct{}{}
-		accumulator = set
+		accumulator.Insert(value*value%97, struct{}{})
 	}
 	seen := internal.TreeFromTable(accumulator)
 	argument := mainGo(0, seen)

@@ -45,6 +45,17 @@ where
         Ok(GoType::Pointer(Box::new(GoType::Generic { name, arguments })))
     }
 
+    /// Whether a native map type is a set of Ints ([`crate::maps::is_int_set`]).
+    pub(super) fn is_int_set(&self, monotype: MonotypeId) -> bool {
+        crate::maps::is_int_set(self.monotypes, monotype)
+    }
+
+    /// `*intset.Set`.
+    pub(super) fn int_set_type(&mut self) -> GoType {
+        self.import(GoPackage::IntSet);
+        GoType::Pointer(Box::new(GoType::Named("intset.Set".into())))
+    }
+
     /// Whether a [`HashMapOperation`] works on a map kept in order rather than a Go map.
     pub(super) fn is_ordered_map_operation(
         &self,
@@ -68,6 +79,8 @@ where
             | HashMapOperation::IsEmpty
             | HashMapOperation::SortedEntries
             | HashMapOperation::Difference
+            | HashMapOperation::UnitedInts
+            | HashMapOperation::IntersectedInts
             | HashMapOperation::Min
             | HashMapOperation::Max
             | HashMapOperation::Copy => arguments[0].monotype,
@@ -80,7 +93,7 @@ where
             | HashMapOperation::FoldedRight { .. }
             | HashMapOperation::FoldedAnyOrder => arguments[2].monotype,
         };
-        matches!(self.monotypes.get(map), Monotype::OrderedMap(..))
+        matches!(self.monotypes.get(map), Monotype::OrderedMap(..)) || self.is_int_set(map)
     }
 
     pub(super) fn ordered_map_operation(
@@ -195,7 +208,20 @@ where
                 unreachable!("invariant violated: the height of a tree as an ordered map's")
             }
             HashMapOperation::Copy => {
-                unreachable!("invariant violated: a map kept in order copied as a Go map")
+                let table = self.value(&arguments[0], out)?;
+                method(table, "Clone", vec![])
+            }
+            HashMapOperation::UnitedInts => {
+                let table = self.value(&arguments[0], out)?;
+                let table = self.hoist_table(table, out);
+                let other = self.value(&arguments[1], out)?;
+                out.push(written(&table, "Union", vec![other]));
+                table
+            }
+            HashMapOperation::IntersectedInts => {
+                let table = self.value(&arguments[0], out)?;
+                let other = self.value(&arguments[1], out)?;
+                method(table, "Intersection", vec![other])
             }
             HashMapOperation::Add => {
                 // An Int absent counts from zero, as the Go map's does.
@@ -274,7 +300,8 @@ where
             }
         }
         let table_type = arguments[table_position].monotype;
-        let hashed = matches!(self.monotypes.get(table_type), Monotype::HashMap(..));
+        let hashed = matches!(self.monotypes.get(table_type), Monotype::HashMap(..))
+            && !self.is_int_set(table_type);
         let table = self.value(&arguments[table_position], out)?;
         // An array the step only appends to grows in place, from room for every entry when
         // every step appends.
@@ -407,6 +434,13 @@ where
 
     /// `new(orderedMap[K, V])`, an empty map of the type.
     pub(super) fn new_ordered_map(&mut self, monotype: MonotypeId) -> GoResult<GoExpression> {
+        if self.is_int_set(monotype) {
+            let set = self.int_set_type();
+            let GoType::Pointer(set) = set else {
+                unreachable!("invariant violated: a set no pointer")
+            };
+            return Ok(builtin_call(GoBuiltin::New, vec![GoExpression::Type(*set)]));
+        }
         let GoType::Pointer(map) = self.go_type(monotype)? else {
             unreachable!("invariant violated: a map kept in order that is no pointer")
         };
@@ -1180,6 +1214,20 @@ func (node *{name}Node[K, V]) entries(keys []K, values []V) ([]K, []V) {
 \t\tkeys, values = append(keys, node.keys[at]), append(values, node.values[at])
 \t}
 \treturn node.children[node.count].entries(keys, values)
+}
+
+// Clone answers a map of the same entries, which writes to either leave the other as it is.
+func (m *{name}[K, V]) Clone() *{name}[K, V] {
+\tclone := new({name}[K, V])
+\tif m == nil {
+\t\treturn clone
+\t}
+\t*clone = *m
+\tclone.root, clone.size, clone.exact, clone.spares, clone.disordered, clone.run = nil, 0, false, nil, false, nil
+\tfor key, value := range m.All() {
+\t\tclone.Insert(key, value)
+\t}
+\treturn clone
 }
 
 // Difference deletes the keys of the other map.

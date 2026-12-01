@@ -138,7 +138,8 @@ where
                 Some((function, boundary))
             }
             Foreign::HashMap(HashMapOperation::Lookup)
-                if matches!(self.monotypes.get(arguments[1].monotype), Monotype::HashMap(..)) =>
+                if matches!(self.monotypes.get(arguments[1].monotype), Monotype::HashMap(..))
+                    && !self.is_int_set(arguments[1].monotype) =>
             {
                 None
             }

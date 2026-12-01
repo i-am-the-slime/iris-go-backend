@@ -151,6 +151,55 @@ type EntriesOfArrayInt struct {
 	Values []int
 }
 
+func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
+	count := len(table)
+	keys := make([]K, 0, count)
+	values := make([]V, 0, count)
+	for key, value := range table {
+		keys = append(keys, key)
+		values = append(values, value)
+	}
+	if count <= 32 {
+		for index := 1; index < count; index++ {
+			key, value := keys[index], values[index]
+			at := index
+			for ; at > 0 && keys[at-1] > key; at-- {
+				keys[at], values[at] = keys[at-1], values[at-1]
+			}
+			keys[at], values[at] = key, value
+		}
+		return keys, values
+	}
+	lowest, highest := keys[0], keys[0]
+	for _, key := range keys {
+		lowest = min(lowest, key)
+		highest = max(highest, key)
+	}
+	base := uint64(int64(lowest))
+	span := uint64(int64(highest)) - base
+	spareKeys := make([]K, count)
+	spareValues := make([]V, count)
+	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
+		var starts [256]int
+		for _, key := range keys {
+			starts[byte((uint64(int64(key))-base)>>shift)]++
+		}
+		total := 0
+		for digit := range starts {
+			starts[digit], total = total, total+starts[digit]
+		}
+		for index, key := range keys {
+			digit := byte((uint64(int64(key)) - base) >> shift)
+			at := starts[digit]
+			spareKeys[at], spareValues[at] = key, values[index]
+			starts[digit] = at + 1
+		}
+		keys, spareKeys = spareKeys, keys
+		values, spareValues = spareValues, values
+	}
+	return keys, values
+}
+
 type EntriesOfArrayTupleIntInt struct {
 	Keys   []tuple.TupleInt
 	Values []int
@@ -329,7 +378,7 @@ func TreeFromTable(table map[int]int) *MapInt {
 	var entries EntriesOfArrayInt
 	var keys []int
 	var values []int
-	keys2, values2 := shared.SortedIntegerEntries(table)
+	keys2, values2 := SortedIntegerEntries(table)
 	entries = EntriesOfArrayInt{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
@@ -572,6 +621,7 @@ import (
 	"fixture/Data/Tuple"
 	mainffi "fixture/Main_ffi"
 	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/intset"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 )
@@ -621,24 +671,23 @@ func main() {
 		return table
 	})
 	mainffi.Log(tuple.ArrayTupleStringInt(mainLoop3(internal.IterNodeMapIterString(internal.TreeFromTable3(words), internal.SharedMapIterStringIterLeaf), []tuple.TupleString{})))
-	intSet := mainffi.Timed(func(_ struct{}) map[int]struct{} {
-		table := make(map[int]struct{})
-		table[17] = struct{}{}
-		table[3] = struct{}{}
-		table[11] = struct{}{}
-		table[3] = struct{}{}
-		table[29] = struct{}{}
-		table[0] = struct{}{}
-		table[8] = struct{}{}
-		table[17] = struct{}{}
-		table[22] = struct{}{}
-		table[5] = struct{}{}
-		table[14] = struct{}{}
+	intSet := mainffi.Timed(func(_ struct{}) *intset.Set {
+		table := new(intset.Set)
+		table.Insert(17, struct{}{})
+		table.Insert(3, struct{}{})
+		table.Insert(11, struct{}{})
+		table.Insert(3, struct{}{})
+		table.Insert(29, struct{}{})
+		table.Insert(0, struct{}{})
+		table.Insert(8, struct{}{})
+		table.Insert(17, struct{}{})
+		table.Insert(22, struct{}{})
+		table.Insert(5, struct{}{})
+		table.Insert(14, struct{}{})
 		return table
 	})
-	accumulator := make([]int, 0, len(intSet))
-	keys, _ := shared.SortedIntegerEntries(intSet)
-	for _, key := range keys {
+	accumulator := make([]int, 0, intSet.Len())
+	for key := range intSet.All() {
 		if len(accumulator) == cap(accumulator) {
 			accumulator = slices.Grow(accumulator, len(accumulator)+16)
 		}
@@ -658,8 +707,8 @@ func main() {
 		return table
 	})
 	accumulator2 := make([]string, 0, len(wordSet))
-	keys2, _ := shared.SortedStringEntries(wordSet, prim.CompareString)
-	for _, key := range keys2 {
+	keys, _ := shared.SortedStringEntries(wordSet, prim.CompareString)
+	for _, key := range keys {
 		if len(accumulator2) == cap(accumulator2) {
 			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
 		}
@@ -787,55 +836,6 @@ func mainLoopGo3(value *internal.MapIterString) internal.MaybeTupleTupleStringIn
 package shared
 
 import "slices"
-
-func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	lowest, highest := keys[0], keys[0]
-	for _, key := range keys {
-		lowest = min(lowest, key)
-		highest = max(highest, key)
-	}
-	base := uint64(int64(lowest))
-	span := uint64(int64(highest)) - base
-	spareKeys := make([]K, count)
-	spareValues := make([]V, count)
-	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-		var starts [256]int
-		for _, key := range keys {
-			starts[byte((uint64(int64(key))-base)>>shift)]++
-		}
-		total := 0
-		for digit := range starts {
-			starts[digit], total = total, total+starts[digit]
-		}
-		for index, key := range keys {
-			digit := byte((uint64(int64(key)) - base) >> shift)
-			at := starts[digit]
-			spareKeys[at], spareValues[at] = key, values[index]
-			starts[digit] = at + 1
-		}
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	return keys, values
-}
 
 func SortedStringEntries[V any](table map[string]V, compare func(string, string) int) ([]string, []V) {
 	count := len(table)

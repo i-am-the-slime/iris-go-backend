@@ -853,6 +853,11 @@ pub enum HashMapOperation {
     /// the seed and the map. With the key, the callback takes the key, the value and the
     /// accumulator.
     FoldedRight { keyed: bool },
+    /// `union m other` of sets of Ints, which adds the keys of `other` to `m` a word at a time:
+    /// of the set and the other, which it answers.
+    UnitedInts,
+    /// `intersection m other` of sets of Ints, a new set of the keys both hold, a word at a time.
+    IntersectedInts,
     /// A fold of the entries of a map in no order the program can tell, a loop over them where
     /// they are: of the callback of the key, the accumulator and the value, the seed and the map.
     FoldedAnyOrder,
@@ -884,6 +889,8 @@ impl HashMapOperation {
             | HashMapOperation::Member
             | HashMapOperation::Get
             | HashMapOperation::Difference
+            | HashMapOperation::UnitedInts
+            | HashMapOperation::IntersectedInts
             | HashMapOperation::AtMost
             | HashMapOperation::Below
             | HashMapOperation::AtLeast
@@ -1060,4 +1067,12 @@ fn answers_false(predicate: &Expression) -> bool {
             if parameters.len() == 2
                 && matches!(body.kind, ExpressionKind::Literal(Literal::Boolean(false)))
     )
+}
+
+/// Whether a native map type is a set of Ints, `Map Int Unit`: iris-go's `intset.Set` holds it,
+/// as words of bits where its keys lie close together, and answers the operations of a map kept
+/// in order, walking its keys in order without a sort.
+pub fn is_int_set(monotypes: &Monotypes, monotype: MonotypeId) -> bool {
+    let Monotype::HashMap(key, value) = *monotypes.get(monotype) else { return false };
+    matches!(monotypes.get(key), Monotype::Int) && matches!(monotypes.get(value), Monotype::Unit)
 }

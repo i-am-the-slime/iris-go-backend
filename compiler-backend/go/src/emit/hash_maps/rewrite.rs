@@ -1115,6 +1115,11 @@ impl<'r> Rewrite<'r> {
         hash_map(walked, walked_arguments, monotype)
     }
 
+    /// Whether a Go map type is a set of Ints, which unions and intersects a word at a time.
+    fn is_int_set(&self, hash: MonotypeId) -> bool {
+        crate::maps::is_int_set(self.monotypes, hash)
+    }
+
     /// The key and value types of a Go map or a map kept in order.
     fn entry_types(&self, table: MonotypeId) -> (MonotypeId, MonotypeId) {
         match self.monotypes.get(table) {
@@ -1183,17 +1188,29 @@ impl<'r> Rewrite<'r> {
         other: Expression,
         hash: MonotypeId,
     ) -> Expression {
+        if self.is_int_set(hash) {
+            return hash_map(HashMapOperation::UnitedInts, vec![table, other], hash);
+        }
         let (key_type, value_type) = self.entry_types(other.monotype);
         let key = self.fresh("key", key_type);
         let value = self.fresh("value", value_type);
         let accumulator = self.fresh("accumulator", hash);
-        let inserted = self.insert_with(
-            combine,
-            key.expression(),
-            value.expression(),
-            accumulator.expression(),
-            hash,
-        );
+        // Unit values are all the same, so that a key both hold keeps its own.
+        let unit = matches!(self.monotypes.get(value_type), Monotype::Unit);
+        let inserted = match unit {
+            true => hash_map(
+                HashMapOperation::Insert,
+                vec![key.expression(), value.expression(), accumulator.expression()],
+                hash,
+            ),
+            false => self.insert_with(
+                combine,
+                key.expression(),
+                value.expression(),
+                accumulator.expression(),
+                hash,
+            ),
+        };
         let parameters = vec![key, accumulator, value];
         let step_type = self.function_type(&[key_type, hash, value_type], hash);
         let lambda = ExpressionKind::Lambda { parameters, body: Box::new(inserted) };
@@ -1224,6 +1241,9 @@ impl<'r> Rewrite<'r> {
         other: Expression,
         hash: MonotypeId,
     ) -> Expression {
+        if self.is_int_set(hash) {
+            return hash_map(HashMapOperation::IntersectedInts, vec![table, other], hash);
+        }
         let (key_type, value_type) = self.entry_types(table.monotype);
         let int = self.monotypes.intern(Monotype::Int);
         let boolean = self.monotypes.intern(Monotype::Boolean);
@@ -1234,8 +1254,14 @@ impl<'r> Rewrite<'r> {
         let accumulator = self.fresh("accumulator", hash);
         let held = vec![key.expression(), other.clone()];
         let found = hash_map(HashMapOperation::Member, held.clone(), boolean);
-        let theirs = hash_map(HashMapOperation::Get, held, value_type);
-        let combined = applied(combine, vec![value.expression(), theirs], value_type);
+        let combined = match self.monotypes.get(value_type) {
+            // Unit values are all the same, so that the key keeps its own.
+            Monotype::Unit => value.expression(),
+            _ => {
+                let theirs = hash_map(HashMapOperation::Get, held, value_type);
+                applied(combine, vec![value.expression(), theirs], value_type)
+            }
+        };
         let inserted = hash_map(
             HashMapOperation::Insert,
             vec![key.expression(), combined, accumulator.expression()],

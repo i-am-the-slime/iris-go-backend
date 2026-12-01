@@ -43,6 +43,7 @@ where
             Monotype::FixedArray(length, element) => {
                 GoType::Array(length, Box::new(self.go_type(element)?))
             }
+            Monotype::HashMap(..) if self.is_int_set(monotype) => self.int_set_type(),
             Monotype::HashMap(key, value) => {
                 GoType::Map(Box::new(self.go_type(key)?), Box::new(self.go_type(value)?))
             }

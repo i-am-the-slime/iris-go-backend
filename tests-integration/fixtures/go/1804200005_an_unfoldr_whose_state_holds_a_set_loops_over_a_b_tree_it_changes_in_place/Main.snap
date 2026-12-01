@@ -704,6 +704,20 @@ func (node *OrderedMapNode[K, V]) entries(keys []K, values []V) ([]K, []V) {
 	return node.children[node.count].entries(keys, values)
 }
 
+// Clone answers a map of the same entries, which writes to either leave the other as it is.
+func (m *OrderedMap[K, V]) Clone() *OrderedMap[K, V] {
+	clone := new(OrderedMap[K, V])
+	if m == nil {
+		return clone
+	}
+	*clone = *m
+	clone.root, clone.size, clone.exact, clone.spares, clone.disordered, clone.run = nil, 0, false, nil, false, nil
+	for key, value := range m.All() {
+		clone.Insert(key, value)
+	}
+	return clone
+}
+
 // Difference deletes the keys of the other map.
 func (m *OrderedMap[K, V]) Difference(other *OrderedMap[K, V]) {
 	if m == nil {

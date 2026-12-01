@@ -136,6 +136,9 @@ where
             | HashMapOperation::Searched { .. } => {
                 self.walked_in_order(operation, arguments, monotype, out)?
             }
+            HashMapOperation::UnitedInts | HashMapOperation::IntersectedInts => {
+                unreachable!("invariant violated: a set of Ints' operation on a Go map")
+            }
             HashMapOperation::Min
             | HashMapOperation::Max
             | HashMapOperation::AtMost
@@ -164,11 +167,22 @@ where
         let callback = self.capture(found, out)?;
         let table = self.value(&arguments[1], out)?;
         let table = self.named(table, out);
-        let ordered = matches!(self.monotypes.get(monotype), Monotype::OrderedMap(..));
+        // A map of values may make a set of Ints of a Go map, or a Go map of one.
+        let is_ordered = |emitter: &Self, monotype: MonotypeId| {
+            matches!(emitter.monotypes.get(monotype), Monotype::OrderedMap(..))
+                || emitter.is_int_set(monotype)
+        };
+        let ordered = is_ordered(self, monotype);
+        let read_in_order = is_ordered(self, arguments[1].monotype);
         let target = match operation {
             HashMapOperation::Filtered | HashMapOperation::Mapped => {
                 let made = match ordered {
                     true => self.new_ordered_map(monotype)?,
+                    false if read_in_order => {
+                        let size =
+                            super::ordered_map_operations::method(table.clone(), "Len", vec![]);
+                        self.made(monotype, size)?
+                    }
                     false => self.made(monotype, super::length(table.clone()))?,
                 };
                 let copied = self.temporary("copied");
@@ -193,7 +207,7 @@ where
         let mut body = vec![];
         let index = self.temporary("index");
         // A copy reads the map in place; a write in place, the entries it had before.
-        let in_place_of_ordered = ordered
+        let in_place_of_ordered = read_in_order
             && matches!(operation, HashMapOperation::Retained | HashMapOperation::Overwritten);
         let iterable = match in_place_of_ordered {
             true => {
@@ -217,7 +231,7 @@ where
                 }
                 identifier_expression(&keys)
             }
-            false if ordered => super::ordered_map_operations::method(table, "All", vec![]),
+            false if read_in_order => super::ordered_map_operations::method(table, "All", vec![]),
             false => table,
         };
         let arguments = vec![key_value.clone(), value_value.clone()];
