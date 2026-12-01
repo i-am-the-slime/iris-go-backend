@@ -67,6 +67,9 @@ pub(super) struct Pipeline<'e> {
     /// Nearest the source first.
     stages: Vec<Stage<'e>>,
     order: Order,
+    /// The count of the elements a `filter` has let through so far, which stands for the
+    /// position a later `mapWithIndex` reads: the position in the filtered array.
+    counter: Option<String>,
 }
 
 enum Source<'e> {
@@ -429,16 +432,26 @@ where
         let mut steps = vec![];
         let mut current = array;
         let mut positional = demand.positions || demand.order == Order::Backward;
+        let may_count = !demand.positions && demand.order == Order::Forward && !demand.nested;
+        let mut counted = false;
         loop {
             if let ExpressionKind::Let { bindings, body } = &current.kind {
                 steps.push(Step::Bindings(bindings));
                 current = body;
                 continue;
             }
-            let parts = self.stage_parts(current, demand, positional);
+            let parts = self.stage_parts(current, demand, positional).or_else(|| {
+                let parts = self.stage_parts(current, demand, false)?;
+                let counts = positional && may_count && parts.kind == StageKind::Filter;
+                counted |= counts;
+                counts.then_some(parts)
+            });
             let Some(StageParts { kind, callback, inner, initial }) = parts else {
                 break;
             };
+            if counted && kind == StageKind::MapWithIndex {
+                break;
+            }
             positional |= kind == StageKind::MapWithIndex;
             let produces = match self.monotypes.get(current.monotype) {
                 Monotype::Array(element) => *element,
@@ -488,7 +501,15 @@ where
                 self.source(current, demand, read, out)?
             }
         };
-        Ok(Pipeline { source, stages, order: demand.order })
+        let counter = counted.then(|| {
+            let counter = self.temporary("position");
+            out.push(GoStatement::Define {
+                names: vec![counter.clone()],
+                values: vec![GoExpression::Integer(0)],
+            });
+            counter
+        });
+        Ok(Pipeline { source, stages, order: demand.order, counter })
     }
 
     fn source<'e>(
@@ -674,7 +695,7 @@ where
         need: Need<'_, '_>,
         index_base: Option<&str>,
     ) -> GoResult<Opened> {
-        let Pipeline { source, stages, order } = pipeline;
+        let Pipeline { source, stages, order, counter } = pipeline;
         let needed = needed_inputs(&stages, need);
         let element = if needed[0] { self.element_name(&stages, 0, need) } else { "_".into() };
         let stage_positions = stages.iter().enumerate().any(|(position, stage)| {
@@ -685,9 +706,12 @@ where
             None if stage_positions => Some(self.temporary("index")),
             None => None,
         };
-        let (header, prefix) = self.header(source, order, index.clone(), element.clone())?;
+        let source_index = if counter.is_some() { None } else { index.clone() };
+        let (header, prefix) = self.header(source, order, source_index, element.clone())?;
         let mut body = Loop { frames: vec![Frame { header, body: prefix }] };
         let mut flow = identifier_expression(&element);
+        let mut filters_left =
+            stages.iter().filter(|stage| stage.kind == StageKind::Filter).count();
         let mut remaining = VecDeque::from(stages);
         while let Some(stage) = remaining.pop_front() {
             let downstream = needed_inputs(remaining.make_contiguous(), need)[0];
@@ -731,6 +755,14 @@ where
                     };
                     let header = Header::If(condition, line);
                     body.frames.push(Frame { header, body: vec![] });
+                    if filters_left > 0 {
+                        filters_left -= 1;
+                        if filters_left == 0
+                            && let Some(counter) = &counter
+                        {
+                            body.body().extend(counted_position(counter, index.as_deref()));
+                        }
+                    }
                     argument
                 }
                 StageKind::Bind => {
@@ -1566,4 +1598,20 @@ fn choice(expression: &Expression) -> Option<(&Expression, &Expression, &Express
         }
         _ => None,
     }
+}
+
+/// What the last `filter` of a pipeline whose positions are counted does with an element it lets
+/// through: it takes the count so far as the element's position, `index`, and counts the element.
+fn counted_position(counter: &str, index: Option<&str>) -> Vec<GoStatement> {
+    let count = identifier_expression(counter);
+    let mut statements = vec![];
+    if let Some(index) = index {
+        statements.push(GoStatement::Define {
+            names: vec![index.to_string()],
+            values: vec![count.clone()],
+        });
+    }
+    let next = binary(GoBinaryOperator::Add, count.clone(), GoExpression::Integer(1));
+    statements.push(GoStatement::Assign { targets: vec![count], values: vec![next] });
+    statements
 }
