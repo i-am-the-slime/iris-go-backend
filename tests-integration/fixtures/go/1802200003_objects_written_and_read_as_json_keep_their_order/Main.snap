@@ -375,6 +375,7 @@ import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/object"
 	"strings"
 )
@@ -382,7 +383,7 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	table := object.Insert("b", len(make(map[string]int)), shared.EmptyObject)
+	table := object.Insert("b", oamap.NewStrings[int](0).Len(), shared.EmptyObject)
 	table2 := object.Insert("10", object.Size(table), table)
 	table3 := object.Insert("a", object.Size(table2), table2)
 	written := foreignvalue.Encode(shared.EncodeJSONObjectInt, object.Insert("2", object.Size(table3), table3))

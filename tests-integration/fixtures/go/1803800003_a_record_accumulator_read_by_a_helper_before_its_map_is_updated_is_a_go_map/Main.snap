@@ -8,9 +8,9 @@ import (
 	"fixture/Data/Maybe"
 	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"math/bits"
-	"slices"
 )
 
 type Map struct {
@@ -70,98 +70,6 @@ func JustTupleTupleStringIntMapIterStringInt(just Tuple) MaybeTupleTupleStringIn
 type Entries struct {
 	Keys   []string
 	Values []int
-}
-
-func SortedStringEntries[V any](table map[string]V, compare func(string, string) int) ([]string, []V) {
-	count := len(table)
-	keys := make([]string, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	for _, key := range keys {
-		for at := 0; at < len(key); at++ {
-			if key[at] >= 0xEE {
-				slices.SortFunc(keys, compare)
-				for index, key := range keys {
-					values[index] = table[key]
-				}
-				return keys, values
-			}
-		}
-	}
-	insertion := func(keys []string, values []V) {
-		for index := 1; index < len(keys); index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-	}
-	if count <= 32 {
-		insertion(keys, values)
-		return keys, values
-	}
-	prefixes := make([]uint64, count)
-	var counts [8][256]int
-	for index, key := range keys {
-		var prefix uint64
-		for at := 0; at < 8 && at < len(key); at++ {
-			prefix |= uint64(key[at]) << (56 - 8*at)
-		}
-		prefixes[index] = prefix
-		for digit := range 8 {
-			counts[digit][byte(prefix>>(8*digit))]++
-		}
-	}
-	sparePrefixes := make([]uint64, count)
-	spareKeys := make([]string, count)
-	spareValues := make([]V, count)
-	for digit := range 8 {
-		starts := &counts[digit]
-		shift := 8 * digit
-		if starts[byte(prefixes[0]>>shift)] == count {
-			continue
-		}
-		total := 0
-		for bucket := range starts {
-			starts[bucket], total = total, total+starts[bucket]
-		}
-		for index, prefix := range prefixes {
-			bucket := byte(prefix >> shift)
-			at := starts[bucket]
-			sparePrefixes[at], spareKeys[at], spareValues[at] = prefix, keys[index], values[index]
-			starts[bucket] = at + 1
-		}
-		prefixes, sparePrefixes = sparePrefixes, prefixes
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	for low := 0; low < count; {
-		high := low + 1
-		for high < count && prefixes[high] == prefixes[low] {
-			high++
-		}
-		if high-low <= 16 {
-			insertion(keys[low:high], values[low:high])
-		} else {
-			order := make([]int, high-low)
-			for index := range order {
-				order[index] = low + index
-			}
-			slices.SortFunc(order, func(left int, right int) int { return compare(keys[left], keys[right]) })
-			for index, from := range order {
-				spareKeys[index], spareValues[index] = keys[from], values[from]
-			}
-			copy(keys[low:high], spareKeys[:high-low])
-			copy(values[low:high], spareValues[:high-low])
-		}
-		low = high
-	}
-	return keys, values
 }
 
 func Node(node0 int, node1 int, node2 string, node3 int, node4 *Map, node5 *Map) *Map {
@@ -328,18 +236,18 @@ func TreeFromKeysChunked(keys []string, values []int, low int, high int, cells *
 	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
-func TreeFromTable(table map[string]int) *Map {
+func TreeFromTable(table *oamap.Map[string, int]) *Map {
 	var entries Entries
 	var keys []string
 	var values []int
-	keys2, values2 := SortedStringEntries(table, prim.CompareString)
+	keys2, values2 := table.Entries()
 	entries = Entries{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
 	return TreeFromKeys(keys, values, 0, len(keys))
 }
 
-func TableFromTreeInto(node *Map, table2 map[string]int) map[string]int {
+func TableFromTreeInto(node *Map, table2 *oamap.Map[string, int]) *oamap.Map[string, int] {
 	for {
 		if node == SharedMapLeaf {
 			return table2
@@ -349,19 +257,19 @@ func TableFromTreeInto(node *Map, table2 map[string]int) map[string]int {
 		left := node.Node4
 		right := node.Node5
 		table := TableFromTreeInto(left, table2)
-		table[key] = value
+		table.Insert(key, value)
 		node, table2 = right, table
 	}
 }
 
-func TableFromTree(tree *Map) map[string]int {
+func TableFromTree(tree *Map) *oamap.Map[string, int] {
 	var result int
 	if tree == SharedMapLeaf {
 		result = 0
 	} else {
 		result = tree.Node1
 	}
-	return TableFromTreeInto(tree, make(map[string]int, result))
+	return TableFromTreeInto(tree, oamap.NewStrings[int](result))
 }
 
 // Data/Maybe/maybe.go
@@ -406,6 +314,7 @@ import (
 	"fixture/Data/Tuple"
 	"fixture/shared"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strconv"
@@ -457,7 +366,7 @@ func initializeMain_() tuple.MainResult {
 		mapped[index] = result
 	}
 	array := arraypkg.Slice(0, 12, mapped)
-	accumulator := shared.Book{Balances: make(map[string]int), Refused: 0}
+	accumulator := shared.Book{Balances: oamap.NewStrings[int](0), Refused: 0}
 	for _, element := range array {
 		accumulator = book(accumulator, element)
 	}
@@ -482,18 +391,18 @@ func book(state shared.Book, entry Entry) shared.Book {
 	if entry.Tag == EntryPay {
 		who := entry.Field0
 		updated := state
-		result, found := state.Balances[who]
+		result, found := state.Balances.Lookup(who)
 		if !found {
 			result = 0
 		}
-		state.Balances[who] = result + entry.Field1
+		state.Balances.Insert(who, result+entry.Field1)
 		updated.Balances = state.Balances
 		return updated
 	}
 	if entry.Tag == EntryTake {
 		who := entry.Field0
 		cents := entry.Field1
-		result, found := state.Balances[who]
+		result, found := state.Balances.Lookup(who)
 		if !found {
 			result = 0
 		}
@@ -503,18 +412,18 @@ func book(state shared.Book, entry Entry) shared.Book {
 			return updated
 		}
 		updated2 := state
-		result2, found2 := state.Balances[who]
+		result2, found2 := state.Balances.Lookup(who)
 		if !found2 {
 			result2 = 0
 		}
-		state.Balances[who] = result2 + -cents
+		state.Balances.Insert(who, result2+-cents)
 		updated2.Balances = state.Balances
 		return updated2
 	}
 	from := entry.Move0
 	to := entry.Move1
 	cents2 := entry.Move2
-	result3, found3 := state.Balances[from]
+	result3, found3 := state.Balances.Lookup(from)
 	if !found3 {
 		result3 = 0
 	}
@@ -524,18 +433,18 @@ func book(state shared.Book, entry Entry) shared.Book {
 		return updated
 	}
 	updated3 := state
-	result4, found4 := state.Balances[from]
+	result4, found4 := state.Balances.Lookup(from)
 	if !found4 {
 		result4 = 0
 	}
-	state.Balances[from] = result4 + -cents2
+	state.Balances.Insert(from, result4+-cents2)
 	updated3.Balances = state.Balances
 	updated4 := updated3
-	result5, found5 := updated3.Balances[to]
+	result5, found5 := updated3.Balances.Lookup(to)
 	if !found5 {
 		result5 = 0
 	}
-	updated3.Balances[to] = result5 + cents2
+	updated3.Balances.Insert(to, result5+cents2)
 	updated4.Balances = updated3.Balances
 	return updated4
 }
@@ -680,8 +589,10 @@ func auditInPlace(audit *internal.Audit, entry Entry) {
 // shared/shared.go
 package shared
 
+import "github.com/i-am-the-slime/iris-go/oamap"
+
 type Book struct {
-	Balances map[string]int
+	Balances *oamap.Map[string, int]
 	Refused  int
 }
 

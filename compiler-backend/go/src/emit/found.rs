@@ -138,8 +138,7 @@ where
                 Some((function, boundary))
             }
             Foreign::HashMap(HashMapOperation::Lookup)
-                if matches!(self.monotypes.get(arguments[1].monotype), Monotype::HashMap(..))
-                    && !self.is_int_set(arguments[1].monotype) =>
+                if matches!(self.monotypes.get(arguments[1].monotype), Monotype::HashMap(..)) =>
             {
                 None
             }
@@ -166,7 +165,11 @@ where
             None => {
                 let key = self.value(&arguments[0], out)?;
                 let table = self.value(&arguments[1], out)?;
-                let entry = GoExpression::Index { value: Box::new(table), index: Box::new(key) };
+                let held = arguments[1].monotype;
+                let entry = match self.is_int_set(held) || self.is_open_addressed(held) {
+                    true => super::ordered_map_operations::method(table, "Lookup", vec![key]),
+                    false => GoExpression::Index { value: Box::new(table), index: Box::new(key) },
+                };
                 (entry, None)
             }
         };

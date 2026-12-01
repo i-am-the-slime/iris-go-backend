@@ -200,6 +200,7 @@ where
             support_functions: FxHashMap::default(),
             array_ranges: FxHashSet::default(),
             key_comparisons: FxHashMap::default(),
+            key_hashes: FxHashMap::default(),
             map_keys: None,
             homes: FxHashMap::default(),
             spellings: FxHashMap::default(),
@@ -394,6 +395,8 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// which tells add-in-lanes the loops it may cut into chunks.
     array_ranges: FxHashSet<(String, String)>,
     key_comparisons: FxHashMap<MonotypeId, String>,
+    /// The functions that hash the keys of open-addressed maps, by key type.
+    key_hashes: FxHashMap<MonotypeId, String>,
     map_keys: Option<FxHashSet<DataType>>,
     /// The module each declaration belongs to, where it has one of its own:
     /// a function's is its origin, a data type's the module defining it.

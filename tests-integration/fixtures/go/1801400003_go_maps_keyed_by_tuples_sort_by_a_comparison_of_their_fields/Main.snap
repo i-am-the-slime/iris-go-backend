@@ -13,6 +13,7 @@ package tuple
 
 import (
 	"cmp"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 )
 
@@ -29,6 +30,10 @@ func CompareKeys(left Tuple, right Tuple) int {
 	return prim.CompareString(left.Second, right.Second)
 }
 
+func HashKeys(key Tuple) uint32 {
+	return oamap.Combine(oamap.Int(int(int(key.First))), oamap.String(key.Second))
+}
+
 // main.go
 package main
 
@@ -37,6 +42,7 @@ import (
 	"fixture/Data/Tuple"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"strconv"
 )
@@ -45,34 +51,28 @@ var main_ = initializeMain_()
 
 func initializeMain_() int {
 	accumulator := 0
-	accumulator2 := make(map[tuple.Tuple]int)
-	for k := 1; k < 41; k++ {
-		m := accumulator2
-		m[tuple.Tuple{First: int32(k % 7), Second: strconv.Itoa(k % 3)}] = k
-		accumulator2 = m
-	}
-	_, values := shared.SortedLeadingFieldEntries(accumulator2, tuple.CompareKeys, func(key tuple.Tuple) string {
+	accumulator2 := oamap.NewProducts[tuple.Tuple, int](tuple.HashKeys, tuple.CompareKeys, func(key tuple.Tuple) string {
 		return key.Second
-	}, func(key tuple.Tuple) int64 {
+	}, []func(tuple.Tuple) int64{func(key tuple.Tuple) int64 {
 		return int64(int(key.First))
-	})
-	for _, value := range values {
+	}}, 0)
+	for k := 1; k < 41; k++ {
+		accumulator2.Insert(tuple.Tuple{First: int32(k % 7), Second: strconv.Itoa(k % 3)}, k)
+	}
+	for _, value := range accumulator2.All() {
 		accumulator = semiring.Add(accumulator, value)
 	}
 	accumulator3 := 0
-	accumulator4 := make(map[shared.ColumnRow]int)
-	for k := 1; k < 41; k++ {
-		m := accumulator4
-		key := shared.ColumnRow{Row: k % 4, Column: k % 5}
-		m[key] += k
-		accumulator4 = m
-	}
-	_, values2 := shared.SortedFieldEntries(accumulator4, shared.CompareKeys, func(key shared.ColumnRow) int64 {
+	accumulator4 := oamap.NewProducts[shared.ColumnRow, int](shared.HashKeys, shared.CompareKeys, nil, []func(shared.ColumnRow) int64{func(key shared.ColumnRow) int64 {
 		return int64(key.Column)
 	}, func(key shared.ColumnRow) int64 {
 		return int64(key.Row)
-	})
-	for _, value := range values2 {
+	}}, 0)
+	for k := 1; k < 41; k++ {
+		entry := accumulator4.Entry(shared.ColumnRow{Row: k % 4, Column: k % 5})
+		*entry = *entry + k
+	}
+	for _, value := range accumulator4.All() {
 		accumulator3 = accumulator3*3 + value
 	}
 	return accumulator + accumulator3
@@ -87,123 +87,8 @@ package shared
 
 import (
 	"cmp"
-	"slices"
+	"github.com/i-am-the-slime/iris-go/oamap"
 )
-
-func SortedLeadingFieldEntries[K comparable, V any](table map[K]V, compare func(K, K) int, text func(K) string, fields ...func(K) int64) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	// The first bytes of each key's String, big-endian, when they order the keys.
-	var prefixes []uint64
-	if text != nil {
-		prefixes = make([]uint64, count)
-		for index, key := range keys {
-			words := text(key)
-			var prefix uint64
-			for at := 0; at < 8 && at < len(words); at++ {
-				if words[at] >= 0xEE {
-					prefixes = nil
-					break
-				}
-				prefix |= uint64(words[at]) << (56 - 8*at)
-			}
-			if prefixes == nil {
-				break
-			}
-			prefixes[index] = prefix
-		}
-	}
-	// Within a run of keys equal in their Ints, the first bytes of their Strings come first.
-	withinRuns := false
-	before := func(left int, right int) int {
-		if withinRuns && prefixes != nil && prefixes[left] != prefixes[right] {
-			if prefixes[left] < prefixes[right] {
-				return -1
-			}
-			return 1
-		}
-		return compare(keys[left], keys[right])
-	}
-	order := make([]int32, count)
-	for index := range order {
-		order[index] = int32(index)
-	}
-	insertion := func(run []int32) {
-		for index := 1; index < len(run); index++ {
-			at, moved := index, run[index]
-			for ; at > 0 && before(int(run[at-1]), int(moved)) > 0; at-- {
-				run[at] = run[at-1]
-			}
-			run[at] = moved
-		}
-	}
-	spare := make([]int32, count)
-	digits := make([]uint64, count)
-	for field := len(fields) - 1; field >= 0 && count > 32; field-- {
-		project := fields[field]
-		lowest := project(keys[0])
-		highest := lowest
-		for index, key := range keys {
-			digit := project(key)
-			digits[index] = uint64(digit)
-			lowest = min(lowest, digit)
-			highest = max(highest, digit)
-		}
-		base := uint64(lowest)
-		span := uint64(highest) - base
-		for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-			var starts [256]int
-			for _, at := range order {
-				starts[byte((digits[at]-base)>>shift)]++
-			}
-			total := 0
-			for bucket := range starts {
-				starts[bucket], total = total, total+starts[bucket]
-			}
-			for _, at := range order {
-				bucket := byte((digits[at] - base) >> shift)
-				spare[starts[bucket]] = at
-				starts[bucket]++
-			}
-			order, spare = spare, order
-		}
-	}
-	sameFields := func(left int32, right int32) bool {
-		for _, project := range fields {
-			if project(keys[left]) != project(keys[right]) {
-				return false
-			}
-		}
-		return true
-	}
-	if count <= 32 {
-		insertion(order)
-	}
-	withinRuns = true
-	for low := 0; low < count && count > 32; {
-		high := low + 1
-		for high < count && sameFields(order[low], order[high]) {
-			high++
-		}
-		if high-low <= 16 {
-			insertion(order[low:high])
-		} else {
-			slices.SortFunc(order[low:high], func(left int32, right int32) int { return before(int(left), int(right)) })
-		}
-		low = high
-	}
-	sortedKeys := make([]K, count)
-	sortedValues := make([]V, count)
-	for index, at := range order {
-		sortedKeys[index], sortedValues[index] = keys[at], values[at]
-	}
-	return sortedKeys, sortedValues
-}
 
 type ColumnRow struct {
 	Column int
@@ -218,64 +103,6 @@ func CompareKeys(left ColumnRow, right ColumnRow) int {
 	return cmp.Compare(left.Row, right.Row)
 }
 
-func SortedFieldEntries[K comparable, V any](table map[K]V, compare func(K, K) int, fields ...func(K) int64) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && compare(keys[at-1], key) > 0; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	order := make([]int32, count)
-	for index := range order {
-		order[index] = int32(index)
-	}
-	spare := make([]int32, count)
-	digits := make([]uint64, count)
-	for field := len(fields) - 1; field >= 0; field-- {
-		project := fields[field]
-		lowest := project(keys[0])
-		highest := lowest
-		for index, key := range keys {
-			digit := project(key)
-			digits[index] = uint64(digit)
-			lowest = min(lowest, digit)
-			highest = max(highest, digit)
-		}
-		base := uint64(lowest)
-		span := uint64(highest) - base
-		for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-			var starts [256]int
-			for _, at := range order {
-				starts[byte((digits[at]-base)>>shift)]++
-			}
-			total := 0
-			for bucket := range starts {
-				starts[bucket], total = total, total+starts[bucket]
-			}
-			for _, at := range order {
-				bucket := byte((digits[at] - base) >> shift)
-				spare[starts[bucket]] = at
-				starts[bucket]++
-			}
-			order, spare = spare, order
-		}
-	}
-	sortedKeys := make([]K, count)
-	sortedValues := make([]V, count)
-	for index, at := range order {
-		sortedKeys[index], sortedValues[index] = keys[at], values[at]
-	}
-	return sortedKeys, sortedValues
+func HashKeys(key ColumnRow) uint32 {
+	return oamap.Combine(oamap.Int(int(key.Column)), oamap.Int(int(key.Row)))
 }

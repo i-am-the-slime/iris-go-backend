@@ -17,7 +17,9 @@ use crate::foreign::GoFunction;
 use crate::maps::HashMapOperation;
 use crate::monomorphic::Expression;
 use crate::monotype::{Monotype, MonotypeId};
-use crate::syntax::{GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoStatement, GoType};
+use crate::syntax::{
+    GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoStatement, GoType, GoUnaryOperator,
+};
 use smol_str::SmolStr;
 
 impl<Q> Emitter<'_, '_, '_, Q>
@@ -48,6 +50,58 @@ where
     /// Whether a native map type is a set of Ints ([`crate::maps::is_int_set`]).
     pub(super) fn is_int_set(&self, monotype: MonotypeId) -> bool {
         crate::maps::is_int_set(self.monotypes, monotype)
+    }
+
+    /// Whether a native map type is an open-addressed map of String or product keys
+    /// ([`crate::maps::is_open_addressed`]).
+    pub(super) fn is_open_addressed(&self, monotype: MonotypeId) -> bool {
+        crate::maps::is_open_addressed(self.monotypes, monotype)
+    }
+
+    /// `*oamap.Map[K, V]`.
+    pub(super) fn open_addressed_type(
+        &mut self,
+        key: MonotypeId,
+        value: MonotypeId,
+    ) -> GoResult<GoType> {
+        self.import(GoPackage::OaMap);
+        let arguments = vec![self.go_type(key)?, self.go_type(value)?];
+        let map = GoType::Generic { name: "oamap.Map".into(), arguments };
+        Ok(GoType::Pointer(Box::new(map)))
+    }
+
+    /// An empty open-addressed map of the type with room for `size` entries: of Strings that
+    /// sort by their bytes first, or of products that hash and compare by their fields.
+    fn new_open_addressed(
+        &mut self,
+        monotype: MonotypeId,
+        size: GoExpression,
+    ) -> GoResult<GoExpression> {
+        let Monotype::HashMap(key, value) = *self.monotypes.get(monotype) else {
+            unreachable!("invariant violated: an open-addressed map of no Go map type")
+        };
+        let value_type = self.go_type(value)?;
+        if matches!(self.monotypes.get(key), Monotype::String) {
+            let function = Box::new(self.qualified(GoPackage::OaMap, "NewStrings"));
+            let made = GoExpression::Instantiation { function, arguments: vec![value_type] };
+            return Ok(call(made, vec![size]));
+        }
+        let leaves = self.key_leaves(key)?;
+        let compare = identifier_expression(&self.map_key_comparison(key, &leaves)?);
+        let hash = identifier_expression(&self.map_key_hash(key, &leaves)?);
+        let digits = self.key_digits(key, &leaves)?;
+        let key_type = self.go_type(key)?;
+        let fields = GoExpression::Composite {
+            type_: GoType::Slice(Box::new(GoType::Function {
+                parameters: vec![key_type.clone()],
+                result: Some(Box::new(GoType::Named("int64".into()))),
+            })),
+            fields: digits.fields.into_iter().map(|field| (None, field)).collect(),
+        };
+        let function = Box::new(self.qualified(GoPackage::OaMap, "NewProducts"));
+        let arguments = vec![key_type, value_type];
+        let made = GoExpression::Instantiation { function, arguments };
+        Ok(call(made, vec![hash, compare, digits.text, fields, size]))
     }
 
     /// `*intset.Set`.
@@ -93,7 +147,9 @@ where
             | HashMapOperation::FoldedRight { .. }
             | HashMapOperation::FoldedAnyOrder => arguments[2].monotype,
         };
-        matches!(self.monotypes.get(map), Monotype::OrderedMap(..)) || self.is_int_set(map)
+        matches!(self.monotypes.get(map), Monotype::OrderedMap(..))
+            || self.is_int_set(map)
+            || self.is_open_addressed(map)
     }
 
     pub(super) fn ordered_map_operation(
@@ -106,6 +162,10 @@ where
         Ok(match operation {
             // The size a Go map is made for, which the rewrite reads off values without effects,
             // is no use to a B-tree that grows as it goes.
+            HashMapOperation::New if self.is_open_addressed(monotype) => {
+                let size = self.value(&arguments[0], out)?;
+                self.new_open_addressed(monotype, size)?
+            }
             HashMapOperation::New => self.new_ordered_map(monotype)?,
             HashMapOperation::Singleton => {
                 let key = self.value(&arguments[0], out)?;
@@ -223,6 +283,25 @@ where
                 let other = self.value(&arguments[1], out)?;
                 method(table, "Intersection", vec![other])
             }
+            HashMapOperation::Add if self.is_open_addressed(arguments[2].monotype) => {
+                // `*table.Entry(key) += value`: one search, from zero for a new key.
+                let key = self.value(&arguments[0], out)?;
+                let value = self.value(&arguments[1], out)?;
+                let table = self.value(&arguments[2], out)?;
+                let table = self.hoist_table(table, out);
+                let entry = self.temporary("entry");
+                out.push(GoStatement::Define {
+                    names: vec![entry.clone()],
+                    values: vec![method(table.clone(), "Entry", vec![key])],
+                });
+                let stored = GoExpression::Unary {
+                    operator: GoUnaryOperator::Dereference,
+                    operand: Box::new(identifier_expression(&entry)),
+                };
+                let sum = binary(GoBinaryOperator::Add, stored.clone(), value);
+                out.push(GoStatement::Assign { targets: vec![stored], values: vec![sum] });
+                table
+            }
             HashMapOperation::Add => {
                 // An Int absent counts from zero, as the Go map's does.
                 let key = self.value(&arguments[0], out)?;
@@ -301,7 +380,9 @@ where
         }
         let table_type = arguments[table_position].monotype;
         let hashed = matches!(self.monotypes.get(table_type), Monotype::HashMap(..))
-            && !self.is_int_set(table_type);
+            && !self.is_int_set(table_type)
+            && !self.is_open_addressed(table_type);
+        let anywhere = self.is_open_addressed(table_type);
         let table = self.value(&arguments[table_position], out)?;
         // An array the step only appends to grows in place, from room for every entry when
         // every step appends.
@@ -387,6 +468,12 @@ where
                 let walked = Walked { key_name, value_name, body };
                 self.walked_sorted(table, table_type, backward, walked, out)?
             }
+            // An open-addressed map walks its entries where they are when no order is asked for.
+            (false, HashMapOperation::Searched { .. } | HashMapOperation::FoldedAnyOrder)
+                if anywhere =>
+            {
+                entries_ranged(method(table, "Each", vec![]), key_name, value_name, body)
+            }
             (false, _) => {
                 let order = if backward { "Backward" } else { "All" };
                 entries_ranged(method(table, order, vec![]), key_name, value_name, body)
@@ -434,6 +521,9 @@ where
 
     /// `new(orderedMap[K, V])`, an empty map of the type.
     pub(super) fn new_ordered_map(&mut self, monotype: MonotypeId) -> GoResult<GoExpression> {
+        if self.is_open_addressed(monotype) {
+            return self.new_open_addressed(monotype, GoExpression::Integer(0));
+        }
         if self.is_int_set(monotype) {
             let set = self.int_set_type();
             let GoType::Pointer(set) = set else {

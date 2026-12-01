@@ -1077,34 +1077,46 @@ impl<'r> Rewrite<'r> {
                 let passed = vec![accumulator.expression(), key.expression()];
                 let parameters = vec![key, accumulator, value];
                 let walked = HashMapOperation::FoldedLeft { keyed: true };
-                return self
-                    .walked_with(walked, callback, seed, table, parameters, passed, monotype);
+                return self.walked_with(
+                    walked,
+                    callback,
+                    seed,
+                    table,
+                    (parameters, passed),
+                    monotype,
+                );
             }
             MapOperation::SetFoldRight => {
                 let passed = vec![key.expression(), accumulator.expression()];
                 let parameters = vec![key, value, accumulator];
                 let walked = HashMapOperation::FoldedRight { keyed: true };
-                return self
-                    .walked_with(walked, callback, seed, table, parameters, passed, monotype);
+                return self.walked_with(
+                    walked,
+                    callback,
+                    seed,
+                    table,
+                    (parameters, passed),
+                    monotype,
+                );
             }
             _ => unreachable!("invariant violated: a walk that is no fold or search"),
         };
         let passed = parameters.iter().map(Local::expression).collect();
-        self.walked_with(walked, callback, seed, table, parameters, passed, monotype)
+        self.walked_with(walked, callback, seed, table, (parameters, passed), monotype)
     }
 
-    /// The walk of a native map whose step takes `parameters` and runs the callback on
-    /// `passed`.
+    /// The walk of a native map whose step takes the parameters of `step` and runs the callback
+    /// on what it passes.
     fn walked_with(
         &mut self,
         walked: HashMapOperation,
         callback: Expression,
         seed: Option<Expression>,
         table: Expression,
-        parameters: Vec<Local>,
-        passed: Vec<Expression>,
+        step: (Vec<Local>, Vec<Expression>),
         monotype: MonotypeId,
     ) -> Expression {
+        let (parameters, passed) = step;
         let body = applied_to_reads(callback, passed, monotype);
         let types: Vec<MonotypeId> = parameters.iter().map(|local| local.monotype).collect();
         let step_type = self.function_type(&types, monotype);

@@ -44,6 +44,9 @@ where
                 GoType::Array(length, Box::new(self.go_type(element)?))
             }
             Monotype::HashMap(..) if self.is_int_set(monotype) => self.int_set_type(),
+            Monotype::HashMap(key, value) if self.is_open_addressed(monotype) => {
+                self.open_addressed_type(key, value)?
+            }
             Monotype::HashMap(key, value) => {
                 GoType::Map(Box::new(self.go_type(key)?), Box::new(self.go_type(value)?))
             }

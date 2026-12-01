@@ -1076,3 +1076,12 @@ pub fn is_int_set(monotypes: &Monotypes, monotype: MonotypeId) -> bool {
     let Monotype::HashMap(key, value) = *monotypes.get(monotype) else { return false };
     matches!(monotypes.get(key), Monotype::Int) && matches!(monotypes.get(value), Monotype::Unit)
 }
+
+/// Whether a native map type is one of String or product keys, which iris-go's `oamap.Map`
+/// holds: an open-addressed table that hashes its keys more cheaply than Go's map, keeps its
+/// entries together for walks in no order, and sorts them once for walks in order. Its
+/// operations are those of a map kept in order.
+pub fn is_open_addressed(monotypes: &Monotypes, monotype: MonotypeId) -> bool {
+    let Monotype::HashMap(key, _) = *monotypes.get(monotype) else { return false };
+    matches!(monotypes.get(key), Monotype::String | Monotype::Data(_) | Monotype::Record(_))
+}

@@ -18,6 +18,7 @@ use smol_str::SmolStr;
 
 use super::{Readers, is_linear, read_by, runs_callback_now};
 use crate::emit::uniqueness::{Scope, Shapes};
+use crate::foreign::{Foreign, Iteration};
 use crate::maps::MapOperation;
 use crate::monomorphic::traversal::{for_each_child, for_each_child_mut};
 use crate::monomorphic::{
@@ -84,9 +85,11 @@ fn in_place_calls(
         if operations.contains_key(&FunctionId(index as u32)) {
             continue;
         }
-        let mut finder = Finder { operations, scopes: FxHashMap::default(), candidates: vec![] };
+        let mut finder =
+            Finder { operations, scopes: FxHashMap::default(), candidates: vec![], fresh: vec![] };
         finder.function(function);
-        let Finder { scopes, candidates, .. } = finder;
+        let Finder { scopes, candidates, fresh, .. } = finder;
+        calls.extend(fresh);
         for candidate in candidates {
             let Some(&scope) = scopes.get(&candidate.local) else { continue };
             let mut shapes = Consuming { program, operations, readers, call: candidate.call };
@@ -106,11 +109,13 @@ struct Candidate {
 }
 
 /// The scope of every local a body binds, and the filters and maps of values of a local, or of
-/// a field of one, to values of the same type.
+/// a field of one, to values of the same type, and of a map that nothing else holds.
 struct Finder<'p> {
     operations: &'p FxHashMap<FunctionId, MapOperation>,
     scopes: FxHashMap<LocalId, Scope<'p>>,
     candidates: Vec<Candidate>,
+    /// The copies of a map that an operation or a fold has just made, which nothing else holds.
+    fresh: Vec<(*const Expression, FunctionId)>,
 }
 
 impl<'p> Finder<'p> {
@@ -171,9 +176,37 @@ impl<'p> Finder<'p> {
         if !fits {
             return;
         }
-        let Some((local, path)) = followed(&arguments[1]) else { return };
-        let call = std::ptr::from_ref(call);
-        self.candidates.push(Candidate { call, callee, local, path });
+        let at = std::ptr::from_ref(call);
+        match followed(&arguments[1]) {
+            Some((local, path)) => {
+                self.candidates.push(Candidate { call: at, callee, local, path })
+            }
+            None if made_anew(self.operations, &arguments[1]) => self.fresh.push((at, callee)),
+            None => {}
+        }
+    }
+}
+
+/// Whether an argument is a map just made, which no local holds: what a map operation that writes
+/// answers, or a fold that starts from one.
+fn made_anew(operations: &FxHashMap<FunctionId, MapOperation>, argument: &Expression) -> bool {
+    match &argument.kind {
+        ExpressionKind::Apply { function, arguments } => {
+            let ExpressionKind::Function(id) = function.kind else { return false };
+            operations.get(&id).is_some_and(|operation| {
+                !operation.reads() && !operation.walks() && operation.arity() == arguments.len()
+            })
+        }
+        // `empty`, a value rather than a call.
+        ExpressionKind::Function(id) => {
+            operations.get(id).is_some_and(|operation| *operation == MapOperation::Empty)
+        }
+        ExpressionKind::Foreign { foreign: Foreign::Call { boundary, .. }, arguments }
+            if boundary.iteration == Some(Iteration::FoldLeft) && arguments.len() == 3 =>
+        {
+            made_anew(operations, &arguments[1])
+        }
+        _ => false,
     }
 }
 

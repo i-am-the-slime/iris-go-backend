@@ -5,12 +5,10 @@ source: tests-integration/src/fixtures/go_backend.rs
 package internal
 
 import (
-	"cmp"
 	"fixture/Data/Maybe"
 	"fixture/Data/Tuple"
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
-	"github.com/i-am-the-slime/iris-go/prim"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"math/bits"
 )
 
@@ -205,76 +203,6 @@ type EntriesOfArrayTupleIntInt struct {
 	Values []int
 }
 
-func CompareKeys(left tuple.TupleInt, right tuple.TupleInt) int {
-	order := cmp.Compare(left.First, right.First)
-	if order != 0 {
-		return order
-	}
-	return cmp.Compare(left.Second, right.Second)
-}
-
-func SortedFieldEntries[K comparable, V any](table map[K]V, compare func(K, K) int, fields ...func(K) int64) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && compare(keys[at-1], key) > 0; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	order := make([]int32, count)
-	for index := range order {
-		order[index] = int32(index)
-	}
-	spare := make([]int32, count)
-	digits := make([]uint64, count)
-	for field := len(fields) - 1; field >= 0; field-- {
-		project := fields[field]
-		lowest := project(keys[0])
-		highest := lowest
-		for index, key := range keys {
-			digit := project(key)
-			digits[index] = uint64(digit)
-			lowest = min(lowest, digit)
-			highest = max(highest, digit)
-		}
-		base := uint64(lowest)
-		span := uint64(highest) - base
-		for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-			var starts [256]int
-			for _, at := range order {
-				starts[byte((digits[at]-base)>>shift)]++
-			}
-			total := 0
-			for bucket := range starts {
-				starts[bucket], total = total, total+starts[bucket]
-			}
-			for _, at := range order {
-				bucket := byte((digits[at] - base) >> shift)
-				spare[starts[bucket]] = at
-				starts[bucket]++
-			}
-			order, spare = spare, order
-		}
-	}
-	sortedKeys := make([]K, count)
-	sortedValues := make([]V, count)
-	for index, at := range order {
-		sortedKeys[index], sortedValues[index] = keys[at], values[at]
-	}
-	return sortedKeys, sortedValues
-}
-
 type EntriesOfArrayString struct {
 	Keys   []string
 	Values []int
@@ -398,15 +326,11 @@ func TreeFromKeys2(keys []tuple.TupleInt, values []int, low int, high int) *MapT
 	return Node(bits.Len(uint(count)), count, key, values[middle], TreeFromKeys2(keys, values, low, middle), TreeFromKeys2(keys, values, middle+1, high))
 }
 
-func TreeFromTable2(table map[tuple.TupleInt]int) *MapTupleIntInt {
+func TreeFromTable2(table *oamap.Map[tuple.TupleInt, int]) *MapTupleIntInt {
 	var entries EntriesOfArrayTupleIntInt
 	var keys []tuple.TupleInt
 	var values []int
-	keys2, values2 := SortedFieldEntries(table, CompareKeys, func(key tuple.TupleInt) int64 {
-		return int64(key.First)
-	}, func(key tuple.TupleInt) int64 {
-		return int64(key.Second)
-	})
+	keys2, values2 := table.Entries()
 	entries = EntriesOfArrayTupleIntInt{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
@@ -431,11 +355,11 @@ func TreeFromKeys3Chunked(keys []string, values []int, low int, high int, cells 
 	return cells.New(MapString{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys3Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys3Chunked(keys, values, middle+1, high, cells)})
 }
 
-func TreeFromTable3(table map[string]int) *MapString {
+func TreeFromTable3(table *oamap.Map[string, int]) *MapString {
 	var entries EntriesOfArrayString
 	var keys []string
 	var values []int
-	keys2, values2 := shared.SortedStringEntries(table, prim.CompareString)
+	keys2, values2 := table.Entries()
 	entries = EntriesOfArrayString{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
@@ -502,6 +426,8 @@ func ArrayInt(array []int) string {
 package tuple
 
 import (
+	"cmp"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strconv"
@@ -510,6 +436,18 @@ import (
 type TupleInt struct {
 	First  int
 	Second int
+}
+
+func CompareKeys(left TupleInt, right TupleInt) int {
+	order := cmp.Compare(left.First, right.First)
+	if order != 0 {
+		return order
+	}
+	return cmp.Compare(left.Second, right.Second)
+}
+
+func HashKeys(key TupleInt) uint32 {
+	return oamap.Combine(oamap.Int(int(key.First)), oamap.Int(int(key.Second)))
 }
 
 type TupleTupleIntInt struct {
@@ -620,9 +558,8 @@ import (
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
 	mainffi "fixture/Main_ffi"
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/intset"
-	"github.com/i-am-the-slime/iris-go/prim"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"slices"
 )
 
@@ -643,31 +580,35 @@ func main() {
 		return table
 	})
 	mainffi.Log(tuple.ArrayTupleIntInt(mainLoop(internal.IterNodeMapIterInt(internal.TreeFromTable(ints), internal.SharedMapIterIntIterLeaf), []tuple.TupleInt{})))
-	pairs := mainffi.Timed(func(_ struct{}) map[tuple.TupleInt]int {
-		table := make(map[tuple.TupleInt]int)
-		table[tuple.TupleInt{First: 2, Second: 5}] = 17
-		table[tuple.TupleInt{First: 0, Second: 1}] = 3
-		table[tuple.TupleInt{First: 2, Second: 3}] = 11
-		table[tuple.TupleInt{First: 0, Second: 1}] = 3
-		table[tuple.TupleInt{First: 2, Second: 9}] = 29
-		table[tuple.TupleInt{First: 0, Second: 0}] = 0
-		table[tuple.TupleInt{First: 2, Second: 2}] = 8
-		table[tuple.TupleInt{First: 2, Second: 5}] = 17
-		table[tuple.TupleInt{First: 1, Second: 7}] = 22
-		table[tuple.TupleInt{First: 2, Second: 1}] = 5
-		table[tuple.TupleInt{First: 2, Second: 4}] = 14
+	pairs := mainffi.Timed(func(_ struct{}) *oamap.Map[tuple.TupleInt, int] {
+		table := oamap.NewProducts[tuple.TupleInt, int](tuple.HashKeys, tuple.CompareKeys, nil, []func(tuple.TupleInt) int64{func(key tuple.TupleInt) int64 {
+			return int64(key.First)
+		}, func(key tuple.TupleInt) int64 {
+			return int64(key.Second)
+		}}, 0)
+		table.Insert(tuple.TupleInt{First: 2, Second: 5}, 17)
+		table.Insert(tuple.TupleInt{First: 0, Second: 1}, 3)
+		table.Insert(tuple.TupleInt{First: 2, Second: 3}, 11)
+		table.Insert(tuple.TupleInt{First: 0, Second: 1}, 3)
+		table.Insert(tuple.TupleInt{First: 2, Second: 9}, 29)
+		table.Insert(tuple.TupleInt{First: 0, Second: 0}, 0)
+		table.Insert(tuple.TupleInt{First: 2, Second: 2}, 8)
+		table.Insert(tuple.TupleInt{First: 2, Second: 5}, 17)
+		table.Insert(tuple.TupleInt{First: 1, Second: 7}, 22)
+		table.Insert(tuple.TupleInt{First: 2, Second: 1}, 5)
+		table.Insert(tuple.TupleInt{First: 2, Second: 4}, 14)
 		return table
 	})
 	mainffi.Log(tuple.ArrayTupleTupleIntIntInt(mainLoop2(internal.IterNodeMapIterTupleIntInt(internal.TreeFromTable2(pairs), internal.SharedMapIterTupleIntIntIterLeaf), []tuple.TupleTupleIntInt{})))
-	words := mainffi.Timed(func(_ struct{}) map[string]int {
-		table := make(map[string]int)
-		table["pear"] = 1
-		table["apple"] = 1
-		table["fig"] = 1
-		table["apple"] = 1
-		table["kiwi"] = 1
-		table["banana"] = 1
-		table["fig"] = 1
+	words := mainffi.Timed(func(_ struct{}) *oamap.Map[string, int] {
+		table := oamap.NewStrings[int](0)
+		table.Insert("pear", 1)
+		table.Insert("apple", 1)
+		table.Insert("fig", 1)
+		table.Insert("apple", 1)
+		table.Insert("kiwi", 1)
+		table.Insert("banana", 1)
+		table.Insert("fig", 1)
 		return table
 	})
 	mainffi.Log(tuple.ArrayTupleStringInt(mainLoop3(internal.IterNodeMapIterString(internal.TreeFromTable3(words), internal.SharedMapIterStringIterLeaf), []tuple.TupleString{})))
@@ -695,20 +636,19 @@ func main() {
 		accumulator[len(accumulator)-1] = key
 	}
 	mainffi.Log(show.ArrayInt(accumulator))
-	wordSet := mainffi.Timed(func(_ struct{}) map[string]struct{} {
-		table := make(map[string]struct{})
-		table["pear"] = struct{}{}
-		table["apple"] = struct{}{}
-		table["fig"] = struct{}{}
-		table["apple"] = struct{}{}
-		table["kiwi"] = struct{}{}
-		table["banana"] = struct{}{}
-		table["fig"] = struct{}{}
+	wordSet := mainffi.Timed(func(_ struct{}) *oamap.Map[string, struct{}] {
+		table := oamap.NewStrings[struct{}](0)
+		table.Insert("pear", struct{}{})
+		table.Insert("apple", struct{}{})
+		table.Insert("fig", struct{}{})
+		table.Insert("apple", struct{}{})
+		table.Insert("kiwi", struct{}{})
+		table.Insert("banana", struct{}{})
+		table.Insert("fig", struct{}{})
 		return table
 	})
-	accumulator2 := make([]string, 0, len(wordSet))
-	keys, _ := shared.SortedStringEntries(wordSet, prim.CompareString)
-	for _, key := range keys {
+	accumulator2 := make([]string, 0, wordSet.Len())
+	for key := range wordSet.All() {
 		if len(accumulator2) == cap(accumulator2) {
 			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
 		}
@@ -830,101 +770,4 @@ func mainLoopGo3(value *internal.MapIterString) internal.MaybeTupleTupleStringIn
 			continue
 		}
 	}
-}
-
-// shared/shared.go
-package shared
-
-import "slices"
-
-func SortedStringEntries[V any](table map[string]V, compare func(string, string) int) ([]string, []V) {
-	count := len(table)
-	keys := make([]string, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	for _, key := range keys {
-		for at := 0; at < len(key); at++ {
-			if key[at] >= 0xEE {
-				slices.SortFunc(keys, compare)
-				for index, key := range keys {
-					values[index] = table[key]
-				}
-				return keys, values
-			}
-		}
-	}
-	insertion := func(keys []string, values []V) {
-		for index := 1; index < len(keys); index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-	}
-	if count <= 32 {
-		insertion(keys, values)
-		return keys, values
-	}
-	prefixes := make([]uint64, count)
-	var counts [8][256]int
-	for index, key := range keys {
-		var prefix uint64
-		for at := 0; at < 8 && at < len(key); at++ {
-			prefix |= uint64(key[at]) << (56 - 8*at)
-		}
-		prefixes[index] = prefix
-		for digit := range 8 {
-			counts[digit][byte(prefix>>(8*digit))]++
-		}
-	}
-	sparePrefixes := make([]uint64, count)
-	spareKeys := make([]string, count)
-	spareValues := make([]V, count)
-	for digit := range 8 {
-		starts := &counts[digit]
-		shift := 8 * digit
-		if starts[byte(prefixes[0]>>shift)] == count {
-			continue
-		}
-		total := 0
-		for bucket := range starts {
-			starts[bucket], total = total, total+starts[bucket]
-		}
-		for index, prefix := range prefixes {
-			bucket := byte(prefix >> shift)
-			at := starts[bucket]
-			sparePrefixes[at], spareKeys[at], spareValues[at] = prefix, keys[index], values[index]
-			starts[bucket] = at + 1
-		}
-		prefixes, sparePrefixes = sparePrefixes, prefixes
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	for low := 0; low < count; {
-		high := low + 1
-		for high < count && prefixes[high] == prefixes[low] {
-			high++
-		}
-		if high-low <= 16 {
-			insertion(keys[low:high], values[low:high])
-		} else {
-			order := make([]int, high-low)
-			for index := range order {
-				order[index] = low + index
-			}
-			slices.SortFunc(order, func(left int, right int) int { return compare(keys[left], keys[right]) })
-			for index, from := range order {
-				spareKeys[index], spareValues[index] = keys[from], values[from]
-			}
-			copy(keys[low:high], spareKeys[:high-low])
-			copy(values[low:high], spareValues[:high-low])
-		}
-		low = high
-	}
-	return keys, values
 }

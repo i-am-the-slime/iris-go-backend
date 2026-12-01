@@ -33,9 +33,9 @@ package main
 
 import (
 	"fixture/Data/Maybe"
-	"fixture/shared"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 )
@@ -47,20 +47,16 @@ func initializeMain_() int {
 }
 
 func ladderLength(begin string, end string, words []string) int {
-	accumulator := make(map[string]struct{}, len(words))
+	accumulator := oamap.NewStrings[struct{}](len(words))
 	for _, a := range words {
-		m := accumulator
-		m[a] = struct{}{}
-		accumulator = m
+		accumulator.Insert(a, struct{}{})
 	}
-	delete(accumulator, begin)
+	accumulator.Delete(begin)
 	return ladderLengthClimb(end, 1, []string{begin}, accumulator)
 }
 
-func ladderLengthClimb(end string, steps int, level []string, unvisited map[string]struct{}) int {
-	var scratch []byte
+func ladderLengthClimb(end string, steps int, level []string, unvisited *oamap.Map[string, struct{}]) int {
 	for {
-		unvisitedCaptured := unvisited
 		if len(level) == 0 {
 			return 0
 		}
@@ -81,7 +77,7 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited map[stri
 		if result {
 			return steps
 		}
-		accumulator := make(map[string]struct{})
+		accumulator := oamap.NewStrings[struct{}](0)
 		for _, word := range level {
 			wordUnits := prim.UTF16(word)
 			wordASCII := wordUnits.ASCII()
@@ -114,131 +110,28 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited map[stri
 						} else {
 							wordCut2 = wordUnits.Drop(position + 1)
 						}
-						scratch = prim.AppendString(prim.AppendRune(prim.AppendString(scratch[:0], wordCut), letter), wordCut2)
-						_, found2 := unvisitedCaptured[string(scratch)]
+						value := prim.Concat(wordCut, prim.CharSingleton(letter), wordCut2)
+						found2 := unvisited.Member(value)
 						if found2 {
-							value := string(scratch)
-							m := accumulator
-							m[value] = struct{}{}
-							accumulator = m
+							accumulator.Insert(value, struct{}{})
 						}
 					}
 				}
 			}
 		}
-		accumulator2 := make([]string, 0, len(accumulator))
-		keys, _ := shared.SortedStringEntries(accumulator, prim.CompareString)
-		for _, key := range keys {
+		accumulator2 := make([]string, 0, accumulator.Len())
+		for key := range accumulator.All() {
 			if len(accumulator2) == cap(accumulator2) {
 				accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
 			}
 			accumulator2 = accumulator2[:len(accumulator2)+1]
 			accumulator2[len(accumulator2)-1] = key
 		}
-		for key := range accumulator {
-			delete(unvisitedCaptured, key)
-		}
-		steps, level, unvisited = steps+1, accumulator2, unvisitedCaptured
+		unvisited.Difference(accumulator)
+		steps, level = steps+1, accumulator2
 	}
 }
 
 func main() {
 	console.Print(prim.ShowInt(main_))
-}
-
-// shared/shared.go
-package shared
-
-import "slices"
-
-func SortedStringEntries[V any](table map[string]V, compare func(string, string) int) ([]string, []V) {
-	count := len(table)
-	keys := make([]string, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	for _, key := range keys {
-		for at := 0; at < len(key); at++ {
-			if key[at] >= 0xEE {
-				slices.SortFunc(keys, compare)
-				for index, key := range keys {
-					values[index] = table[key]
-				}
-				return keys, values
-			}
-		}
-	}
-	insertion := func(keys []string, values []V) {
-		for index := 1; index < len(keys); index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-	}
-	if count <= 32 {
-		insertion(keys, values)
-		return keys, values
-	}
-	prefixes := make([]uint64, count)
-	var counts [8][256]int
-	for index, key := range keys {
-		var prefix uint64
-		for at := 0; at < 8 && at < len(key); at++ {
-			prefix |= uint64(key[at]) << (56 - 8*at)
-		}
-		prefixes[index] = prefix
-		for digit := range 8 {
-			counts[digit][byte(prefix>>(8*digit))]++
-		}
-	}
-	sparePrefixes := make([]uint64, count)
-	spareKeys := make([]string, count)
-	spareValues := make([]V, count)
-	for digit := range 8 {
-		starts := &counts[digit]
-		shift := 8 * digit
-		if starts[byte(prefixes[0]>>shift)] == count {
-			continue
-		}
-		total := 0
-		for bucket := range starts {
-			starts[bucket], total = total, total+starts[bucket]
-		}
-		for index, prefix := range prefixes {
-			bucket := byte(prefix >> shift)
-			at := starts[bucket]
-			sparePrefixes[at], spareKeys[at], spareValues[at] = prefix, keys[index], values[index]
-			starts[bucket] = at + 1
-		}
-		prefixes, sparePrefixes = sparePrefixes, prefixes
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	for low := 0; low < count; {
-		high := low + 1
-		for high < count && prefixes[high] == prefixes[low] {
-			high++
-		}
-		if high-low <= 16 {
-			insertion(keys[low:high], values[low:high])
-		} else {
-			order := make([]int, high-low)
-			for index := range order {
-				order[index] = low + index
-			}
-			slices.SortFunc(order, func(left int, right int) int { return compare(keys[left], keys[right]) })
-			for index, from := range order {
-				spareKeys[index], spareValues[index] = keys[from], values[from]
-			}
-			copy(keys[low:high], spareKeys[:high-low])
-			copy(values[low:high], spareValues[:high-low])
-		}
-		low = high
-	}
-	return keys, values
 }

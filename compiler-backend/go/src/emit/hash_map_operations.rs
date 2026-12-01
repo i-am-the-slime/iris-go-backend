@@ -171,6 +171,7 @@ where
         let is_ordered = |emitter: &Self, monotype: MonotypeId| {
             matches!(emitter.monotypes.get(monotype), Monotype::OrderedMap(..))
                 || emitter.is_int_set(monotype)
+                || emitter.is_open_addressed(monotype)
         };
         let ordered = is_ordered(self, monotype);
         let read_in_order = is_ordered(self, arguments[1].monotype);
@@ -230,6 +231,10 @@ where
                     });
                 }
                 identifier_expression(&keys)
+            }
+            // A copy is made in no order the program reads.
+            false if self.is_open_addressed(arguments[1].monotype) => {
+                super::ordered_map_operations::method(table, "Each", vec![])
             }
             false if read_in_order => super::ordered_map_operations::method(table, "All", vec![]),
             false => table,
@@ -396,38 +401,87 @@ where
                 self.support_function("sortedLeadingFieldEntries", LEADING_FIELD_ENTRIES_SOURCE)
             }
         };
-        let type_ = self.go_type(key)?;
+        let digits = self.key_digits(key, &leaves)?;
         let mut arguments = vec![table, compare];
         if leading < leaves.len() {
-            // The String after the Ints, which sorts by its first bytes before the comparison.
-            let text = match &leaves[leading] {
-                (path, monotype) if matches!(self.monotypes.get(*monotype), Monotype::String) => {
-                    let leaf = path
-                        .iter()
-                        .fold(identifier_expression("key"), |value, name| field(value, name));
-                    GoExpression::Function {
-                        parameters: vec![("key".into(), type_.clone())],
-                        result: Some(GoType::String),
-                        body: vec![GoStatement::Return(Some(leaf))],
-                    }
-                }
-                _ => identifier_expression("nil"),
-            };
-            arguments.push(text);
+            arguments.push(digits.text);
         }
-        for (path, _) in &leaves[..leading] {
-            let key_parameter = identifier_expression("key");
-            let leaf = path.iter().fold(key_parameter, |value, name| field(value, name));
-            arguments.push(GoExpression::Function {
-                parameters: vec![("key".into(), type_.clone())],
-                result: Some(GoType::Named("int64".into())),
-                body: vec![GoStatement::Return(Some(call(
-                    identifier_expression("int64"),
-                    vec![leaf],
-                )))],
+        arguments.extend(digits.fields);
+        Ok(call(identifier_expression(&function), arguments))
+    }
+
+    /// The parts of a product key that sort it before its comparison does: a function of each
+    /// leading Int or Char field, and of the String field after them, or `nil` without one.
+    pub(super) fn key_digits(
+        &mut self,
+        key: MonotypeId,
+        leaves: &[(Vec<String>, MonotypeId)],
+    ) -> GoResult<KeyDigits> {
+        let type_ = self.go_type(key)?;
+        let read = |path: &[String]| {
+            path.iter().fold(identifier_expression("key"), |value, name| field(value, name))
+        };
+        let function = |result: GoType, value: GoExpression| GoExpression::Function {
+            parameters: vec![("key".into(), type_.clone())],
+            result: Some(result),
+            body: vec![GoStatement::Return(Some(value))],
+        };
+        let integer = |monotype: &MonotypeId| {
+            matches!(self.monotypes.get(*monotype), Monotype::Int | Monotype::Char)
+        };
+        let leading = leaves.iter().take_while(|(_, monotype)| integer(monotype)).count();
+        let text = match leaves.get(leading) {
+            Some((path, monotype)) if matches!(self.monotypes.get(*monotype), Monotype::String) => {
+                function(GoType::String, read(path))
+            }
+            _ => identifier_expression("nil"),
+        };
+        let fields = leaves[..leading].iter().map(|(path, _)| {
+            let widened = call(identifier_expression("int64"), vec![read(path)]);
+            function(GoType::Named("int64".into()), widened)
+        });
+        Ok(KeyDigits { text, fields: fields.collect() })
+    }
+
+    /// `hashKeys(key)`: the hash of a product key for an open-addressed map, its fields' hashes
+    /// combined in the order the comparison reads them.
+    pub(super) fn map_key_hash(
+        &mut self,
+        key: MonotypeId,
+        leaves: &[(Vec<String>, MonotypeId)],
+    ) -> GoResult<String> {
+        if let Some(name) = self.key_hashes.get(&key) {
+            return Ok(name.clone());
+        }
+        let name = self.global_name(Spelling::Base("hashKeys".into()));
+        self.key_hashes.insert(key, name.clone());
+        let mut hash: Option<GoExpression> = None;
+        for (path, monotype) in leaves {
+            let leaf =
+                path.iter().fold(identifier_expression("key"), |value, name| field(value, name));
+            let hashed = match self.monotypes.get(*monotype) {
+                Monotype::String => call(self.qualified(GoPackage::OaMap, "String"), vec![leaf]),
+                _ => {
+                    let int = call(identifier_expression("int"), vec![leaf]);
+                    call(self.qualified(GoPackage::OaMap, "Int"), vec![int])
+                }
+            };
+            hash = Some(match hash {
+                None => hashed,
+                Some(before) => {
+                    call(self.qualified(GoPackage::OaMap, "Combine"), vec![before, hashed])
+                }
             });
         }
-        Ok(call(identifier_expression(&function), arguments))
+        let Some(hash) = hash else { return Err(unordered_key()) };
+        let type_ = self.go_type(key)?;
+        self.type_declarations.push(GoDeclaration::Function {
+            name: name.clone(),
+            parameters: vec![("key".into(), type_)],
+            result: Some(GoType::Named("uint32".into())),
+            body: vec![GoStatement::Return(Some(hash))],
+        });
+        Ok(name)
     }
 
     pub(super) fn map_key_comparison(
@@ -534,6 +588,12 @@ where
         }
         Ok(())
     }
+}
+
+/// The functions of a product key that sort it by its leading fields ([`Emitter::key_digits`]).
+pub(super) struct KeyDigits {
+    pub(super) text: GoExpression,
+    pub(super) fields: Vec<GoExpression>,
 }
 
 fn unordered_key() -> GoError {

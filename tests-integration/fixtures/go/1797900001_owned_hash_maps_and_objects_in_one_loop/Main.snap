@@ -72,6 +72,7 @@ import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
 	hashmap "github.com/i-am-the-slime/iris-go/ffi/Data_HashMap_ffi"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"strconv"
 	"strings"
 )
@@ -87,23 +88,22 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	array := []string{"a", "b", "a", ""}
-	accumulator := shared.Counts{ByWord: hashmap.NativeEmpty[string, int](), ByFirst: make(map[string]int), Lengths: hashmap.NativeEmpty[int, int]()}
+	accumulator := shared.Counts{ByWord: hashmap.NativeEmpty[string, int](), ByFirst: oamap.NewStrings[int](0), Lengths: hashmap.NativeEmpty[int, int]()}
 	accumulator.ByWord = hashmap.Lend(accumulator.ByWord)
 	accumulator.Lengths = hashmap.Lend(accumulator.Lengths)
 	for _, word := range array {
-		counts := accumulator
-		seen, found := hashmap.NativeGet(nil, word, nil, counts.ByWord)
+		seen, found := hashmap.NativeGet(nil, word, nil, accumulator.ByWord)
 		if !found {
 			seen = 0
 		}
-		counts.ByFirst[word] = seen + 1
+		accumulator.ByFirst.Insert(word, seen+1)
 		var result int
 		if word == "" {
 			result = 0
 		} else {
 			result = 1
 		}
-		accumulator = shared.Counts{ByWord: hashmap.NativeInsertOwned(nil, nil, word, seen+1, counts.ByWord), ByFirst: counts.ByFirst, Lengths: hashmap.NativeInsertWithOwned(nil, nil, semiring.Add, result, 1, counts.Lengths)}
+		accumulator = shared.Counts{ByWord: hashmap.NativeInsertOwned(nil, nil, word, seen+1, accumulator.ByWord), ByFirst: accumulator.ByFirst, Lengths: hashmap.NativeInsertWithOwned(nil, nil, semiring.Add, result, 1, accumulator.Lengths)}
 	}
 	x, found2 := hashmap.NativeGet(nil, 1, nil, accumulator.Lengths)
 	var result2 string
@@ -115,7 +115,7 @@ func initializeMain_() []string {
 	field := hashmap.NativeInsert(nil, nil, 2, 2, hashmap.NativeInsert(nil, nil, 1, 1, hashmap.NativeEmpty[int, int]()))
 	return []string{tuple.ArrayTupleStringInt(hashmap.NativeToArrayBy(func(s string, i int) tuple.Tuple {
 		return tuple.Tuple{First: s, Second: i}
-	}, accumulator.ByWord)), strconv.Itoa(len(accumulator.ByFirst)), result2, strconv.Itoa(hashmap.Size(hashmap.Insert(eq, hash, Point{X: 4, Y: -4}, 4, hashmap.Delete(eq, Point{X: 3, Y: -3}, 0, hashmap.Insert(eq, hash, Point{X: 3, Y: -3}, 3, hashmap.Delete(eq, Point{X: 2, Y: -2}, 0, hashmap.Insert(eq, hash, Point{X: 2, Y: -2}, 2, hashmap.Delete(eq, Point{X: 1, Y: -1}, 0, hashmap.Insert(eq, hash, Point{X: 1, Y: -1}, 1, hashmap.Delete(eq, Point{X: 0, Y: 0}, 0, emptyHashMap)))))))))), "(Tuple " + strconv.Itoa(hashmap.NativeSize(hashmap.NativeInsert(nil, nil, 3, 3, field))) + " " + strconv.Itoa(hashmap.NativeSize(field)) + ")"}
+	}, accumulator.ByWord)), strconv.Itoa(accumulator.ByFirst.Len()), result2, strconv.Itoa(hashmap.Size(hashmap.Insert(eq, hash, Point{X: 4, Y: -4}, 4, hashmap.Delete(eq, Point{X: 3, Y: -3}, 0, hashmap.Insert(eq, hash, Point{X: 3, Y: -3}, 3, hashmap.Delete(eq, Point{X: 2, Y: -2}, 0, hashmap.Insert(eq, hash, Point{X: 2, Y: -2}, 2, hashmap.Delete(eq, Point{X: 1, Y: -1}, 0, hashmap.Insert(eq, hash, Point{X: 1, Y: -1}, 1, hashmap.Delete(eq, Point{X: 0, Y: 0}, 0, emptyHashMap)))))))))), "(Tuple " + strconv.Itoa(hashmap.NativeSize(hashmap.NativeInsert(nil, nil, 3, 3, field))) + " " + strconv.Itoa(hashmap.NativeSize(field)) + ")"}
 }
 
 func eq(ra Point, rb Point) bool {
@@ -133,10 +133,13 @@ func main() {
 // shared/shared.go
 package shared
 
-import hashmap "github.com/i-am-the-slime/iris-go/ffi/Data_HashMap_ffi"
+import (
+	hashmap "github.com/i-am-the-slime/iris-go/ffi/Data_HashMap_ffi"
+	"github.com/i-am-the-slime/iris-go/oamap"
+)
 
 type Counts struct {
-	ByFirst map[string]int
+	ByFirst *oamap.Map[string, int]
 	ByWord  hashmap.Native[string, int]
 	Lengths hashmap.Native[int, int]
 }

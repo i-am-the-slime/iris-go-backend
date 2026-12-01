@@ -27,6 +27,7 @@ package main
 import (
 	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"strconv"
 )
@@ -34,16 +35,17 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() int {
-	object := make(map[string]int)
+	object := oamap.NewStrings[int](0)
 	for n := 1; n < 3001; n++ {
 		tuple2 := tuple.Tuple{First: strconv.Itoa(n % 97), Second: 1}
-		object[tuple2.First] = object[tuple2.First] + int(tuple2.Second)
+		entry := object.Entry(tuple2.First)
+		*entry = *entry + int(tuple2.Second)
 	}
-	result, found := object["7"]
+	result, found := object.Lookup("7")
 	if !found {
 		result = 0
 	}
-	return len(object) + result
+	return object.Len() + result
 }
 
 func main() {

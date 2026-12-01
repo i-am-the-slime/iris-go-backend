@@ -133,6 +133,7 @@ import (
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strconv"
@@ -357,8 +358,8 @@ func folds() {
 		journal.Log("left " + strconv.Itoa(x))
 	}
 	journal.Log("object")
-	object := make(map[string]int)
-	old, found := object["a"]
+	object := oamap.NewStrings[int](0)
+	old, found := object.Lookup("a")
 	var result2 int
 	if found {
 		i := old
@@ -366,8 +367,8 @@ func folds() {
 	} else {
 		result2 = 1
 	}
-	object["a"] = result2
-	old2, found2 := object["b"]
+	object.Insert("a", result2)
+	old2, found2 := object.Lookup("b")
 	var result3 int
 	if found2 {
 		i := old2
@@ -375,8 +376,8 @@ func folds() {
 	} else {
 		result3 = 2
 	}
-	object["b"] = result3
-	old3, found3 := object["a"]
+	object.Insert("b", result3)
+	old3, found3 := object.Lookup("a")
 	var result4 int
 	if found3 {
 		i := old3
@@ -384,8 +385,8 @@ func folds() {
 	} else {
 		result4 = 30
 	}
-	object["a"] = result4
-	x2, found4 := object["a"]
+	object.Insert("a", result4)
+	x2, found4 := object.Lookup("a")
 	var result string
 	if found4 {
 		result = "(Just " + strconv.Itoa(x2) + ")"
