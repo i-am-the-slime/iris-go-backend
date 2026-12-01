@@ -76,9 +76,9 @@ where
             | HashMapOperation::Retained
             | HashMapOperation::Overwritten
             | HashMapOperation::Searched { .. } => arguments[1].monotype,
-            HashMapOperation::FoldedLeft { .. } | HashMapOperation::FoldedRight { .. } => {
-                arguments[2].monotype
-            }
+            HashMapOperation::FoldedLeft { .. }
+            | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::FoldedAnyOrder => arguments[2].monotype,
         };
         matches!(self.monotypes.get(map), Monotype::OrderedMap(..))
     }
@@ -217,14 +217,16 @@ where
             }
             HashMapOperation::FoldedLeft { .. }
             | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::FoldedAnyOrder
             | HashMapOperation::Searched { .. } => {
                 self.walked_in_order(operation, arguments, monotype, out)?
             }
         })
     }
 
-    /// A fold or a search of a map kept in order, as a loop over its entries where they are,
-    /// forward or backward, that runs the callback on each: nothing is copied out of the map.
+    /// A fold or a search of a native map, as a loop over its entries that runs the callback on
+    /// each: those of a map kept in order where they are, forward or backward, and a Go map's
+    /// sorted, unless no order is asked for.
     pub(super) fn walked_in_order(
         &mut self,
         operation: HashMapOperation,
@@ -236,6 +238,7 @@ where
             HashMapOperation::FoldedLeft { keyed } | HashMapOperation::FoldedRight { keyed } => {
                 2 + usize::from(keyed)
             }
+            HashMapOperation::FoldedAnyOrder => 3,
             _ => 1,
         };
         let Some(found) = self.callback(&arguments[0], arity) else {
@@ -244,7 +247,9 @@ where
         let callback = self.capture(found, out)?;
         // The callback's parameters: which takes the key, the value and the accumulator.
         let (key, value, accumulated) = match operation {
-            HashMapOperation::FoldedLeft { keyed: true } => (Some(0), 2, Some(1)),
+            HashMapOperation::FoldedLeft { keyed: true } | HashMapOperation::FoldedAnyOrder => {
+                (Some(0), 2, Some(1))
+            }
             HashMapOperation::FoldedLeft { keyed: false } => (None, 1, Some(0)),
             HashMapOperation::FoldedRight { keyed: true } => (Some(0), 1, Some(2)),
             HashMapOperation::FoldedRight { keyed: false } => (None, 0, Some(1)),
@@ -347,8 +352,8 @@ where
         }
         let backward = matches!(operation, HashMapOperation::FoldedRight { .. });
         let walk = match (hashed, operation) {
-            // A search answers the same in any order.
-            (true, HashMapOperation::Searched { .. }) => {
+            // A search answers the same in any order, and a fold in no order may take any.
+            (true, HashMapOperation::Searched { .. } | HashMapOperation::FoldedAnyOrder) => {
                 entries_ranged(table, key_name, value_name, body)
             }
             (true, _) => {

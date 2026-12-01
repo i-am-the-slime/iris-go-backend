@@ -752,7 +752,7 @@ fn map_operation_use(operation: MapOperation, arguments: usize, position: usize)
     }
     let map = operation.map_position();
     match operation {
-        MapOperation::Difference if position == 1 => Use::Borrowed,
+        _ if operation.other_position() == Some(position) => Use::Borrowed,
         MapOperation::Difference => Use::Linear,
         // A fold hands its seed to the step, and on to its result.
         MapOperation::FoldLeft

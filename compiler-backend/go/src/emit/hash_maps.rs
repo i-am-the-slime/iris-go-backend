@@ -149,8 +149,7 @@ pub(crate) fn operations_used(
         Representation::Tree => false,
         Representation::GoMap => {
             let operation = operations[id];
-            !operation.reads_order()
-                || operation.walks() && order_reads[&decided.root(node)] == 1
+            !operation.reads_order() || operation.walks() && order_reads[&decided.root(node)] == 1
         }
         Representation::Ordered => true,
     };
@@ -379,6 +378,7 @@ fn map_shapes(
             | MapOperation::Size
             | MapOperation::IsEmpty
             | MapOperation::Difference
+            | MapOperation::UnionWith
             | MapOperation::FindMin
             | MapOperation::FindMax
             | MapOperation::AscendingEntries
@@ -1942,7 +1942,7 @@ impl<'p> Webs<'p> {
             if skipped.contains(&position) {
                 continue;
             }
-            let taken_away = operation == MapOperation::Difference && position == 1;
+            let taken_away = operation.other_position() == Some(position);
             if shaped && (Some(position) == map || taken_away) {
                 continue;
             }
@@ -1967,7 +1967,9 @@ impl<'p> Webs<'p> {
         if !operation.reads() {
             self.written.push(node);
         }
-        let entries = operation.walks() || operation.copied().copies();
+        let entries = operation.walks()
+            || operation.copied().copies()
+            || operation == MapOperation::UnionWith;
         if entries && self.holds_maps(self.shapes[&made].value) {
             // The callback is handed the maps the values hold, which it may keep.
             let why = self.because(
@@ -1986,9 +1988,10 @@ impl<'p> Webs<'p> {
                 self.walked_at.insert(std::ptr::from_ref(&arguments[position]));
             }
         }
-        if operation == MapOperation::Difference {
-            // The keys to take away are read, as a Go map when the map is one.
-            let other = &arguments[1];
+        if let Some(other) = operation.other_position() {
+            // The keys to take away, or the entries to add, are read, as a Go map when the map is
+            // one.
+            let other = &arguments[other];
             let removed = self.value(other);
             self.operated.push(removed[0]);
             self.soft(removed, vec![node], Flow::Seed, other);
@@ -3618,8 +3621,8 @@ fn alternative_bodies(alternatives: &[Alternative]) -> Vec<&Expression> {
     bodies
 }
 
-/// The map operation a call is, called with all its arguments: `difference` only of two maps
-/// of one type.
+/// The map operation a call is, called with all its arguments: `difference` and `unionWith` only
+/// of two maps of one type.
 fn map_operation(
     operations: &FxHashMap<FunctionId, MapOperation>,
     function: &Expression,
@@ -3630,7 +3633,9 @@ fn map_operation(
     if operation.arity() != arguments.len() {
         return None;
     }
-    if operation == MapOperation::Difference && arguments[0].monotype != arguments[1].monotype {
+    if let (Some(map), Some(other)) = (operation.map_position(), operation.other_position())
+        && arguments[map].monotype != arguments[other].monotype
+    {
         return None;
     }
     Some(operation)
@@ -3735,7 +3740,9 @@ fn read_by(
     if let Some(operation) = map_operation(operations, function, arguments) {
         let hands_out = operation.reads_entries() && readers.handing.contains(&argument.monotype);
         return match operation {
-            MapOperation::Difference => position == 1,
+            operation if operation.other_position().is_some() => {
+                operation.other_position() == Some(position)
+            }
             operation => {
                 operation.reads() && operation.map_position() == Some(position) && !hands_out
             }

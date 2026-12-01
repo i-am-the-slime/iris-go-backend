@@ -930,6 +930,10 @@ impl<'r> Rewrite<'r> {
                 let (table, other) = (next(), next());
                 hash_map(HashMapOperation::Difference, vec![table, other], hash)
             }
+            MapOperation::UnionWith => {
+                let (combine, table, other) = (next(), next(), next());
+                self.union_with(combine, table, other, hash)
+            }
             MapOperation::Filter
             | MapOperation::FilterWithKey
             | MapOperation::Map
@@ -1110,6 +1114,33 @@ impl<'r> Rewrite<'r> {
         let stored = Expression::new(choice, monotype);
         let inserted = hash_map(HashMapOperation::Insert, vec![key, stored, table], hash);
         let_in(bindings, inserted)
+    }
+
+    /// `unionWith f m other`: each entry of `other` inserted into `m` with `insertWith f`, in no
+    /// particular order, as the keys of `other` are distinct and `f` has no effects.
+    fn union_with(
+        &mut self,
+        combine: Expression,
+        table: Expression,
+        other: Expression,
+        hash: MonotypeId,
+    ) -> Expression {
+        let (key_type, value_type) = self.entry_types(other.monotype);
+        let key = self.fresh("key", key_type);
+        let value = self.fresh("value", value_type);
+        let accumulator = self.fresh("accumulator", hash);
+        let inserted = self.insert_with(
+            combine,
+            key.expression(),
+            value.expression(),
+            accumulator.expression(),
+            hash,
+        );
+        let parameters = vec![key, accumulator, value];
+        let step_type = self.function_type(&[key_type, hash, value_type], hash);
+        let lambda = ExpressionKind::Lambda { parameters, body: Box::new(inserted) };
+        let step = Expression::new(lambda, step_type);
+        hash_map(HashMapOperation::FoldedAnyOrder, vec![step, table, other], hash)
     }
 
     /// Whether a function of two Ints adds them: `(+)` of Int, or a lambda that does.

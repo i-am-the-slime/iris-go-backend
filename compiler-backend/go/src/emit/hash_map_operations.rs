@@ -132,6 +132,7 @@ where
             }
             HashMapOperation::FoldedLeft { .. }
             | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::FoldedAnyOrder
             | HashMapOperation::Searched { .. } => {
                 self.walked_in_order(operation, arguments, monotype, out)?
             }

@@ -46,6 +46,9 @@ pub enum MapOperation {
     IsEmpty,
     /// `difference m other`: `m` without the keys of `other`, a map of the same type.
     Difference,
+    /// `unionWith f m other`: `m` with the entries of `other`, `f` of the two values under a key
+    /// both hold, a map of the same type.
+    UnionWith,
     /// `findMin m`: the entry of the least key, a `Maybe { key, value }`.
     FindMin,
     /// `findMax m`: the entry of the greatest key.
@@ -109,6 +112,7 @@ impl MapOperation {
             "size" => MapOperation::Size,
             "isEmpty" => MapOperation::IsEmpty,
             "difference" => MapOperation::Difference,
+            "unionWith" => MapOperation::UnionWith,
             "findMin" => MapOperation::FindMin,
             "findMax" => MapOperation::FindMax,
             "lookupLE" => MapOperation::LookupLE,
@@ -225,7 +229,8 @@ impl MapOperation {
             | MapOperation::FilterInPlace
             | MapOperation::FilterWithKeyInPlace
             | MapOperation::MapInPlace
-            | MapOperation::MapWithKeyInPlace => Some(1),
+            | MapOperation::MapWithKeyInPlace
+            | MapOperation::UnionWith => Some(1),
             MapOperation::Insert
             | MapOperation::Alter
             | MapOperation::Update
@@ -242,7 +247,18 @@ impl MapOperation {
         match self {
             MapOperation::Empty => 0,
             MapOperation::Singleton | MapOperation::Difference => 2,
+            MapOperation::UnionWith => 3,
             operation => operation.map_position().map_or(0, |position| position + 1),
+        }
+    }
+
+    /// The position of the other map that an operation reads the keys or entries of into the
+    /// map it writes, once it takes all its parameters.
+    pub fn other_position(self) -> Option<usize> {
+        match self {
+            MapOperation::Difference => Some(1),
+            MapOperation::UnionWith => Some(2),
+            _ => None,
         }
     }
 
@@ -753,6 +769,9 @@ pub enum HashMapOperation {
     /// the seed and the map. With the key, the callback takes the key, the value and the
     /// accumulator.
     FoldedRight { keyed: bool },
+    /// A fold of the entries of a map in no order the program can tell, a loop over them where
+    /// they are: of the callback of the key, the accumulator and the value, the seed and the map.
+    FoldedAnyOrder,
     /// Whether the callback answers true of some value of a map kept in order (`every` false),
     /// or of every one: of the callback and the map.
     Searched { every: bool },
@@ -790,7 +809,9 @@ impl HashMapOperation {
             | HashMapOperation::Retained
             | HashMapOperation::Overwritten
             | HashMapOperation::Searched { .. } => 2,
-            HashMapOperation::FoldedLeft { .. } | HashMapOperation::FoldedRight { .. } => 3,
+            HashMapOperation::FoldedLeft { .. }
+            | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::FoldedAnyOrder => 3,
             HashMapOperation::Insert | HashMapOperation::Add => 3,
         }
     }
