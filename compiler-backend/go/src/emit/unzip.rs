@@ -2,7 +2,7 @@ use smol_str::SmolStr;
 
 use super::{Emitter, builtin_call, call, identifier_expression, length};
 use crate::error::GoResult;
-use crate::foreign::Foreign;
+use crate::foreign::{Foreign, GoFunction};
 use crate::monomorphic::{Expression, ExpressionKind, Local, LocalId, Pattern, PatternKind};
 use crate::monotype::{DataType, Monotype, MonotypeId};
 use crate::syntax::{GoBuiltin, GoExpression, GoPackage, GoStatement};
@@ -100,8 +100,10 @@ impl<'q, Q> Emitter<'_, '_, 'q, Q>
 where
     Q: checking::ExternalQueries,
 {
-    /// `unzip (zip lefts rights)` is the two arrays cut to the shorter one's length, copied
-    /// without building the pairs.
+    /// `unzip (zip lefts rights)` is the two arrays cut to the shorter one's length, without
+    /// building the pairs: views of their elements, as `take` gives, capped at that length so that
+    /// an append copies. Nothing writes a view in place, as the ownership analysis takes what
+    /// `unzip` gives to be shared.
     fn unzip_zipped(
         &mut self,
         lefts: &Expression,
@@ -117,16 +119,12 @@ where
         let shorter =
             builtin_call(GoBuiltin::Min, vec![length(lefts.clone()), length(rights.clone())]);
         out.push(GoStatement::Define { names: vec![count.clone()], values: vec![shorter] });
-        let copied = |array: GoExpression| {
-            let prefix = GoExpression::Slice {
-                value: Box::new(array),
-                low: None,
-                high: Some(Box::new(identifier_expression(&count))),
-            };
-            call(GoExpression::qualified(GoPackage::Slices, "Clone"), vec![prefix])
+        let slice = self.go_function(GoFunction { package: GoPackage::Array, name: "Slice" });
+        let viewed = |array: GoExpression| {
+            let bounds = vec![GoExpression::Integer(0), identifier_expression(&count), array];
+            call(slice.clone(), bounds)
         };
-        let arrays = vec![copied(lefts), copied(rights)];
-        self.import(GoPackage::Slices);
+        let arrays = vec![viewed(lefts), viewed(rights)];
         self.construct(unzipped, 0, arrays)
     }
 }
