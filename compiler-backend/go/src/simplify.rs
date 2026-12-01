@@ -52,6 +52,7 @@ mod find;
 mod fold;
 mod lazy_fusion;
 mod lengths;
+mod list_pipelines;
 mod object;
 mod population_count;
 mod record;
@@ -64,8 +65,8 @@ mod sink;
 mod tail_choices;
 mod thaw;
 mod three_way;
-mod tree_folds;
 mod traversals;
+mod tree_folds;
 mod uncons;
 mod unpack;
 mod views;
@@ -95,6 +96,7 @@ pub struct Settings {
     /// Whether closed Int and Boolean expressions are worked out at compile time.
     pub evaluate_closed_scalars: bool,
     pub fold_trees_unbuilt: bool,
+    pub fold_list_pipelines: bool,
 }
 
 pub fn simplify(
@@ -107,7 +109,13 @@ pub fn simplify(
     tree_operations: &FxHashSet<FunctionId>,
 ) -> Program {
     let suspension = Suspension::analyse(&program, monotypes);
-    let Settings { coverage, writes, evaluate_closed_scalars, fold_trees_unbuilt } = settings;
+    let Settings {
+        coverage,
+        writes,
+        evaluate_closed_scalars,
+        fold_trees_unbuilt,
+        fold_list_pipelines,
+    } = settings;
     let Program { functions, entry } = program;
     let entry_file = functions[entry.0 as usize].origin;
     let entry_file = entry_file.filter(|_| coverage == Some(LineCoverage::Every));
@@ -213,6 +221,13 @@ pub fn simplify(
     let mut next_local = simplifier.next_local;
     if fold_trees_unbuilt {
         tree_folds::fold_trees_unbuilt(&mut functions, simplifier.monotypes, &mut next_local);
+    }
+    if fold_list_pipelines {
+        list_pipelines::fold_list_pipelines_over_arrays(
+            &mut functions,
+            simplifier.monotypes,
+            &mut next_local,
+        );
     }
     direct_style::answer_continuations_directly(
         &mut functions,

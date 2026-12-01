@@ -251,6 +251,16 @@ pub const ARRAY_CONCAT: Foreign = array("Concat", 1);
 
 pub const ARRAY_REVERSE: Foreign = array("Reverse", 1);
 
+pub const ARRAY_FILTER: Foreign = iteration(GoPackage::Array, "Filter", 2, Iteration::Filter);
+
+pub const ARRAY_MAP: Foreign = iteration(GoPackage::Array, "Map", 2, Iteration::Map);
+
+pub const ARRAY_SIEVE: Foreign = uncurried(array("Sieve", 2), &[(0, 2)]);
+
+pub const ARRAY_SIEVE_INDIVISIBLE: Foreign = array("SieveIndivisible", 1);
+
+pub const ARRAY_SIEVE_INDIVISIBLE_RANGE: Foreign = array("SieveIndivisibleRange", 2);
+
 pub const ARRAY_THAW: Foreign = perform_in(GoPackage::Array, "Thaw", 1, PLAIN);
 
 pub const ARRAY_THAW_OWNED: Foreign = perform_in(GoPackage::Array, "ThawOwned", 1, PLAIN);
@@ -335,7 +345,7 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Show", "showStringImpl", prim("ShowString", 1)),
     ("Data.Show", "showArrayImpl", prim("ShowArray", 2)),
     ("Data.Unit", "unit", Foreign::Unit),
-    ("Data.Functor", "arrayMap", iteration(GoPackage::Array, "Map", 2, Iteration::Map)),
+    ("Data.Functor", "arrayMap", ARRAY_MAP),
     ("Data.Bounded", "topInt", constant("TopInt")),
     ("Data.Bounded", "bottomInt", constant("BottomInt")),
     ("Data.Bounded", "topNumber", constant("TopNumber")),
@@ -349,7 +359,7 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Array", "concat", ARRAY_CONCAT),
     ("Data.Array", "indexImpl", Foreign::MaybeIndex),
     ("Data.Array", "unsafeIndexImpl", Foreign::Operator(Operator::ArrayIndex)),
-    ("Data.Array", "filterImpl", iteration(GoPackage::Array, "Filter", 2, Iteration::Filter)),
+    ("Data.Array", "filterImpl", ARRAY_FILTER),
     ("Data.Array", "sliceImpl", array_with("Slice", 3, PLAIN)),
     ("Data.Array", "rangeImpl", Foreign::Range),
     ("Data.Array", "replicateImpl", ARRAY_REPLICATE),

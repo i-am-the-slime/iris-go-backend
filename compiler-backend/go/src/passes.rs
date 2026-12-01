@@ -149,6 +149,9 @@ passes! {
     /// Folds a tree that a recursive function builds from Ints straight into the Int a recursive
     /// fold of it comes to, without building it.
     FoldTreesUnbuilt = "fold-trees-unbuilt", Optional, Persistent;
+    /// Folds a list that loops build from a range, filter, map and sieve as the array operations
+    /// they amount to, which a range folds without the list.
+    FoldListPipelines = "fold-list-pipelines", Optional, Persistent;
     /// Merges monomorphic functions with identical bodies.
     MergeFunctions = "merge-functions", Optional, Persistent;
     /// Streams a list a known producer builds into the one consumer that reads it, unbuilt.
