@@ -257,7 +257,12 @@ impl Simplification<'_> {
         kept: &maps::KeptOperations,
     ) -> monomorphic::Program {
         let Specialized { program, next_local, thunk_parameters } = specialized;
-        let settings = simplify::Settings { coverage: self.coverage, writes: self.writes };
+        let evaluate_closed_scalars = self.plan.enabled(PassId::EvaluateClosedScalars);
+        let settings = simplify::Settings {
+            coverage: self.coverage,
+            writes: self.writes,
+            evaluate_closed_scalars,
+        };
         let program = self.plan.transform(PassId::Simplify, program, |program| {
             simplify::simplify(
                 program,

@@ -45,6 +45,7 @@ mod constants;
 mod continuations;
 mod coverage;
 mod effects;
+mod evaluation;
 mod find;
 mod fold;
 mod lengths;
@@ -87,6 +88,8 @@ const INLINE_FUEL: usize = 2_000;
 pub struct Settings {
     pub coverage: Option<LineCoverage>,
     pub writes: crate::ownership::Writes,
+    /// Whether closed Int and Boolean expressions are worked out at compile time.
+    pub evaluate_closed_scalars: bool,
 }
 
 pub fn simplify(
@@ -99,7 +102,7 @@ pub fn simplify(
     tree_operations: &FxHashSet<FunctionId>,
 ) -> Program {
     let suspension = Suspension::analyse(&program, monotypes);
-    let Settings { coverage, writes } = settings;
+    let Settings { coverage, writes, evaluate_closed_scalars } = settings;
     let Program { functions, entry } = program;
     let entry_file = functions[entry.0 as usize].origin;
     let entry_file = entry_file.filter(|_| coverage == Some(LineCoverage::Every));
@@ -194,11 +197,14 @@ pub fn simplify(
         simplifier.sizes[index] = size(&current.body);
         simplifier.functions[index] = Some(current);
     }
-    let functions: Vec<Function> = simplifier
+    let mut functions: Vec<Function> = simplifier
         .functions
         .into_iter()
         .map(|function| function.expect("invariant violated: function lost during simplification"))
         .collect();
+    if evaluate_closed_scalars {
+        evaluation::evaluate_closed_scalars(&mut functions, simplifier.monotypes);
+    }
     let next_local = simplifier.next_local;
     let mut program = Program { functions, entry };
     if coverage == Some(LineCoverage::Every) {

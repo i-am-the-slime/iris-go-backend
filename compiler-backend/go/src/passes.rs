@@ -144,6 +144,8 @@ passes! {
     UnfoldLoops = "unfold-loops", Optional, InPlace;
     /// Simplifies the monomorphic program; required, as emission knows only the shapes it leaves.
     Simplify = "simplify", Required, Persistent;
+    /// Works out closed Int and Boolean expressions that call functions at compile time.
+    EvaluateClosedScalars = "evaluate-closed-scalars", Optional, Persistent;
     /// Merges monomorphic functions with identical bodies.
     MergeFunctions = "merge-functions", Optional, Persistent;
     /// Streams a list a known producer builds into the one consumer that reads it, unbuilt.
