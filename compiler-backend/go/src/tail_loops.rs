@@ -54,6 +54,7 @@ fn file_of(modules: &Modules, name: &str) -> Option<files::FileId> {
 enum Recursion {
     Pure,
     Effectful,
+    Failing,
 }
 
 impl Recursion {
@@ -66,10 +67,11 @@ impl Recursion {
         let Some(FunctionSpelling::Specialized { name, .. }) = spelling else { return None };
         match (name.as_str(), function.parameters.len()) {
             ("tailRec", 1 | 2) if function.origin == Some(rec_file) => Some(Recursion::Pure),
-            ("tailRecM", 2) => {
-                let returns_effect = matches!(monotypes.get(function.result), Monotype::Effect(_));
-                returns_effect.then_some(Recursion::Effectful)
-            }
+            ("tailRecM", 2) => match monotypes.get(function.result) {
+                Monotype::Effect(_) => Some(Recursion::Effectful),
+                Monotype::Data(_) => Some(Recursion::Failing),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -82,6 +84,18 @@ struct Step {
     done: MonotypeId,
     loop_constructor: usize,
     done_constructor: usize,
+    failing: Option<Failing>,
+}
+
+#[derive(Clone)]
+struct Failing {
+    stepped: MonotypeId,
+    step: MonotypeId,
+    either: DataType,
+    answer: DataType,
+    failure: MonotypeId,
+    left: usize,
+    right: usize,
 }
 
 impl Step {
@@ -96,9 +110,14 @@ impl Step {
         Q: checking::ExternalQueries,
     {
         let (_, stepped) = monotypes.function_parts(function.parameters[0].monotype)?;
-        let monotype = match (recursion, monotypes.get(stepped)) {
-            (Recursion::Pure, _) => stepped,
-            (Recursion::Effectful, Monotype::Effect(step)) => *step,
+        let failing = match recursion {
+            Recursion::Failing => Some(Failing::of(function, stepped, monotypes, context)?),
+            _ => None,
+        };
+        let monotype = match (recursion, monotypes.get(stepped), &failing) {
+            (Recursion::Pure, _, _) => stepped,
+            (Recursion::Effectful, Monotype::Effect(step), _) => *step,
+            (Recursion::Failing, _, Some(failing)) => failing.step,
             _ => return None,
         };
         let Monotype::Data(data) = monotypes.get(monotype).clone() else { return None };
@@ -114,7 +133,33 @@ impl Step {
             constructors.iter().position(|constructor| constructor.name == "Done")?;
         let [state] = constructors[loop_constructor].fields[..] else { return None };
         let [done] = constructors[done_constructor].fields[..] else { return None };
-        Some(Step { monotype, data, state, done, loop_constructor, done_constructor })
+        Some(Step { monotype, data, state, done, loop_constructor, done_constructor, failing })
+    }
+}
+
+impl Failing {
+    fn of<Q>(
+        function: &Function,
+        stepped: MonotypeId,
+        monotypes: &mut Monotypes,
+        context: &mut Context<'_, Q>,
+    ) -> Option<Failing>
+    where
+        Q: checking::ExternalQueries,
+    {
+        let Monotype::Data(either) = monotypes.get(stepped).clone() else { return None };
+        let Monotype::Data(answer) = monotypes.get(function.result).clone() else { return None };
+        let named_either =
+            context.type_name(either.file_id, either.item).is_ok_and(|name| name == "Either");
+        if !named_either || (either.file_id, either.item) != (answer.file_id, answer.item) {
+            return None;
+        }
+        let constructors = monotypes.constructors(context, &either).ok()?;
+        let left = constructors.iter().position(|constructor| constructor.name == "Left")?;
+        let right = constructors.iter().position(|constructor| constructor.name == "Right")?;
+        let [failure] = constructors[left].fields[..] else { return None };
+        let [step] = constructors[right].fields[..] else { return None };
+        Some(Failing { stepped, step, either, answer, failure, left, right })
     }
 }
 
@@ -170,6 +215,47 @@ impl Loops<'_> {
                     body: Box::new(case),
                 };
                 self.located(bind, result)
+            }
+            Recursion::Failing => {
+                let failing = self
+                    .step
+                    .failing
+                    .clone()
+                    .expect("invariant violated: a failing step without its Either");
+                let stepped =
+                    self.apply(step.expression(), vec![state.expression()], failing.stepped);
+                let failure = self.local("failure", failing.failure);
+                let outcome = self.local("step", self.step.monotype);
+                let answer = |constructor, local: &Local| ExpressionKind::Construct {
+                    data: failing.answer.clone(),
+                    constructor,
+                    arguments: vec![local.expression()],
+                };
+                let failed = self.located(answer(failing.left, &failure), result);
+                let finished = self.located(answer(failing.right, &done), result);
+                let case = self.case(outcome.expression(), &next, onward, &done, finished, result);
+                let either = |constructor, local: &Local| Pattern {
+                    kind: PatternKind::Constructor {
+                        data: failing.either.clone(),
+                        constructor,
+                        arguments: vec![Pattern {
+                            kind: PatternKind::Variable(local.clone()),
+                            monotype: local.monotype,
+                        }],
+                    },
+                    monotype: failing.stepped,
+                };
+                let alternative = |pattern, body| Alternative {
+                    patterns: vec![pattern],
+                    body: Guarded::Unconditional(body),
+                    position: self.position,
+                };
+                let alternatives = vec![
+                    alternative(either(failing.left, &failure), failed),
+                    alternative(either(failing.right, &outcome), case),
+                ];
+                let scrutinees = vec![stepped];
+                self.located(ExpressionKind::Case { scrutinees, alternatives }, result)
             }
         };
         let lambda = ExpressionKind::Lambda { parameters: vec![state], body: Box::new(body) };
