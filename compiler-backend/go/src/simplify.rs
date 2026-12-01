@@ -49,6 +49,7 @@ mod effects;
 mod evaluation;
 mod find;
 mod fold;
+mod lazy_fusion;
 mod lengths;
 mod object;
 mod population_count;
@@ -212,6 +213,7 @@ pub fn simplify(
         simplifier.monotypes,
         &mut next_local,
     );
+    lazy_fusion::force_deferred_values_where_forced(&mut functions);
     let mut program = Program { functions, entry };
     if coverage == Some(LineCoverage::Every) {
         crate::call_sites::attribute_inlined_code_to_call_sites(&mut program);
