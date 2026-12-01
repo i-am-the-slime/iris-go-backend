@@ -4,7 +4,7 @@ use super::{Emitter, call, conjunction, field, identifier_expression};
 use crate::error::GoResult;
 use crate::go_traversal::{self, Walk};
 use crate::monomorphic::{Pattern, PatternKind};
-use crate::syntax::{GoBinaryOperator, GoBuiltin, GoExpression, GoStatement};
+use crate::syntax::{GoBinaryOperator, GoBuiltin, GoExpression, GoStatement, GoType};
 
 pub(super) struct CarriedLoop {
     pub statements: Vec<GoStatement>,
@@ -90,29 +90,96 @@ where
             (Some(count), Some(GoExpression::Composite { type_, fields }))
                 if leaves && fields.is_empty() =>
             {
-                let slice = GoExpression::Type(type_.clone());
-                let allocation =
-                    call(GoExpression::builtin(GoBuiltin::Make), vec![slice, count.clone()]);
                 indexed_appends(&mut rewritten, &scalar, &mut || self.temporary("index"))
-                    .then_some(allocation)
+                    .then(|| (type_.clone(), count.clone()))
             }
             _ => None,
         };
         let allocates = allocation.is_some();
         let carried = field(identifier_expression(accumulator), go_field);
-        let values = vec![allocation.unwrap_or_else(|| carried.clone())];
-        let read = GoStatement::Define { names: vec![scalar.clone()], values };
         let written = GoStatement::Assign {
-            targets: vec![carried],
+            targets: vec![carried.clone()],
             values: vec![identifier_expression(&scalar)],
         };
-        let written = GoStatement::If {
-            condition: negated(&absorbed),
-            then: vec![written],
-            otherwise: vec![],
+        let Some((slice, count)) = allocation else {
+            let read = GoStatement::Define { names: vec![scalar.clone()], values: vec![carried] };
+            let written = GoStatement::If {
+                condition: negated(&absorbed),
+                then: vec![written],
+                otherwise: vec![],
+            };
+            return Ok(CarriedLoop { statements: vec![read, rewritten, written], allocates });
         };
-        Ok(CarriedLoop { statements: vec![read, rewritten, written], allocates })
+        if !leaves_early(&rewritten) {
+            let arguments = vec![GoExpression::Type(slice), count];
+            let made = call(GoExpression::builtin(GoBuiltin::Make), arguments);
+            let read = GoStatement::Define { names: vec![scalar.clone()], values: vec![made] };
+            let written = GoStatement::If {
+                condition: negated(&absorbed),
+                then: vec![written],
+                otherwise: vec![],
+            };
+            return Ok(CarriedLoop { statements: vec![read, rewritten, written], allocates });
+        }
+        // A traversal that can fail is given its array at the first element written, so that one
+        // that fails before makes none; one that writes none, of nothing, makes its empty array at
+        // the end. One that cannot fail is given it before the loop, which then proves its writes
+        // are within it.
+        let length = self.temporary("length");
+        let measured = GoStatement::Define { names: vec![length.clone()], values: vec![count] };
+        let made = make_unless_made(&scalar, &slice, &length);
+        let declared = GoStatement::Variable { name: scalar.clone(), type_: slice, value: None };
+        let mut statements = vec![measured, declared];
+        let rest = self.temporary("rest");
+        match peeled_at_first_write(&rewritten, &scalar, &made, &rest, &length) {
+            Some(peeled) => statements.extend(peeled),
+            None => {
+                allocate_at_first_write(&mut rewritten, &scalar, &made);
+                statements.push(rewritten);
+            }
+        }
+        statements.push(GoStatement::If {
+            condition: negated(&absorbed),
+            then: vec![made, written],
+            otherwise: vec![],
+        });
+        Ok(CarriedLoop { statements, allocates })
     }
+}
+
+/// `if scalar == nil { scalar = make(slice, length) }`.
+fn make_unless_made(scalar: &str, slice: &GoType, length: &str) -> GoStatement {
+    let arguments = vec![GoExpression::Type(slice.clone()), identifier_expression(length)];
+    let allocation = call(GoExpression::builtin(GoBuiltin::Make), arguments);
+    let unmade = GoExpression::Binary {
+        operator: GoBinaryOperator::Equal,
+        left: Box::new(identifier_expression(scalar)),
+        right: Box::new(GoExpression::nil()),
+    };
+    GoStatement::If {
+        condition: unmade,
+        then: vec![GoStatement::Assign {
+            targets: vec![identifier_expression(scalar)],
+            values: vec![allocation],
+        }],
+        otherwise: vec![],
+    }
+}
+
+/// Puts `made` in front of every write of an element of `scalar`.
+fn allocate_at_first_write(looped: &mut GoStatement, scalar: &str, made: &GoStatement) {
+    let writes = |statement: &GoStatement| writes_element(statement, scalar);
+    let Some(body) = loop_body(looped) else { return };
+    go_traversal::each_block(body, |block| {
+        let mut index = 0;
+        while index < block.len() {
+            if writes(&block[index]) {
+                block.insert(index, made.clone());
+                index += 1;
+            }
+            index += 1;
+        }
+    });
 }
 
 fn indexed_appends(
@@ -509,4 +576,139 @@ fn is_pure_read(expression: &GoExpression) -> bool {
         GoExpression::Index { value, index } => is_pure_read(value) && is_pure_read(index),
         _ => false,
     }
+}
+
+/// Whether the loop can leave before its last element: its body breaks or returns.
+fn leaves_early(looped: &GoStatement) -> bool {
+    let mut leaves = false;
+    let mut looped = looped.clone();
+    let Some(body) = loop_body(&mut looped) else { return true };
+    go_traversal::each_block(body, |block| {
+        leaves |= block.iter().any(|statement| {
+            matches!(
+                statement,
+                GoStatement::Break | GoStatement::BreakTo(_) | GoStatement::Return(_)
+            )
+        });
+    });
+    leaves
+}
+
+/// The range loop split at its first write of `scalar`: a loop up to and including the element
+/// that first writes it, which makes it there, and a loop over the rest, up to `length` elements,
+/// that writes it without asking whether it is made. `None` where a write sits where a `break`
+/// would not leave the loop.
+fn peeled_at_first_write(
+    looped: &GoStatement,
+    scalar: &str,
+    made: &GoStatement,
+    rest: &str,
+    length: &str,
+) -> Option<Vec<GoStatement>> {
+    let GoStatement::Range { index: Some(index), element, iterable, body } = looped else {
+        return None;
+    };
+    let GoExpression::Identifier(_) = iterable else { return None };
+    let mut first = body.clone();
+    let following = vec![
+        GoStatement::Assign {
+            targets: vec![identifier_expression(rest)],
+            values: vec![GoExpression::Binary {
+                operator: GoBinaryOperator::Add,
+                left: Box::new(identifier_expression(index)),
+                right: Box::new(GoExpression::Integer(1)),
+            }],
+        },
+        GoStatement::Break,
+    ];
+    if !break_after_writes(&mut first, scalar, made, &following) {
+        return None;
+    }
+    let mut later = body.clone();
+    if element != "_" {
+        let read = GoExpression::Index {
+            value: Box::new(iterable.clone()),
+            index: Box::new(identifier_expression(index)),
+        };
+        later.insert(0, GoStatement::Define { names: vec![element.clone()], values: vec![read] });
+    }
+    let made_already = GoExpression::Binary {
+        operator: GoBinaryOperator::NotEqual,
+        left: Box::new(identifier_expression(scalar)),
+        right: Box::new(GoExpression::nil()),
+    };
+    Some(vec![
+        GoStatement::Define {
+            names: vec![rest.to_string()],
+            values: vec![GoExpression::Integer(0)],
+        },
+        GoStatement::Range {
+            index: Some(index.clone()),
+            element: element.clone(),
+            iterable: iterable.clone(),
+            body: first,
+        },
+        GoStatement::If {
+            condition: made_already,
+            then: vec![GoStatement::Counting {
+                variable: index.clone(),
+                start: identifier_expression(rest),
+                end: identifier_expression(length),
+                body: later,
+            }],
+            otherwise: vec![],
+        },
+    ])
+}
+
+/// Puts `made` before and `following` after each write of an element of `scalar` in the block
+/// or the branches of its `if`s; false where a write is anywhere else.
+fn break_after_writes(
+    block: &mut Vec<GoStatement>,
+    scalar: &str,
+    made: &GoStatement,
+    following: &[GoStatement],
+) -> bool {
+    let mut index = 0;
+    while index < block.len() {
+        match &mut block[index] {
+            statement if writes_element(statement, scalar) => {
+                block.insert(index, made.clone());
+                index += 2;
+                for (offset, statement) in following.iter().enumerate() {
+                    block.insert(index + offset, statement.clone());
+                }
+                index += following.len();
+                continue;
+            }
+            GoStatement::If { then, otherwise, .. } => {
+                if !break_after_writes(then, scalar, made, following)
+                    || !break_after_writes(otherwise, scalar, made, following)
+                {
+                    return false;
+                }
+            }
+            statement if mentions_writes(statement, scalar) => return false,
+            _ => {}
+        }
+        index += 1;
+    }
+    true
+}
+
+fn writes_element(statement: &GoStatement, scalar: &str) -> bool {
+    matches!(statement, GoStatement::Assign { targets, .. }
+        if matches!(targets.as_slice(), [GoExpression::Index { value, .. }]
+            if matches!(value.as_ref(), GoExpression::Identifier(name) if name == scalar)))
+}
+
+/// Whether a write of an element of `scalar` is nested anywhere in the statement.
+fn mentions_writes(statement: &GoStatement, scalar: &str) -> bool {
+    let mut found = false;
+    let mut statement = statement.clone();
+    let mut body = vec![std::mem::replace(&mut statement, GoStatement::Break)];
+    go_traversal::each_block(&mut body, |block| {
+        found |= block.iter().any(|statement| writes_element(statement, scalar));
+    });
+    found
 }

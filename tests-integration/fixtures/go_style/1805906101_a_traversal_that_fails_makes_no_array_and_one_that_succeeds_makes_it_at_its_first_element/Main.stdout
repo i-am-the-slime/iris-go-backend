@@ -1,0 +1,7 @@
+nothing
+nothing
+nothing
+[2,3,4,5,6,7] of 6, snoc [2,3,4,5,6,7,0]
+[] of 0, snoc [0]
+[] of 0, snoc [0]
+[(Just 6),Nothing,Nothing,Nothing,Nothing,Nothing,Nothing,(Just 6),(Just 6)]
