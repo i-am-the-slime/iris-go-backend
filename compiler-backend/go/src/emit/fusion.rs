@@ -594,6 +594,56 @@ where
         }
     }
 
+    /// The loop over the parts and the header of the loop over each. When the consumer counts
+    /// positions with `offset`, a part starts where the parts before it end, and an element's
+    /// position is that start plus its index in the part, which leaves the inner loop a plain
+    /// loop over an array.
+    fn parts_loops(
+        &mut self,
+        parts: GoExpression,
+        element: String,
+        offset: Option<&str>,
+        index: &Option<String>,
+    ) -> (Frame, (Header, Vec<GoStatement>)) {
+        let part = self.temporary("part");
+        let mut outer_body = vec![];
+        let mut prefix = vec![];
+        let mut inner_index = None;
+        if let Some(offset) = offset {
+            let start = self.temporary("start");
+            let ended = binary(
+                GoBinaryOperator::Add,
+                identifier_expression(offset),
+                length(identifier_expression(&part)),
+            );
+            outer_body.push(GoStatement::Define {
+                names: vec![start.clone()],
+                values: vec![identifier_expression(offset)],
+            });
+            outer_body.push(GoStatement::Assign {
+                targets: vec![identifier_expression(offset)],
+                values: vec![ended],
+            });
+            if let Some(index) = index {
+                let within = self.temporary("within");
+                let position = binary(
+                    GoBinaryOperator::Add,
+                    identifier_expression(&start),
+                    identifier_expression(&within),
+                );
+                prefix.push(GoStatement::Define {
+                    names: vec![index.clone()],
+                    values: vec![position],
+                });
+                inner_index = Some(within);
+            }
+        }
+        let outer = Header::Range { index: None, element: part.clone(), iterable: parts };
+        let iterable = identifier_expression(&part);
+        let inner = Header::Range { index: inner_index, element, iterable };
+        (Frame { header: outer, body: outer_body }, (inner, prefix))
+    }
+
     /// Whether `array` is `xs <> ys` or `concat xss`.
     fn has_parts(&self, array: &Expression) -> bool {
         let ExpressionKind::Foreign { foreign, arguments } = &array.kind else { return false };
@@ -740,27 +790,21 @@ where
             None => None,
         };
         let source_index = if counter.is_some() { None } else { index.clone() };
+        let mut filters_left =
+            stages.iter().filter(|stage| stage.kind == StageKind::Filter).count();
         let mut frames = vec![];
         let (header, prefix) = match source {
             Source::Parts(parts) => {
-                let part = self.temporary("part");
-                let outer = Header::Range { index: None, element: part.clone(), iterable: parts };
-                frames.push(Frame { header: outer, body: vec![] });
-                let iterable = identifier_expression(&part);
-                (Header::Range { index: None, element: element.clone(), iterable }, vec![])
+                let offset = counter.as_deref().filter(|_| filters_left == 0);
+                let (outer, inner) = self.parts_loops(parts, element.clone(), offset, &index);
+                frames.push(outer);
+                inner
             }
             source => self.header(source, order, source_index, element.clone())?,
         };
         frames.push(Frame { header, body: prefix });
         let mut body = Loop { frames };
         let mut flow = identifier_expression(&element);
-        let mut filters_left =
-            stages.iter().filter(|stage| stage.kind == StageKind::Filter).count();
-        if filters_left == 0
-            && let Some(counter) = &counter
-        {
-            body.body().extend(counted_position(counter, index.as_deref()));
-        }
         let mut remaining = VecDeque::from(stages);
         while let Some(stage) = remaining.pop_front() {
             let downstream = needed_inputs(remaining.make_contiguous(), need)[0];

@@ -51,7 +51,8 @@ pub(super) fn add_in_lanes(
                 .collect(),
             _ => FxHashSet::default(),
         };
-        let mut blocks = Blocks { names: &mut names, arrays, slices };
+        let ints = ints_defined_in(declaration);
+        let mut blocks = Blocks { names: &mut names, arrays, slices, ints };
         go_traversal::declaration(&mut blocks, declaration);
     }
 }
@@ -60,6 +61,9 @@ struct Blocks<'n> {
     names: &'n mut FxHashSet<String>,
     arrays: &'n FxHashSet<(String, String)>,
     slices: FxHashSet<String>,
+    /// The locals the declaration defines as an Int literal: `int`s, as every name in it is
+    /// defined once.
+    ints: FxHashSet<String>,
 }
 
 impl Blocks<'_> {
@@ -79,7 +83,7 @@ impl Walk for Blocks<'_> {
         body.iter_mut().for_each(|statement| self.statement(statement));
         let mut position = 0;
         while position < body.len() {
-            let summed = Sum::after(&body[..position], &body[position])
+            let summed = Sum::after(&body[..position], &body[position], &self.ints)
                 .filter(|sum| self.ranges_over_a_slice(sum));
             match summed {
                 Some(sum) => {
@@ -121,7 +125,11 @@ impl Source {
 }
 
 impl Sum {
-    fn after(before: &[GoStatement], statement: &GoStatement) -> Option<Sum> {
+    fn after(
+        before: &[GoStatement],
+        statement: &GoStatement,
+        ints: &FxHashSet<String>,
+    ) -> Option<Sum> {
         let GoStatement::Range { index, element, iterable, body } = statement else { return None };
         let GoExpression::Identifier(iterated) = iterable else { return None };
         let source = match (element.as_str(), index.as_deref()) {
@@ -139,7 +147,7 @@ impl Sum {
             return None;
         };
         let step = added_to(value, accumulator)?;
-        if !starts_as_int(before, accumulator) {
+        if !starts_as_int(before, accumulator) && !ints.contains(accumulator) {
             return None;
         }
         let lets: Option<Vec<(String, GoExpression)>> = steps
@@ -263,6 +271,10 @@ impl Sum {
         let mut statements = vec![];
         for (name, value) in &self.lets {
             let value = lane_of(replaced(value, &replacements));
+            if is_offset(&value) {
+                replacements.insert(name.clone(), value);
+                continue;
+            }
             let base = name.trim_end_matches(|c: char| c == NUMBERED || c.is_ascii_digit());
             let renamed = fresh(base, names);
             replacements.insert(name.clone(), GoExpression::Identifier(renamed.clone()));
@@ -381,10 +393,46 @@ struct LaneBits<'b> {
     base: &'b str,
 }
 
+impl LaneBits<'_> {
+    /// `x + (base|lane)` as `x + lane`, for the low bits a mask below eight reads of it: adding
+    /// a multiple of eight leaves them as they are.
+    fn without_base(&self, value: &GoExpression) -> Option<GoExpression> {
+        let GoExpression::Binary { operator: GoBinaryOperator::Add, left, right } = value else {
+            return None;
+        };
+        let lane_of = |side: &GoExpression| match side {
+            GoExpression::Binary { operator: GoBinaryOperator::BitwiseOr, left, right } => {
+                match (left.as_ref(), right.as_ref()) {
+                    (GoExpression::Identifier(named), GoExpression::Integer(lane))
+                        if named == self.base =>
+                    {
+                        Some(GoExpression::Integer(*lane))
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        if let Some(lane) = lane_of(right) {
+            return Some(binary(GoBinaryOperator::Add, (**left).clone(), lane));
+        }
+        let lane = lane_of(left)?;
+        Some(binary(GoBinaryOperator::Add, lane, (**right).clone()))
+    }
+}
+
 impl Walk for LaneBits<'_> {
     fn expression(&mut self, value: &mut GoExpression) {
         go_traversal::expression(self, value);
         let GoExpression::Binary { operator, left, right } = value else { return };
+        if *operator == GoBinaryOperator::BitwiseAnd
+            && let GoExpression::Integer(mask) = right.as_ref()
+            && (0..LANES).contains(mask)
+            && let Some(without) = self.without_base(left)
+        {
+            **left = without;
+            return;
+        }
         let (
             GoExpression::Binary { operator: GoBinaryOperator::BitwiseOr, left: of, right: lane },
             GoExpression::Integer(by),
@@ -406,5 +454,40 @@ impl Walk for LaneBits<'_> {
             _ => return,
         };
         *value = GoExpression::Integer(folded);
+    }
+}
+
+/// A sum of locals and constants, such as the position `start + (base|3)` of an element in a
+/// whole made of parts: cheap enough to repeat where it is read, where what reads its low bits
+/// can then fold them.
+fn is_offset(value: &GoExpression) -> bool {
+    match value {
+        GoExpression::Identifier(_) | GoExpression::Integer(_) => true,
+        GoExpression::Binary {
+            operator: GoBinaryOperator::Add | GoBinaryOperator::BitwiseOr,
+            left,
+            right,
+        } => is_offset(left) && is_offset(right),
+        _ => false,
+    }
+}
+
+/// The locals a declaration defines as an Int literal, `total := 0`, anywhere in its code.
+fn ints_defined_in(declaration: &mut GoDeclaration) -> FxHashSet<String> {
+    let mut ints = Ints(FxHashSet::default());
+    go_traversal::declaration(&mut ints, declaration);
+    ints.0
+}
+
+struct Ints(FxHashSet<String>);
+
+impl Walk for Ints {
+    fn statement(&mut self, statement: &mut GoStatement) {
+        if let GoStatement::Define { names, values } = statement
+            && let ([name], [GoExpression::Integer(_)]) = (names.as_slice(), values.as_slice())
+        {
+            self.0.insert(name.clone());
+        }
+        go_traversal::statement(self, statement);
     }
 }
