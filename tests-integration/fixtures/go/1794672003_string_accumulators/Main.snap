@@ -19,7 +19,7 @@ func initializeMain_() []string {
 	for i := 1; i < 13; i++ {
 		accumulator = strconv.AppendInt(accumulator, int64(i), 10)
 	}
-	built := string(accumulator)
+	built := prim.BufferString(accumulator)
 	accumulator2 := []byte(nil)
 	for i := 1; i < 13; i++ {
 		accumulator2 = strconv.AppendInt(accumulator2, int64(i), 10)
@@ -29,7 +29,7 @@ func initializeMain_() []string {
 		accumulator2 = accumulator2[:len(accumulator2)+1]
 		accumulator2[len(accumulator2)-1] = ','
 	}
-	built2 := string(accumulator2)
+	built2 := prim.BufferString(accumulator2)
 	accumulator3 := []byte(nil)
 	for i := 1; i < 6; i++ {
 		if len(accumulator3) == cap(accumulator3) {
@@ -44,7 +44,7 @@ func initializeMain_() []string {
 		accumulator3 = accumulator3[:len(accumulator3)+1]
 		accumulator3[len(accumulator3)-1] = '>'
 	}
-	built3 := string(accumulator3)
+	built3 := prim.BufferString(accumulator3)
 	accumulator4 := ""
 	for i := 1; i < 11; i++ {
 		if !(prim.CodeUnitLengthUpTo(6, accumulator4) > 5) {

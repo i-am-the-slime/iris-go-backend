@@ -186,32 +186,26 @@ func convert9(value *TreeFn) *Tree {
 	}
 }
 
-func LeafTreeInt(leaf int) *TreeInt {
-	return &TreeInt{Tag: TreeIntLeaf, Leaf: leaf}
-}
-
-func LeafTreeFnIntInt(leaf func(int) int) *TreeFnIntInt {
-	return &TreeFnIntInt{Tag: TreeFnIntIntLeaf, Leaf: leaf}
-}
-
-func PairTreeInt(pair *ExistsPairEInt) *TreeInt {
-	return &TreeInt{Tag: TreeIntPair, Pair: pair}
-}
-
 func LeafTreeFnIntFnIntInt(leaf func(int) func(int) int) TreeFnIntFnIntInt {
 	return TreeFnIntFnIntInt{Tag: TreeFnIntFnIntIntLeaf, Leaf: leaf}
+}
+
+func LeafTreeInt(leaf int) *TreeInt {
+	return &TreeInt{Tag: TreeIntLeaf, Leaf: leaf}
 }
 
 func PairTreeFnIntInt(pair *ExistsPairEFnIntInt) *TreeFnIntInt {
 	return &TreeFnIntInt{Tag: TreeFnIntIntPair, Pair: pair}
 }
 
+func PairTreeInt(pair *ExistsPairEInt) *TreeInt {
+	return &TreeInt{Tag: TreeIntPair, Pair: pair}
+}
+
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	return []int{leaves(LeafTreeInt(1)), leaves(PairTreeInt(&ExistsPairEInt{Int: &PairEInt{First: LeafTreeFnIntInt(func(value int) int {
-		return value + 1
-	}), Second: LeafTreeInt(1)}})), leaves(PairTreeInt(&ExistsPairEInt{Int: &PairEInt{First: PairTreeFnIntInt(&ExistsPairEFnIntInt{Int: &PairEFnIntInt{First: LeafTreeFnIntFnIntInt(func(x int) func(int) int {
+	return []int{1, 4, leaves(PairTreeInt(&ExistsPairEInt{Int: &PairEInt{First: PairTreeFnIntInt(&ExistsPairEFnIntInt{Int: &PairEFnIntInt{First: LeafTreeFnIntFnIntInt(func(x int) func(int) int {
 		return func(y int) int {
 			return x + y
 		}

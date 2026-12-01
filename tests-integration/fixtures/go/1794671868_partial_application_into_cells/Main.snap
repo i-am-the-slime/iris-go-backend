@@ -9,39 +9,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/prim"
 )
 
-var main_ = initializeMain_()
-
-func initializeMain_() int {
-	return addAll(4, func(environment int) int {
-		return environment
-	})(2)
-}
-
-func addAll(n int, reader func(int) int) func(int) int {
-	for {
-		switch n {
-		case 0:
-			return reader
-		default:
-			n2 := n
-			reader2 := reader
-			n, reader = n2-1, func(environment int) int {
-				return plus(n2, reader2, environment)
-			}
-			continue
-		}
-	}
-}
-
-func plus(n int, reader func(int) int, environment int) int {
-	for {
-		if n > 100 {
-			n -= 100
-			continue
-		}
-		return reader(environment) + n*environment
-	}
-}
+var main_ int = 22
 
 func main() {
 	console.Print(prim.ShowInt(main_))

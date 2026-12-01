@@ -20,22 +20,26 @@
 //! ```
 //!
 //! - **Shape in**: a `for {}` whose body first tests a counter, leaving the loop on a block that
-//!   returns, and otherwise only assigns locals: the counter one more or one less, Ints the same
-//!   amount more or less (an accumulator), and other locals a value of the counter or of
-//!   nothing the loop changes (the last write wins).
+//!   returns, and otherwise only assigns locals and the fields of local struct values: the
+//!   counter one more or one less, Ints the same amount more or less (an accumulator), and the
+//!   others a value of the counter or of nothing the loop changes (the last write wins).
 //! - **Shape out**: the number of iterations, from the counter and its bound; each accumulator
 //!   plus its amount times that number; each last write as the last iteration makes it; then
 //!   the block that left the loop.
 //! - **Why not earlier**: the references of an `Effect` or `ST` loop are locals only once
-//!   promote-references and keep-parameter-cells have kept them there.
+//!   promote-references and keep-parameter-cells have kept them there. It runs once before
+//!   split-struct-locals as well, so that a record a loop updates stays one struct when the
+//!   loop goes.
 //! - **Relies on**: tail-loops and the emitter writing self tail calls as `for {}`; Int being Go's
 //!   `int`, whose `+` and `*` wrap at the same width, so that `total + step*iterations` is
 //!   what adding `step` that many times comes to even when it wraps; and a counter stepping by
 //!   one towards a bound that it equals after `counter - bound` steps, also modulo that width.
 //! - **Leaves for**: drop-unreferenced-definitions, for a counter nothing reads afterwards.
 //! - **Pays on**: <altbak Polymorphism, 99.9%>, <altbak EffectRefModify10000, 99.9%>,
-//!   <altbak STRefWrite10000, 99.9%>.
-//! - **Fires on**: 1805906001_counted_loops_add_once_per_iteration.
+//!   <altbak STRefWrite10000, 99.9%>, <altbak RecordSetLarge1000, 95%>.
+//! - **Fires on**: 1805906001_a_loop_that_counts_to_a_bound_adds_its_step_once_times_the_count,
+//!   1805906002_a_closed_int_or_boolean_expression_is_worked_out_at_compile_time,
+//!   1805906003_a_counted_loop_that_updates_record_fields_adds_their_steps_once.
 //!
 //! The amounts and bounds are read once instead of at every iteration, so they must be pure and
 //! unable to fail: locals, constants, fields and arithmetic that cannot panic. A loop the bound
@@ -45,29 +49,65 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::headers::fresh;
+use super::scalars::Structs;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{
     GoBinaryOperator, GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator,
 };
 
-pub(super) fn close_counted_loops(declarations: &mut [GoDeclaration]) {
+pub(super) fn close_counted_loops(declarations: &mut [GoDeclaration], structs: &Structs) {
     for declaration in declarations {
         if !matches!(declaration, GoDeclaration::Function { .. }) {
             continue;
         }
-        let ints = int_locals(declaration);
+        let types = local_types(declaration, structs);
         let names = declaration.all_names();
-        go_traversal::declaration(&mut Closing { ints, names }, declaration);
+        go_traversal::declaration(&mut Closing { types, structs, names }, declaration);
     }
 }
 
-struct Closing {
-    /// The locals that are Go `int`s wherever their name is bound.
-    ints: FxHashSet<String>,
+struct Closing<'a> {
+    /// The types of the locals that have one type wherever their name is bound.
+    types: FxHashMap<String, GoType>,
+    structs: &'a Structs,
     names: FxHashSet<String>,
 }
 
-impl Walk for Closing {
+/// What an iteration assigns: a local, or a field of a local struct value.
+#[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Place {
+    Local(String),
+    Field(String, String),
+}
+
+impl Place {
+    fn root(&self) -> &str {
+        match self {
+            Place::Local(local) | Place::Field(local, _) => local,
+        }
+    }
+
+    fn expression(&self) -> GoExpression {
+        match self {
+            Place::Local(local) => identifier(local),
+            Place::Field(local, field) => {
+                GoExpression::Field { value: Box::new(identifier(local)), name: field.clone() }
+            }
+        }
+    }
+
+    fn is(&self, expression: &GoExpression) -> bool {
+        match (self, strip(expression)) {
+            (Place::Local(local), GoExpression::Identifier(name)) => local == name,
+            (Place::Field(local, field), GoExpression::Field { value, name }) => {
+                field == name && is_identifier(value, local)
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Walk for Closing<'_> {
     fn block(&mut self, body: &mut Vec<GoStatement>) {
         let mut index = 0;
         while index < body.len() {
@@ -89,72 +129,96 @@ impl Walk for Closing {
     }
 }
 
-impl Closing {
+impl Closing<'_> {
     /// The statements that do what the loop does, if it is a counted loop.
     fn closed(&mut self, looped: &[GoStatement], label: Option<&str>) -> Option<Vec<GoStatement>> {
         let (test, exit, steps) = split(looped)?;
         let exit = leaving(exit, label, &test)?;
-        let updates = updates(&steps)?;
-        let changed: FxHashSet<&str> = updates.keys().map(String::as_str).collect();
+        let updates = updates(&steps, &|local| self.struct_fields(local).is_some())?;
+        let changed: FxHashSet<&str> = updates.keys().map(Place::root).collect();
         let (counter, relation, bound) = test.counter_and_bound(&changed)?;
-        if !self.ints.contains(counter) || !is_invariant(&bound, &changed) {
+        let counter_place = Place::Local(counter.to_string());
+        if !self.is_int(&counter_place) || !is_invariant(&bound, &changed) {
             return None;
         }
-        let step = counter_step(counter, updates.get(counter)?)?;
+        let step = counter_step(counter, updates.get(&counter_place)?)?;
         let count = Count::of(relation, step, bound)?;
         let mut accumulated = vec![];
         let mut last_writes = vec![];
-        for (local, update) in &updates {
-            if local == counter {
+        for (place, update) in &updates {
+            if *place == counter_place {
                 continue;
             }
-            if let Some(accumulation) = self.accumulation(local, update, &changed) {
-                accumulated.push((local.clone(), accumulation));
-            } else if is_last_write(local, update, counter, &changed) {
+            if let Some(accumulation) = self.accumulation(place, update, &changed) {
+                accumulated.push((place.clone(), accumulation));
+            } else if is_last_write(update, counter, &changed) {
                 let last_counter = count.last_counter(step);
                 let known = |name: &str| (name == counter).then(|| last_counter.clone());
                 let last = substitute(update, &known);
-                last_writes.push((local.clone(), last));
+                last_writes.push((place.clone(), last));
             } else {
                 return None;
             }
         }
         accumulated.sort_by(|left, right| left.0.cmp(&right.0));
         last_writes.sort_by(|left, right| left.0.cmp(&right.0));
+        let mut when_ran = vec![];
+        if reads(exit, counter) {
+            when_ran.push(assign(&counter_place, count.final_counter()));
+        }
+        when_ran.extend(last_writes.into_iter().map(|(place, value)| assign(&place, value)));
+        if when_ran.is_empty() && accumulated.is_empty() {
+            return Some(exit.to_vec());
+        }
         let iterations = fresh("iterations", &mut self.names);
         let mut statements = count.counting(&iterations, counter);
-        let ran = binary(GoBinaryOperator::NotEqual, identifier(&iterations), integer(0));
-        let mut when_ran = vec![assign(counter, count.final_counter())];
-        when_ran.extend(last_writes.into_iter().map(|(local, value)| assign(&local, value)));
-        statements.push(GoStatement::If { condition: ran, then: when_ran, otherwise: vec![] });
-        for (local, Accumulation { operator, amount }) in accumulated {
+        if !when_ran.is_empty() {
+            let ran = binary(GoBinaryOperator::NotEqual, identifier(&iterations), integer(0));
+            statements.push(GoStatement::If { condition: ran, then: when_ran, otherwise: vec![] });
+        }
+        for (place, Accumulation { operator, amount }) in accumulated {
             let total = times(amount, identifier(&iterations));
-            statements.push(assign(&local, binary(operator, identifier(&local), total)));
+            statements.push(assign(&place, binary(operator, place.expression(), total)));
         }
         statements.extend(exit.iter().cloned());
         Some(statements)
     }
 
-    /// `local + amount`, `amount + local` or `local - amount`, for an Int local and an amount
+    /// `place + amount`, `amount + place` or `place - amount`, for an Int place and an amount
     /// the loop does not change.
     fn accumulation(
         &self,
-        local: &str,
+        place: &Place,
         update: &GoExpression,
         changed: &FxHashSet<&str>,
     ) -> Option<Accumulation> {
-        if !self.ints.contains(local) {
+        if !self.is_int(place) {
             return None;
         }
         let GoExpression::Binary { operator, left, right } = strip(update) else { return None };
         let amount = match operator {
-            GoBinaryOperator::Add if is_identifier(left, local) => right,
-            GoBinaryOperator::Add if is_identifier(right, local) => left,
-            GoBinaryOperator::Subtract if is_identifier(left, local) => right,
+            GoBinaryOperator::Add if place.is(left) => right,
+            GoBinaryOperator::Add if place.is(right) => left,
+            GoBinaryOperator::Subtract if place.is(left) => right,
             _ => return None,
         };
         is_invariant(amount, changed)
             .then(|| Accumulation { operator: *operator, amount: (**amount).clone() })
+    }
+
+    fn is_int(&self, place: &Place) -> bool {
+        match place {
+            Place::Local(local) => self.types.get(local) == Some(&GoType::Int),
+            Place::Field(local, field) => self.struct_fields(local).is_some_and(|fields| {
+                fields.iter().any(|(name, type_)| name == field && *type_ == GoType::Int)
+            }),
+        }
+    }
+
+    /// The fields of a local that holds a struct value, not a pointer to one.
+    fn struct_fields(&self, local: &str) -> Option<&Vec<(String, GoType)>> {
+        let GoType::Named(name) = self.types.get(local)? else { return None };
+        self.structs.get(name)
     }
 }
 
@@ -266,7 +330,7 @@ impl Count {
                     define(iterations, integer(0)),
                     GoStatement::If {
                         condition: runs,
-                        then: vec![assign(iterations, count)],
+                        then: vec![assign(&Place::Local(iterations.to_string()), count)],
                         otherwise: vec![],
                     },
                 ]
@@ -359,10 +423,22 @@ fn stays_in_its_block(statement: &GoStatement) -> bool {
     }
 }
 
-/// What each local an iteration assigns holds at its end, in terms of the values at its start.
-fn updates(steps: &[&GoStatement]) -> Option<FxHashMap<String, GoExpression>> {
-    let mut updates: FxHashMap<String, GoExpression> = FxHashMap::default();
-    let mut temporaries: FxHashMap<String, GoExpression> = FxHashMap::default();
+/// What an iteration leaves in a local, in terms of the values at its start.
+#[derive(Clone)]
+enum Symbolic {
+    Value(GoExpression),
+    /// A struct value: `base` with the fields listed replaced.
+    Struct(GoExpression, Vec<(String, GoExpression)>),
+}
+
+/// What each place an iteration assigns holds at its end, in terms of the values at its start.
+/// `is_struct` tells the locals that hold struct values, whose fields an iteration may assign.
+fn updates(
+    steps: &[&GoStatement],
+    is_struct: &dyn Fn(&str) -> bool,
+) -> Option<FxHashMap<Place, GoExpression>> {
+    let mut carried: FxHashMap<String, Symbolic> = FxHashMap::default();
+    let mut temporaries: FxHashMap<String, Symbolic> = FxHashMap::default();
     let (last, assignments) = steps.split_last()?;
     let assignments = match last {
         GoStatement::Continue => assignments,
@@ -379,25 +455,110 @@ fn updates(steps: &[&GoStatement]) -> Option<FxHashMap<String, GoExpression>> {
         if targets.len() != values.len() {
             return None;
         }
-        let known = |name: &str| updates.get(name).or_else(|| temporaries.get(name)).cloned();
+        let known = |name: &str| carried.get(name).or_else(|| temporaries.get(name)).cloned();
         let mut assigned = vec![];
         for (target, value) in targets.iter().zip(values) {
-            let GoExpression::Identifier(target) = target else { return None };
-            assigned.push((target.clone(), substitute(value, &known)));
-        }
-        for (target, value) in assigned {
-            let (into, other) = match defining {
-                true => (&mut temporaries, &updates),
-                false => (&mut updates, &temporaries),
+            let value = symbolic(value, &known)?;
+            let (local, value) = match target {
+                GoExpression::Identifier(local) => (local.clone(), value),
+                GoExpression::Field { value: record, name } if !defining => {
+                    let GoExpression::Identifier(local) = record.as_ref() else { return None };
+                    let Symbolic::Value(field) = value else { return None };
+                    if !is_struct(local) {
+                        return None;
+                    }
+                    let mut fields = match known(local) {
+                        Some(Symbolic::Struct(base, fields)) => (base, fields),
+                        Some(Symbolic::Value(base)) => (base, vec![]),
+                        None => (identifier(local), vec![]),
+                    };
+                    fields.1.retain(|(other, _)| other != name);
+                    fields.1.push((name.clone(), field));
+                    (local.clone(), Symbolic::Struct(fields.0, fields.1))
+                }
+                _ => return None,
             };
-            if other.contains_key(&target) {
+            assigned.push((local, value));
+        }
+        for (local, value) in assigned {
+            let in_temporaries = temporaries.contains_key(&local);
+            let (into, other) = match defining || in_temporaries {
+                true => (&mut temporaries, &carried),
+                false => (&mut carried, &temporaries),
+            };
+            if other.contains_key(&local) {
                 return None;
             }
-            into.insert(target, value);
+            into.insert(local, value);
         }
     }
-    updates.retain(|local, update| !is_identifier(update, local));
-    Some(updates)
+    let mut places = FxHashMap::default();
+    for (local, update) in carried {
+        match update {
+            Symbolic::Value(value) => {
+                if !is_identifier(&value, &local) {
+                    places.insert(Place::Local(local), value);
+                }
+            }
+            Symbolic::Struct(base, fields) => {
+                if !is_identifier(&base, &local) {
+                    return None;
+                }
+                for (field, value) in fields {
+                    let place = Place::Field(local.clone(), field);
+                    if !place.is(&value) {
+                        places.insert(place, value);
+                    }
+                }
+            }
+        }
+    }
+    Some(places)
+}
+
+/// The value an iteration computes, with the locals it already assigned read as what they hold:
+/// a field of a struct it built as that field's value, and the struct itself whole.
+fn symbolic(value: &GoExpression, known: &dyn Fn(&str) -> Option<Symbolic>) -> Option<Symbolic> {
+    if let GoExpression::Identifier(local) = strip(value)
+        && let Some(structure @ Symbolic::Struct(..)) = known(local)
+    {
+        return Some(structure);
+    }
+    let mut read = value.clone();
+    let mut reading = Reading { known, failed: false };
+    reading.expression(&mut read);
+    (!reading.failed).then_some(Symbolic::Value(read))
+}
+
+struct Reading<'a> {
+    known: &'a dyn Fn(&str) -> Option<Symbolic>,
+    failed: bool,
+}
+
+impl Walk for Reading<'_> {
+    fn expression(&mut self, expression: &mut GoExpression) {
+        match expression {
+            GoExpression::Field { value, name } => {
+                if let GoExpression::Identifier(local) = value.as_ref()
+                    && let Some(Symbolic::Struct(base, fields)) = (self.known)(local)
+                {
+                    *expression = match fields.iter().find(|(field, _)| field == name) {
+                        Some((_, field)) => field.clone(),
+                        None => GoExpression::Field { value: Box::new(base), name: name.clone() },
+                    };
+                    return;
+                }
+                go_traversal::expression(self, expression)
+            }
+            GoExpression::Identifier(local) => match (self.known)(local) {
+                Some(Symbolic::Value(value)) => *expression = value,
+                Some(Symbolic::Struct(..)) => self.failed = true,
+                None => {}
+            },
+            GoExpression::Function { .. } => self.failed = true,
+            _ => go_traversal::expression(self, expression),
+        }
+    }
 }
 
 /// The counter's step: `counter - 1`, `counter + 1` or `1 + counter`.
@@ -418,14 +579,9 @@ fn counter_step(counter: &str, update: &GoExpression) -> Option<i64> {
 
 /// Whether the local's update reads nothing the loop changes but the counter, so that the last
 /// iteration's write is the one left.
-fn is_last_write(
-    local: &str,
-    update: &GoExpression,
-    counter: &str,
-    changed: &FxHashSet<&str>,
-) -> bool {
+fn is_last_write(update: &GoExpression, counter: &str, changed: &FxHashSet<&str>) -> bool {
     let others: FxHashSet<&str> = changed.iter().copied().filter(|&name| name != counter).collect();
-    others.contains(local) && is_invariant(update, &others)
+    is_invariant(update, &others)
 }
 
 /// Whether the expression reads none of the `changed` locals and evaluates without effects or
@@ -461,8 +617,8 @@ fn is_invariant(expression: &GoExpression, changed: &FxHashSet<&str>) -> bool {
     }
 }
 
-/// The names bound only ever to a Go `int` in the declaration.
-fn int_locals(declaration: &GoDeclaration) -> FxHashSet<String> {
+/// The types of the names the declaration binds to values of one type only.
+fn local_types(declaration: &GoDeclaration, structs: &Structs) -> FxHashMap<String, GoType> {
     let mut bindings = Bindings::default();
     if let GoDeclaration::Function { parameters, body, .. } = declaration {
         bindings.parameters(parameters);
@@ -474,7 +630,7 @@ fn int_locals(declaration: &GoDeclaration) -> FxHashSet<String> {
         for (name, binding) in &bindings.all {
             let type_ = match binding {
                 Binding::Typed(type_) => Some(type_.clone()),
-                Binding::Valued(value) => type_of(value, &types),
+                Binding::Valued(value) => type_of(value, &types, structs),
                 Binding::Unknown => None,
             };
             found
@@ -493,7 +649,7 @@ fn int_locals(declaration: &GoDeclaration) -> FxHashSet<String> {
         }
         types = settled;
     }
-    types.into_iter().filter(|(_, type_)| *type_ == GoType::Int).map(|(name, _)| name).collect()
+    types
 }
 
 #[derive(Default)]
@@ -625,26 +781,30 @@ impl Walk for Literals {
 }
 
 /// The Go type of a value, where the types of the locals it reads say.
-fn type_of(value: &GoExpression, types: &FxHashMap<String, GoType>) -> Option<GoType> {
+fn type_of(
+    value: &GoExpression,
+    types: &FxHashMap<String, GoType>,
+    structs: &Structs,
+) -> Option<GoType> {
     match value {
         GoExpression::Integer(_) => Some(GoType::Int),
         GoExpression::Identifier(name) => types.get(name).cloned(),
-        GoExpression::Attributed { value, .. } => type_of(value, types),
+        GoExpression::Attributed { value, .. } => type_of(value, types, structs),
         GoExpression::Conversion { type_, .. } => Some(type_.clone()),
         GoExpression::Unary { operator: GoUnaryOperator::Negate, operand } => {
-            type_of(operand, types)
+            type_of(operand, types, structs)
         }
         GoExpression::Binary { operator, left, right } if is_arithmetic(*operator) => {
             let typed = |side: &GoExpression| match side {
                 GoExpression::Integer(_) => None,
-                side => type_of(side, types),
+                side => type_of(side, types, structs),
             };
             typed(left).or_else(|| typed(right)).or_else(|| {
                 matches!((&**left, &**right), (GoExpression::Integer(_), GoExpression::Integer(_)))
                     .then_some(GoType::Int)
             })
         }
-        GoExpression::Field { value, name } => match type_of(value, types)? {
+        GoExpression::Field { value, name } => match type_of(value, types, structs)? {
             GoType::Pointer(pointed) => match *pointed {
                 GoType::Generic { name: generic, arguments }
                     if generic == "Ref" && name == "Value" =>
@@ -656,6 +816,10 @@ fn type_of(value: &GoExpression, types: &FxHashMap<String, GoType>) -> Option<Go
                 _ => None,
             },
             GoType::Struct(fields) => field_type(&fields, name),
+            GoType::Named(named) => {
+                let fields = structs.get(&named)?;
+                fields.iter().find(|(field, _)| field == name).map(|(_, type_)| type_.clone())
+            }
             _ => None,
         },
         _ => None,
@@ -786,6 +950,17 @@ fn define(name: &str, value: GoExpression) -> GoStatement {
     GoStatement::Define { names: vec![name.to_string()], values: vec![value] }
 }
 
-fn assign(name: &str, value: GoExpression) -> GoStatement {
-    GoStatement::Assign { targets: vec![identifier(name)], values: vec![value] }
+fn assign(place: &Place, value: GoExpression) -> GoStatement {
+    GoStatement::Assign { targets: vec![place.expression()], values: vec![value] }
+}
+
+/// Whether the statements read the local.
+fn reads(statements: &[GoStatement], local: &str) -> bool {
+    let mut read = false;
+    for statement in statements {
+        go_traversal::each_expression_in_statement(&mut statement.clone(), |expression| {
+            read |= matches!(expression, GoExpression::Identifier(name) if name == local);
+        });
+    }
+    read
 }

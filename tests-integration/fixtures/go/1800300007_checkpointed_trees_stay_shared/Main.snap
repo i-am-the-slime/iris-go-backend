@@ -33,9 +33,8 @@ var main_ = initializeMain_()
 func initializeMain_() []int {
 	scrutinee := mainGoReusing(sharedTreeLeaf, []*Tree{}, 9)
 	first := total(scrutinee.First)
-	first2 := total(mainGoReusing2(sharedTreeLeaf, 9))
 	built := make([]int, len(scrutinee.Second)+2)
-	built[0], built[1] = first, first2
+	built[0], built[1] = first, 45
 	for index, element := range scrutinee.Second {
 		built[index+2] = total(element)
 	}
@@ -94,15 +93,6 @@ func mainGoReusing(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
 		result = checkpoints
 	}
 	return mainGo(next, result, remaining-1)
-}
-
-func mainGoReusing2(tree *Tree, remaining int) *Tree {
-	for {
-		if remaining <= 0 {
-			return tree
-		}
-		tree, remaining = insertedReusing(remaining, tree), remaining-1
-	}
 }
 
 func insertedReusing(key int, value *Tree) *Tree {

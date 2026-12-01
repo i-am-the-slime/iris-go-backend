@@ -142,26 +142,6 @@ type Card struct {
 	Suit Suit
 }
 
-type Expression struct {
-	Add0 *Expression
-	Add1 *Expression
-	Leaf int32
-	Tag  uint8
-}
-
-const (
-	ExpressionLeaf = iota
-	ExpressionAdd
-)
-
-func Leaf(leaf int) *Expression {
-	return &Expression{Tag: ExpressionLeaf, Leaf: int32(leaf)}
-}
-
-func Add(add0 *Expression, add1 *Expression) *Expression {
-	return &Expression{Tag: ExpressionAdd, Add0: add0, Add1: add1}
-}
-
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
@@ -216,7 +196,7 @@ func initializeMain_() []string {
 	for index, element := range suits {
 		mapped3[index] = isSpades(element)
 	}
-	return []string{datashow.ArrayString(mapped), datashow.ArrayBoolean(built), datashow.ArrayString(mapped2), ordering.ArrayOrdering(built2), datashow.ArrayBoolean(built3), datashow.ArrayInt([]int{scaledAdd(3, Leaf(1), Add(Leaf(2), Leaf(3)))}), datashow.ArrayBoolean(mapped3)}
+	return []string{datashow.ArrayString(mapped), datashow.ArrayBoolean(built), datashow.ArrayString(mapped2), ordering.ArrayOrdering(built2), datashow.ArrayBoolean(built3), datashow.ArrayInt([]int{18}), datashow.ArrayBoolean(mapped3)}
 }
 
 func describe(card Card) string {
@@ -260,15 +240,6 @@ func ordered(left Suit, right Suit) ordering.Ordering {
 	return ordering.OrderingGT
 }
 
-func scaled(factor int, value *Expression) int {
-	switch value.Tag {
-	case ExpressionLeaf:
-		return int(value.Leaf) * factor
-	default: // ExpressionAdd
-		return scaled(factor, value.Add0) + scaled(factor, value.Add1)
-	}
-}
-
 func isSpades(left Suit) bool {
 	return left == SuitSpades
 }
@@ -301,10 +272,6 @@ func compare(ra Card, rb Card) ordering.Ordering {
 		return left3
 	}
 	return ordering.OrderingEQ
-}
-
-func scaledAdd(factor int, left *Expression, right *Expression) int {
-	return scaled(factor, left) + scaled(factor, right)
 }
 
 func main() {

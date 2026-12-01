@@ -1,40 +1,8 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Effect/Exception/exception.go
-package effectexception
-
-import "github.com/i-am-the-slime/iris-go/exception"
-
-func Throw(x string) {
-	panic(exception.NewError(x))
-}
-
 // main.go
 package main
 
-import "fixture/Effect/Exception"
-
-//line Main.purs:22:3
 func main() {
-//line Main.purs:22:3
-	if sumFrom([]int{1, 2, 3}, 0, 0) != 6 {
-		effectexception.Throw("the total is wrong")
-	}
-//line Main.purs:24:3
-	if sumFrom([]int{4}, 0, 0) != 4 {
-		effectexception.Throw("the second total is wrong")
-	}
-}
-
-//line Main.purs:14:3
-func sumFrom(numbers []int, index int, total int) int {
-	for {
-//line Main.purs:14:3
-		if index >= len(numbers) {
-			return total
-		}
-//line Main.purs:16:5
-		index, total = index+1, total+numbers[index]
-	}
 }

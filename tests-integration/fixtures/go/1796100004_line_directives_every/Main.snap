@@ -21,7 +21,7 @@ import "fixture/Effect/Exception"
 //line Main.purs:28:1
 func main() {
 //line Main.purs:29:15
-	total := sumFrom([]int{1, 2, 3}, 0, 0)
+	total := 6
 //line Main.purs:30:13
 	big := total > 5
 //line Main.purs:32:3
@@ -57,23 +57,6 @@ func main() {
 //line Main.purs:42:3
 	}
 //line Main.purs:28:1
-}
-
-//line Main.purs:21:1
-func sumFrom(numbers []int, index int, total int) int {
-//line Main.purs:22:3
-	for {
-//line Main.purs:22:6
-		if index >= len(numbers) {
-//line Main.purs:22:35
-			return total
-//line Main.purs:22:6
-		}
-//line Main.purs:24:5
-		index, total = index+1 /*line Main.purs:25:8*/, total+numbers[index]
-//line Main.purs:22:3
-	}
-//line Main.purs:21:1
 }
 
 // shared/shared.go

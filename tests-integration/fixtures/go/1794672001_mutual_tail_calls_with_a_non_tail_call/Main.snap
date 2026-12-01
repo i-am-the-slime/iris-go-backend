@@ -12,29 +12,7 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
-	return shared.MainResult{Depth: depth(0, 30), Letters: a(7, "")}
-}
-
-func depthOrBranch(step int, acc int, n int) int {
-	for {
-		switch step {
-		case shared.DepthStep:
-			if n <= 0 {
-				return acc
-			}
-			if n%2 == 0 {
-				step = shared.BranchStep
-				continue
-			}
-			acc, n = acc+1, n-1
-		default: // shared.BranchStep
-			step, acc, n = shared.DepthStep, acc+depth(0, n>>2), n-1
-		}
-	}
-}
-
-func depth(acc int, n int) int {
-	return depthOrBranch(shared.DepthStep, acc, n)
+	return shared.MainResult{Depth: 59, Letters: a(7, "")}
 }
 
 func aGroup(step int, n int, s string) string {
@@ -71,11 +49,6 @@ type MainResult struct {
 	Letters string
 	Depth   int
 }
-
-const (
-	DepthStep = iota
-	BranchStep
-)
 
 const (
 	AStep = iota

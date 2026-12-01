@@ -67,7 +67,7 @@ func SucceededOutcomeIntBoolean(succeeded bool) OutcomeIntBoolean {
 }
 
 func main_() []string {
-	return []string{mainDescribeFrom(0, ""), mainDescribeFrom2(0, ""), mainDescribeFrom3(0, ""), strconv.Itoa(mainCountFrom(0))}
+	return []string{mainDescribeFrom(0, ""), mainDescribeFrom2(0, ""), mainDescribeFrom3(0, ""), "2"}
 }
 
 func mainDescribeFrom(index int, text string) string {
@@ -130,16 +130,6 @@ func mainDescribeFrom3(index int, text string) string {
 			continue
 		}
 		return string(textBytes)
-	}
-}
-
-func mainCountFrom(index int) int {
-	for {
-		if index >= 0 && index < 2 {
-			index += 1
-			continue
-		}
-		return index
 	}
 }
 

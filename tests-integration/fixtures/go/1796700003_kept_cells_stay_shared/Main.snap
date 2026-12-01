@@ -22,11 +22,6 @@ type Tree struct {
 
 var sharedTreeLeaf = &Tree{}
 
-type TotalTree struct {
-	Tree  *Tree
-	Total int
-}
-
 func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
 	return &Tree{Node0: node0, Node1: node1, Node2: node2}
 }
@@ -62,23 +57,7 @@ func initializeMain_() []int {
 		} else {
 			fromTheForeign = sharedTreeLeaf
 		}
-		tree3 := sample(3)
-		record := withTotalAfter(2, tree3)
-		var result int
-		if record.Total > 0 {
-			result = total(incremented(tree3))*1000 + total(record.Tree)
-		} else {
-			result = 0
-		}
-		tree4 := sample(3)
-		later := totalLaterAfter(2, tree4)
-		var result2 int
-		if later(struct{}{}) > 0 {
-			result2 = total(incremented(tree4))*1000 + later(struct{}{})
-		} else {
-			result2 = 0
-		}
-		return []int{fromStoring, total(fromTheRef), result, result2, fromKeeping, total(fromTheForeign)}
+		return []int{fromStoring, total(fromTheRef), 18011, 18011, fromKeeping, total(fromTheForeign)}
 	}
 	return effect()
 }
@@ -130,34 +109,7 @@ func incremented(value *Tree) *Tree {
 }
 
 func keptAfter(countdown int, tree *Tree) int {
-	for {
-		if countdown == 0 {
-			return keeper.Keep(tree)
-		}
-		countdown -= 1
-	}
-}
-
-func withTotalAfter(countdown int, tree *Tree) TotalTree {
-	for {
-		if countdown == 0 {
-			argument := total(tree)
-			return TotalTree{Total: argument, Tree: tree}
-		}
-		countdown -= 1
-	}
-}
-
-func totalLaterAfter(countdown int, tree *Tree) func(struct{}) int {
-	for {
-		treeCaptured := tree
-		if countdown == 0 {
-			return func(_ struct{}) int {
-				return total(treeCaptured)
-			}
-		}
-		countdown, tree = countdown-1, treeCaptured
-	}
+	return keeper.Keep(tree)
 }
 
 func main() {

@@ -4,14 +4,14 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Tuple/tuple.go
 package tuple
 
-type TupleInt struct {
-	First  int
-	Second int
-}
-
 type TupleUnit struct {
 	First  struct{}
-	Second int
+	Second int32
+}
+
+type TupleInt struct {
+	First  int
+	Second int32
 }
 
 type Interpreter struct {
@@ -44,7 +44,7 @@ type SceneUnit struct {
 	ForStateTIntIdentity func(tuple.Interpreter) func(int) tuple.TupleUnit
 }
 
-var main_ []int = []int{recorded, counted, measured}
+var main_ []int = []int{recorded, 2, measured}
 
 var recorded = initializeRecorded()
 
@@ -56,19 +56,6 @@ func initializeRecorded() int {
 		return direct.CodePointLength(text)
 	}})
 	return total + result
-}
-
-var counted = initializeCounted()
-
-func initializeCounted() int {
-	scrutinee := program.ForStateTIntIdentity(tuple.Interpreter{Emit: func(_ int, x int) tuple.TupleUnit {
-		return tuple.TupleUnit{First: struct{}{}, Second: x + 1}
-	}, Measure: func(_ string) func(int) tuple.TupleInt {
-		return func(s int) tuple.TupleInt {
-			return tuple.TupleInt{First: 3, Second: s}
-		}
-	}})(0)
-	return scrutinee.Second
 }
 
 var measured = initializeMeasured()
@@ -89,7 +76,7 @@ var program SceneInt = SceneInt{ForIdentity: func(interpreter shared.Interpreter
 	f := interpreter.Measure("hello")
 	return func(s int) tuple.TupleInt {
 		scrutinee := f(s)
-		return programNext(scrutinee.First).ForStateTIntIdentity(interpreter)(scrutinee.Second)
+		return programNext(scrutinee.First).ForStateTIntIdentity(interpreter)(int(scrutinee.Second))
 	}
 }}
 
@@ -104,7 +91,7 @@ func discardNext(run SceneUnit, i int) SceneInt {
 		f := run.ForStateTIntIdentity(interpreter)
 		return func(s int) tuple.TupleInt {
 			scrutinee := f(s)
-			scrutinee2 := interpreter.Emit(i*2, scrutinee.Second)
+			scrutinee2 := interpreter.Emit(i*2, int(scrutinee.Second))
 			return tuple.TupleInt{First: i + 1, Second: scrutinee2.Second}
 		}
 	}}

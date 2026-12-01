@@ -7,6 +7,7 @@ package main
 import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strconv"
 )
@@ -32,11 +33,17 @@ func initializeMain_() shared.MainResult {
 		accumulator += value
 	}
 	step3, count3 := array.RangeSteps(bound, 1)
-	accumulator2 := ""
-	for index := count3 - 1; index >= 0; index-- {
+	accumulator2 := []byte(nil)
+	for index := range count3 {
 		x := bound + index*step3
-		accumulator2 = strconv.Itoa(x) + "," + accumulator2
+		accumulator2 = strconv.AppendInt(accumulator2, int64(x), 10)
+		if len(accumulator2) == cap(accumulator2) {
+			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
+		}
+		accumulator2 = accumulator2[:len(accumulator2)+1]
+		accumulator2[len(accumulator2)-1] = ','
 	}
+	built := prim.BufferString(accumulator2)
 	_, count4 := array.RangeSteps(1, bound)
 	step4, count5 := array.RangeSteps(1, bound)
 	mapped := make([]int, count5)
@@ -44,7 +51,7 @@ func initializeMain_() shared.MainResult {
 		x := 1 + slot*step4
 		mapped[slot] = slot * x
 	}
-	return shared.MainResult{Visited: seen, Summed: accumulator, Listed: accumulator2, Counted: count4, Indexed: mapped, Descending: descending}
+	return shared.MainResult{Visited: seen, Summed: accumulator, Listed: built, Counted: count4, Indexed: mapped, Descending: descending}
 }
 
 var descending = initializeDescending()

@@ -174,7 +174,7 @@ func foldStep(initial string, run func(struct{}) StepString) string {
 				accumulator = accumulator[:len(accumulator)+1]
 				accumulator[len(accumulator)-1] = ';'
 			}
-			built := string(accumulator)
+			built := prim.BufferString(accumulator)
 			initial, run = built, scrutinee.Emit1
 			continue
 		}

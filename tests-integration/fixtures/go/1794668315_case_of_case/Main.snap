@@ -14,10 +14,9 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	field := opaque(3)
-	scrutinee := opaque(1)
+	field := 3
 	var result string
-	switch scrutinee {
+	switch 1 {
 	case 0:
 		result = "zero"
 	case 1:
@@ -25,7 +24,7 @@ func initializeMain_() []string {
 	default:
 		result = "many"
 	}
-	n := opaque(11)
+	n := 11
 	var result2 string
 	if n > 10 {
 		result2 = mainJoin(n)
@@ -34,7 +33,7 @@ func initializeMain_() []string {
 	} else {
 		result2 = "none"
 	}
-	n2 := opaque(12)
+	n2 := 12
 	var result3 string
 	if n2 > 10 {
 		result3 = mainJoin2(n2)
@@ -44,15 +43,6 @@ func initializeMain_() []string {
 		result3 = "none"
 	}
 	return []string{"a", "3", strconv.Itoa(field * field), result, result2, result3}
-}
-
-func opaque(x int) int {
-	for {
-		if x == 12345 {
-			continue
-		}
-		return x
-	}
 }
 
 func mainJoin(m int) string {

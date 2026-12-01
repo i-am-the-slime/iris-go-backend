@@ -51,7 +51,6 @@ import (
 	"fixture/Data/Show"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
-	"strconv"
 	"strings"
 )
 
@@ -81,22 +80,10 @@ func initializeMain_() []string {
 	default:
 		result = "Nothing"
 	}
-	return []string{"6", "4", "(Just 2)", "Nothing", "5", result, "1", strconv.Itoa(bump(3, origin).X)}
+	return []string{"6", "4", "(Just 2)", "Nothing", "5", result, "1", "15"}
 }
 
 var origin shared.Point = shared.Point{X: 3, Tags: []string{"a", "b"}}
-
-func bump(n int, point shared.Point) shared.Point {
-	for {
-		switch n {
-		case 0:
-			return point
-		default:
-			n, point = n-1, shared.Point{Tags: point.Tags, X: point.X + n*2}
-			continue
-		}
-	}
-}
 
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")

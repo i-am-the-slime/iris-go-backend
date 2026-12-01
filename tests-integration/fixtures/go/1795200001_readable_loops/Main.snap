@@ -74,7 +74,7 @@ func initializeMain_() []string {
 	} else {
 		result = "empty"
 	}
-	n := opaque(7)
+	n := 7
 	var left Light
 	if n > 10 {
 		left = LightRed
@@ -83,7 +83,7 @@ func initializeMain_() []string {
 	} else {
 		left = LightGreen
 	}
-	n2 := opaque(12)
+	n2 := 12
 	var right Light
 	if n2 > 10 {
 		right = LightRed
@@ -92,18 +92,9 @@ func initializeMain_() []string {
 	} else {
 		right = LightGreen
 	}
-	n3 := opaque(3)
+	n3 := 3
 	result2 := !(n3 > 10) && n3 <= 5
-	return []string{strconv.Itoa(3 + opaque(3)), show.ArrayString([]string{"4", strconv.Itoa(opaque(5))}), "6," + strconv.Itoa(opaque(7)) + ",", result, strconv.FormatBool(left == right), strconv.FormatBool(result2)}
-}
-
-func opaque(x int) int {
-	for {
-		if x == 12345 {
-			continue
-		}
-		return x
-	}
+	return []string{"6", show.ArrayString([]string{"4", "5"}), "6,7,", result, strconv.FormatBool(left == right), strconv.FormatBool(result2)}
 }
 
 func main() {

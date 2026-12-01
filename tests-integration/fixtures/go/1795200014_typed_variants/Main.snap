@@ -14,7 +14,7 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	n := opaque(1)
+	n := 1
 	var result float64
 	if n > 0 {
 		result = 2.25
@@ -23,7 +23,7 @@ func initializeMain_() []string {
 	} else {
 		result = 0.0
 	}
-	n2 := opaque(-2)
+	n2 := -2
 	var result2 float64
 	if n2 > 0 {
 		result2 = 2.25
@@ -32,7 +32,7 @@ func initializeMain_() []string {
 	} else {
 		result2 = 0.0
 	}
-	n3 := opaque(3)
+	n3 := 3
 	var result3 string
 	if n3 > 0 {
 		result3 = "circle 1.5"
@@ -40,15 +40,6 @@ func initializeMain_() []string {
 		result3 = "square " + strconv.Itoa(n3)
 	}
 	return []string{prim.ShowNumber(result), prim.ShowNumber(result2), result3, "tag", "a shape", "label x"}
-}
-
-func opaque(x int) int {
-	for {
-		if x == 12345 {
-			continue
-		}
-		return x
-	}
 }
 
 func main() {

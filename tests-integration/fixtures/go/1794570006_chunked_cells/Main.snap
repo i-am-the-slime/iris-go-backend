@@ -20,14 +20,6 @@ type MainResult struct {
 	Total        int
 }
 
-type Tree struct {
-	Node0 *Tree
-	Node2 *Tree
-	Node1 int32
-}
-
-var sharedTreeLeaf = &Tree{}
-
 func Cons(cons0 int, cons1 *List) *List {
 	return &List{Cons0: int32(cons0), Cons1: cons1}
 }
@@ -36,18 +28,11 @@ var main_ = initializeMain_()
 
 func initializeMain_() MainResult {
 	numbers := mainGo(20, sharedListNil)
-	return MainResult{Numbers: numbers, Largest: largestReplacesItsCell(numbers), OwnedLargest: largestReplacesItsCellReusing(mainGo(10, sharedListNil)), Total: total(mainGo2(5, sharedTreeLeaf))}
+	return MainResult{Numbers: numbers, Largest: largestReplacesItsCell(numbers), OwnedLargest: largestReplacesItsCellReusing(mainGo(10, sharedListNil)), Total: 45}
 }
 
 func largestReplacesItsCell(list *List) *List {
 	return largestReplacesItsCellGo(sharedListNil, list)
-}
-
-func total(tree *Tree) int {
-	if tree == sharedTreeLeaf {
-		return 0
-	}
-	return total(tree.Node0) + int(tree.Node1) + total(tree.Node2)
 }
 
 func mainGo(current int, accumulator *List) *List {
@@ -57,16 +42,6 @@ func mainGo(current int, accumulator *List) *List {
 			return accumulator
 		}
 		current, accumulator = current-1, listIntCells.New(List{Cons0: int32(current), Cons1: accumulator})
-	}
-}
-
-func mainGo2(remaining int, tree *Tree) *Tree {
-	var treeCells alloc.Cells[Tree]
-	for {
-		if remaining <= 0 {
-			return tree
-		}
-		remaining, tree = remaining-1, treeCells.New(Tree{Node0: tree, Node1: int32(remaining), Node2: treeCells.New(Tree{Node0: sharedTreeLeaf, Node1: int32(remaining * 2), Node2: sharedTreeLeaf})})
 	}
 }
 

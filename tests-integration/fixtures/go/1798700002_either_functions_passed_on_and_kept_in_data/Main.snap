@@ -178,7 +178,7 @@ func main() {
 		result7 = "(Right " + strconv.Itoa(i8) + ")"
 	}
 	journal.Log(result7)
-	journal.Log(strconv.Itoa(len(pipeline)))
+	journal.Log("3")
 }
 
 func halve(n int) (int, either.StringFailure) {

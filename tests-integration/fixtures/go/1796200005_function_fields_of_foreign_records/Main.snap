@@ -7,14 +7,13 @@ package main
 import (
 	server "fixture/Server_ffi"
 	"github.com/i-am-the-slime/iris-go/prim"
-	"strconv"
 )
 
 func main() {
 	routes.Handle("bob", "yo", func(s string) {
 		server.Log(s)
 	})
-	server.Log(strconv.Itoa(routes.Add(3)(4)))
+	server.Log("34")
 	server.Log(routes.Settings.Greeting("hi")("bob"))
 	server.Serve(routes)
 	hooks := server.InstallHooks()

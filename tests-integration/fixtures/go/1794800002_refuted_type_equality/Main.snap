@@ -6,89 +6,51 @@ package main
 
 import (
 	"github.com/i-am-the-slime/iris-go/console"
-	"strconv"
 	"strings"
 )
 
 type Equal struct{}
 
-type ValueInt struct {
+type Value struct {
 	Field0       Equal
 	StringValue0 Equal
 	StringValue1 string
-	Pair0        *ValueInt
-	Pair1        *ValueInt
+	Pair0        *Value
+	Pair1        *Value
 	Field1       int32
 	Tag          uint8
 }
 
 const (
-	ValueIntIntValue = iota
-	ValueIntAgeValue
-	ValueIntStringValue
-	ValueIntPair
+	ValueIntValue = iota
+	ValueAgeValue
+	ValueStringValue
+	ValuePair
 )
 
-type ValueString struct {
-	Field0       Equal
-	StringValue0 Equal
-	StringValue1 string
-	Pair0        *ValueString
-	Pair1        *ValueString
-	Field1       int32
-	Tag          uint8
-}
-
-const (
-	ValueStringIntValue = iota
-	ValueStringAgeValue
-	ValueStringStringValue
-	ValueStringPair
-)
-
-func IntValue(field0 Equal, field1 int) *ValueInt {
-	return &ValueInt{Tag: ValueIntIntValue, Field0: field0, Field1: int32(field1)}
-}
-
-func StringValue(stringValue0 Equal, stringValue1 string) *ValueString {
-	return &ValueString{Tag: ValueStringStringValue, StringValue0: stringValue0, StringValue1: stringValue1}
+func StringValue(stringValue0 Equal, stringValue1 string) *Value {
+	return &Value{Tag: ValueStringValue, StringValue0: stringValue0, StringValue1: stringValue1}
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{strconv.Itoa(evaluateInt(IntValue(reflInt, 41)) + 1), evaluateString(StringValue(reflString, "left"))}
+	return []string{"42", evaluate(StringValue(refl, "left"))}
 }
 
-func evaluateInt(value *ValueInt) int {
+func evaluate(value *Value) string {
 	for {
 		switch value.Tag {
-		case ValueIntIntValue:
-			return int(value.Field1)
-		case ValueIntAgeValue:
-			return int(value.Field1)
-		default: // ValueIntPair
-			value = value.Pair0
-			continue
-		}
-	}
-}
-
-var reflInt Equal = Equal{}
-
-func evaluateString(value *ValueString) string {
-	for {
-		switch value.Tag {
-		case ValueStringStringValue:
+		case ValueStringValue:
 			return value.StringValue1
-		default: // ValueStringPair
+		default: // ValuePair
 			value = value.Pair0
 			continue
 		}
 	}
 }
 
-var reflString Equal = Equal{}
+var refl Equal = Equal{}
 
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")

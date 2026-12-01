@@ -42,25 +42,7 @@ func initializeMain_() []int {
 		}
 	}
 	performed := shared.Frozen(result)
-	return array.Append([]int{mainGo(100, 0)}, performed)
-}
-
-func mainDigitSum(x int, acc int) int {
-	for {
-		if x == 0 {
-			return acc
-		}
-		x, acc = prim.IntDivPositive(x, 10), acc+prim.IntModPositive(x, 10)
-	}
-}
-
-func mainGo(i int, acc int) int {
-	for {
-		if i == 0 {
-			return acc
-		}
-		i, acc = i-1, acc+mainDigitSum(i, 0)
-	}
+	return array.Append([]int{901}, performed)
 }
 
 func main() {

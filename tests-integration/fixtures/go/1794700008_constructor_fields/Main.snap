@@ -1,20 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/List/Types/types.go
-package types
-
-type List struct {
-	Cons1 *List
-	Cons0 int32
-}
-
-var SharedListNil = &List{}
-
-func Cons(cons0 int, cons1 *List) *List {
-	return &List{Cons0: int32(cons0), Cons1: cons1}
-}
-
 // Data/Show/show.go
 package show
 
@@ -43,7 +29,6 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 package main
 
 import (
-	"fixture/Data/List/Types"
 	"fixture/Data/Show"
 	"github.com/i-am-the-slime/iris-go/console"
 	"strconv"
@@ -52,21 +37,10 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() string {
-	text := strconv.AppendInt(nil, int64(2+mainSumCons(3, types.Cons(4, types.SharedListNil))), 10)
+	text := strconv.AppendInt(nil, int64(9), 10)
 	text = show.AppendShowArrayString(text, []string{"t", "none"})
 	text = show.AppendShowArrayString(text, []string{"4", "ab", "dc"})
 	return string(text)
-}
-
-func mainSum(list *types.List) int {
-	if list == types.SharedListNil {
-		return 0
-	}
-	return int(list.Cons0) + mainSum(list.Cons1)
-}
-
-func mainSumCons(head int, tail *types.List) int {
-	return head + mainSum(tail)
 }
 
 func main() {

@@ -1,18 +1,10 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Control/Category/category.go
-package category
-
-func Identity(x int) int {
-	return x
-}
-
 // main.go
 package main
 
 import (
-	"fixture/Control/Category"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/lazy"
 )
@@ -20,26 +12,11 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
-	return shared.MainResult{Summed: chain(2, category.Identity)(1) + chain(3, category.Identity)(1), Memoised: lazy.Defer(func() int {
+	return shared.MainResult{Summed: 7, Memoised: lazy.Defer(func() int {
 		return thunks(3, func(_ struct{}) int {
 			return 0
 		})(struct{}{})
 	}).Force()}
-}
-
-func chain(n int, k func(int) int) func(int) int {
-	for {
-		kCaptured := k
-		switch n {
-		case 0:
-			return kCaptured
-		default:
-			n, k = n-1, func(x int) int {
-				return kCaptured(x + 1)
-			}
-			continue
-		}
-	}
 }
 
 func thunks(n int, t func(struct{}) int) func(struct{}) int {

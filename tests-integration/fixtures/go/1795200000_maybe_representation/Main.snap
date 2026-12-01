@@ -65,8 +65,8 @@ type Tree struct {
 var sharedTreeLeaf = &Tree{}
 
 type Shape struct {
-	Field0 int
-	Field1 int
+	Field0 int32
+	Field1 int32
 	Tag    uint8
 }
 
@@ -87,31 +87,31 @@ func JustShape(just Shape) MaybeShape {
 var NoShape = MaybeShape{Tag: maybe.TagNothing}
 
 func Circle(field0 int) Shape {
-	return Shape{Tag: ShapeCircle, Field0: field0}
+	return Shape{Tag: ShapeCircle, Field0: int32(field0)}
 }
 
 func Square(field0 int, field1 int) Shape {
-	return Shape{Tag: ShapeSquare, Field0: field0, Field1: field1}
+	return Shape{Tag: ShapeSquare, Field0: int32(field0), Field1: int32(field1)}
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	x := opaque(10)
+	x := 10
 	var result int
 	if x > 0 {
 		result = x + 1
 	} else {
 		result = 0
 	}
-	x2 := opaque(1)
+	x2 := 1
 	var left maybe.Int
 	if x2 > 0 {
 		left = maybe.JustInt(x2 + 1)
 	} else {
 		left = maybe.NoInt
 	}
-	x3 := opaque(1)
+	x3 := 1
 	var result2 bool
 	if x3 > 0 {
 		switch left.Tag {
@@ -128,14 +128,14 @@ func initializeMain_() []string {
 			result2 = false
 		}
 	}
-	x4 := opaque(1)
+	x4 := 1
 	var left2 maybe.Int
 	if x4 > 0 {
 		left2 = maybe.JustInt(x4 + 1)
 	} else {
 		left2 = maybe.NoInt
 	}
-	x5 := opaque(2)
+	x5 := 2
 	var result3 string
 	if x5 > 0 {
 		switch left2.Tag {
@@ -161,26 +161,26 @@ func initializeMain_() []string {
 		}
 	}
 	var result4 string
-	if opaque(1) > 0 {
+	if true {
 		result4 = "(Just " + prim.ShowChar('c') + ")"
 	} else {
 		result4 = "Nothing"
 	}
-	x6 := opaque(7)
+	x6 := 7
 	var result5 string
 	if x6 > 0 {
 		result5 = "(Just " + strconv.FormatBool(x6 > 5) + ")"
 	} else {
 		result5 = "Nothing"
 	}
-	x7 := opaque(4)
+	x7 := 4
 	var result6 string
 	if x7 > 0 {
 		result6 = "(Just " + strconv.Itoa(sumTreeNode(sharedTreeLeaf, x7, sharedTreeLeaf)) + ")"
 	} else {
 		result6 = "Nothing"
 	}
-	x8 := opaque(5)
+	x8 := 5
 	var result7 string
 	if x8 > 0 {
 		result7 = "(Just " + strconv.Itoa(1+x8) + ")"
@@ -188,12 +188,12 @@ func initializeMain_() []string {
 		result7 = "Nothing"
 	}
 	var result8 string
-	if opaque(1) > 0 {
+	if true {
 		result8 = "yes"
 	} else {
 		result8 = "no"
 	}
-	x9 := opaque(2)
+	x9 := 2
 	var result9 string
 	if x9 > 0 {
 		x10 := x9 - 1
@@ -207,7 +207,7 @@ func initializeMain_() []string {
 	} else {
 		result9 = "Nothing"
 	}
-	x11 := opaque(-7)
+	x11 := -7
 	var left3 MaybeShape
 	if x11 > 0 {
 		left3 = JustShape(Circle(x11))
@@ -216,7 +216,7 @@ func initializeMain_() []string {
 	} else {
 		left3 = NoShape
 	}
-	x12 := opaque(-7)
+	x12 := -7
 	var result11 bool
 	if x12 > 0 {
 		switch left3.Tag {
@@ -240,7 +240,7 @@ func initializeMain_() []string {
 			result11 = false
 		}
 	}
-	x13 := opaque(7)
+	x13 := 7
 	var left4 MaybeShape
 	if x13 > 0 {
 		left4 = JustShape(Circle(x13))
@@ -249,7 +249,7 @@ func initializeMain_() []string {
 	} else {
 		left4 = NoShape
 	}
-	x14 := opaque(-7)
+	x14 := -7
 	var result12 string
 	if x14 > 0 {
 		switch left4.Tag {
@@ -258,7 +258,7 @@ func initializeMain_() []string {
 		default: // maybe.TagJust
 			switch left4.Just.Tag {
 			case ShapeCircle:
-				left0 := left4.Just.Field0
+				left0 := int(left4.Just.Field0)
 				if left0 < x14 {
 					result12 = "LT"
 				} else if left0 == x14 {
@@ -279,8 +279,8 @@ func initializeMain_() []string {
 			case ShapeCircle:
 				result12 = "LT"
 			default: // ShapeSquare
-				left0 := left4.Just.Field0
-				left1 := left4.Just.Field1
+				left0 := int(left4.Just.Field0)
+				left1 := int(left4.Just.Field1)
 				if left0 < x14 {
 					result12 = "LT"
 				} else if left0 == x14 {
@@ -304,7 +304,7 @@ func initializeMain_() []string {
 			result12 = "GT"
 		}
 	}
-	x15 := opaque(1)
+	x15 := 1
 	var result13 maybe.Int
 	if x15 > 0 {
 		result13 = maybe.JustInt(x15 + 1)
@@ -322,14 +322,14 @@ func initializeMain_() []string {
 		result15 = "Nothing"
 	}
 	result14 = "(Just " + result15 + ")"
-	x16 := opaque(1)
+	x16 := 1
 	var result16 string
 	if x16 > 0 {
 		result16 = strconv.Itoa(x16)
 	} else {
 		result16 = "none"
 	}
-	x17 := opaque(2)
+	x17 := 2
 	var result17 maybe.MaybeInt
 	if x17 > 0 {
 		x10 := x17 - 1
@@ -352,12 +352,12 @@ func initializeMain_() []string {
 		result18 = "nothing"
 	}
 	var result19 string
-	if opaque(1) > 0 {
+	if true {
 		result19 = "c"
 	} else {
 		result19 = "none"
 	}
-	x18 := opaque(7)
+	x18 := 7
 	var result20 maybe.Boolean
 	if x18 > 0 {
 		result20 = maybe.JustBoolean(x18 > 5)
@@ -372,16 +372,7 @@ func initializeMain_() []string {
 	} else {
 		result21 = "none"
 	}
-	return []string{strconv.Itoa(result), strconv.FormatBool(result2), result3, result4, result5, result6, result7, result8, result9, strconv.FormatBool(result11), result12, strconv.FormatBool(opaque(0) > 0), result14, result16, result18, result19, result21}
-}
-
-func opaque(x int) int {
-	for {
-		if x == 12345 {
-			continue
-		}
-		return x
-	}
+	return []string{strconv.Itoa(result), strconv.FormatBool(result2), result3, result4, result5, result6, result7, result8, result9, strconv.FormatBool(result11), result12, strconv.FormatBool(false), result14, result16, result18, result19, result21}
 }
 
 func sumTree(tree *Tree) int {
@@ -397,11 +388,11 @@ func sumTreeNode(l *Tree, x int, r *Tree) int {
 
 func mainJoin(left0 Shape, right0 Shape) bool {
 	if left0.Tag == ShapeCircle && right0.Tag == ShapeCircle {
-		return left0.Field0 == right0.Field0
+		return int(left0.Field0) == int(right0.Field0)
 	}
 	if left0.Tag == ShapeSquare && right0.Tag == ShapeSquare {
-		if left0.Field0 == right0.Field0 {
-			return left0.Field1 == right0.Field1
+		if int(left0.Field0) == int(right0.Field0) {
+			return int(left0.Field1) == int(right0.Field1)
 		}
 		return false
 	}

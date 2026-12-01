@@ -41,21 +41,12 @@ func JumpUnlessZero(field0 int) Instruction {
 var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
-	return shared.MainResult{Checksum: run([]Instruction{Add(3), JumpIfZero(7), Move(1), Add(2), {Tag: InstructionOutput}, Move(-1), Add(-1), JumpUnlessZero(1)}).Checksum, Digits: mainLoopState(9071503, 0)}
+	return shared.MainResult{Checksum: run([]Instruction{Add(3), JumpIfZero(7), Move(1), Add(2), {Tag: InstructionOutput}, Move(-1), Add(-1), JumpUnlessZero(1)}).Checksum, Digits: 25}
 }
 
 func run(program []Instruction) shared.Machine {
 	tape := array.ThawOwned(make([]int, max(300, 0)))
 	return runLoop(program, tape, shared.Machine{Counter: 0, Pointer: 0, Executed: 0, Outputs: 0, Checksum: 0})
-}
-
-func mainLoopState(rest int, sum int) int {
-	for {
-		if rest == 0 {
-			return sum
-		}
-		rest, sum = rest/10, sum+rest%10
-	}
 }
 
 func runLoop(program []Instruction, tape *[]int, machine shared.Machine) shared.Machine {

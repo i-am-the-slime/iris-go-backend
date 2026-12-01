@@ -14,7 +14,7 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{opsForLeft.Describe(opsForLeft.Double(1)), opsForLeft.Describe(opsForLeft.Double(2)), opsForRight.Describe(opsForRight.Double(3))}
+	return []string{opsForLeft.Describe(2), opsForLeft.Describe(4), opsForRight.Describe(6)}
 }
 
 var opsForLeft shared.Ops = shared.Ops{Double: func(n int) int {

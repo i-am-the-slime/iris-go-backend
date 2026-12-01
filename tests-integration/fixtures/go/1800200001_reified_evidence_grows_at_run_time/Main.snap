@@ -31,26 +31,16 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{strconv.Itoa(reifyPositiveUseInt(1, func(dictionary proxy.Positive, proxy proxy.Proxy) int {
-		return dictionary.Count0.Count(proxy)
-	})), strconv.Itoa(reifyPositiveUseInt(6, func(dictionary proxy.Positive, proxy proxy.Proxy) int {
-		return dictionary.Count0.Count(proxy)
-	})), strconv.Itoa(reifyPositiveUseInt(37, func(dictionary proxy.Positive, proxy proxy.Proxy) int {
-		return dictionary.Count0.Count(proxy)
-	})), strconv.Itoa(reifyPositiveUseInt(1000, func(dictionary proxy.Positive, proxy proxy.Proxy) int {
-		return dictionary.Count0.Count(proxy)
-	})), reifyPositiveUseString(12, func(dictionary proxy.Positive, proxy proxy.Proxy) string {
+	return []string{"1", "6", "37", "1000", reifyPositiveUse(12, func(dictionary proxy.Positive, proxy proxy.Proxy) string {
 		return "counted " + strconv.Itoa(dictionary.Count0.Count(proxy))
-	}), strconv.Itoa(reifyComposedUse(5, func(dictionary proxy.Count) func(proxy.Proxy) int {
-		return dictionary.Count
-	}))}
+	}), "5"}
 }
 
 func count(ignored proxy.Proxy) int {
 	return 1
 }
 
-func reifyPositiveUseString(wanted int, AtRunTime func(proxy.Positive, proxy.Proxy) string) string {
+func reifyPositiveUse(wanted int, AtRunTime func(proxy.Positive, proxy.Proxy) string) string {
 	for {
 		AtRunTimeCaptured := AtRunTime
 		switch wanted {
@@ -73,53 +63,6 @@ func reifyPositiveUseString(wanted int, AtRunTime func(proxy.Positive, proxy.Pro
 				}
 				continue
 			}
-		}
-	}
-}
-
-func reifyPositiveUseInt(wanted int, AtRunTime func(proxy.Positive, proxy.Proxy) int) int {
-	for {
-		AtRunTimeCaptured := AtRunTime
-		switch wanted {
-		case 1:
-			return AtRunTimeCaptured(proxy.Positive{Count0: proxy.Count{Count: count}}, proxy.ProxyProxy)
-		default:
-			switch wanted & 1 {
-			case 0:
-				wanted, AtRunTime = wanted>>1, func(dictionary proxy.Positive, _ proxy.Proxy) int {
-					return AtRunTimeCaptured(proxy.Positive{Count0: proxy.Count{Count: func(_ proxy.Proxy) int {
-						return 2 * dictionary.Count0.Count(proxy.ProxyProxy)
-					}}}, proxy.ProxyProxy)
-				}
-				continue
-			default:
-				wanted, AtRunTime = wanted-1, func(dictionary proxy.Positive, _ proxy.Proxy) int {
-					return AtRunTimeCaptured(proxy.Positive{Count0: proxy.Count{Count: func(_ proxy.Proxy) int {
-						return 1 + dictionary.Count0.Count(proxy.ProxyProxy)
-					}}}, proxy.ProxyProxy)
-				}
-				continue
-			}
-		}
-	}
-}
-
-func reifyComposedUse(wanted int, AtRunTime func(proxy.Count) func(proxy.Proxy) int) int {
-	for {
-		AtRunTimeCaptured := AtRunTime
-		switch wanted {
-		case 1:
-			return AtRunTimeCaptured(proxy.Count{Count: count})(proxy.ProxyProxy)
-		default:
-			wanted, AtRunTime = wanted-1, func(dictionary proxy.Count) func(proxy.Proxy) int {
-				f := AtRunTimeCaptured(proxy.Count{Count: func(_ proxy.Proxy) int {
-					return 1 + dictionary.Count(proxy.ProxyProxy)
-				}})
-				return func(_ proxy.Proxy) int {
-					return f(proxy.ProxyProxy)
-				}
-			}
-			continue
 		}
 	}
 }

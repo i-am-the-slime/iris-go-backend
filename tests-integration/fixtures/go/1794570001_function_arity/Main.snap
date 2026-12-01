@@ -56,38 +56,16 @@ package main
 import (
 	"fixture/Data/Show"
 	"github.com/i-am-the-slime/iris-go/console"
-	"strconv"
 	"strings"
 )
 
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	function := fromInt(4)
 	prefix := repeat(4)
 	text := appendRepeat(nil, 1)
 	text = append(text, 'a')
-	return []string{strconv.Itoa(fromInt(3)(func(i int) int {
-		return function(func(value int) int {
-			return value + 1
-		}, i)
-	}, 0)), show.ArrayInt([]int{12, 13, 14}), show.ArrayInt([]int{12, 43, 44}), show.ArrayString([]string{string(text), prefix + "b", prefix + "c"}), show.ArrayString([]string{"1a", "4b", "4c"}), "6", "10"}
-}
-
-func fromInt(n int) func(func(int) int, int) int {
-	switch n {
-	case 0:
-		return zeroC
-	default:
-		n2 := fromInt(n - 1)
-		return func(f func(int) int, x int) int {
-			return f(n2(f, x))
-		}
-	}
-}
-
-func zeroC(ignored func(int) int, x int) int {
-	return x
+	return []string{"12", show.ArrayInt([]int{12, 13, 14}), show.ArrayInt([]int{12, 43, 44}), show.ArrayString([]string{string(text), prefix + "b", prefix + "c"}), show.ArrayString([]string{"1a", "4b", "4c"}), "6", "10"}
 }
 
 func repeat(n int) string {

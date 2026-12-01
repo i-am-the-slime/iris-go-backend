@@ -7,23 +7,13 @@ package main
 import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
-	"strconv"
 	"strings"
 )
 
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{strconv.Itoa(offset(2, 1)), strconv.Itoa(offset(5, 1)), strconv.Itoa(offset(3, 4)), prefixed(2)("a"), prefixed(2)("b")}
-}
-
-func offset(n int, x int) int {
-	switch n {
-	case 0:
-		return x
-	default:
-		return offset(n-1, x) + 1
-	}
+	return []string{"3", "6", "7", prefixed(2)("a"), prefixed(2)("b")}
 }
 
 func prefixed(n int) func(string) string {

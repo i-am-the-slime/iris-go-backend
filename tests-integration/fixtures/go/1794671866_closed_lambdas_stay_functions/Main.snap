@@ -6,35 +6,7 @@ package main
 
 import "fixture/shared"
 
-var main_ = initializeMain_()
-
-func initializeMain_() shared.MainResult {
-	scrutinee := []shared.Operation{{Name: "add", Run: func(x int) int {
-		return x + 3
-	}}, {Name: "scale", Run: func(x int) int {
-		return x * 3
-	}}}
-	var result int
-	if len(scrutinee) == 2 {
-		first := scrutinee[0]
-		result = first.Run(10)
-	} else {
-		result = 10
-	}
-	scrutinee2 := []shared.Operation{{Name: "add", Run: func(x int) int {
-		return x + 3
-	}}, {Name: "scale", Run: func(x int) int {
-		return x * 3
-	}}}
-	var result2 int
-	if len(scrutinee2) == 2 {
-		second := scrutinee2[1]
-		result2 = second.Run(10)
-	} else {
-		result2 = 10
-	}
-	return shared.MainResult{Added: result, Scaled: result2}
-}
+var main_ shared.MainResult = shared.MainResult{Added: 13, Scaled: 30}
 
 func main() {
 	_ = main_
@@ -46,11 +18,6 @@ package shared
 type MainResult struct {
 	Added  int
 	Scaled int
-}
-
-type Operation struct {
-	Name string
-	Run  func(int) int
 }
 
 // note: the entry's value of type { added, scaled } is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)

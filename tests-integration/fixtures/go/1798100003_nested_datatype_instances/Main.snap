@@ -195,27 +195,10 @@ func initializeMain_() []string {
 	} else {
 		result2 = false
 	}
-	var result3 bool
-	switch deep.Tag {
-	case NestedNest:
-		original := func(array []int) func([]int) bool {
-			return func(array2 []int) bool {
-				return dataeq.EqArray(array, array2)
-			}
-		}
-		result3 = eqEqDictionaryFlat(func(coerced any) func(any) bool {
-			original2 := original(shared.Convert(coerced))
-			return func(coerced2 any) bool {
-				return original2(shared.Convert(coerced2))
-			}
-		}, deep.Nest, shared.Convert2([]int{1}))
-	default:
-		result3 = false
-	}
-	var result4 string
+	var result3 string
 	switch deep.Tag {
 	case NestedFlat:
-		result4 = "LT"
+		result3 = "LT"
 	default: // NestedNest
 		original := func(array []int) func([]int) bool {
 			return func(array2 []int) bool {
@@ -240,22 +223,22 @@ func initializeMain_() []string {
 		}, deep.Nest, shared.Convert2([]int{1}))
 		switch ordering {
 		case dataordering.OrderingEQ:
-			result4 = "EQ"
+			result3 = "EQ"
 		default:
 			switch ordering {
 			case dataordering.OrderingLT:
-				result4 = "LT"
+				result3 = "LT"
 			case dataordering.OrderingGT:
-				result4 = "GT"
+				result3 = "GT"
 			default: // dataordering.OrderingEQ
-				result4 = "EQ"
+				result3 = "EQ"
 			}
 		}
 	}
-	var result5 string
+	var result4 string
 	switch deep.Tag {
 	case NestedFlat:
-		result5 = "Flat " + strconv.Itoa(deep.Flat.(int)*10)
+		result4 = "Flat " + strconv.Itoa(deep.Flat.(int)*10)
 	default: // NestedNest
 		text := []byte("Nest (")
 		original := func(fa *Nested) func(func(any) any) *Nested {
@@ -276,19 +259,19 @@ func initializeMain_() []string {
 			return shared.Convert2(original2(shared.Convert(coerced)))
 		}))
 		text = append(text, ')')
-		result5 = string(text)
+		result4 = string(text)
 	}
-	var result6 int
+	var result5 int
 	switch deep.Tag {
 	case NestedFlat:
-		result6 = deep.Flat.(int)
+		result5 = deep.Flat.(int)
 	default: // NestedNest
 		original := func(step func(int) func(any) int) func(int, *Nested) int {
 			return func(initial int, nested *Nested) int {
 				return foldl(step, initial, nested)
 			}
 		}
-		result6 = original(func(coerced int) func(any) int {
+		result5 = original(func(coerced int) func(any) int {
 			original2 := func(values []int) int {
 				return foldLanes(values, coerced)
 			}
@@ -297,10 +280,10 @@ func initializeMain_() []string {
 			}
 		})(0, deep.Nest)
 	}
-	var result7 string
+	var result6 string
 	switch deep.Tag {
 	case NestedFlat:
-		result7 = strconv.Itoa(deep.Flat.(int))
+		result6 = strconv.Itoa(deep.Flat.(int))
 	default: // NestedNest
 		original := func(visit func(any) string) func(*Nested) string {
 			return func(nested *Nested) string {
@@ -308,28 +291,27 @@ func initializeMain_() []string {
 			}
 		}
 		original2 := func(array []int) string {
-			accumulator := ""
-			for index := len(array) - 1; index >= 0; index-- {
-				x := array[index]
-				accumulator = strconv.Itoa(x) + accumulator
+			accumulator := []byte(nil)
+			for _, x := range array {
+				accumulator = strconv.AppendInt(accumulator, int64(x), 10)
 			}
-			return accumulator
+			return prim.BufferString(accumulator)
 		}
-		result7 = original(func(coerced any) string {
+		result6 = original(func(coerced any) string {
 			return original2(shared.Convert(coerced))
 		})(deep.Nest)
 	}
-	var result8 int
+	var result7 int
 	switch deep.Tag {
 	case NestedFlat:
-		result8 = 100 - deep.Flat.(int)
+		result7 = 100 - deep.Flat.(int)
 	default: // NestedNest
 		original := func(step func(int) func(any) int) func(int, *Nested) int {
 			return func(initial int, nested *Nested) int {
 				return foldl(step, initial, nested)
 			}
 		}
-		result8 = original(func(coerced int) func(any) int {
+		result7 = original(func(coerced int) func(any) int {
 			original2 := func(values []int) int {
 				accumulator := coerced
 				for _, value := range values {
@@ -342,14 +324,14 @@ func initializeMain_() []string {
 			}
 		})(100, deep.Nest)
 	}
-	var result9 *Nested
+	var result8 *Nested
 	switch deep.Tag {
 	case NestedFlat:
 		n := deep.Flat.(int)
 		if n > 0 {
-			result9 = &Nested{Tag: NestedFlat, Flat: n + 1}
+			result8 = &Nested{Tag: NestedFlat, Flat: n + 1}
 		} else {
-			result9 = nil
+			result8 = nil
 		}
 	default: // NestedNest
 		original := func(visit func(any) *maybe.Maybe) func(*Nested) *Nested {
@@ -377,30 +359,30 @@ func initializeMain_() []string {
 			return maybe.Convert(original2(shared.Convert(coerced)))
 		})(deep.Nest)
 		if scrutinee != nil {
-			result9 = &Nested{Tag: NestedNest, Nest: scrutinee}
+			result8 = &Nested{Tag: NestedNest, Nest: scrutinee}
 		} else {
-			result9 = nil
+			result8 = nil
 		}
 	}
-	var result10 string
-	if result9 != nil {
-		var result11 string
-		switch result9.Tag {
+	var result9 string
+	if result8 != nil {
+		var result10 string
+		switch result8.Tag {
 		case NestedFlat:
-			result11 = "Flat " + strconv.Itoa(result9.Flat.(int))
+			result10 = "Flat " + strconv.Itoa(result8.Flat.(int))
 		default: // NestedNest
 			text := []byte("Nest (")
 			text = appendShowNestedArrayIntShowDictionary(text, func(coerced any) string {
 				return datashow.ArrayInt(shared.Convert(coerced))
-			}, result9.Nest)
+			}, result8.Nest)
 			text = append(text, ')')
-			result11 = string(text)
+			result10 = string(text)
 		}
-		result10 = "(Just " + result11 + ")"
+		result9 = "(Just " + result10 + ")"
 	} else {
-		result10 = "Nothing"
+		result9 = "Nothing"
 	}
-	return []string{result, strconv.FormatBool(result2) + " " + strconv.FormatBool(result3), result4, result5, strconv.Itoa(result6) + " " + result7 + " " + strconv.Itoa(result8), result10}
+	return []string{result, strconv.FormatBool(result2) + " " + strconv.FormatBool(false), result3, result4, strconv.Itoa(result5) + " " + result6 + " " + strconv.Itoa(result7), result9}
 }
 
 var deep = initializeDeep()
@@ -420,12 +402,11 @@ func foldMap(visit func(any) string, nested *Nested) string {
 			}
 		}
 		original2 := func(array []any) string {
-			accumulator := ""
-			for index := len(array) - 1; index >= 0; index-- {
-				x := array[index]
-				accumulator = prim.Append(visit(x), accumulator)
+			accumulator := []byte(nil)
+			for _, x := range array {
+				accumulator = prim.AppendString(accumulator, visit(x))
 			}
-			return accumulator
+			return prim.BufferString(accumulator)
 		}
 		return original(func(coerced any) string {
 			return original2(coerced.([]any))
@@ -549,15 +530,6 @@ func eqEqDictionary(eq func(any) func(any) bool, left *Nested, right *Nested) bo
 			}, left0, right0
 			continue
 		}
-		return false
-	}
-}
-
-func eqEqDictionaryFlat(eq func(any) func(any) bool, left *Nested, right0 any) bool {
-	switch left.Tag {
-	case NestedFlat:
-		return eq(left.Flat)(right0)
-	default:
 		return false
 	}
 }

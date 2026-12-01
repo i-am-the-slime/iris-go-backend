@@ -67,7 +67,8 @@ where
     emitter.keep_cells_in_locals(plan, &mut declarations);
     let effects = std::mem::take(&mut emitter.effects);
     let pure_helpers = headers::keeping_helpers(&mut emitter.type_declarations, &effects);
-    prove_bounds(plan, &mut declarations, &effects, &pure_helpers);
+    let structs = scalars::structs_of(&emitter.type_declarations);
+    prove_bounds(plan, &mut declarations, &effects, &pure_helpers, &structs);
     emitter.hoist_and_allocate(plan, &mut declarations, &mut lines_aside);
     emitter.finish_statements(plan, &mut declarations)?;
     if let Some(aside) = lines_aside {
@@ -230,6 +231,7 @@ where
         run(PassId::RunChosenSingletons, &|d| singletons::run_bodies_of_chosen_singletons(d));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::UpdateInPlace, &|d| updates::update_in_place(d));
+        run(PassId::CloseCountedLoops, &|d| counted_loops::close_counted_loops(d, &structs));
         run(PassId::SplitStructLocals, &|d| scalars::split_struct_locals(d, &structs));
         run(PassId::CarryMaybesApart, &|d| carried_maybes::carry_maybes_apart(d, &boxed_justs));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
@@ -475,6 +477,7 @@ fn prove_bounds(
     declarations: &mut [GoDeclaration],
     effects: &Effects,
     pure_helpers: &FxHashSet<String>,
+    structs: &scalars::Structs,
 ) {
     let mut run = |id, pass: &dyn Fn(&mut [GoDeclaration])| plan.run(id, declarations, pass);
     run(PassId::TestPackedTags, &|d| unpacked::test_packed_tags_by_their_tests(d));
@@ -485,7 +488,7 @@ fn prove_bounds(
     run(PassId::ProveBounds, &|d| intervals::prove_bounds(d, effects, pure_helpers));
     run(PassId::ReduceConstantDivisions, &|d| divisions::reduce_constant_divisions(d));
     run(PassId::UseShorthands, &|d| shorthands::use_shorthands(d));
-    run(PassId::CloseCountedLoops, &|d| counted_loops::close_counted_loops(d));
+    run(PassId::CloseCountedLoops, &|d| counted_loops::close_counted_loops(d, structs));
 }
 
 fn report_any_census(files: &[GoSourceFile]) {

@@ -6,54 +6,7 @@ package main
 
 import "fixture/shared"
 
-type Expr struct {
-	Field0 *Expr
-	Field1 *Expr
-	Val    int32
-	Tag    uint8
-}
-
-const (
-	ExprVal = iota
-	ExprAdd
-	ExprMul
-	ExprSub
-)
-
-func Val(val int) *Expr {
-	return &Expr{Tag: ExprVal, Val: int32(val)}
-}
-
-func Mul(field0 *Expr, field1 *Expr) *Expr {
-	return &Expr{Tag: ExprMul, Field0: field0, Field1: field1}
-}
-
-func Sub(field0 *Expr, field1 *Expr) *Expr {
-	return &Expr{Tag: ExprSub, Field0: field0, Field1: field1}
-}
-
-var main_ = initializeMain_()
-
-func initializeMain_() shared.MainResult {
-	return shared.MainResult{Expression: evaluateAdd(Val(1), Sub(Mul(Val(2), Val(3)), Val(4))), Shapes: []string{"circle 1.0", "square 2.0", "label atrue", "caption bfalse", "point"}, Items: []int{0, 3, 12}, Colours: []string{"red", "green", "blue"}, Sample: "strue0.53"}
-}
-
-func evaluate(expr *Expr) int {
-	switch expr.Tag {
-	case ExprVal:
-		return int(expr.Val)
-	case ExprAdd:
-		return evaluate(expr.Field0) + evaluate(expr.Field1)
-	case ExprMul:
-		return evaluate(expr.Field0) * evaluate(expr.Field1)
-	default: // ExprSub
-		return evaluate(expr.Field0) - evaluate(expr.Field1)
-	}
-}
-
-func evaluateAdd(left *Expr, right *Expr) int {
-	return evaluate(left) + evaluate(right)
-}
+var main_ shared.MainResult = shared.MainResult{Expression: 3, Shapes: []string{"circle 1.0", "square 2.0", "label atrue", "caption bfalse", "point"}, Items: []int{0, 3, 12}, Colours: []string{"red", "green", "blue"}, Sample: "strue0.53"}
 
 func main() {
 	_ = main_

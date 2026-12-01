@@ -40,17 +40,5 @@ func main() {
 	}
 	journal.Log(strconv.Itoa(accumulator + accumulator2))
 	journal.Log("3")
-	journal.Log(strconv.Itoa(mainGo_(4, 0)))
-}
-
-func mainGo_(k int, total_ int) int {
-	for {
-		switch k {
-		case 0:
-			return total_
-		default:
-			k, total_ = k-1, total_+k
-			continue
-		}
-	}
+	journal.Log("10")
 }

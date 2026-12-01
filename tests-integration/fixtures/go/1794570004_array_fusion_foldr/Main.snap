@@ -30,6 +30,7 @@ package main
 
 import (
 	"fixture/Data/Maybe"
+	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strconv"
 )
@@ -37,27 +38,29 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() maybe.MainResult {
-	accumulator := ""
-	for index := len(numbers) - 1; index >= 0; index-- {
-		value := numbers[index]
+	accumulator := []byte(nil)
+	for _, value := range numbers {
 		x := value * 2
-		accumulator = strconv.Itoa(x) + "," + accumulator
+		accumulator = strconv.AppendInt(accumulator, int64(x), 10)
+		if len(accumulator) == cap(accumulator) {
+			accumulator = slices.Grow(accumulator, len(accumulator)+16)
+		}
+		accumulator = accumulator[:len(accumulator)+1]
+		accumulator[len(accumulator)-1] = ','
 	}
-	kept := []int{}
+	built := prim.BufferString(accumulator)
+	accumulator2 := []byte(nil)
 	for _, value := range numbers {
 		if value > 2 {
-			if len(kept) == cap(kept) {
-				kept = slices.Grow(kept, len(kept)+16)
+			accumulator2 = strconv.AppendInt(accumulator2, int64(value), 10)
+			if len(accumulator2) == cap(accumulator2) {
+				accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
 			}
-			kept = kept[:len(kept)+1]
-			kept[len(kept)-1] = value
+			accumulator2 = accumulator2[:len(accumulator2)+1]
+			accumulator2[len(accumulator2)-1] = ';'
 		}
 	}
-	accumulator2 := ""
-	for index := len(kept) - 1; index >= 0; index-- {
-		x := kept[index]
-		accumulator2 = strconv.Itoa(x) + ";" + accumulator2
-	}
+	built2 := prim.BufferString(accumulator2)
 	found := maybe.NoInt
 	for index := len(numbers) - 1; index >= 0; index-- {
 		value := numbers[index]
@@ -67,7 +70,7 @@ func initializeMain_() maybe.MainResult {
 			break
 		}
 	}
-	return maybe.MainResult{OverMap: accumulator, OverFilter: accumulator2, LastSmall: found}
+	return maybe.MainResult{OverMap: built, OverFilter: built2, LastSmall: found}
 }
 
 var numbers []int = []int{3, 1, 4, 1, 5, 9, 2, 6}
