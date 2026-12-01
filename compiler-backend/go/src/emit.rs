@@ -11,6 +11,8 @@ mod argonaut;
 mod argonaut_objects;
 mod array_parameters;
 mod ascii_heads;
+mod balanced;
+pub(super) mod balanced_emission;
 mod boxing;
 mod branch_tests;
 mod branches;
@@ -200,6 +202,8 @@ where
             support_functions: FxHashMap::default(),
             array_ranges: FxHashSet::default(),
             key_comparisons: FxHashMap::default(),
+            fast_inserts: balanced::FastInserts::default(),
+            fast_insert_nodes: FxHashMap::default(),
             key_hashes: FxHashMap::default(),
             map_keys: None,
             homes: FxHashMap::default(),
@@ -395,6 +399,11 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// which tells add-in-lanes the loops it may cut into chunks.
     array_ranges: FxHashSet<(String, String)>,
     key_comparisons: FxHashMap<MonotypeId, String>,
+    /// The insertions into red-black trees that are written by hand, by the name of the
+    /// function each stands for ([`balanced`]).
+    fast_inserts: balanced::FastInserts,
+    /// The node type of each fast insertion emitted, by its Go name.
+    fast_insert_nodes: FxHashMap<String, GoType>,
     /// The functions that hash the keys of open-addressed maps, by key type.
     key_hashes: FxHashMap<MonotypeId, String>,
     map_keys: Option<FxHashSet<DataType>>,

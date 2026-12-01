@@ -8,13 +8,14 @@ use super::lines::SetAside;
 use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
-    Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, branch_tests,
-    builders, carried_maybes, cells, chunks, code_point_sums, code_points, composites, conditions,
-    counted_loops, diverging, divisions, filled_objects, first_found, forwarders, fresh, groups,
-    guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
-    lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
-    reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams, string_walks, text,
-    unpacked, unreferenced, updates, upsert, vector, wrappers,
+    Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, balanced,
+    balanced_emission, branch_tests, builders, carried_maybes, cells, chunks, code_point_sums,
+    code_points, composites, conditions, counted_loops, diverging, divisions, filled_objects,
+    first_found, forwarders, fresh, groups, guards, hash_maps, headers, in_place, index_arrays,
+    inlining, intervals, joins, known, lanes, lengths, lines, maybe, merging, narrow_fields,
+    prefix_counts, probes, ranges, references, reuse, scalars, scratch_keys, shorthands,
+    singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates, upsert,
+    vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -56,6 +57,7 @@ where
         lowered.arities,
     );
     emitter.copied_by_containers = copied_by_containers;
+    emitter.fast_inserts = lowered.fast_inserts.clone();
     emitter.materialized = reused.materialized;
     emitter.candidates = reused.candidates;
     emitter.writes = plan.writes();
@@ -91,6 +93,8 @@ struct Lowered {
     program: Program,
     summaries: Summaries,
     arities: Arities,
+    /// The insertions into red-black trees written by hand ([`balanced`]).
+    fast_inserts: balanced::FastInserts,
 }
 
 impl<Q> EmissionInputs<'_, Q>
@@ -123,8 +127,13 @@ where
                 stacks::keep_stacks_newest_last(program, self.monotypes)
             });
         }
+        let mut fast_inserts = balanced::FastInserts::default();
+        if plan.writes().in_place() {
+            let mut context = crate::context::Context::new(self.queries);
+            fast_inserts = balanced::insert_in_place(&mut program, self.monotypes, &mut context);
+        }
         let arities = crate::arity::choose(&program, self.monotypes);
-        Ok(Lowered { program, summaries, arities })
+        Ok(Lowered { program, summaries, arities, fast_inserts })
     }
 
     fn reuse_cells(&mut self, lowered: &Lowered) -> GoResult<(Reused, FxHashSet<DataType>)> {
@@ -302,8 +311,12 @@ where
         let workers = plan.run(PassId::AllocateBuiltCellsInChunks, declarations, |declarations| {
             builders::allocate_built_cells_in_chunks(declarations, &mut names, &taken)
         });
+        let inserted = balanced_emission::allocate_inserted_nodes_in_chunks(
+            declarations,
+            &self.fast_insert_nodes,
+        );
         let workers = workers.unwrap_or_default();
-        if chunked == Some(true) || !workers.is_empty() {
+        if chunked == Some(true) || !workers.is_empty() || inserted {
             self.imports.insert(GoPackage::Alloc.path().into());
         }
         self.adopt_workers(workers, lines_aside);
