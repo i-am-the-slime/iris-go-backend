@@ -223,6 +223,7 @@ where
             inline_shapes: FxHashMap::default(),
             copied_by_containers: FxHashSet::default(),
             shared_nullaries: FxHashMap::default(),
+            empty_objects: FxHashMap::default(),
             json_decoders: FxHashMap::default(),
             json_encoders: FxHashMap::default(),
             foreign_error_shows: FxHashMap::default(),
@@ -426,6 +427,7 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// only these keep the smaller limit on being held by value.
     copied_by_containers: FxHashSet<DataType>,
     shared_nullaries: FxHashMap<String, String>,
+    empty_objects: FxHashMap<MonotypeId, String>,
     /// The typed Yoga.JSON decoder and encoder of each type, by their names.
     json_decoders: FxHashMap<MonotypeId, String>,
     json_encoders: FxHashMap<MonotypeId, String>,

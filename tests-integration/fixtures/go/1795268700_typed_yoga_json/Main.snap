@@ -811,6 +811,8 @@ func DecodeJSONArrayItem(d *foreignvalue.Decoder) []maybe.Item {
 	return slices.Clip(items)
 }
 
+var EmptyObject = object.Empty[int]()
+
 func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
 	decoded, ok := foreignvalue.Decode(text, DecodeJSONArrayItem)
 	if ok {
@@ -1122,7 +1124,7 @@ func ReadImplObject(a any) (*struct {
 			}
 			return foreign.NoTupleTupleStringEitherNonEmptyListForeignErrorIntInt
 		}, 0)
-		object_ := object.Empty[int]()
+		object_ := EmptyObject
 		var err foreign.NonEmptyFailure
 		object_ = object.Lend(object_)
 		for tupleIndex := range array {

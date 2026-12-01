@@ -1,6 +1,7 @@
 use super::kept_code_units::kept_code_units;
 use super::maybe::{MaybeLayout, constructor_field};
 use super::operators::float_constant;
+use super::packages::Spelling;
 use super::replacements::character_replacements;
 use super::sorting::Placement;
 use super::{
@@ -9,11 +10,12 @@ use super::{
 };
 use crate::error::{GoError, GoResult};
 use crate::foreign::{Comparison, Foreign, GoFunction, Operator};
+use crate::maps::ObjectOperation;
 use crate::monomorphic::{Expression, ExpressionKind, Literal};
 use crate::monotype::{Monotype, MonotypeId};
 use crate::syntax::{
-    GoBinaryOperator, GoBuiltin, GoCase, GoExpression, GoPackage, GoStatement, GoType,
-    GoUnaryOperator,
+    GoBinaryOperator, GoBuiltin, GoCase, GoDeclaration, GoExpression, GoPackage, GoStatement,
+    GoType, GoUnaryOperator,
 };
 
 impl<'q, Q> Emitter<'_, '_, 'q, Q>
@@ -753,6 +755,9 @@ where
             }
             return self.ordering_sort(arguments, Placement::Copied, out);
         }
+        if ObjectOperation::of(foreign, arguments) == Some(ObjectOperation::Empty) {
+            return self.shared_empty_object(foreign, monotype);
+        }
         if let Foreign::Call { function, boundary, .. } = *foreign {
             let values = self.boundary_arguments(arguments, boundary, monotype, true, out)?;
             if let Some(standard) = self.standard_call(function, &values, arguments) {
@@ -801,6 +806,29 @@ where
             Foreign::Identity => values.remove(0),
             _ => unreachable!("invariant violated: effectful foreign reached value conversion"),
         })
+    }
+
+    fn shared_empty_object(
+        &mut self,
+        foreign: &'static Foreign,
+        monotype: MonotypeId,
+    ) -> GoResult<GoExpression> {
+        if let Some(name) = self.empty_objects.get(&monotype) {
+            return Ok(identifier_expression(name));
+        }
+        let Foreign::Call { function, boundary, .. } = *foreign else {
+            unreachable!("invariant violated: Foreign.Object.empty is a call")
+        };
+        let function = self.boundary_function(function, boundary, monotype)?;
+        let name = self.global_name(Spelling::Base("emptyObject".into()));
+        self.type_declarations.push(GoDeclaration::Variable {
+            name: name.clone(),
+            type_: None,
+            value: call(function, vec![]),
+            line: None,
+        });
+        self.empty_objects.insert(monotype, name.clone());
+        Ok(identifier_expression(&name))
     }
 
     /// `unsafeGet label record` with a label known only at run time, over a

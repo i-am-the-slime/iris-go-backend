@@ -194,6 +194,7 @@ import (
 	"fixture/Data/Either"
 	"fixture/Data/Maybe"
 	"fixture/Foreign"
+	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
@@ -307,7 +308,7 @@ func ReadImpl(a any) (*struct {
 			}
 			return foreign.NoTupleTupleStringEitherNonEmptyListForeignErrorIntInt
 		}, 0)
-		object_ := object.Empty[int]()
+		object_ := shared.EmptyObject
 		var err foreign.NonEmptyFailure
 		object_ = object.Lend(object_)
 		for tupleIndex := range array {
@@ -400,7 +401,7 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	table := object.Insert("b", len(make(map[string]int)), object.Empty[int]())
+	table := object.Insert("b", len(make(map[string]int)), shared.EmptyObject)
 	table2 := object.Insert("10", object.Size(table), table)
 	table3 := object.Insert("a", object.Size(table2), table2)
 	written := foreignvalue.Encode(shared.EncodeJSONObjectInt, object.Insert("2", object.Size(table3), table3))
@@ -425,6 +426,8 @@ import (
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
 	"github.com/i-am-the-slime/iris-go/object"
 )
+
+var EmptyObject = object.Empty[int]()
 
 func EncodeJSONObjectInt(e *foreignvalue.Encoder, value *struct {
 	Index map[string]int
