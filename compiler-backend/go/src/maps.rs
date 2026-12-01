@@ -46,9 +46,15 @@ pub enum MapOperation {
     IsEmpty,
     /// `difference m other`: `m` without the keys of `other`, a map of the same type.
     Difference,
-    /// `unionWith f m other`: `m` with the entries of `other`, `f` of the two values under a key
-    /// both hold, a map of the same type.
+    /// `unionWith f m other`: a new map of the entries of `m` and `other`, `f` of the two values
+    /// under a key both hold, of the same type as both.
     UnionWith,
+    /// `unionWith f m other` of the only version of `m`, which nothing reads after: adds the
+    /// entries of `other` to `m`.
+    UnionWithInPlace,
+    /// `intersectionWith f m other`: a new map of the keys both hold, each under `f` of the two
+    /// values, of the same type as both.
+    IntersectionWith,
     /// `findMin m`: the entry of the least key, a `Maybe { key, value }`.
     FindMin,
     /// `findMax m`: the entry of the greatest key.
@@ -71,6 +77,18 @@ pub enum MapOperation {
     FoldLeftWithKey,
     /// `foldrWithIndex f z m`: `foldr` that hands `f` each key as well.
     FoldRightWithKey,
+    /// `union s other` of a `Data.Set`: a new set of the keys of both.
+    SetUnion,
+    /// `union s other` of the only version of `s`, which nothing reads after: adds the keys of
+    /// `other` to `s`.
+    SetUnionInPlace,
+    /// `intersection s other` of a `Data.Set`: a new set of the keys both hold.
+    SetIntersection,
+    /// `foldl f z s` of a `Data.Set`, the keys of its map: `f` of the accumulator and each key in
+    /// ascending order.
+    SetFoldLeft,
+    /// `foldr f z s` of a `Data.Set`: `f` of each key, in descending order, and the accumulator.
+    SetFoldRight,
     /// `any p m` of `Data.Foldable`, at `Boolean`: whether some value satisfies `p`.
     Any,
     /// `all p m` of `Data.Foldable`, at `Boolean`: whether every value satisfies `p`.
@@ -96,6 +114,16 @@ pub enum MapOperation {
 
 impl MapOperation {
     fn named(module: &str, name: &str) -> Option<MapOperation> {
+        if module == SET_MODULE {
+            return match name {
+                "union" => Some(MapOperation::SetUnion),
+                "intersection" => Some(MapOperation::SetIntersection),
+                "difference" => Some(MapOperation::Difference),
+                "foldl" => Some(MapOperation::SetFoldLeft),
+                "foldr" => Some(MapOperation::SetFoldRight),
+                _ => None,
+            };
+        }
         if module == OBJECT_MODULE {
             return (name == "toAscUnfoldable").then_some(MapOperation::AscendingEntries);
         }
@@ -113,6 +141,7 @@ impl MapOperation {
             "isEmpty" => MapOperation::IsEmpty,
             "difference" => MapOperation::Difference,
             "unionWith" => MapOperation::UnionWith,
+            "intersectionWith" => MapOperation::IntersectionWith,
             "findMin" => MapOperation::FindMin,
             "findMax" => MapOperation::FindMax,
             "lookupLE" => MapOperation::LookupLE,
@@ -149,6 +178,8 @@ impl MapOperation {
                 | MapOperation::FoldRight
                 | MapOperation::FoldLeftWithKey
                 | MapOperation::FoldRightWithKey
+                | MapOperation::SetFoldLeft
+                | MapOperation::SetFoldRight
                 | MapOperation::Any
                 | MapOperation::All
         )
@@ -161,6 +192,8 @@ impl MapOperation {
             MapOperation::FilterWithKey => Some(MapOperation::FilterWithKeyInPlace),
             MapOperation::Map => Some(MapOperation::MapInPlace),
             MapOperation::MapWithKey => Some(MapOperation::MapWithKeyInPlace),
+            MapOperation::UnionWith => Some(MapOperation::UnionWithInPlace),
+            MapOperation::SetUnion => Some(MapOperation::SetUnionInPlace),
             _ => None,
         }
     }
@@ -172,12 +205,14 @@ impl MapOperation {
             MapOperation::FilterWithKeyInPlace => MapOperation::FilterWithKey,
             MapOperation::MapInPlace => MapOperation::Map,
             MapOperation::MapWithKeyInPlace => MapOperation::MapWithKey,
+            MapOperation::UnionWithInPlace => MapOperation::UnionWith,
+            MapOperation::SetUnionInPlace => MapOperation::SetUnion,
             operation => operation,
         }
     }
 
     /// Whether the operation answers a new map of the entries of the one it reads, which it
-    /// leaves as it is: a filter, or a map of its values.
+    /// leaves as it is: a filter, a map of its values, or a union or intersection with another.
     pub fn copies(self) -> bool {
         matches!(
             self,
@@ -185,6 +220,10 @@ impl MapOperation {
                 | MapOperation::FilterWithKey
                 | MapOperation::Map
                 | MapOperation::MapWithKey
+                | MapOperation::UnionWith
+                | MapOperation::IntersectionWith
+                | MapOperation::SetUnion
+                | MapOperation::SetIntersection
         )
     }
 
@@ -210,6 +249,9 @@ impl MapOperation {
             MapOperation::Size
             | MapOperation::IsEmpty
             | MapOperation::Difference
+            | MapOperation::SetUnion
+            | MapOperation::SetUnionInPlace
+            | MapOperation::SetIntersection
             | MapOperation::FindMin
             | MapOperation::FindMax
             | MapOperation::AscendingEntries => Some(0),
@@ -230,14 +272,18 @@ impl MapOperation {
             | MapOperation::FilterWithKeyInPlace
             | MapOperation::MapInPlace
             | MapOperation::MapWithKeyInPlace
-            | MapOperation::UnionWith => Some(1),
+            | MapOperation::UnionWith
+            | MapOperation::UnionWithInPlace
+            | MapOperation::IntersectionWith => Some(1),
             MapOperation::Insert
             | MapOperation::Alter
             | MapOperation::Update
             | MapOperation::FoldLeft
             | MapOperation::FoldRight
             | MapOperation::FoldLeftWithKey
-            | MapOperation::FoldRightWithKey => Some(2),
+            | MapOperation::FoldRightWithKey
+            | MapOperation::SetFoldLeft
+            | MapOperation::SetFoldRight => Some(2),
             MapOperation::InsertWith => Some(3),
         }
     }
@@ -246,8 +292,14 @@ impl MapOperation {
     pub fn arity(self) -> usize {
         match self {
             MapOperation::Empty => 0,
-            MapOperation::Singleton | MapOperation::Difference => 2,
-            MapOperation::UnionWith => 3,
+            MapOperation::Singleton
+            | MapOperation::Difference
+            | MapOperation::SetUnion
+            | MapOperation::SetUnionInPlace
+            | MapOperation::SetIntersection => 2,
+            MapOperation::UnionWith
+            | MapOperation::UnionWithInPlace
+            | MapOperation::IntersectionWith => 3,
             operation => operation.map_position().map_or(0, |position| position + 1),
         }
     }
@@ -256,8 +308,13 @@ impl MapOperation {
     /// map it writes, once it takes all its parameters.
     pub fn other_position(self) -> Option<usize> {
         match self {
-            MapOperation::Difference => Some(1),
-            MapOperation::UnionWith => Some(2),
+            MapOperation::Difference
+            | MapOperation::SetUnion
+            | MapOperation::SetUnionInPlace
+            | MapOperation::SetIntersection => Some(1),
+            MapOperation::UnionWith
+            | MapOperation::UnionWithInPlace
+            | MapOperation::IntersectionWith => Some(2),
             _ => None,
         }
     }
@@ -316,7 +373,7 @@ where
         let Some(origin) = function.origin else { continue };
         let Some(module) = modules.index(origin) else { continue };
         let module = modules.name(module);
-        if module != MAP_MODULE && module != OBJECT_MODULE && module != FOLDABLE_MODULE {
+        if ![MAP_MODULE, OBJECT_MODULE, FOLDABLE_MODULE, SET_MODULE].contains(&module) {
             continue;
         }
         let spelling = monotypes.function_spellings.get(&function.name);
@@ -342,6 +399,11 @@ where
         let map = match operation.map_position() {
             Some(position) => arguments.get(position).copied().unwrap_or(result),
             None => result,
+        };
+        // A set is the map of its keys to Unit, whose first type argument is the key.
+        let key = match module {
+            SET_MODULE => set_key(context, monotypes, map),
+            _ => key,
         };
         let id = FunctionId(index as u32);
         if module != OBJECT_MODULE && !key.is_some_and(|key| is_hashable_key(context, key)) {
@@ -369,6 +431,13 @@ where
             continue;
         }
         if (operation.walks() || operation.copies()) && arguments.len() != operation.arity() {
+            continue;
+        }
+        // An operation that reads two maps takes them as parameters of its own: one
+        // that answers a function of them, as `Data.Set.union = coerce Map.union` does, has a
+        // body whose lambdas no caller's maps reach, and stays the tree's.
+        let two_maps = operation.other_position().is_some();
+        if two_maps && function.parameters.len() != operation.arity() {
             continue;
         }
         let ascending = operation == MapOperation::AscendingEntries;
@@ -526,6 +595,21 @@ fn pattern_data(pattern: &Pattern, found: &mut Vec<DataType>) {
 
 /// The key type of the map that `any` or `all` of `Data.Foldable` searches, specialized at the
 /// types `a`, `b` and `f` of `(a -> b) -> f a -> b`: of `Map k` at `Boolean`.
+/// The key of the `Data.Map.Internal` map that a set is, of its type.
+fn set_key<Q>(
+    context: &mut Context<'_, Q>,
+    monotypes: &Monotypes,
+    map: MonotypeId,
+) -> Option<TypeId>
+where
+    Q: checking::ExternalQueries,
+{
+    let Monotype::Data(data) = monotypes.get(map) else { return None };
+    let named_map = context.type_name(data.file_id, data.item).is_ok_and(|name| name == "Map");
+    let module_is_map = context.module(data.file_id).is_ok_and(|module| module.name == MAP_MODULE);
+    (named_map && module_is_map).then(|| data.arguments.first().copied()).flatten()
+}
+
 fn searched_map_key<Q>(context: &mut Context<'_, Q>, types: &[TypeId]) -> Option<TypeId>
 where
     Q: checking::ExternalQueries,
@@ -864,7 +948,9 @@ impl KeptOperations {
             let Some(module) = function.origin.and_then(|origin| modules.index(origin)) else {
                 continue;
             };
-            if [MAP_MODULE, OBJECT_MODULE, FOLDABLE_MODULE].contains(&modules.name(module)) {
+            if [MAP_MODULE, OBJECT_MODULE, FOLDABLE_MODULE, SET_MODULE]
+                .contains(&modules.name(module))
+            {
                 operations.insert(FunctionId(index as u32), operation);
             }
         }
@@ -875,6 +961,8 @@ impl KeptOperations {
 const MAP_MODULE: &str = "Data.Map.Internal";
 
 const FOLDABLE_MODULE: &str = "Data.Foldable";
+
+const SET_MODULE: &str = "Data.Set";
 
 const OBJECT_MODULE: &str = "Foreign.Object";
 

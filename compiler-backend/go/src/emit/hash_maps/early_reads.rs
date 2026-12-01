@@ -18,9 +18,10 @@
 //! that writes, or before the construction, update or call whose other part writes. A write is a
 //! map operation, or a function of the program, that does more than read the map; a foreign
 //! writes none in place. The read moves only where every local it uses is bound there already,
-//! and only where what it answers holds no container: a value read out of the old version that
-//! still holds a map or an array of it could see a later write of that. The webs then find the
-//! map's local linear in the program as it is now, by the same rules as before.
+//! and only where what it answers holds no container, or is a new map of entries that hold none,
+//! as a filter or a union makes: a value read out of the old version that still holds a map or an
+//! array of it could see a later write of that. The webs then find the map's local linear in the
+//! program as it is now, by the same rules as before.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
@@ -66,6 +67,14 @@ pub(super) fn read_before_writes(
         program.functions[index].body = body;
     }
     moved
+}
+
+/// Which calls count as writes of a map: every one that may write it, or only those that surely
+/// do, not a copy that writes in place where it is the last use.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Writes {
+    Maybe,
+    Surely,
 }
 
 /// A map read where it stands: a local, or a field of fields of a local.
@@ -156,6 +165,27 @@ impl EarlyReads<'_> {
                     *expression = Expression { kind, monotype, position };
                 }
             }
+            // `pure x` computes `x` when it is made, as PureScript does: a write in `x` is then
+            // bound before the effect, so that it happens once however often the effect runs.
+            ExpressionKind::EffectPure(inner) if !self.written(inner).is_empty() => {
+                let unit = Expression::new(ExpressionKind::Unit, inner.monotype);
+                let value = std::mem::replace(inner.as_mut(), unit);
+                let local =
+                    Local::fresh(self.next_local, SmolStr::new_static("pure"), value.monotype);
+                **inner = Expression {
+                    kind: ExpressionKind::Local(local.id),
+                    monotype: value.monotype,
+                    position: value.position,
+                };
+                let monotype = expression.monotype;
+                let position = expression.position;
+                let made =
+                    std::mem::replace(expression, Expression::new(ExpressionKind::Unit, monotype));
+                let bindings = vec![Binding { local, value }];
+                let kind = ExpressionKind::Let { bindings, body: Box::new(made) };
+                *expression = Expression { kind, monotype, position };
+                self.moved = true;
+            }
             _ => {}
         }
     }
@@ -164,11 +194,11 @@ impl EarlyReads<'_> {
     /// than read them, outside closures: a foreign writes no map in place.
     fn written(&self, part: &Expression) -> Vec<Followed> {
         let mut written = vec![];
-        self.find_written(part, &mut written);
+        self.find_written(part, Writes::Maybe, &mut written);
         written
     }
 
-    fn find_written(&self, expression: &Expression, written: &mut Vec<Followed>) {
+    fn find_written(&self, expression: &Expression, writes: Writes, written: &mut Vec<Followed>) {
         match &expression.kind {
             ExpressionKind::Lambda { .. }
             | ExpressionKind::EffectPure(_)
@@ -180,15 +210,24 @@ impl EarlyReads<'_> {
                 for argument in arguments {
                     let Some(followed) = Followed::of(argument) else { continue };
                     let is_map = self.shapes.contains_key(&argument.monotype);
-                    let writes = self.writes(expression, argument);
-                    if is_map && writes && !written.contains(&followed) {
+                    let does = self.writes(expression, argument, writes);
+                    if is_map && does && !written.contains(&followed) {
                         written.push(followed);
                     }
                 }
             }
             _ => {}
         }
-        for_each_child(expression, &mut |child| self.find_written(child, written));
+        for_each_child(expression, &mut |child| self.find_written(child, writes, written));
+    }
+
+    /// Whether the expression writes some map whatever else reads it, which no read moves past:
+    /// an operation that writes, rather than a filter or union that writes in place only where
+    /// it is the last use.
+    fn writes_for_sure(&self, expression: &Expression) -> bool {
+        let mut written = vec![];
+        self.find_written(expression, Writes::Surely, &mut written);
+        !written.is_empty()
     }
 
     fn reads(&self, call: &Expression, argument: &Expression) -> bool {
@@ -199,13 +238,13 @@ impl EarlyReads<'_> {
     /// or a map of values, which writes its map in place where it is the last use of its only
     /// version ([`super::in_place`]); or a function of the program that uses it linearly, which
     /// a function that writes it does.
-    fn writes(&self, call: &Expression, argument: &Expression) -> bool {
+    fn writes(&self, call: &Expression, argument: &Expression, writes: Writes) -> bool {
         let ExpressionKind::Apply { function, arguments } = &call.kind else { return false };
         let position = arguments.iter().position(|other| std::ptr::eq(other, argument));
         let Some(position) = position else { return false };
         if let Some(operation) = map_operation(self.operations, function, arguments) {
-            let writes = !operation.reads() || operation.in_place().is_some();
-            return writes && operation.map_position() == Some(position);
+            let in_place = writes == Writes::Maybe && operation.in_place().is_some();
+            return (!operation.reads() || in_place) && operation.map_position() == Some(position);
         }
         let ExpressionKind::Function(id) = function.kind else { return false };
         let called = self.program.function(id).parameters.len() == arguments.len();
@@ -266,6 +305,8 @@ impl EarlyReads<'_> {
             ExpressionKind::If { condition, .. } => {
                 self.take_from(written, bound, condition, early)
             }
+            // `pure x` computes `x` when it is made, as a call computes its arguments.
+            ExpressionKind::EffectPure(inner) => self.take_from(written, bound, inner, early),
             ExpressionKind::Case { scrutinees, .. } => {
                 for scrutinee in scrutinees {
                     self.take_from(written, bound, scrutinee, early);
@@ -296,9 +337,21 @@ impl EarlyReads<'_> {
         expression: &Expression,
     ) -> bool {
         !matches!(expression.kind, ExpressionKind::Local(_) | ExpressionKind::Access { .. })
-            && holds_no_container(self.monotypes, expression.monotype, &mut vec![])
+            && (holds_no_container(self.monotypes, expression.monotype, &mut vec![])
+                || self.copies_into_own_map(expression))
+            && !self.writes_for_sure(expression)
             && self.reads_written(written, expression)
             && free_locals(expression).iter().all(|local| !bound.contains(local))
+    }
+
+    /// Whether the expression is a filter, map, union or intersection, which answers a map of its
+    /// own, of values that hold no container: a later write of the maps it read is none of it.
+    fn copies_into_own_map(&self, expression: &Expression) -> bool {
+        let ExpressionKind::Apply { function, arguments } = &expression.kind else { return false };
+        let copies = map_operation(self.operations, function, arguments)
+            .is_some_and(|operation| operation.copies());
+        let values = self.shapes.get(&expression.monotype).map(|shape| shape.value);
+        copies && values.is_some_and(|value| holds_no_container(self.monotypes, value, &mut vec![]))
     }
 
     fn reads_written(&self, written: &[Followed], expression: &Expression) -> bool {

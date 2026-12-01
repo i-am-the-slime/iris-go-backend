@@ -930,9 +930,35 @@ impl<'r> Rewrite<'r> {
                 let (table, other) = (next(), next());
                 hash_map(HashMapOperation::Difference, vec![table, other], hash)
             }
-            MapOperation::UnionWith => {
+            MapOperation::UnionWithInPlace => {
                 let (combine, table, other) = (next(), next(), next());
                 self.union_with(combine, table, other, hash)
+            }
+            MapOperation::UnionWith => {
+                let (combine, table, other) = (next(), next(), next());
+                let copy = hash_map(HashMapOperation::Copy, vec![table], hash);
+                self.union_with(combine, copy, other, hash)
+            }
+            MapOperation::IntersectionWith => {
+                let (combine, table, other) = (next(), next(), next());
+                self.intersection_with(combine, table, other, hash)
+            }
+            // A set keeps its own Unit under a key both hold.
+            MapOperation::SetUnion => {
+                let (table, other) = (next(), next());
+                let left = self.keep_left(hash);
+                let copy = hash_map(HashMapOperation::Copy, vec![table], hash);
+                self.union_with(left, copy, other, hash)
+            }
+            MapOperation::SetUnionInPlace => {
+                let (table, other) = (next(), next());
+                let left = self.keep_left(hash);
+                self.union_with(left, table, other, hash)
+            }
+            MapOperation::SetIntersection => {
+                let (table, other) = (next(), next());
+                let left = self.keep_left(hash);
+                self.intersection_with(left, table, other, hash)
             }
             MapOperation::Filter
             | MapOperation::FilterWithKey
@@ -978,6 +1004,8 @@ impl<'r> Rewrite<'r> {
             | MapOperation::FoldRight
             | MapOperation::FoldLeftWithKey
             | MapOperation::FoldRightWithKey
+            | MapOperation::SetFoldLeft
+            | MapOperation::SetFoldRight
             | MapOperation::Any
             | MapOperation::All => {
                 unreachable!("invariant violated: a map read answers a map")
@@ -1044,9 +1072,39 @@ impl<'r> Rewrite<'r> {
             }
             MapOperation::Any => (HashMapOperation::Searched { every: false }, vec![value]),
             MapOperation::All => (HashMapOperation::Searched { every: true }, vec![value]),
+            // A set's fold hands its step the keys, the values being Unit.
+            MapOperation::SetFoldLeft => {
+                let passed = vec![accumulator.expression(), key.expression()];
+                let parameters = vec![key, accumulator, value];
+                let walked = HashMapOperation::FoldedLeft { keyed: true };
+                return self
+                    .walked_with(walked, callback, seed, table, parameters, passed, monotype);
+            }
+            MapOperation::SetFoldRight => {
+                let passed = vec![key.expression(), accumulator.expression()];
+                let parameters = vec![key, value, accumulator];
+                let walked = HashMapOperation::FoldedRight { keyed: true };
+                return self
+                    .walked_with(walked, callback, seed, table, parameters, passed, monotype);
+            }
             _ => unreachable!("invariant violated: a walk that is no fold or search"),
         };
         let passed = parameters.iter().map(Local::expression).collect();
+        self.walked_with(walked, callback, seed, table, parameters, passed, monotype)
+    }
+
+    /// The walk of a native map whose step takes `parameters` and runs the callback on
+    /// `passed`.
+    fn walked_with(
+        &mut self,
+        walked: HashMapOperation,
+        callback: Expression,
+        seed: Option<Expression>,
+        table: Expression,
+        parameters: Vec<Local>,
+        passed: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
         let body = applied_to_reads(callback, passed, monotype);
         let types: Vec<MonotypeId> = parameters.iter().map(|local| local.monotype).collect();
         let step_type = self.function_type(&types, monotype);
@@ -1141,6 +1199,61 @@ impl<'r> Rewrite<'r> {
         let lambda = ExpressionKind::Lambda { parameters, body: Box::new(inserted) };
         let step = Expression::new(lambda, step_type);
         hash_map(HashMapOperation::FoldedAnyOrder, vec![step, table, other], hash)
+    }
+
+    /// `\left _ -> left` of the values of a map type: the combination that keeps the first map's
+    /// value under a key both hold.
+    fn keep_left(&mut self, hash: MonotypeId) -> Expression {
+        let (_, value_type) = self.entry_types(hash);
+        let left = self.fresh("left", value_type);
+        let right = self.fresh("right", value_type);
+        let body = Box::new(left.expression());
+        let function_type = self.function_type(&[value_type, value_type], value_type);
+        Expression::new(
+            ExpressionKind::Lambda { parameters: vec![left, right], body },
+            function_type,
+        )
+    }
+
+    /// `intersectionWith f m other`: a new map of each entry of `m` whose key `other` holds, under
+    /// `f` of its value and `other`'s, gathered in no particular order.
+    fn intersection_with(
+        &mut self,
+        combine: Expression,
+        table: Expression,
+        other: Expression,
+        hash: MonotypeId,
+    ) -> Expression {
+        let (key_type, value_type) = self.entry_types(table.monotype);
+        let int = self.monotypes.intern(Monotype::Int);
+        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let mut bindings = vec![];
+        let other = self.named("other", other, &mut bindings);
+        let key = self.fresh("key", key_type);
+        let value = self.fresh("value", value_type);
+        let accumulator = self.fresh("accumulator", hash);
+        let held = vec![key.expression(), other.clone()];
+        let found = hash_map(HashMapOperation::Member, held.clone(), boolean);
+        let theirs = hash_map(HashMapOperation::Get, held, value_type);
+        let combined = applied(combine, vec![value.expression(), theirs], value_type);
+        let inserted = hash_map(
+            HashMapOperation::Insert,
+            vec![key.expression(), combined, accumulator.expression()],
+            hash,
+        );
+        let choice = ExpressionKind::If {
+            condition: Box::new(found),
+            then: Box::new(inserted),
+            otherwise: Box::new(accumulator.expression()),
+        };
+        let parameters = vec![key, accumulator, value];
+        let step_type = self.function_type(&[key_type, hash, value_type], hash);
+        let lambda =
+            ExpressionKind::Lambda { parameters, body: Box::new(Expression::new(choice, hash)) };
+        let step = Expression::new(lambda, step_type);
+        let zero = Expression::new(ExpressionKind::Literal(Literal::Int(0)), int);
+        let empty = hash_map(HashMapOperation::New, vec![zero], hash);
+        let_in(bindings, hash_map(HashMapOperation::FoldedAnyOrder, vec![step, empty, table], hash))
     }
 
     /// Whether a function of two Ints adds them: `(+)` of Int, or a lambda that does.

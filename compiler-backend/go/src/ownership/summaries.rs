@@ -759,6 +759,8 @@ fn map_operation_use(operation: MapOperation, arguments: usize, position: usize)
         | MapOperation::FoldRight
         | MapOperation::FoldLeftWithKey
         | MapOperation::FoldRightWithKey
+        | MapOperation::SetFoldLeft
+        | MapOperation::SetFoldRight
             if position == 1 =>
         {
             Use::Linear

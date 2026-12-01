@@ -320,7 +320,9 @@ fn map_shapes(
     for (&id, &operation) in operations {
         let function = program.function(id);
         let new = operation.walks() || operation.copies();
-        if new && function.parameters.len() != operation.arity() {
+        // A set's operations take their arguments one at a time, as `Data.Set` coerces the map's.
+        let unsaturated = function.parameters.len() < operation.arity();
+        if unsaturated || new && function.parameters.len() != operation.arity() {
             continue;
         }
         let map = match operation.map_position() {
@@ -379,6 +381,11 @@ fn map_shapes(
             | MapOperation::IsEmpty
             | MapOperation::Difference
             | MapOperation::UnionWith
+            | MapOperation::UnionWithInPlace
+            | MapOperation::IntersectionWith
+            | MapOperation::SetUnion
+            | MapOperation::SetUnionInPlace
+            | MapOperation::SetIntersection
             | MapOperation::FindMin
             | MapOperation::FindMax
             | MapOperation::AscendingEntries
@@ -386,6 +393,8 @@ fn map_shapes(
             | MapOperation::FoldRight
             | MapOperation::FoldLeftWithKey
             | MapOperation::FoldRightWithKey
+            | MapOperation::SetFoldLeft
+            | MapOperation::SetFoldRight
             | MapOperation::Any
             | MapOperation::All
             | MapOperation::Filter
@@ -1967,9 +1976,7 @@ impl<'p> Webs<'p> {
         if !operation.reads() {
             self.written.push(node);
         }
-        let entries = operation.walks()
-            || operation.copied().copies()
-            || operation == MapOperation::UnionWith;
+        let entries = operation.walks() || operation.copied().copies();
         if entries && self.holds_maps(self.shapes[&made].value) {
             // The callback is handed the maps the values hold, which it may keep.
             let why = self.because(
@@ -2260,6 +2267,8 @@ impl<'p> Webs<'p> {
             MapOperation::FoldRight => (1, 2),
             MapOperation::FoldLeftWithKey => (1, 3),
             MapOperation::FoldRightWithKey => (2, 3),
+            MapOperation::SetFoldLeft => (0, 2),
+            MapOperation::SetFoldRight => (1, 2),
             _ => return None,
         };
         let [callback, seed, _] = arguments else { return None };
@@ -2947,12 +2956,21 @@ impl<'p> Webs<'p> {
             return vec![];
         }
         let tree = &settled.tree;
-        // The webs some operation needs native: one that is no copy, or a walk kept in order.
+        // The webs some operation needs native: one that is no copy, or a walk kept in order or
+        // that walks its entries sorted, being the only read of its order.
+        let mut order_reads: FxHashMap<Node, usize> = FxHashMap::default();
+        for (id, node) in self.calls.clone() {
+            if self.operations[&id].reads_order() {
+                *order_reads.entry(self.root(node)).or_default() += 1;
+            }
+        }
         let mut needed = FxHashSet::default();
         for (id, node) in self.calls.clone() {
             let root = self.root(node);
             let operation = self.operations[&id];
-            if !operation.copies() && (!operation.walks() || settled.ordered[root]) {
+            let walked_sorted = order_reads.get(&root) == Some(&1);
+            if !operation.copies() && (!operation.walks() || settled.ordered[root] || walked_sorted)
+            {
                 needed.insert(root);
             }
         }
@@ -3740,9 +3758,7 @@ fn read_by(
     if let Some(operation) = map_operation(operations, function, arguments) {
         let hands_out = operation.reads_entries() && readers.handing.contains(&argument.monotype);
         return match operation {
-            operation if operation.other_position().is_some() => {
-                operation.other_position() == Some(position)
-            }
+            operation if operation.other_position() == Some(position) => true,
             operation => {
                 operation.reads() && operation.map_position() == Some(position) && !hands_out
             }
