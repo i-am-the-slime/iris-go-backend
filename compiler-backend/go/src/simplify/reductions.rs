@@ -3,12 +3,12 @@ use rustc_hash::FxHashMap;
 use super::Simplifier;
 use super::choice::operation;
 use crate::foreign::{self, Comparison, Foreign, Iteration, Operator};
-use crate::monomorphic::traversal::mentions_local;
+use crate::monomorphic::traversal::{for_each_child_mut, mentions_local};
 use crate::monomorphic::{
     Binding, Expression, ExpressionKind, Guarded, Literal, Local, LocalId, PatternKind,
 };
 use crate::monotype::{Monotype, MonotypeId};
-use crate::purity::is_within_size;
+use crate::purity::{is_discardable, is_within_size};
 
 const COPIED_CALLBACK_SIZE: usize = 160;
 
@@ -51,9 +51,10 @@ impl Simplifier<'_> {
     /// `unsafeRefEq` tells a mapped array from its source.
     fn maps_identity(&self, arguments: &[Expression]) -> bool {
         let [callback, array] = arguments else { return false };
-        if !matches!(array.kind, ExpressionKind::Array(_)) {
-            return false;
-        }
+        matches!(array.kind, ExpressionKind::Array(_)) && self.is_identity(callback)
+    }
+
+    fn is_identity(&self, callback: &Expression) -> bool {
         let (parameters, body) = match &callback.kind {
             ExpressionKind::Lambda { parameters, body } => (parameters.as_slice(), body.as_ref()),
             ExpressionKind::Function(id) => match self.functions[id.0 as usize].as_ref() {
@@ -82,7 +83,10 @@ impl Simplifier<'_> {
         monotype: MonotypeId,
     ) -> Result<Expression, Vec<Expression>> {
         match iteration {
-            Some(Iteration::FoldLeft) => self.seeded_choice(arguments, monotype),
+            Some(Iteration::FoldLeft) => match self.composed_stages(foreign, arguments, monotype) {
+                Ok(applied) => Ok(applied),
+                Err(arguments) => self.seeded_choice(arguments, monotype),
+            },
             Some(Iteration::FoldRight) => self.leftward(arguments, monotype),
             Some(Iteration::Map) if self.maps_identity(&arguments) => {
                 let array = arguments
@@ -226,6 +230,60 @@ impl Simplifier<'_> {
         };
         let chosen = Expression::new(chosen, monotype);
         Ok(self.let_bindings(vec![Binding { local: array_local, value: array }], chosen))
+    }
+
+    fn composed_stages(
+        &mut self,
+        fold: &'static Foreign,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Result<Expression, Vec<Expression>> {
+        let [step, initial, _] = arguments.as_slice() else { return Err(arguments) };
+        let ExpressionKind::Lambda { parameters: outer, body: stage } = &step.kind else {
+            return Err(arguments);
+        };
+        let [previous, element] = outer.as_slice() else { return Err(arguments) };
+        let ExpressionKind::Lambda { parameters: inner, body } = &stage.kind else {
+            return Err(arguments);
+        };
+        let [input] = inner.as_slice() else { return Err(arguments) };
+        let endomorphism = self.monotypes.same_without_causes(input.monotype, body.monotype);
+        if !endomorphism || !self.is_identity(initial) {
+            return Err(arguments);
+        }
+        let value = self.named_local("value", body.monotype);
+        let mut applied = body.as_ref().clone();
+        let replaced = replace_calls(&mut applied, previous.id, input.id, &value);
+        let only_through_the_call =
+            !mentions_local(&applied, previous.id) && !mentions_local(&applied, input.id);
+        if replaced != 1 || !only_through_the_call || !only_computes_scalars(&applied) {
+            return Err(arguments);
+        }
+        let element = element.clone();
+        let [_, _, array] = <[Expression; 3]>::try_from(arguments)
+            .unwrap_or_else(|_| unreachable!("invariant violated: a fold has three arguments"));
+        let array_local = self.named_local("stages", array.monotype);
+        let start = self.named_local("start", value.monotype);
+        let step_type = self.monotypes.function(element.monotype, value.monotype);
+        let step_type = self.monotypes.function(value.monotype, step_type);
+        let step = ExpressionKind::Lambda {
+            parameters: vec![value.clone(), element],
+            body: Box::new(applied),
+        };
+        let folded = ExpressionKind::Foreign {
+            foreign: fold,
+            arguments: vec![
+                Expression::new(step, step_type),
+                start.expression(),
+                array_local.expression(),
+            ],
+        };
+        let folded = Expression::new(folded, value.monotype);
+        let pipeline = ExpressionKind::Lambda { parameters: vec![start], body: Box::new(folded) };
+        let pipeline = Expression::new(pipeline, monotype);
+        let bindings = vec![Binding { local: array_local, value: array }];
+        let bound = ExpressionKind::Let { bindings, body: Box::new(pipeline) };
+        Ok(self.expression(Expression::new(bound, monotype)))
     }
 
     fn counted(
@@ -527,4 +585,43 @@ fn combines(body: &Expression, accumulator: LocalId) -> bool {
             (false, true) => !mentions_local(left, accumulator),
             _ => false,
         }
+}
+
+fn replace_calls(
+    expression: &mut Expression,
+    function: LocalId,
+    argument: LocalId,
+    value: &Local,
+) -> usize {
+    if let ExpressionKind::Apply { function: called, arguments } = &expression.kind
+        && matches!(called.kind, ExpressionKind::Local(id) if id == function)
+        && matches!(arguments.as_slice(), [only] if matches!(only.kind, ExpressionKind::Local(id) if id == argument))
+    {
+        *expression = value.expression();
+        return 1;
+    }
+    let mut replaced = 0;
+    for_each_child_mut(expression, &mut |child| {
+        replaced += replace_calls(child, function, argument, value)
+    });
+    replaced
+}
+
+fn only_computes_scalars(expression: &Expression) -> bool {
+    match &expression.kind {
+        ExpressionKind::Foreign { foreign, arguments }
+            if foreign.calls(foreign::INT_DIVIDE) || foreign.calls(foreign::INT_MODULO) =>
+        {
+            arguments.iter().all(only_computes_scalars)
+        }
+        ExpressionKind::Foreign { foreign: Foreign::Operator(operator), arguments }
+            if *operator != Operator::ArrayIndex =>
+        {
+            arguments.iter().all(only_computes_scalars)
+        }
+        ExpressionKind::Access { record: value, .. } | ExpressionKind::Coerce(value) => {
+            only_computes_scalars(value)
+        }
+        _ => is_discardable(expression),
+    }
 }
