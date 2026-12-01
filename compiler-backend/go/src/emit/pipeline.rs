@@ -9,11 +9,12 @@ use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, branch_tests,
-    builders, carried_maybes, cells, chunks, code_points, composites, conditions, diverging,
-    divisions, first_found, forwarders, fresh, groups, guards, hash_maps, headers, in_place,
-    index_arrays, inlining, intervals, joins, known, lengths, lines, maybe, merging, narrow_fields,
-    probes, ranges, references, reuse, scalars, scratch_keys, shorthands, singletons, stacks,
-    streams, string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
+    builders, carried_maybes, cells, chunks, code_points, composites, conditions, counted_loops,
+    diverging, divisions, first_found, forwarders, fresh, groups, guards, hash_maps, headers,
+    in_place, index_arrays, inlining, intervals, joins, known, lengths, lines, maybe, merging,
+    narrow_fields, probes, ranges, references, reuse, scalars, scratch_keys, shorthands,
+    singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates, upsert,
+    vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -484,6 +485,7 @@ fn prove_bounds(
     run(PassId::ProveBounds, &|d| intervals::prove_bounds(d, effects, pure_helpers));
     run(PassId::ReduceConstantDivisions, &|d| divisions::reduce_constant_divisions(d));
     run(PassId::UseShorthands, &|d| shorthands::use_shorthands(d));
+    run(PassId::CloseCountedLoops, &|d| counted_loops::close_counted_loops(d));
 }
 
 fn report_any_census(files: &[GoSourceFile]) {

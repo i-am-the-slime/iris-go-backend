@@ -206,6 +206,8 @@ passes! {
     ReduceConstantDivisions = "reduce-constant-divisions", Optional, Persistent;
     /// Writes shorter Go for what emission spells out, such as `max` and `min`.
     UseShorthands = "use-shorthands", Optional, Persistent;
+    /// Adds what a loop counting to a bound adds at each iteration once, times the count.
+    CloseCountedLoops = "close-counted-loops", Optional, Persistent;
     /// Reads a string's code points once instead of at every test.
     ReadCodePointsOnce = "read-code-points-once", Optional, Persistent;
     /// Counts a string's length only as far as a comparison needs.
