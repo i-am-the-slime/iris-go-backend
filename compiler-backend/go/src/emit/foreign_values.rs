@@ -756,7 +756,10 @@ where
             return self.ordering_sort(arguments, Placement::Copied, out);
         }
         if ObjectOperation::of(foreign, arguments) == Some(ObjectOperation::Empty) {
-            return self.shared_empty_object(foreign, monotype);
+            return self.shared_empty(foreign, monotype, "emptyObject");
+        }
+        if foreign.calls(crate::foreign::KEYED_EMPTY) {
+            return self.shared_empty(foreign, monotype, "emptyHashMap");
         }
         if let Foreign::Call { function, boundary, .. } = *foreign {
             let values = self.boundary_arguments(arguments, boundary, monotype, true, out)?;
@@ -808,26 +811,27 @@ where
         })
     }
 
-    fn shared_empty_object(
+    fn shared_empty(
         &mut self,
         foreign: &'static Foreign,
         monotype: MonotypeId,
+        base: &str,
     ) -> GoResult<GoExpression> {
-        if let Some(name) = self.empty_objects.get(&monotype) {
+        if let Some(name) = self.empty_containers.get(&monotype) {
             return Ok(identifier_expression(name));
         }
         let Foreign::Call { function, boundary, .. } = *foreign else {
-            unreachable!("invariant violated: Foreign.Object.empty is a call")
+            unreachable!("invariant violated: an empty container is a call")
         };
         let function = self.boundary_function(function, boundary, monotype)?;
-        let name = self.global_name(Spelling::Base("emptyObject".into()));
+        let name = self.global_name(Spelling::Base(base.into()));
         self.type_declarations.push(GoDeclaration::Variable {
             name: name.clone(),
             type_: None,
             value: call(function, vec![]),
             line: None,
         });
-        self.empty_objects.insert(monotype, name.clone());
+        self.empty_containers.insert(monotype, name.clone());
         Ok(identifier_expression(&name))
     }
 

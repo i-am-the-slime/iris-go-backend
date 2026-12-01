@@ -19,6 +19,10 @@ const fn ignoring_uncurrying(
 
 const INSTANTIATE: Boundary = Boundary { instantiate: true, ..PLAIN };
 
+/// The empty trie of a map whose keys Go cannot compare. Nothing writes to a trie in place once
+/// it is shared, so every use of it can be one value.
+pub const KEYED_EMPTY: Foreign = hash_map("Empty", 0, INSTANTIATE);
+
 const LOOKUP_MAYBE: Option<MaybeConstructors> =
     Some(MaybeConstructors { just: 1, nothing: 0, witness: None, elements: false });
 
@@ -81,7 +85,7 @@ const fn both(name: &'static str, foreign: Foreign) -> HashMapForeign {
 const HASH_MAP_FOREIGNS: &[HashMapForeign] = &[
     HashMapForeign {
         name: "empty",
-        keyed: hash_map("Empty", 0, INSTANTIATE),
+        keyed: KEYED_EMPTY,
         native: hash_map("NativeEmpty", 0, INSTANTIATE),
     },
     HashMapForeign {

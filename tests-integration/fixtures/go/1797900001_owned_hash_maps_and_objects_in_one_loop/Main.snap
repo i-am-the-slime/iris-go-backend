@@ -76,6 +76,8 @@ type Point struct {
 	Y int
 }
 
+var emptyHashMap = hashmap.Empty[Point, int]()
+
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
@@ -108,7 +110,7 @@ func initializeMain_() []string {
 	field := hashmap.NativeInsert(nil, nil, 2, 2, hashmap.NativeInsert(nil, nil, 1, 1, hashmap.NativeEmpty[int, int]()))
 	return []string{tuple.ArrayTupleStringInt(hashmap.NativeToArrayBy(func(s string, i int) tuple.Tuple {
 		return tuple.Tuple{First: s, Second: i}
-	}, accumulator.ByWord)), strconv.Itoa(len(accumulator.ByFirst)), result2, strconv.Itoa(hashmap.Size(hashmap.Insert(eq, hash, Point{X: 4, Y: -4}, 4, hashmap.Delete(eq, Point{X: 3, Y: -3}, 0, hashmap.Insert(eq, hash, Point{X: 3, Y: -3}, 3, hashmap.Delete(eq, Point{X: 2, Y: -2}, 0, hashmap.Insert(eq, hash, Point{X: 2, Y: -2}, 2, hashmap.Delete(eq, Point{X: 1, Y: -1}, 0, hashmap.Insert(eq, hash, Point{X: 1, Y: -1}, 1, hashmap.Delete(eq, Point{X: 0, Y: 0}, 0, hashmap.Empty[Point, int]())))))))))), "(Tuple " + strconv.Itoa(hashmap.NativeSize(hashmap.NativeInsert(nil, nil, 3, 3, field))) + " " + strconv.Itoa(hashmap.NativeSize(field)) + ")"}
+	}, accumulator.ByWord)), strconv.Itoa(len(accumulator.ByFirst)), result2, strconv.Itoa(hashmap.Size(hashmap.Insert(eq, hash, Point{X: 4, Y: -4}, 4, hashmap.Delete(eq, Point{X: 3, Y: -3}, 0, hashmap.Insert(eq, hash, Point{X: 3, Y: -3}, 3, hashmap.Delete(eq, Point{X: 2, Y: -2}, 0, hashmap.Insert(eq, hash, Point{X: 2, Y: -2}, 2, hashmap.Delete(eq, Point{X: 1, Y: -1}, 0, hashmap.Insert(eq, hash, Point{X: 1, Y: -1}, 1, hashmap.Delete(eq, Point{X: 0, Y: 0}, 0, emptyHashMap)))))))))), "(Tuple " + strconv.Itoa(hashmap.NativeSize(hashmap.NativeInsert(nil, nil, 3, 3, field))) + " " + strconv.Itoa(hashmap.NativeSize(field)) + ")"}
 }
 
 func eq(ra Point, rb Point) bool {
