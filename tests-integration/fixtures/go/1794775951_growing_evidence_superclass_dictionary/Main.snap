@@ -6,20 +6,12 @@ package eq
 
 import "github.com/i-am-the-slime/iris-go/array"
 
-func EqInt(i int, i2 int) bool {
-	return i == i2
+func EqInt(array2 []int, array3 []int) bool {
+	return array.EqualBits(array2, array3)
 }
 
-func EqArrayInt(array2 []int, array3 []int) bool {
-	return array.Eq(EqInt, array2, array3)
-}
-
-func EqChar(char rune, char2 rune) bool {
-	return char == char2
-}
-
-func EqArrayChar(array2 []rune, array3 []rune) bool {
-	return array.Eq(EqChar, array2, array3)
+func EqChar(array2 []rune, array3 []rune) bool {
+	return array.EqualBits(array2, array3)
 }
 
 // Data/Ord/ord.go
@@ -109,7 +101,7 @@ var main_ = initializeMain_()
 func initializeMain_() []string {
 	original := func(array []int) func([]int) bool {
 		return func(array2 []int) bool {
-			return dataeq.EqArrayInt(array, array2)
+			return dataeq.EqInt(array, array2)
 		}
 	}
 	original2 := func(xs []int) func([]int) ordering.Ordering {
@@ -119,7 +111,7 @@ func initializeMain_() []string {
 	}
 	original3 := func(array []rune) func([]rune) bool {
 		return func(array2 []rune) bool {
-			return dataeq.EqArrayChar(array, array2)
+			return dataeq.EqChar(array, array2)
 		}
 	}
 	original4 := func(xs []rune) func([]rune) ordering.Ordering {

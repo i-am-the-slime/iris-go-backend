@@ -4,18 +4,10 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Eq/eq.go
 package eq
 
-import "github.com/i-am-the-slime/iris-go/array"
+import "slices"
 
-func EqBoolean(boolean bool, boolean2 bool) bool {
-	return boolean == boolean2
-}
-
-func EqArray(array2 []string, array3 []string) bool {
-	return array.Eq(EqString, array2, array3)
-}
-
-func EqString(s string, s2 string) bool {
-	return s == s2
+func Eq(array []string, array2 []string) bool {
+	return slices.Equal(array, array2)
 }
 
 // Data/Maybe/maybe.go
@@ -71,11 +63,11 @@ func main() {
 	default: // maybe.TagJust
 		result2 = false
 	}
-	if !array.Eq(eq.EqBoolean, []bool{result, result2, true}, []bool{false, true, true}) {
+	if !array.EqualBits([]bool{result, result2, true}, []bool{false, true, true}) {
 		effectexception.Throw("a count is read wrongly")
 	}
 	shared := []string{"pears", "11"}
-	if !array.Eq(eq.EqArray, [][]string{array.Append(shared, shared), {"pears", "1"}}, [][]string{{"pears", "11", "pears", "11"}, {"pears", "1"}}) {
+	if !array.Eq(eq.Eq, [][]string{array.Append(shared, shared), {"pears", "1"}}, [][]string{{"pears", "11", "pears", "11"}, {"pears", "1"}}) {
 		effectexception.Throw("the shared value is wrong")
 	}
 }

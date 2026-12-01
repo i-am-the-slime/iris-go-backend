@@ -1,13 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Eq/eq.go
-package eq
-
-func Eq(i int, i2 int) bool {
-	return i == i2
-}
-
 // Effect/Exception/exception.go
 package effectexception
 
@@ -22,7 +15,6 @@ package main
 
 import (
 	actions "fixture/Actions_ffi"
-	"fixture/Data/Eq"
 	"fixture/Effect/Exception"
 	"github.com/i-am-the-slime/iris-go/array"
 )
@@ -36,7 +28,7 @@ func main() {
 	for value := 1; value < 11; value++ {
 		accumulator2 += value
 	}
-	if !array.Eq(eq.Eq, []int{accumulator, accumulator2}, []int{5050, 55}) {
+	if !array.EqualBits([]int{accumulator, accumulator2}, []int{5050, 55}) {
 		effectexception.Throw("the deferred values are wrong")
 	}
 	bound := actions.RunWhenAsked(func() int {
@@ -54,10 +46,10 @@ func main() {
 		return accumulator3
 	})
 	free := actions.RunWhenAsked(answer)
-	if !array.Eq(eq.Eq, []int{bound, mapped, free}, []int{55, 210, 42}) {
+	if !array.EqualBits([]int{bound, mapped, free}, []int{55, 210, 42}) {
 		effectexception.Throw("the continued values are wrong")
 	}
-	if !array.Eq(eq.Eq, array.Append(shifted(10, []int{1, 2}), shifted(4, []int{1})), []int{56, 57, 11}) {
+	if !array.EqualBits(array.Append(shifted(10, []int{1, 2}), shifted(4, []int{1})), []int{56, 57, 11}) {
 		effectexception.Throw("the shifted values are wrong")
 	}
 	checked(10, []int{1, 2})

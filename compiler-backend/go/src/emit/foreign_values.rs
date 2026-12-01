@@ -1,3 +1,4 @@
+use super::iteration::Found;
 use super::kept_code_units::kept_code_units;
 use super::maybe::{MaybeLayout, constructor_field};
 use super::operators::float_constant;
@@ -11,7 +12,7 @@ use super::{
 use crate::error::{GoError, GoResult};
 use crate::foreign::{Comparison, Foreign, GoFunction, Operator};
 use crate::maps::ObjectOperation;
-use crate::monomorphic::{Expression, ExpressionKind, Literal};
+use crate::monomorphic::{Expression, ExpressionKind, Literal, Local};
 use crate::monotype::{Monotype, MonotypeId};
 use crate::syntax::{
     GoBinaryOperator, GoBuiltin, GoCase, GoDeclaration, GoExpression, GoPackage, GoStatement,
@@ -500,6 +501,9 @@ where
         if let Foreign::HashMap(operation) = foreign {
             return self.hash_map_operation(*operation, arguments, monotype, out);
         }
+        if let Some(equal) = self.primitive_array_equality(foreign, arguments, out)? {
+            return Ok(equal);
+        }
         if let Foreign::ArrayWithRoom = foreign {
             let room = self.value(&arguments[0], out)?;
             let slice = GoExpression::Type(self.go_type(monotype)?);
@@ -974,4 +978,66 @@ pub(super) fn updated_arrays(body: &Expression) -> rustc_hash::FxHashSet<*const 
         }
     });
     written
+}
+
+impl<Q> Emitter<'_, '_, '_, Q>
+where
+    Q: checking::ExternalQueries,
+{
+    /// `eq` of two arrays whose elements compare with `==`, as Ints, Chars, Strings, Booleans and
+    /// Numbers do in PureScript, without calling the element equality for each pair: Ints, Chars
+    /// and Booleans, equal exactly when their bits are, as bytes Go compares many at a time, and
+    /// Strings and Numbers, whose `-0` and `NaN` bits do not say, by `slices.Equal`.
+    fn primitive_array_equality(
+        &mut self,
+        foreign: &Foreign,
+        arguments: &[Expression],
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<Option<GoExpression>> {
+        let Foreign::Call { function, .. } = foreign else { return Ok(None) };
+        if function.package != GoPackage::Array || function.name != "Eq" {
+            return Ok(None);
+        }
+        let [equal, left, right] = arguments else { return Ok(None) };
+        let Monotype::Array(element) = *self.monotypes.get(left.monotype) else { return Ok(None) };
+        let element = self.go_type(element)?;
+        let bitwise = matches!(element, GoType::Int | GoType::Rune | GoType::Bool);
+        let comparable = bitwise || matches!(element, GoType::String | GoType::Float64);
+        if !comparable || !self.is_native_equality(equal) {
+            return Ok(None);
+        }
+        let left = self.value(left, out)?;
+        let right = self.value(right, out)?;
+        if bitwise {
+            let equal = GoFunction { package: GoPackage::Array, name: "EqualBits" };
+            return Ok(Some(call(self.go_function(equal), vec![left, right])));
+        }
+        Ok(Some(self.slices("Equal", vec![left, right])))
+    }
+
+    /// Whether `function` is `\a b -> a == b` on its two parameters, inline or the body of the
+    /// function it names.
+    fn is_native_equality(&self, function: &Expression) -> bool {
+        let compares = |parameters: &[&Local], body: &Expression| {
+            let ExpressionKind::Foreign { foreign, arguments } = &body.kind else { return false };
+            let is_equality =
+                matches!(foreign, Foreign::Operator(Operator::Compare(Comparison::Equal)));
+            let ([first, second], [left, right]) = (parameters, arguments.as_slice()) else {
+                return false;
+            };
+            let is = |argument: &Expression, local: &Local| matches!(argument.kind, ExpressionKind::Local(id) if id == local.id);
+            is_equality
+                && ((is(left, first) && is(right, second))
+                    || (is(left, second) && is(right, first)))
+        };
+        match self.callback(function, 2) {
+            Some(Found::Inline { parameters, body }) => compares(&parameters, body),
+            Some(Found::Direct { callee, leading: [], .. }) => {
+                let callee = self.program.function(callee);
+                let parameters: Vec<&Local> = callee.parameters.iter().collect();
+                compares(&parameters, &callee.body)
+            }
+            _ => false,
+        }
+    }
 }
