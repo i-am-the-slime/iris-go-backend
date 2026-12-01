@@ -44,6 +44,7 @@ mod choice;
 mod coerced;
 mod constants;
 mod continuations;
+mod counted_iterations;
 mod coverage;
 mod direct_style;
 mod effects;
@@ -97,6 +98,7 @@ pub struct Settings {
     pub evaluate_closed_scalars: bool,
     pub fold_trees_unbuilt: bool,
     pub fold_list_pipelines: bool,
+    pub count_numeral_iterations: bool,
 }
 
 pub fn simplify(
@@ -115,6 +117,7 @@ pub fn simplify(
         evaluate_closed_scalars,
         fold_trees_unbuilt,
         fold_list_pipelines,
+        count_numeral_iterations,
     } = settings;
     let Program { functions, entry } = program;
     let entry_file = functions[entry.0 as usize].origin;
@@ -228,6 +231,9 @@ pub fn simplify(
             simplifier.monotypes,
             &mut next_local,
         );
+    }
+    if count_numeral_iterations {
+        counted_iterations::add_counted_iterations(&mut functions, simplifier.monotypes);
     }
     direct_style::answer_continuations_directly(
         &mut functions,

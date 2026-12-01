@@ -152,6 +152,9 @@ passes! {
     /// Folds a list that loops build from a range, filter, map and sieve as the array operations
     /// they amount to, which a range folds without the list.
     FoldListPipelines = "fold-list-pipelines", Optional, Persistent;
+    /// Adds what a Church numeral that functions build from a count applies an added amount to
+    /// its argument as the count times the amount, without the closures.
+    CountNumeralIterations = "count-numeral-iterations", Optional, Persistent;
     /// Merges monomorphic functions with identical bodies.
     MergeFunctions = "merge-functions", Optional, Persistent;
     /// Streams a list a known producer builds into the one consumer that reads it, unbuilt.

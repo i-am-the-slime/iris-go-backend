@@ -260,12 +260,14 @@ impl Simplification<'_> {
         let evaluate_closed_scalars = self.plan.enabled(PassId::EvaluateClosedScalars);
         let fold_trees_unbuilt = self.plan.enabled(PassId::FoldTreesUnbuilt);
         let fold_list_pipelines = self.plan.enabled(PassId::FoldListPipelines);
+        let count_numeral_iterations = self.plan.enabled(PassId::CountNumeralIterations);
         let settings = simplify::Settings {
             coverage: self.coverage,
             writes: self.writes,
             evaluate_closed_scalars,
             fold_trees_unbuilt,
             fold_list_pipelines,
+            count_numeral_iterations,
         };
         let program = self.plan.transform(PassId::Simplify, program, |program| {
             simplify::simplify(
