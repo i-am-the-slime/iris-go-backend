@@ -44,6 +44,7 @@ mod coerced;
 mod constants;
 mod continuations;
 mod coverage;
+mod direct_style;
 mod effects;
 mod evaluation;
 mod find;
@@ -205,7 +206,12 @@ pub fn simplify(
     if evaluate_closed_scalars {
         evaluation::evaluate_closed_scalars(&mut functions, simplifier.monotypes);
     }
-    let next_local = simplifier.next_local;
+    let mut next_local = simplifier.next_local;
+    direct_style::answer_continuations_directly(
+        &mut functions,
+        simplifier.monotypes,
+        &mut next_local,
+    );
     let mut program = Program { functions, entry };
     if coverage == Some(LineCoverage::Every) {
         crate::call_sites::attribute_inlined_code_to_call_sites(&mut program);
