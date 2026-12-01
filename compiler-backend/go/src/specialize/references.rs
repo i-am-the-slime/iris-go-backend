@@ -44,6 +44,15 @@ where
                 }))
             }
             () if is_foreign => {
+                if let Some(forwarding) = foreign::forwarding(&module.name, &name) {
+                    return Ok(self.forwarded(forwarding, monotype));
+                }
+                if (module.name.as_str(), name.as_str())
+                    == ("Data.Argonaut.Decode.Parser", "decodeJsonStringImpl")
+                {
+                    let foreign = Foreign::Argonaut(foreign::Argonaut::DecodeString).interned();
+                    return Ok(self.foreign(foreign, monotype));
+                }
                 if crate::primitives::int64_foreign(&module.name, &name).is_some() {
                     let Some(signedness) = scope.signedness else {
                         return Err(scope.unsupported(UnsupportedState::UnknownSignedness));
@@ -216,6 +225,11 @@ where
             }
         };
         let module_name = member_module.name.clone();
+        if let Some(decoder) =
+            self.argonaut_decoder(scope, member, (&module_name, &member_name), &instance, monotype)?
+        {
+            return Ok(decoder);
+        }
         if let Some(shown) = self.show_foreign_errors(
             scope,
             member,

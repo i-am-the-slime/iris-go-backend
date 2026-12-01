@@ -27,7 +27,7 @@ use crate::syntax::{
 };
 
 /// The decoder's or the encoder's parameter.
-const DECODER: &str = "d";
+pub(super) const DECODER: &str = "d";
 const ENCODER: &str = "e";
 const VALUE: &str = "value";
 
@@ -255,11 +255,15 @@ where
 
     /// The name of `func ReadJSON…(d *foreignvalue.Decoder) T`, declared on first use.
     fn json_decoder(&mut self, monotype: MonotypeId) -> GoResult<String> {
-        if let Some(name) = self.json_decoders.get(&monotype) {
+        let argonaut = self.reading_argonaut;
+        let decoders = if argonaut { &self.argonaut_decoders } else { &self.json_decoders };
+        if let Some(name) = decoders.get(&monotype) {
             return Ok(name.clone());
         }
-        let name = self.json_global("DecodeJSON", monotype)?;
-        self.json_decoders.insert(monotype, name.clone());
+        let name =
+            self.json_global(if argonaut { "DecodeArgonaut" } else { "DecodeJSON" }, monotype)?;
+        let decoders = if argonaut { &mut self.argonaut_decoders } else { &mut self.json_decoders };
+        decoders.insert(monotype, name.clone());
         let mut locals = Locals::default();
         let mut body = vec![];
         let value = self.json_decode_body(monotype, &mut locals, &mut body)?;
@@ -282,6 +286,11 @@ where
         locals: &mut Locals,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<GoExpression> {
+        if self.reading_argonaut
+            && let Some(decoder) = self.argonaut_leaves.get(&monotype).cloned()
+        {
+            return self.argonaut_leaf_body(&decoder, out);
+        }
         match self.monotypes.get(monotype).clone() {
             Monotype::Record(fields) => {
                 let mut names = Vec::with_capacity(fields.len());
@@ -292,10 +301,21 @@ where
                     let mut body = vec![];
                     self.json_decode_into(field.monotype, &name, locals, &mut body)?;
                     match self.json_absent(field.monotype)? {
-                        Some(absent) => out.push(GoStatement::Define {
-                            names: vec![name.clone()],
-                            values: vec![absent],
-                        }),
+                        // Typed: a Maybe kept as a pointer is absent as an untyped nil.
+                        Some(absent) if absent != GoExpression::nil() => {
+                            out.push(GoStatement::Define {
+                                names: vec![name.clone()],
+                                values: vec![absent],
+                            })
+                        }
+                        Some(absent) => {
+                            let type_ = self.go_type(field.monotype)?;
+                            out.push(GoStatement::Variable {
+                                name: name.clone(),
+                                type_,
+                                value: Some(absent),
+                            })
+                        }
                         None => {
                             let type_ = self.go_type(field.monotype)?;
                             out.push(GoStatement::Variable {

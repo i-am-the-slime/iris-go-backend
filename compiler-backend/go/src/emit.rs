@@ -6,6 +6,7 @@
 
 mod aliases;
 mod application;
+mod argonaut;
 mod array_parameters;
 mod ascii_heads;
 mod boxing;
@@ -225,6 +226,9 @@ where
             shared_nullaries: FxHashMap::default(),
             empty_containers: FxHashMap::default(),
             json_decoders: FxHashMap::default(),
+            argonaut_decoders: FxHashMap::default(),
+            argonaut_leaves: FxHashMap::default(),
+            reading_argonaut: false,
             json_encoders: FxHashMap::default(),
             foreign_error_shows: FxHashMap::default(),
             maybe_helpers: maybe::MaybeHelpers::new(),
@@ -430,6 +434,12 @@ struct Emitter<'p, 'm, 'q, Q> {
     empty_containers: FxHashMap<MonotypeId, String>,
     /// The typed Yoga.JSON decoder and encoder of each type, by their names.
     json_decoders: FxHashMap<MonotypeId, String>,
+    /// The typed argonaut-codecs decoder of each type, by their names (`argonaut`).
+    argonaut_decoders: FxHashMap<MonotypeId, String>,
+    /// The program's `decodeJson` of each type that a typed argonaut decoder reads as a leaf.
+    argonaut_leaves: FxHashMap<MonotypeId, Expression>,
+    /// Whether the decoders being declared are argonaut's rather than Yoga.JSON's.
+    reading_argonaut: bool,
     json_encoders: FxHashMap<MonotypeId, String>,
     /// The function that shows a Yoga.JSON read's errors, by the type of the errors.
     foreign_error_shows: FxHashMap<MonotypeId, String>,
@@ -798,6 +808,21 @@ where
                 out.push(panic_statement(message));
                 Ok(())
             }
+            ExpressionKind::Foreign {
+                foreign:
+                    crate::foreign::Foreign::Argonaut(crate::foreign::Argonaut::ReadText { .. }),
+                arguments,
+            } if mode == Mode::Value && !matches!(sink, Sink::Write(_) | Sink::Append(_)) => {
+                self.argonaut_read(arguments, expression.monotype, sink, out)
+            }
+            ExpressionKind::Foreign {
+                foreign:
+                    crate::foreign::Foreign::Argonaut(
+                        hook @ (crate::foreign::Argonaut::Decode { .. }
+                        | crate::foreign::Argonaut::DecodeString),
+                    ),
+                arguments,
+            } => self.argonaut_decode(*hook, arguments, expression.monotype, mode, sink, out),
             ExpressionKind::Foreign {
                 foreign: crate::foreign::Foreign::Json(crate::foreign::JsonCodec::Read),
                 arguments,

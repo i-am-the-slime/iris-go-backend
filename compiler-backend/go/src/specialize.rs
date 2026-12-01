@@ -29,6 +29,7 @@ use crate::primitives::Signedness;
 use crate::scheme::{Read, SchemeKey};
 use crate::types::{Substituted, Substitution};
 
+mod argonaut;
 mod equations;
 mod evidence;
 mod existential;
@@ -224,6 +225,9 @@ pub struct Specializer<'q, Q> {
     /// scheme, a new rank-N field type, or an owner whose rank-N fields stay
     /// erased.
     grown: bool,
+    /// Whether the member being specialized is argonaut-codecs' own `decodeJson`, under its typed
+    /// decoding (`argonaut`).
+    argonaut_ordinary: bool,
     /// Functions left with a placeholder for what this round still had to
     /// discover, to specialize again whether or not they read what grew.
     pending_functions: BTreeSet<FunctionId>,
@@ -284,6 +288,7 @@ where
             blocker_positions: FxHashMap::default(),
             function_reads: vec![],
             grown: false,
+            argonaut_ordinary: false,
             pending_functions: BTreeSet::new(),
             constructions: FxHashMap::default(),
             stale: BTreeSet::new(),

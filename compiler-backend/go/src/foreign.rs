@@ -3,6 +3,7 @@
 //! iris-go runtime module.
 
 mod embeds;
+mod forwarding;
 mod hash_map;
 mod host;
 mod imports;
@@ -38,6 +39,7 @@ use crate::syntax::GoPackage;
 use std::sync::{Mutex, OnceLock};
 
 use files::FileId;
+pub use forwarding::{Forwarding, forwarding};
 use imports::{FOREIGN_IMPORTS, INTRINSICS, SUPPORT_DATA};
 use indexing::TermItemId;
 use rustc_hash::FxHashMap;
@@ -167,8 +169,27 @@ pub enum Foreign {
     /// `show` of one ForeignError and the errors, and shows them with go-support's
     /// `foreignvalue.ShowErrors`.
     ShowForeignErrors,
+    /// A hook of argonaut-codecs' typed decoding: [`Argonaut`].
+    Argonaut(Argonaut),
     /// An operation on a `Data.Map` that is a Go map ([`crate::maps`]).
     HashMap(crate::maps::HashMapOperation),
+}
+
+/// argonaut-codecs' `decodeJson` at a type that is records, arrays, Maybes and scalars down to
+/// values of other types (its leaves), whose decoders the program has: the emitter reads text
+/// straight into such a type, a leaf by parsing its Json and calling its decoder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Argonaut {
+    /// `decodeJson` itself, of the Json: its ordinary decoder, the Json, and the decoders of its
+    /// leaves. It is the ordinary decoder applied to the Json; the leaves are there for a
+    /// `DecodeString` whose decoder it is.
+    Decode { leaves: usize },
+    /// The fork's `decodeJsonStringImpl abi fallback decoder text`: `fallback text`, which the
+    /// simplifier makes a `ReadText` when the decoder is a `Decode`.
+    DecodeString,
+    /// The text read straight into the type: what the text reads as by the slow path when it
+    /// does not decode, the text, and the decoders of the leaves.
+    ReadText { leaves: usize },
 }
 
 /// A typed Yoga.JSON codec, which reads the text straight into the program's
@@ -500,6 +521,10 @@ impl Foreign {
             Foreign::Json(JsonCodec::Read) => 2,
             Foreign::Json(JsonCodec::Write) => 1,
             Foreign::ShowForeignErrors => 2,
+            Foreign::Argonaut(Argonaut::Decode { leaves } | Argonaut::ReadText { leaves }) => {
+                2 + leaves
+            }
+            Foreign::Argonaut(Argonaut::DecodeString) => 4,
             Foreign::UnsafeCoerce | Foreign::Identity | Foreign::EffectPure => 1,
             Foreign::Throw | Foreign::Crash | Foreign::MakeAff | Foreign::AssocArray => 1,
             Foreign::ForkFiber | Foreign::NewFiber | Foreign::NewSupervisedFiber => 2,

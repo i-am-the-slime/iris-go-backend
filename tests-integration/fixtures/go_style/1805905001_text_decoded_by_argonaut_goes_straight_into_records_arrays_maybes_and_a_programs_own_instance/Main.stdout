@@ -1,0 +1,7 @@
+(Right { id: 1, items: [{ note: (Just "gift"), price: 2.5, quantity: 2, sku: "a" },{ note: Nothing, price: 10.0, quantity: 1, sku: "b" }], paid: true, shapes: [(Circle 1.5),(Square 2.0)], tags: [(Just "x"),Nothing] })
+(Right { id: 8, items: [{ note: Nothing, price: 100.0, quantity: -3, sku: "cé\n" }], paid: false, shapes: [], tags: [] })
+(Left (AtKey "id" (TypeMismatch "Integer")))
+(Left (AtKey "items" (AtIndex 0 (AtKey "quantity" MissingValue))))
+(Left (AtKey "shapes" (AtIndex 0 (TypeMismatch "Shape"))))
+(Left (AtKey "tags" (AtIndex 0 (TypeMismatch "String"))))
+(Left (TypeMismatch "JSON"))

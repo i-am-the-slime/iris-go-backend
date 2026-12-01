@@ -35,6 +35,7 @@ use self::fold::shares_branch_with_next;
 use self::lengths::count_lengths_at_source;
 use self::record::updated_record;
 
+mod argonaut;
 mod arguments;
 mod branch_consumers;
 mod call_patterns;

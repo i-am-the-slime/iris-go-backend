@@ -10,9 +10,9 @@ use smol_str::SmolStr;
 use super::{Scope, Specializer};
 use crate::error::{GoError, GoResult, UnsupportedState};
 use crate::foreign::{
-    Accumulator, Boundary, Foreign, ForeignPackages, HandsBack, Signature, Spelled,
+    Accumulator, Boundary, Foreign, ForeignPackages, Forwarding, HandsBack, Signature, Spelled,
 };
-use crate::monomorphic::{Expression, ExpressionKind, Local};
+use crate::monomorphic::{Expression, ExpressionKind, Literal, Local};
 use crate::monotype::{Monotype, MonotypeId, supported};
 use crate::scheme::rank_n_scheme;
 use crate::types::Substitution;
@@ -418,6 +418,37 @@ where
             }
             _ => {}
         }
+    }
+
+    /// A foreign that only hands its work on (`foreign::Forwarding`), as the lambda that does:
+    /// `\a0 … an -> ak am … an`, `\a0 … an -> ak {}` or the constant.
+    pub(super) fn forwarded(&mut self, forwarding: Forwarding, monotype: MonotypeId) -> Expression {
+        let (function, from) = match forwarding {
+            Forwarding::Int(value) => {
+                return Expression::new(ExpressionKind::Literal(Literal::Int(value)), monotype);
+            }
+            Forwarding::Apply { function, from } => (function, Some(from)),
+            Forwarding::ApplyEmptyRecord { function } => (function, None),
+        };
+        let mut parameters = vec![];
+        let mut current = monotype;
+        while let Some((argument, result)) = self.monotypes.function_parts(current) {
+            parameters.push(self.fresh_local(self.monotypes.value_name(argument), argument));
+            current = result;
+        }
+        let arguments = match from {
+            Some(from) => parameters[from..].iter().map(Local::expression).collect(),
+            None => {
+                let (empty, _) = self
+                    .monotypes
+                    .function_parts(parameters[function].monotype)
+                    .expect("invariant violated: the forwarded argument is a function");
+                vec![Expression::new(ExpressionKind::Record(vec![]), empty)]
+            }
+        };
+        let function = Box::new(parameters[function].expression());
+        let body = Expression::new(ExpressionKind::Apply { function, arguments }, current);
+        self.lambda(parameters, body)
     }
 
     pub(super) fn foreign(

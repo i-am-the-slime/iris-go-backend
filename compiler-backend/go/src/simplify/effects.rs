@@ -22,6 +22,9 @@ impl<'m> Simplifier<'m> {
         arguments: Vec<Expression>,
         monotype: crate::monotype::MonotypeId,
     ) -> Expression {
+        if let Foreign::Argonaut(crate::foreign::Argonaut::DecodeString) = foreign {
+            return self.argonaut_decode_string(arguments, monotype);
+        }
         let outside = choice::negative_within(foreign, &arguments, monotype, self.monotypes);
         if let Some(outside) = outside {
             return outside;

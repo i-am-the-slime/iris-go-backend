@@ -691,6 +691,23 @@ where
         if let Foreign::Json(codec) = *foreign {
             return self.json(codec, arguments, monotype, out);
         }
+        if let Foreign::Argonaut(
+            crate::foreign::Argonaut::Decode { .. }
+            | crate::foreign::Argonaut::ReadText { .. }
+            | crate::foreign::Argonaut::DecodeString,
+        ) = foreign
+        {
+            let name = self.temporary("decoded");
+            let expression = Expression::new(
+                crate::monomorphic::ExpressionKind::Foreign {
+                    foreign,
+                    arguments: arguments.to_vec(),
+                },
+                monotype,
+            );
+            self.sink(&expression, Mode::Value, Sink::Define(name.clone()), out)?;
+            return Ok(identifier_expression(&name));
+        }
         if let Foreign::ShowForeignErrors = foreign {
             return self.show_foreign_errors(arguments, out);
         }
