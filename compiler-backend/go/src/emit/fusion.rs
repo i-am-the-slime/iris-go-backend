@@ -45,8 +45,8 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::foreign::{
-    ARRAY_APPEND, ARRAY_REPLICATE, ARRAY_SCANL, Boundary, Foreign, GoFunction, Iteration,
-    OBJECT_KEYS,
+    ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_SCANL, Boundary, Foreign, GoFunction,
+    Iteration, OBJECT_KEYS,
 };
 use crate::monomorphic::traversal::mentions_local;
 use crate::monomorphic::{
@@ -55,7 +55,8 @@ use crate::monomorphic::{
 use crate::monotype::{Monotype, MonotypeId};
 use crate::naming::VALUE;
 use crate::syntax::{
-    GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoStatement, GoUnaryOperator, SourceLine,
+    GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoStatement, GoType, GoUnaryOperator,
+    SourceLine,
 };
 
 /// The most elements of a literal prefix stored in one assignment.
@@ -92,6 +93,9 @@ enum Source<'e> {
         value: GoExpression,
     },
     Entries(GoExpression),
+    /// The arrays of `xs <> ys` or `concat xss`, one after the other: a loop over the parts
+    /// around a loop over each.
+    Parts(GoExpression),
 }
 
 pub(super) struct EntryLoop {
@@ -278,7 +282,7 @@ impl<'e> Pipeline<'e> {
             Source::Stepping(steps) => steps.count.clone(),
             Source::Replicate { count, .. } => count.clone(),
             Source::Zip(zip) => zip.count.clone(),
-            Source::Guard { .. } => return None,
+            Source::Guard { .. } | Source::Parts(_) => return None,
             Source::Entries(object) => length(field(object.clone(), "Keys")),
         })
     }
@@ -496,12 +500,16 @@ where
                 let object = self.value(object, out)?;
                 Source::Entries(self.hoist(object, "object", out))
             }
+            (_, None) if may_count && !demand.breaks && self.has_parts(current) => {
+                Source::Parts(self.parts(current, out)?)
+            }
             (_, None) => {
                 let demand = Demand { positions: positional, ..demand };
                 self.source(current, demand, read, out)?
             }
         };
-        let counter = counted.then(|| {
+        let counts_parts = positional && matches!(source, Source::Parts(_));
+        let counter = (counted || counts_parts).then(|| {
             let counter = self.temporary("position");
             out.push(GoStatement::Define {
                 names: vec![counter.clone()],
@@ -584,6 +592,31 @@ where
                 Ok(Source::Array(self.hoist(value, "array", out)))
             }
         }
+    }
+
+    /// Whether `array` is `xs <> ys` or `concat xss`.
+    fn has_parts(&self, array: &Expression) -> bool {
+        let ExpressionKind::Foreign { foreign, arguments } = &array.kind else { return false };
+        (foreign.calls(ARRAY_CONCAT) && arguments.len() == 1)
+            || (foreign.calls(ARRAY_APPEND) && arguments.len() == 2)
+    }
+
+    /// The arrays `xs <> ys` or `concat xss` reads one after the other, as a slice of them.
+    fn parts(&mut self, array: &Expression, out: &mut Vec<GoStatement>) -> GoResult<GoExpression> {
+        let ExpressionKind::Foreign { arguments, .. } = &array.kind else {
+            unreachable!("invariant violated: parts come from a foreign call")
+        };
+        let [left, right] = arguments.as_slice() else {
+            let arrays = self.value(&arguments[0], out)?;
+            return Ok(self.hoist(arrays, "parts", out));
+        };
+        let left = self.value(left, out)?;
+        let left = self.hoist(left, "left", out);
+        let right = self.value(right, out)?;
+        let right = self.hoist(right, "right", out);
+        let part = self.go_type(array.monotype)?;
+        let type_ = GoType::Slice(Box::new(part));
+        Ok(GoExpression::Composite { type_, fields: vec![(None, left), (None, right)] })
     }
 
     fn scan_state(
@@ -707,11 +740,27 @@ where
             None => None,
         };
         let source_index = if counter.is_some() { None } else { index.clone() };
-        let (header, prefix) = self.header(source, order, source_index, element.clone())?;
-        let mut body = Loop { frames: vec![Frame { header, body: prefix }] };
+        let mut frames = vec![];
+        let (header, prefix) = match source {
+            Source::Parts(parts) => {
+                let part = self.temporary("part");
+                let outer = Header::Range { index: None, element: part.clone(), iterable: parts };
+                frames.push(Frame { header: outer, body: vec![] });
+                let iterable = identifier_expression(&part);
+                (Header::Range { index: None, element: element.clone(), iterable }, vec![])
+            }
+            source => self.header(source, order, source_index, element.clone())?,
+        };
+        frames.push(Frame { header, body: prefix });
+        let mut body = Loop { frames };
         let mut flow = identifier_expression(&element);
         let mut filters_left =
             stages.iter().filter(|stage| stage.kind == StageKind::Filter).count();
+        if filters_left == 0
+            && let Some(counter) = &counter
+        {
+            body.body().extend(counted_position(counter, index.as_deref()));
+        }
         let mut remaining = VecDeque::from(stages);
         while let Some(stage) = remaining.pop_front() {
             let downstream = needed_inputs(remaining.make_contiguous(), need)[0];
@@ -896,6 +945,9 @@ where
             (Source::Replicate { .. } | Source::Zip(_) | Source::Guard { .. }, Order::Backward) => {
                 unreachable!("invariant violated: generated arrays are read forwards")
             }
+            (Source::Parts(_), _) => {
+                unreachable!("invariant violated: the loop over parts opens two frames")
+            }
         };
         Ok((header, vec![]))
     }
@@ -936,8 +988,10 @@ where
             }
             Source::Stepping(steps) => stepped_value(&steps, index),
             Source::Replicate { value, .. } => value,
-            Source::Guard { .. } | Source::Entries(_) => {
-                unreachable!("invariant violated: a guard or an object is not read by position")
+            Source::Guard { .. } | Source::Entries(_) | Source::Parts(_) => {
+                unreachable!(
+                    "invariant violated: a guard, an object or parts are not read by position"
+                )
             }
             Source::Zip(zip) => {
                 let element = self.temporary("element");

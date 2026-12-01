@@ -172,7 +172,7 @@ import (
 	"fixture/Data/Set"
 	"fixture/Data/Show"
 	"fixture/shared"
-	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/prim"
@@ -215,11 +215,14 @@ func initializeMain_() []string {
 	record := initial
 	owned := shared.Model{Next: record.Next, Todos: internal.TableFromTree(record.Todos), Views: record.Views}
 	owned.Views = slices.Clip(owned.Views)
-	array := arraypkg.Append([]Message{Add("milk", 1), Add("bread", 2), Add("eggs", 3), {Tag: MessageView}, Toggle(1), Toggle(3), {Tag: MessageView}, {Tag: MessageClearCompleted}, {Tag: MessageView}, Add("jam", 5), {Tag: MessageDouble}, Toggle(2), {Tag: MessageView}, Remove(4), Add("tea", 1), {Tag: MessageView}, Toggle(2), Toggle(5), {Tag: MessageClearCompleted}, {Tag: MessageView}}, append(arraypkg.Replicate(3, Add("rice", 2)), Message{Tag: MessageView}))
-	for _, element := range array {
-		updateInPlace(&owned, element)
+	left := []Message{Add("milk", 1), Add("bread", 2), Add("eggs", 3), {Tag: MessageView}, Toggle(1), Toggle(3), {Tag: MessageView}, {Tag: MessageClearCompleted}, {Tag: MessageView}, Add("jam", 5), {Tag: MessageDouble}, Toggle(2), {Tag: MessageView}, Remove(4), Add("tea", 1), {Tag: MessageView}, Toggle(2), Toggle(5), {Tag: MessageClearCompleted}, {Tag: MessageView}}
+	right := append(array.Replicate(3, Add("rice", 2)), Message{Tag: MessageView})
+	for _, part := range [][]Message{left, right} {
+		for _, element := range part {
+			updateInPlace(&owned, element)
+		}
 	}
-	return arraypkg.Snoc(owned.Views, strconv.Itoa(owned.Todos.Len()))
+	return array.Snoc(owned.Views, strconv.Itoa(owned.Todos.Len()))
 }
 
 var initial internal.Model = internal.Model{Todos: internal.SharedMapTodoLeaf, Next: 0, Views: []string{}}
