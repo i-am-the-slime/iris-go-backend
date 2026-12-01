@@ -10,10 +10,10 @@ use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, branch_tests,
     builders, carried_maybes, cells, chunks, code_points, composites, conditions, diverging,
-    divisions, forwarders, fresh, groups, guards, hash_maps, headers, in_place, index_arrays,
-    inlining, intervals, joins, known, lengths, lines, maybe, merging, narrow_fields, probes,
-    ranges, references, reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams,
-    string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
+    divisions, first_found, forwarders, fresh, groups, guards, hash_maps, headers, in_place,
+    index_arrays, inlining, intervals, joins, known, lengths, lines, maybe, merging, narrow_fields,
+    probes, ranges, references, reuse, scalars, scratch_keys, shorthands, singletons, stacks,
+    streams, string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -370,6 +370,7 @@ where
         if appended == Some(true) {
             self.imports.insert(GoPackage::Slices.path().into());
         }
+        plan.run(PassId::StopAtFirstFound, declarations, first_found::stop_at_first_found);
         // Last, so that every pass before reads the constructions' fields in their literals.
         plan.run(PassId::CallConstructorFunctions, declarations, |declarations| {
             self.call_constructor_functions(declarations)

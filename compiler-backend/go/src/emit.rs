@@ -36,6 +36,7 @@ mod erased_slots;
 mod existential;
 mod fallible;
 mod field_reads;
+mod first_found;
 mod foreign_data;
 mod foreign_values;
 mod forwarders;
