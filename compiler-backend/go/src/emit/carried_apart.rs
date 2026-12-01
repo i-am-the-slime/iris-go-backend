@@ -57,12 +57,16 @@ where
         let Some(absorbed) = conjunction(tests) else { return Ok(CarriedLoop::unchanged(looped)) };
         let scalar = self.temporary("carried");
         let kept = self.construct(data, *constructor, vec![identifier_expression(&scalar)])?;
+        let absorbed_fields = layout.constructors[*absorbing_constructor].fields.len();
+        let placeholders = vec![identifier_expression(&scalar); absorbed_fields];
+        let absorbing_value = self.construct(data, *absorbing_constructor, placeholders)?;
         let mut apart = Apart {
             accumulator,
             copies: vec![],
             field: go_field,
             scalar: &scalar,
             kept: &kept,
+            absorbing: &absorbing_value,
             intact: true,
             in_function: false,
         };
@@ -71,9 +75,6 @@ where
         if !apart.intact {
             return Ok(CarriedLoop::unchanged(looped));
         }
-        let absorbed_fields = layout.constructors[*absorbing_constructor].fields.len();
-        let placeholders = vec![identifier_expression(&scalar); absorbed_fields];
-        let absorbing_value = self.construct(data, *absorbing_constructor, placeholders)?;
         let leaving = Leaving {
             accumulator,
             absorbed: &absorbed,
@@ -188,6 +189,7 @@ struct Apart<'a> {
     field: &'a str,
     scalar: &'a str,
     kept: &'a GoExpression,
+    absorbing: &'a GoExpression,
     intact: bool,
     in_function: bool,
 }
@@ -195,6 +197,10 @@ struct Apart<'a> {
 impl Apart<'_> {
     fn holds_accumulator(&self, name: &str) -> bool {
         name == self.accumulator || self.copies.iter().any(|copy| copy == name)
+    }
+
+    fn is_absorbing(&self, value: &GoExpression) -> bool {
+        value == self.absorbing || kept_argument(self.absorbing, value, self.scalar).is_some()
     }
 }
 
@@ -221,6 +227,9 @@ impl Walk for Apart<'_> {
                     return;
                 }
                 let Some(mut appended) = kept_argument(self.kept, value, self.scalar) else {
+                    if !self.is_absorbing(value) {
+                        self.intact = false;
+                    }
                     return self.expression(value);
                 };
                 self.expression(&mut appended);
