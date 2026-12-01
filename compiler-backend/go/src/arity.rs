@@ -207,12 +207,32 @@ impl<'p> Uses<'p> {
                         None => self.exchanged(arguments, expression.monotype, monotypes),
                     }
                 }
+                foreign if self.hands_back_function(**foreign, arguments, monotypes) => {
+                    let handed = foreign.handed_back_as_is();
+                    for (position, argument) in arguments.iter().enumerate() {
+                        if Some(position) != handed {
+                            self.sent(self.canonical(argument.monotype), monotypes);
+                        }
+                    }
+                }
                 foreign if keeps_representation(foreign) => {}
                 _ => self.exchanged(arguments, expression.monotype, monotypes),
             },
             _ => {}
         }
         for_each_child(expression, &mut |child| self.collect(child, known, monotypes));
+    }
+
+    fn hands_back_function(
+        &self,
+        foreign: Foreign,
+        arguments: &[Expression],
+        monotypes: &Monotypes,
+    ) -> bool {
+        foreign.handed_back_as_is().is_some_and(|position| {
+            let handed = self.canonical(arguments[position].monotype);
+            monotypes.function_parts(handed).is_some()
+        })
     }
 
     fn coerced(&mut self, from: MonotypeId, to: MonotypeId, monotypes: &Monotypes) {

@@ -80,7 +80,11 @@ where
                 None => {
                     let generic = generic.contains(&position);
                     let erased = erased.get(&position).copied();
-                    let value = self.project_argument(argument, generic, erased, crossing, out)?;
+                    let value = if self.hands_back_function(foreign, argument.monotype) {
+                        self.value(argument, out)?
+                    } else {
+                        self.project_argument(argument, generic, erased, crossing, out)?
+                    };
                     match variable_results.get(&position) {
                         Some(&layers) => {
                             self.unit_valued_within(value, argument.monotype, layers, out)?
@@ -92,6 +96,10 @@ where
             values.push(value);
         }
         Ok(call(function, values))
+    }
+
+    fn hands_back_function(&self, foreign: Foreign, monotype: MonotypeId) -> bool {
+        foreign.handed_back_as_is().is_some() && self.monotypes.function_parts(monotype).is_some()
     }
 
     fn instantiated(
@@ -420,6 +428,9 @@ where
         out: &mut Vec<GoStatement>,
     ) -> GoResult<GoExpression> {
         let crossing = self.project_crossing(foreign);
+        if self.hands_back_function(foreign, monotype) {
+            return Ok(called);
+        }
         let value = self.out_of_convention(called, monotype, crossing, out)?;
         if !matches!(self.monotypes.get(monotype), Monotype::Data(_))
             || !self.project_takes_polymorphic_arguments(foreign)?
@@ -599,7 +610,11 @@ where
         for (position, argument) in arguments.iter().enumerate() {
             let generic = generic.contains(&position);
             let erased = erased.get(&position).copied();
-            let value = self.project_argument(argument, generic, erased, crossing, out)?;
+            let value = if self.hands_back_function(foreign, argument.monotype) {
+                self.value(argument, out)?
+            } else {
+                self.project_argument(argument, generic, erased, crossing, out)?
+            };
             let base = self.value_base(argument.monotype);
             let name = self.temporary(&base);
             out.push(GoStatement::Define { names: vec![name.clone()], values: vec![value] });
@@ -609,6 +624,11 @@ where
             .monotypes
             .effect_result(monotype)
             .expect("invariant violated: an effectful foreign returns an effect");
+        if self.hands_back_function(foreign, inner) {
+            let result = Some(self.go_type(inner)?);
+            let body = vec![returning(call(function, bound), true)];
+            return Ok(GoExpression::Function { parameters: vec![], result, body });
+        }
         let result = self.convention_result(inner, crossing)?;
         let body = vec![returning(call(function, bound), result.is_some())];
         let thunk = GoExpression::Function { parameters: vec![], result, body };

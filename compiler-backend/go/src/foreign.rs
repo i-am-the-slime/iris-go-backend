@@ -566,6 +566,17 @@ impl Foreign {
         }
     }
 
+    pub fn handed_back_as_is(self) -> Option<usize> {
+        match self {
+            Foreign::Project {
+                hands_back: Some(HandsBack::Argument(position)),
+                type_arguments: [],
+                ..
+            } => Some(position),
+            _ => None,
+        }
+    }
+
     pub fn is_effectful(self) -> bool {
         if let Foreign::Project { effectful, .. } = self {
             return effectful;
