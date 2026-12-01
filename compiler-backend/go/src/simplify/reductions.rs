@@ -288,6 +288,9 @@ impl Simplifier<'_> {
         arguments: Vec<Expression>,
         monotype: MonotypeId,
     ) -> Result<Expression, Vec<Expression>> {
+        if matches!(self.monotypes.get(monotype), Monotype::String) {
+            return self.appended_forward(arguments, monotype);
+        }
         if !matches!(self.monotypes.get(monotype), Monotype::Int) {
             return Err(arguments);
         }
@@ -312,6 +315,51 @@ impl Simplifier<'_> {
             arguments: vec![step, initial, array],
         };
         Ok(Expression::new(folded, monotype))
+    }
+
+    fn appended_forward(
+        &mut self,
+        arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Result<Expression, Vec<Expression>> {
+        let ExpressionKind::Lambda { parameters, body } = &arguments[0].kind else {
+            return Err(arguments);
+        };
+        let [_, accumulator] = parameters.as_slice() else { return Err(arguments) };
+        if !prepends(body, accumulator.id) {
+            return Err(arguments);
+        }
+        let [step, initial, array] = <[Expression; 3]>::try_from(arguments)
+            .unwrap_or_else(|_| unreachable!("invariant violated: a fold has three arguments"));
+        let ExpressionKind::Lambda { mut parameters, body } = step.kind else {
+            unreachable!("invariant violated: the step was just matched as a lambda")
+        };
+        let mut body = *body;
+        let ExpressionKind::Foreign { arguments: appended, .. } = &mut body.kind else {
+            unreachable!("invariant violated: the step was just matched as an append")
+        };
+        appended.swap(0, 1);
+        let mut ending = body.clone();
+        parameters.swap(0, 1);
+        let step_type = self.monotypes.function(parameters[1].monotype, monotype);
+        let step_type = self.monotypes.function(parameters[0].monotype, step_type);
+        let step = ExpressionKind::Lambda { parameters, body: Box::new(body) };
+        let step = Expression::new(step, step_type);
+        let empty = Expression::new(ExpressionKind::Literal(Literal::String("".into())), monotype);
+        let folded = ExpressionKind::Foreign {
+            foreign: foreign::array_fold(),
+            arguments: vec![step, empty, array],
+        };
+        let folded = Expression::new(folded, monotype);
+        if matches!(&initial.kind, ExpressionKind::Literal(Literal::String(text)) if text.is_empty())
+        {
+            return Ok(folded);
+        }
+        let ExpressionKind::Foreign { arguments: ends, .. } = &mut ending.kind else {
+            unreachable!("invariant violated: the ending is a copy of the append")
+        };
+        *ends = vec![folded, initial];
+        Ok(ending)
     }
 }
 
@@ -445,6 +493,17 @@ fn chooses(value: &Expression, previous: LocalId, element: LocalId) -> bool {
         }
         _ => false,
     }
+}
+
+fn prepends(body: &Expression, accumulator: LocalId) -> bool {
+    let ExpressionKind::Foreign { foreign: Foreign::Operator(Operator::StringAppend), arguments } =
+        &body.kind
+    else {
+        return false;
+    };
+    let [prefix, rest] = arguments.as_slice() else { return false };
+    matches!(rest.kind, ExpressionKind::Local(id) if id == accumulator)
+        && !mentions_local(prefix, accumulator)
 }
 
 fn combines(body: &Expression, accumulator: LocalId) -> bool {

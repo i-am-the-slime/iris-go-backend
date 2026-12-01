@@ -183,6 +183,14 @@ where
             return Ok(None);
         };
         let Plan { kernel, inputs, captures, initial } = plan;
+        if let Some(text) = summed_code_points(&kernel, &inputs)
+            && let Some(initial) = initial
+        {
+            let text = self.value(text, out)?;
+            let initial = self.value(initial, out)?;
+            let sum = self.qualified(GoPackage::Prim, "SumCodePoints");
+            return Ok(Some(call(sum, vec![text, initial])));
+        }
         let line = self.spans.enclosing().cloned();
         let name = self.kernel_name(&kernel, line);
         let mut values = vec![];
@@ -396,6 +404,33 @@ pub(super) fn attach_kernels(files: &mut Vec<GoSourceFile>, kernels: &Kernels) {
         });
     }
     files.extend(added);
+}
+
+fn summed_code_points<'e>(kernel: &Kernel, inputs: &[&'e Expression]) -> Option<&'e Expression> {
+    let Shape::Fold { step, reduction: Reduction::Add } = &kernel.shape else { return None };
+    let sums_lane = match step {
+        Term::Binary(Arithmetic::Add, left, right) => matches!(
+            (left.as_ref(), right.as_ref()),
+            (Term::Accumulator, Term::Lane(0)) | (Term::Lane(0), Term::Accumulator)
+        ),
+        _ => false,
+    };
+    let [input] = inputs else { return None };
+    if kernel.element != Element::Int || !kernel.bindings.is_empty() || !sums_lane {
+        return None;
+    }
+    code_points_of(input)
+}
+
+fn code_points_of(array: &Expression) -> Option<&Expression> {
+    match &array.kind {
+        ExpressionKind::Coerce(inner) => code_points_of(inner),
+        ExpressionKind::Foreign {
+            foreign: Foreign::Call { function: GoFunction { package: GoPackage::Direct, name }, .. },
+            arguments,
+        } if *name == "ToCodePointArray" => arguments.last(),
+        _ => None,
+    }
 }
 
 struct Plan<'e> {

@@ -1,4 +1,4 @@
-use super::buffers::{to_bytes, to_string};
+use super::buffers::to_bytes;
 use super::conditions::negated;
 use super::fusion::{Demand, Need, Order, Pipeline};
 use super::ownership::{Carried, Place, appends_every_step, owned_snocs};
@@ -275,7 +275,9 @@ where
         out.extend(looped.statements);
         if buffered {
             let built = self.temporary("built");
-            let value = to_string(identifier_expression(&accumulator));
+            let finished =
+                self.go_function(GoFunction { package: GoPackage::Prim, name: "BufferString" });
+            let value = call(finished, vec![identifier_expression(&accumulator)]);
             out.push(GoStatement::Define { names: vec![built.clone()], values: vec![value] });
             return Ok(identifier_expression(&built));
         }

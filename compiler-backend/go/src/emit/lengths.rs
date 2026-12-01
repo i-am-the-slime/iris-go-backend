@@ -41,6 +41,7 @@ impl Walk for Capped {
     fn expression(&mut self, value: &mut GoExpression) {
         go_traversal::expression(self, value);
         counted_code_points(value);
+        ascii_length(value);
         literal_length(value);
         compared_length(value);
     }
@@ -83,6 +84,31 @@ fn counted_code_points(value: &mut GoExpression) {
     };
     literal_length(&mut counted);
     *value = counted;
+}
+
+fn ascii_length(value: &mut GoExpression) {
+    let GoExpression::Call { function, arguments } = value else { return };
+    if !function.is_qualified(GoPackage::Prim, "CodeUnitLength") {
+        return;
+    }
+    let [GoExpression::Call { function: shown, arguments: shown_arguments }] =
+        arguments.as_mut_slice()
+    else {
+        return;
+    };
+    let measured = if shown.is_qualified(GoPackage::Prim, "ShowNumber") {
+        "ShowNumberLength"
+    } else if shown.is_qualified(GoPackage::Prim, "ShowInt")
+        || shown.is_qualified(GoPackage::Strconv, "Itoa")
+    {
+        "ShowIntLength"
+    } else {
+        return;
+    };
+    *value = GoExpression::Call {
+        function: Box::new(GoExpression::qualified(GoPackage::Prim, measured)),
+        arguments: std::mem::take(shown_arguments),
+    };
 }
 
 fn literal_length(value: &mut GoExpression) {
