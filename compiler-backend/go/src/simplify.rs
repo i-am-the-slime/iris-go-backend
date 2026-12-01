@@ -37,6 +37,7 @@ use self::record::updated_record;
 
 mod argonaut;
 mod arguments;
+mod arity_raising;
 mod branch_consumers;
 mod call_patterns;
 mod choice;
@@ -214,6 +215,11 @@ pub fn simplify(
         &mut next_local,
     );
     lazy_fusion::force_deferred_values_where_forced(&mut functions);
+    arity_raising::take_answered_lambdas_parameter(
+        &mut functions,
+        simplifier.monotypes,
+        &mut next_local,
+    );
     let mut program = Program { functions, entry };
     if coverage == Some(LineCoverage::Every) {
         crate::call_sites::attribute_inlined_code_to_call_sites(&mut program);
