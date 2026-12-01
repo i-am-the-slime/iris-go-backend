@@ -542,10 +542,7 @@ impl Monotypes {
                     let arguments = erased_newtypes(context, arguments, expansions)?;
                     Monotype::ForeignData(DataType { file_id, item, arguments })
                 }
-                _ => {
-                    let name = format!("{}.{name}", module.name);
-                    return Err(UnsupportedState::ForeignData { name }.into());
-                }
+                _ => Monotype::Erased(Erasure::EmptyData),
             },
         };
         Ok(self.intern(monotype))

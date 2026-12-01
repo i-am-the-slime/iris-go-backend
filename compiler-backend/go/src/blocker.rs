@@ -50,9 +50,7 @@ impl UnsupportedState {
         match self {
             UnsupportedState::UnknownForeign { .. }
             | UnsupportedState::MissingGoFunction { .. } => BlockerKind::MissingForeign,
-            UnsupportedState::ForeignData { .. } | UnsupportedState::MissingGoType { .. } => {
-                BlockerKind::ForeignData
-            }
+            UnsupportedState::MissingGoType { .. } => BlockerKind::ForeignData,
             UnsupportedState::Construct { .. }
             | UnsupportedState::MissingRecordFields { .. }
             | UnsupportedState::MissingInstantiations { .. }
@@ -86,7 +84,6 @@ impl UnsupportedState {
                 Some((module, _)) => module.to_string(),
                 None => name.clone(),
             },
-            UnsupportedState::ForeignData { name } => name.clone(),
             UnsupportedState::Construct { construct } => construct.to_string(),
             _ => self.to_string(),
         }
