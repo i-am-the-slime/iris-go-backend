@@ -24,8 +24,30 @@ func main() {
 	}
 	journal.Log(strconv.Itoa(result))
 	accumulator := 0
-	for _, a_ := range xs_ {
-		value := a_ * 2
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(xs_) >> 3 {
+		base := round << 3
+		chunk := xs_[base:base+8]
+		value := chunk[0] * 2
+		accumulatorLane += value
+		value2 := chunk[1] * 2
+		accumulatorLane2 += value2
+		value3 := chunk[2] * 2
+		accumulatorLane3 += value3
+		value4 := chunk[3] * 2
+		accumulatorLane4 += value4
+		value5 := chunk[4] * 2
+		accumulatorLane5 += value5
+		value6 := chunk[5] * 2
+		accumulatorLane6 += value6
+		value7 := chunk[6] * 2
+		accumulatorLane7 += value7
+		value8 := chunk[7] * 2
+		accumulatorLane8 += value8
+	}
+	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := len(xs_) >> 3 << 3; index < len(xs_); index++ {
+		value := xs_[index] * 2
 		accumulator += value
 	}
 	accumulator2 := 0

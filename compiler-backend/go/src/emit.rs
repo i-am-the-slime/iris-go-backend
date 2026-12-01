@@ -66,6 +66,7 @@ mod json;
 mod kept;
 mod kept_code_units;
 mod known;
+mod lanes;
 mod layout;
 mod lengths;
 mod lines;
@@ -194,6 +195,7 @@ where
             lowered_function_types: vec![],
             reference_declared: false,
             support_functions: FxHashMap::default(),
+            array_ranges: FxHashSet::default(),
             key_comparisons: FxHashMap::default(),
             map_keys: None,
             homes: FxHashMap::default(),
@@ -385,6 +387,9 @@ struct Emitter<'p, 'm, 'q, Q> {
     reference_declared: bool,
     /// The name of each support function declared so far, by the base of its name.
     support_functions: FxHashMap<&'static str, String>,
+    /// The element and the array of every loop a fused pipeline runs over an array, by name,
+    /// which tells add-in-lanes the loops it may cut into chunks.
+    array_ranges: FxHashSet<(String, String)>,
     key_comparisons: FxHashMap<MonotypeId, String>,
     map_keys: Option<FxHashSet<DataType>>,
     /// The module each declaration belongs to, where it has one of its own:

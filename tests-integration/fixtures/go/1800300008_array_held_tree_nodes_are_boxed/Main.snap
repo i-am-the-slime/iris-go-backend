@@ -46,16 +46,44 @@ func roseTotal(rose Rose) int {
 
 func roseTotalRose(here int, children []Rose) int {
 	accumulator := 0
-	for _, child := range children {
-		accumulator += roseTotal(child)
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(children) >> 3 {
+		base := round << 3
+		chunk := children[base:base+8]
+		accumulatorLane += roseTotal(chunk[0])
+		accumulatorLane2 += roseTotal(chunk[1])
+		accumulatorLane3 += roseTotal(chunk[2])
+		accumulatorLane4 += roseTotal(chunk[3])
+		accumulatorLane5 += roseTotal(chunk[4])
+		accumulatorLane6 += roseTotal(chunk[5])
+		accumulatorLane7 += roseTotal(chunk[6])
+		accumulatorLane8 += roseTotal(chunk[7])
+	}
+	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := len(children) >> 3 << 3; index < len(children); index++ {
+		accumulator += roseTotal(children[index])
 	}
 	return here + accumulator
 }
 
 func sizeWide(keys []int, children []*Wide) int {
 	accumulator := 0
-	for _, child := range children {
-		accumulator += size(child)
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(children) >> 3 {
+		base := round << 3
+		chunk := children[base:base+8]
+		accumulatorLane += size(chunk[0])
+		accumulatorLane2 += size(chunk[1])
+		accumulatorLane3 += size(chunk[2])
+		accumulatorLane4 += size(chunk[3])
+		accumulatorLane5 += size(chunk[4])
+		accumulatorLane6 += size(chunk[5])
+		accumulatorLane7 += size(chunk[6])
+		accumulatorLane8 += size(chunk[7])
+	}
+	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := len(children) >> 3 << 3; index < len(children); index++ {
+		accumulator += size(children[index])
 	}
 	return len(keys) + accumulator
 }

@@ -73,7 +73,28 @@ func shifted(n int, array2 []int) []int {
 	for index, x := range array2 {
 		step, count := array.RangeSteps(1, n)
 		accumulator := 0
-		for index2 := range count {
+		accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+		for round := range count >> 3 {
+			base := round << 3
+			value := 1 + (base|0)*step
+			accumulatorLane += value
+			value2 := 1 + (base|1)*step
+			accumulatorLane2 += value2
+			value3 := 1 + (base|2)*step
+			accumulatorLane3 += value3
+			value4 := 1 + (base|3)*step
+			accumulatorLane4 += value4
+			value5 := 1 + (base|4)*step
+			accumulatorLane5 += value5
+			value6 := 1 + (base|5)*step
+			accumulatorLane6 += value6
+			value7 := 1 + (base|6)*step
+			accumulatorLane7 += value7
+			value8 := 1 + (base|7)*step
+			accumulatorLane8 += value8
+		}
+		accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+		for index2 := count >> 3 << 3; index2 < count; index2++ {
 			value := 1 + index2*step
 			accumulator += value
 		}
@@ -86,7 +107,28 @@ func checked(n int, xs []int) {
 	for _, i := range xs {
 		step, count := array.RangeSteps(1, n)
 		accumulator := 0
-		for index := range count {
+		accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+		for round := range count >> 3 {
+			base := round << 3
+			value := 1 + (base|0)*step
+			accumulatorLane += value
+			value2 := 1 + (base|1)*step
+			accumulatorLane2 += value2
+			value3 := 1 + (base|2)*step
+			accumulatorLane3 += value3
+			value4 := 1 + (base|3)*step
+			accumulatorLane4 += value4
+			value5 := 1 + (base|4)*step
+			accumulatorLane5 += value5
+			value6 := 1 + (base|5)*step
+			accumulatorLane6 += value6
+			value7 := 1 + (base|6)*step
+			accumulatorLane7 += value7
+			value8 := 1 + (base|7)*step
+			accumulatorLane8 += value8
+		}
+		accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+		for index := count >> 3 << 3; index < count; index++ {
 			value := 1 + index*step
 			accumulator += value
 		}

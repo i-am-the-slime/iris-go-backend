@@ -45,8 +45,30 @@ func initializeMain_() int {
 
 func count(trees []*Tree) int {
 	accumulator := 0
-	for _, element := range trees {
-		value := size(element)
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(trees) >> 3 {
+		base := round << 3
+		chunk := trees[base:base+8]
+		value := size(chunk[0])
+		accumulatorLane += value
+		value2 := size(chunk[1])
+		accumulatorLane2 += value2
+		value3 := size(chunk[2])
+		accumulatorLane3 += value3
+		value4 := size(chunk[3])
+		accumulatorLane4 += value4
+		value5 := size(chunk[4])
+		accumulatorLane5 += value5
+		value6 := size(chunk[5])
+		accumulatorLane6 += value6
+		value7 := size(chunk[6])
+		accumulatorLane7 += value7
+		value8 := size(chunk[7])
+		accumulatorLane8 += value8
+	}
+	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := len(trees) >> 3 << 3; index < len(trees); index++ {
+		value := size(trees[index])
 		accumulator += value
 	}
 	return accumulator

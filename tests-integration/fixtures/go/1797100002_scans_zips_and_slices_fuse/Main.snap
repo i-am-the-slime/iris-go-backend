@@ -440,8 +440,22 @@ func initializeMain_() []string {
 func row(letters []rune, previous []int, letter rune) []int {
 	array := arraypkg.Slice(0, 1, previous)
 	accumulator := 0
-	for _, value := range array {
-		accumulator += value
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(array) >> 3 {
+		base := round << 3
+		chunk := array[base:base+8]
+		accumulatorLane += chunk[0]
+		accumulatorLane2 += chunk[1]
+		accumulatorLane3 += chunk[2]
+		accumulatorLane4 += chunk[3]
+		accumulatorLane5 += chunk[4]
+		accumulatorLane6 += chunk[5]
+		accumulatorLane7 += chunk[6]
+		accumulatorLane8 += chunk[7]
+	}
+	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := len(array) >> 3 << 3; index < len(array); index++ {
+		accumulator += array[index]
 	}
 	first := accumulator + 1
 	scanned := first

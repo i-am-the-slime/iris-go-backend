@@ -11,8 +11,8 @@ use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, branch_tests,
     builders, carried_maybes, cells, chunks, code_points, composites, conditions, counted_loops,
     diverging, divisions, first_found, forwarders, fresh, groups, guards, hash_maps, headers,
-    in_place, index_arrays, inlining, intervals, joins, known, lengths, lines, maybe, merging,
-    narrow_fields, probes, ranges, references, reuse, scalars, scratch_keys, shorthands,
+    in_place, index_arrays, inlining, intervals, joins, known, lanes, lengths, lines, maybe,
+    merging, narrow_fields, probes, ranges, references, reuse, scalars, scratch_keys, shorthands,
     singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates, upsert,
     vector, wrappers,
 };
@@ -374,6 +374,9 @@ where
             self.imports.insert(GoPackage::Slices.path().into());
         }
         plan.run(PassId::StopAtFirstFound, declarations, first_found::stop_at_first_found);
+        plan.run(PassId::AddInLanes, declarations, |declarations| {
+            lanes::add_in_lanes(declarations, &self.array_ranges)
+        });
         // Last, so that every pass before reads the constructions' fields in their literals.
         plan.run(PassId::CallConstructorFunctions, declarations, |declarations| {
             self.call_constructor_functions(declarations)

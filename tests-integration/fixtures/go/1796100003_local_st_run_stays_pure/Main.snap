@@ -10,8 +10,30 @@ var main_ = initializeMain_()
 
 func initializeMain_() shared.MainResult {
 	accumulator := 0
-	for _, element := range numbers {
-		value := tripled(element)
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(numbers) >> 3 {
+		base := round << 3
+		chunk := numbers[base:base+8]
+		value := tripled(chunk[0])
+		accumulatorLane += value
+		value2 := tripled(chunk[1])
+		accumulatorLane2 += value2
+		value3 := tripled(chunk[2])
+		accumulatorLane3 += value3
+		value4 := tripled(chunk[3])
+		accumulatorLane4 += value4
+		value5 := tripled(chunk[4])
+		accumulatorLane5 += value5
+		value6 := tripled(chunk[5])
+		accumulatorLane6 += value6
+		value7 := tripled(chunk[6])
+		accumulatorLane7 += value7
+		value8 := tripled(chunk[7])
+		accumulatorLane8 += value8
+	}
+	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := len(numbers) >> 3 << 3; index < len(numbers); index++ {
+		value := tripled(numbers[index])
 		accumulator += value
 	}
 	found := false

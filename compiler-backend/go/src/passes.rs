@@ -252,6 +252,8 @@ passes! {
     WriteAppendsByIndex = "write-appends-by-index", Optional, Persistent;
     /// Stops a loop that only fills a `Maybe` while it is `Nothing` at the first element that does.
     StopAtFirstFound = "stop-at-first-found", Optional, Persistent;
+    /// Adds up an Int over an array eight elements a round into eight sums.
+    AddInLanes = "add-in-lanes", Optional, Persistent;
     /// Calls a constructor's function where a composite literal of its fields builds it.
     CallConstructorFunctions = "call-constructor-functions", Optional, Persistent;
     /// Puts the directives set-lines-aside took out back; required, or the lines are lost.

@@ -979,6 +979,9 @@ where
             };
             let statement = match header {
                 Header::Range { index, element, iterable } => {
+                    if let GoExpression::Identifier(array) = &iterable {
+                        self.array_ranges.insert((element.clone(), array.clone()));
+                    }
                     GoStatement::Range { index, element, iterable, body }
                 }
                 Header::Counting { variable, first, last } => GoStatement::Counting {
