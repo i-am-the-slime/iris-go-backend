@@ -80,10 +80,17 @@ func main_(number int, skipped bool) shared.MainResult {
 	total := 0
 	if !skipped {
 		step, count := array.RangeSteps(1, number)
-		for index := range count {
-			number2 := 1 + index*step
-			total += number2
+		steps := count
+		if steps < 0 {
+			steps = 0
 		}
+		var triangle int
+		if steps&1 == 0 {
+			triangle = steps >> 1 * (steps - 1)
+		} else {
+			triangle = steps * ((steps - 1) >> 1)
+		}
+		total += steps + step*triangle
 	}
 	return shared.MainResult{Back: result, Evens: result3, Squares: result4, Sum: total}
 }

@@ -114,7 +114,7 @@ import (
 )
 
 func FromFoldable(l []tuple.Tuple) *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int

@@ -33,16 +33,37 @@ import (
 
 func TraversePositive(array []int) either.Either {
 	accumulator := either.Right([]int{})
-	carried := make([]int, len(array))
+	length := len(array)
+	var carried []int
+	rest := 0
 	for index, element := range array {
 		if element > 0 {
+			if carried == nil {
+				carried = make([]int, length)
+			}
 			carried[index] = element
+			rest = index + 1
+			break
 		} else {
 			accumulator = either.Left("not positive: " + strconv.Itoa(element))
 			break
 		}
 	}
+	if carried != nil {
+		for index := rest; index < length; index++ {
+			element := array[index]
+			if element > 0 {
+				carried[index] = element
+			} else {
+				accumulator = either.Left("not positive: " + strconv.Itoa(element))
+				break
+			}
+		}
+	}
 	if accumulator.Tag != either.EitherLeft {
+		if carried == nil {
+			carried = make([]int, length)
+		}
 		accumulator.Right = carried
 	}
 	return accumulator

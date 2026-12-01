@@ -13,21 +13,11 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	return []string{"3", "6", "7", prefixed(2)("a"), prefixed(2)("b")}
+	return []string{"3", "6", "7", prefixed(2, "a"), prefixed(2, "b")}
 }
 
-func prefixed(n int) func(string) string {
-	switch n {
-	case 0:
-		return func(text string) string {
-			return text
-		}
-	default:
-		prefix := repeat(n)
-		return func(text string) string {
-			return prim.Append(prefix, prefixed(n-1)(text))
-		}
-	}
+func prefixed(n int, text string) string {
+	return string(appendPrefixed(nil, n, text))
 }
 
 func repeat(n int) string {
@@ -40,6 +30,18 @@ func appendRepeat(buffer []byte, n int) []byte {
 	default:
 		buffer = append(buffer, '*')
 		buffer = appendRepeat(buffer, n-1)
+	}
+	return buffer
+}
+
+func appendPrefixed(buffer []byte, n int, text string) []byte {
+	switch n {
+	case 0:
+		buffer = prim.AppendString(buffer, text)
+	default:
+		prefix := repeat(n)
+		buffer = prim.AppendString(buffer, prefix)
+		buffer = appendPrefixed(buffer, n-1, text)
 	}
 	return buffer
 }

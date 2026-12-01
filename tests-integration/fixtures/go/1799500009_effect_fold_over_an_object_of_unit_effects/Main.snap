@@ -1,6 +1,5 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
-assertion_line: 33
 ---
 // main.go
 package main
@@ -40,19 +39,21 @@ func main() {
 // shared/shared.go
 package shared
 
+import "github.com/i-am-the-slime/iris-go/object"
+
 type Ref[T any] struct {
 	Value T
 }
 
 type StateValue struct {
 	State *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []func()
 }
 	Value *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []func()

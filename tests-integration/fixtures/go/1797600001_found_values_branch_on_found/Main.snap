@@ -134,7 +134,7 @@ func initializeMain_() []string {
 var prices = initializePrices()
 
 func initializePrices() *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int

@@ -70,6 +70,8 @@ func ArrayString(array []string) string {
 // Foreign/foreign.go
 package foreign
 
+import "github.com/i-am-the-slime/iris-go/object"
+
 type ForeignError struct {
 	Field0           string
 	Field1           string
@@ -100,7 +102,7 @@ type NonEmpty struct {
 type EitherObjectInt struct {
 	Left  NonEmpty
 	Right *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -183,7 +185,7 @@ import (
 var SharedListForeignErrorNil = &foreign.ListForeignError{}
 
 func DecodeJSONObjectInt(d *foreignvalue.Decoder) *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -205,7 +207,7 @@ func DecodeJSONObjectInt(d *foreignvalue.Decoder) *struct {
 var SharedListListForeignErrorNil = &foreign.ListListForeignError{}
 
 func ReadJSON(text string) (*struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -229,7 +231,7 @@ func ReadJSON(text string) (*struct {
 }
 
 func ReadImpl(a any) (*struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -238,7 +240,7 @@ func ReadImpl(a any) (*struct {
 		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.Tuple {
 			return foreign.Tuple{First: s, Second: either}
 		}, object.MapWithKey(a.(*struct {
-			Index map[string]int
+			Index object.Index
 			Ints  int
 			Keys  []string
 			Vals  []any
@@ -409,7 +411,7 @@ import (
 var EmptyObject = object.Empty[int]()
 
 func EncodeJSONObjectInt(e *foreignvalue.Encoder, value *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int

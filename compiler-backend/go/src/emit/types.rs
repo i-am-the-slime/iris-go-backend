@@ -106,8 +106,9 @@ where
             }
             Monotype::Object(element) => {
                 let values = GoType::Slice(Box::new(self.go_type(element)?));
+                self.import(GoPackage::Object);
                 GoType::Pointer(Box::new(GoType::Struct(vec![
-                    StructField::new("Index", GoType::Named("map[string]int".into())),
+                    StructField::new("Index", GoType::Named("object.Index".into())),
                     StructField::new("Ints", GoType::Int),
                     StructField::new("Keys", GoType::Slice(Box::new(GoType::String))),
                     StructField::new("Vals", values),

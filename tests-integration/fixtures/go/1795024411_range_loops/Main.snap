@@ -28,31 +28,17 @@ func initializeMain_() shared.MainResult {
 	}
 	step2, count2 := array.RangeSteps(1, bound)
 	accumulator := 0
-	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
-	for round := range count2 >> 3 {
-		base := round << 3
-		value := 1 + (base|0)*step2
-		accumulatorLane += value
-		value2 := 1 + (base|1)*step2
-		accumulatorLane2 += value2
-		value3 := 1 + (base|2)*step2
-		accumulatorLane3 += value3
-		value4 := 1 + (base|3)*step2
-		accumulatorLane4 += value4
-		value5 := 1 + (base|4)*step2
-		accumulatorLane5 += value5
-		value6 := 1 + (base|5)*step2
-		accumulatorLane6 += value6
-		value7 := 1 + (base|6)*step2
-		accumulatorLane7 += value7
-		value8 := 1 + (base|7)*step2
-		accumulatorLane8 += value8
+	steps := count2
+	if steps < 0 {
+		steps = 0
 	}
-	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
-	for index := count2 >> 3 << 3; index < count2; index++ {
-		value := 1 + index*step2
-		accumulator += value
+	var triangle int
+	if steps&1 == 0 {
+		triangle = steps >> 1 * (steps - 1)
+	} else {
+		triangle = steps * ((steps - 1) >> 1)
 	}
+	accumulator += steps + step2*triangle
 	step3, count3 := array.RangeSteps(bound, 1)
 	accumulator2 := []byte(nil)
 	for index := range count3 {

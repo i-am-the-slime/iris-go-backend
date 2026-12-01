@@ -70,16 +70,37 @@ var main_ either.MainResult = either.MainResult{HalvesOf: halvesOf, ChecksOf: ch
 
 func halvesOf(array []int) maybe.ArrayInt {
 	accumulator := maybe.JustArrayInt([]int{})
-	carried := make([]int, len(array))
+	length := len(array)
+	var carried []int
+	rest := 0
 	for index, number := range array {
 		if number&1 == 0 {
+			if carried == nil {
+				carried = make([]int, length)
+			}
 			carried[index] = number >> 1
+			rest = index + 1
+			break
 		} else {
 			accumulator = maybe.NoArrayInt
 			break
 		}
 	}
+	if carried != nil {
+		for index := rest; index < length; index++ {
+			number := array[index]
+			if number&1 == 0 {
+				carried[index] = number >> 1
+			} else {
+				accumulator = maybe.NoArrayInt
+				break
+			}
+		}
+	}
 	if accumulator.Tag != maybe.TagNothing {
+		if carried == nil {
+			carried = make([]int, length)
+		}
 		accumulator.Just = carried
 	}
 	return accumulator
@@ -88,16 +109,37 @@ func halvesOf(array []int) maybe.ArrayInt {
 func checksOf(array []int) ([]int, either.StringFailure) {
 	array_ := []int{}
 	var err either.StringFailure
-	carried := make([]int, len(array))
+	length := len(array)
+	var carried []int
+	rest := 0
 	for index, number := range array {
 		if number < 0 {
 			err = either.StringFailure{Failed: true, Left: "negative"}
 			break
 		} else {
+			if carried == nil {
+				carried = make([]int, length)
+			}
 			carried[index] = number + 1
+			rest = index + 1
+			break
+		}
+	}
+	if carried != nil {
+		for index := rest; index < length; index++ {
+			number := array[index]
+			if number < 0 {
+				err = either.StringFailure{Failed: true, Left: "negative"}
+				break
+			} else {
+				carried[index] = number + 1
+			}
 		}
 	}
 	if !err.Failed {
+		if carried == nil {
+			carried = make([]int, length)
+		}
 		array_ = carried
 	}
 	return array_, err

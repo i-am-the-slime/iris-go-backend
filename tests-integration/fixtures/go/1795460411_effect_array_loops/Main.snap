@@ -420,22 +420,31 @@ func large() {
 	}
 	journal.Log(strconv.Itoa(len(collected)))
 	counter := 0
-	for range 1000000 {
-		i := 3
-		counter += i
+	steps := 1000000
+	if steps < 0 {
+		steps = 0
 	}
+	counter += 3 * steps
 	journal.Log(strconv.Itoa(counter))
 	accumulator := 0
-	for range 1000000 {
-		i := 1
-		accumulator += i
+	steps2 := 1000000
+	if steps2 < 0 {
+		steps2 = 0
 	}
+	accumulator += steps2
 	journal.Log(strconv.Itoa(accumulator))
 	wrappedCounter := 0
-	for index := range 1000000 {
-		i := 1
-		wrappedCounter += index * i
+	steps3 := 1000000
+	if steps3 < 0 {
+		steps3 = 0
 	}
+	var triangle int
+	if steps3&1 == 0 {
+		triangle = steps3 >> 1 * (steps3 - 1)
+	} else {
+		triangle = steps3 * ((steps3 - 1) >> 1)
+	}
+	wrappedCounter += triangle
 	journal.Log(strconv.Itoa(wrappedCounter))
 }
 

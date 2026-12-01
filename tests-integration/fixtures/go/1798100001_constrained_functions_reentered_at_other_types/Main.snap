@@ -65,10 +65,14 @@ var tree Rose = Rose{First: 1, Second: []Rose{{First: 2, Second: []Rose{}}, {Fir
 
 func traverseVisit(rose Rose) MaybeRoseInt {
 	accumulator := JustArrayRoseInt([]Rose{})
-	carried := make([]Rose, len(rose.Second))
+	length := len(rose.Second)
+	var carried []Rose
 	for index, element := range rose.Second {
 		scrutinee := traverseVisit(element)
 		if scrutinee.Tag == maybe.TagJust {
+			if carried == nil {
+				carried = make([]Rose, length)
+			}
 			carried[index] = scrutinee.Just
 		} else {
 			accumulator = NoArrayRoseInt
@@ -76,6 +80,9 @@ func traverseVisit(rose Rose) MaybeRoseInt {
 		}
 	}
 	if accumulator.Tag != maybe.TagNothing {
+		if carried == nil {
+			carried = make([]Rose, length)
+		}
 		accumulator.Just = carried
 	}
 	switch accumulator.Tag {

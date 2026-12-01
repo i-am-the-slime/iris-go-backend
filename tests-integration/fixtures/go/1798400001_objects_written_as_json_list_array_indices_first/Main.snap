@@ -50,7 +50,7 @@ func initializeMain_() []string {
 var scores = initializeScores()
 
 func initializeScores() *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -75,7 +75,7 @@ import (
 )
 
 func EncodeJSONObjectInt(e *foreignvalue.Encoder, value *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int

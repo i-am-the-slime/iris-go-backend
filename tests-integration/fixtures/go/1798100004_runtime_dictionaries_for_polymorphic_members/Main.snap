@@ -533,16 +533,37 @@ func checked(depth int, values []int) maybe.Int {
 	switch depth {
 	case 0:
 		accumulator := maybe.JustArrayInt([]int{})
-		carried := make([]int, len(values))
+		length := len(values)
+		var carried []int
+		rest := 0
 		for index, element := range values {
 			if element > 0 {
+				if carried == nil {
+					carried = make([]int, length)
+				}
 				carried[index] = element
+				rest = index + 1
+				break
 			} else {
 				accumulator = maybe.NoArrayInt
 				break
 			}
 		}
+		if carried != nil {
+			for index := rest; index < length; index++ {
+				element := values[index]
+				if element > 0 {
+					carried[index] = element
+				} else {
+					accumulator = maybe.NoArrayInt
+					break
+				}
+			}
+		}
 		if accumulator.Tag != maybe.TagNothing {
+			if carried == nil {
+				carried = make([]int, length)
+			}
 			accumulator.Just = carried
 		}
 		switch accumulator.Tag {

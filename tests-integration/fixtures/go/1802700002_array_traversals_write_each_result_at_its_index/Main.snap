@@ -72,70 +72,176 @@ func main_() either.MainResult {
 	numbers := arraypkg.Range(lowest, 3)
 	array := arraypkg.Slice(1, len(numbers), numbers)
 	accumulator := maybe.JustArrayInt([]int{})
-	carried := make([]int, len(array))
+	length := len(array)
+	var carried []int
+	rest := 0
 	for index, number := range array {
 		if number >= 0 {
+			if carried == nil {
+				carried = make([]int, length)
+			}
 			carried[index] = number * 2
+			rest = index + 1
+			break
 		} else {
 			accumulator = maybe.NoArrayInt
 			break
 		}
 	}
+	if carried != nil {
+		for index := rest; index < length; index++ {
+			number := array[index]
+			if number >= 0 {
+				carried[index] = number * 2
+			} else {
+				accumulator = maybe.NoArrayInt
+				break
+			}
+		}
+	}
 	if accumulator.Tag != maybe.TagNothing {
+		if carried == nil {
+			carried = make([]int, length)
+		}
 		accumulator.Just = carried
 	}
 	accumulator2 := maybe.JustArrayInt([]int{})
-	carried2 := make([]int, len(numbers))
+	length2 := len(numbers)
+	var carried2 []int
+	rest2 := 0
 	for index, number := range numbers {
 		if number >= 0 {
+			if carried2 == nil {
+				carried2 = make([]int, length2)
+			}
 			carried2[index] = number * 2
+			rest2 = index + 1
+			break
 		} else {
 			accumulator2 = maybe.NoArrayInt
 			break
 		}
 	}
+	if carried2 != nil {
+		for index := rest2; index < length2; index++ {
+			number := numbers[index]
+			if number >= 0 {
+				carried2[index] = number * 2
+			} else {
+				accumulator2 = maybe.NoArrayInt
+				break
+			}
+		}
+	}
 	if accumulator2.Tag != maybe.TagNothing {
+		if carried2 == nil {
+			carried2 = make([]int, length2)
+		}
 		accumulator2.Just = carried2
 	}
 	accumulator3 := maybe.JustArrayInt([]int{})
-	carried3 := make([]int, len(numbers))
+	length3 := len(numbers)
+	var carried3 []int
+	rest3 := 0
 	for index, i := range numbers {
 		element := maybe.JustInt(i)
 		if element.Tag == maybe.TagJust {
+			if carried3 == nil {
+				carried3 = make([]int, length3)
+			}
 			carried3[index] = element.Just
+			rest3 = index + 1
+			break
 		} else {
 			accumulator3 = maybe.NoArrayInt
 			break
 		}
 	}
+	if carried3 != nil {
+		for index := rest3; index < length3; index++ {
+			i := numbers[index]
+			element := maybe.JustInt(i)
+			if element.Tag == maybe.TagJust {
+				carried3[index] = element.Just
+			} else {
+				accumulator3 = maybe.NoArrayInt
+				break
+			}
+		}
+	}
 	if accumulator3.Tag != maybe.TagNothing {
+		if carried3 == nil {
+			carried3 = make([]int, length3)
+		}
 		accumulator3.Just = carried3
 	}
 	array2 := arraypkg.Slice(1, len(numbers), numbers)
 	accumulator4 := either.Right([]int{})
-	carried4 := make([]int, len(array2))
+	length4 := len(array2)
+	var carried4 []int
+	rest4 := 0
 	for index, number := range array2 {
 		if number < 0 {
 			accumulator4 = either.Left("negative")
 			break
 		} else {
+			if carried4 == nil {
+				carried4 = make([]int, length4)
+			}
 			carried4[index] = number + 1
+			rest4 = index + 1
+			break
+		}
+	}
+	if carried4 != nil {
+		for index := rest4; index < length4; index++ {
+			number := array2[index]
+			if number < 0 {
+				accumulator4 = either.Left("negative")
+				break
+			} else {
+				carried4[index] = number + 1
+			}
 		}
 	}
 	if accumulator4.Tag != either.EitherLeft {
+		if carried4 == nil {
+			carried4 = make([]int, length4)
+		}
 		accumulator4.Right = carried4
 	}
 	accumulator5 := either.Right([]int{})
-	carried5 := make([]int, len(numbers))
+	length5 := len(numbers)
+	var carried5 []int
+	rest5 := 0
 	for index, number := range numbers {
 		if number < 0 {
 			accumulator5 = either.Left("negative")
 			break
 		} else {
+			if carried5 == nil {
+				carried5 = make([]int, length5)
+			}
 			carried5[index] = number + 1
+			rest5 = index + 1
+			break
+		}
+	}
+	if carried5 != nil {
+		for index := rest5; index < length5; index++ {
+			number := numbers[index]
+			if number < 0 {
+				accumulator5 = either.Left("negative")
+				break
+			} else {
+				carried5[index] = number + 1
+			}
 		}
 	}
 	if accumulator5.Tag != either.EitherLeft {
+		if carried5 == nil {
+			carried5 = make([]int, length5)
+		}
 		accumulator5.Right = carried5
 	}
 	return either.MainResult{Doubled: []maybe.ArrayInt{accumulator, accumulator2}, Present: accumulator3, Valid: []either.Either{accumulator4, accumulator5}}

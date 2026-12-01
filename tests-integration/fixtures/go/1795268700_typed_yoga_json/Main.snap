@@ -48,7 +48,7 @@ const (
 
 type Item struct {
 	Extra *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -76,7 +76,7 @@ func EncodeJSONArrayMaybeBoolean(e *foreignvalue.Encoder, value []Boolean) {
 }
 
 func EncodeJSONObjectInt(e *foreignvalue.Encoder, value *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -196,6 +196,7 @@ import (
 	"fixture/Data/Maybe"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/object"
 )
 
 type ForeignError struct {
@@ -384,7 +385,7 @@ const (
 type EitherObjectInt struct {
 	Left  NonEmpty
 	Right *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -671,7 +672,7 @@ import (
 )
 
 func DecodeJSONObjectInt(d *foreignvalue.Decoder) *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -711,7 +712,7 @@ func DecodeJSONArrayMaybeBoolean(d *foreignvalue.Decoder) []maybe.Boolean {
 
 func DecodeJSONItem(d *foreignvalue.Decoder) maybe.Item {
 	var extra *struct {
-		Index map[string]int
+		Index object.Index
 		Ints  int
 		Keys  []string
 		Vals  []int
@@ -1049,7 +1050,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 }
 
 func ReadImplObject(a any) (*struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
@@ -1058,7 +1059,7 @@ func ReadImplObject(a any) (*struct {
 		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.Tuple {
 			return foreign.Tuple{First: s, Second: either}
 		}, object.MapWithKey(a.(*struct {
-			Index map[string]int
+			Index object.Index
 			Ints  int
 			Keys  []string
 			Vals  []any

@@ -94,7 +94,7 @@ func initializeMain_() []string {
 var counts = initializeCounts()
 
 func initializeCounts() *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int

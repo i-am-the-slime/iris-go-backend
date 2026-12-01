@@ -341,16 +341,37 @@ func initializeMain_() []string {
 		}
 		original2 := func(array []int) maybe.ArrayInt {
 			accumulator := maybe.JustArrayInt([]int{})
-			carried := make([]int, len(array))
+			length := len(array)
+			var carried []int
+			rest := 0
 			for index, element := range array {
 				if element > 0 {
+					if carried == nil {
+						carried = make([]int, length)
+					}
 					carried[index] = element + 1
+					rest = index + 1
+					break
 				} else {
 					accumulator = maybe.NoArrayInt
 					break
 				}
 			}
+			if carried != nil {
+				for index := rest; index < length; index++ {
+					element := array[index]
+					if element > 0 {
+						carried[index] = element + 1
+					} else {
+						accumulator = maybe.NoArrayInt
+						break
+					}
+				}
+			}
 			if accumulator.Tag != maybe.TagNothing {
+				if carried == nil {
+					carried = make([]int, length)
+				}
 				accumulator.Just = carried
 			}
 			return accumulator

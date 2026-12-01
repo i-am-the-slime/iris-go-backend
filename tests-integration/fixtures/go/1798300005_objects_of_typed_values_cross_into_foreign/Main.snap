@@ -32,7 +32,7 @@ func main() {
 	journal.Log(foreignvalue.TypeOf(schemes))
 	journal.Log(foreignvalue.UnsafeStringify(schemes))
 	x, found := object.Lookup("apiKey", shared.Convert2(schemes.(*struct {
-		Index map[string]int
+		Index object.Index
 		Ints  int
 		Keys  []string
 		Vals  []any
@@ -52,12 +52,12 @@ package shared
 import "github.com/i-am-the-slime/iris-go/object"
 
 func Convert(value *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
 }) *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []any
@@ -68,12 +68,12 @@ func Convert(value *struct {
 }
 
 func Convert2(value *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []any
 }) *struct {
-	Index map[string]int
+	Index object.Index
 	Ints  int
 	Keys  []string
 	Vals  []int
