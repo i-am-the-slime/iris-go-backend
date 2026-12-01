@@ -285,6 +285,26 @@ pub fn module_name(
     parsed.module_name(&content).map(|name| name.to_string())
 }
 
+pub fn reachable_files(
+    queries: &impl checking::ExternalQueries,
+    entry: files::FileId,
+) -> GoResult<Vec<files::FileId>> {
+    let mut reached = FxHashSet::from_iter([entry]);
+    let mut pending = vec![entry];
+    while let Some(file) = pending.pop() {
+        let indexed = queries.indexed(file)?;
+        let imported = indexed.imports.values().filter_map(|import| import.name.as_deref());
+        for imported in imported.filter_map(|name| queries.module_file(name)) {
+            if reached.insert(imported) {
+                pending.push(imported);
+            }
+        }
+    }
+    let mut reached = Vec::from_iter(reached);
+    reached.sort_unstable();
+    Ok(reached)
+}
+
 /// Specialization trusts the checker's types, so a module the checker rejected
 /// would surface as a confusing representation error far from its cause.
 fn reject_source_errors(

@@ -68,6 +68,41 @@ main = 1
 }
 
 #[test]
+fn go_checks_only_the_modules_its_entry_point_imports() {
+    let workspace = TestWorkspace::empty();
+    workspace.write(
+        "spago.yaml",
+        r#"workspace: {}
+package:
+  name: application
+  dependencies: []
+"#,
+    );
+    workspace.write("src/Shared.purs", "module Shared where\n\nanswer :: Int\nanswer = 42\n");
+    workspace.write(
+        "src/Server.purs",
+        "module Server where\n\nimport Shared (answer)\n\nmain :: Int\nmain = answer\n",
+    );
+    workspace.write(
+        "src/Client.purs",
+        "module Client where\n\nimport Shared (answer)\n\nmain :: String\nmain = answer\n",
+    );
+    workspace.write("src/Scratch.purs", "module Scratch where\n\nmain = (\n");
+    workspace.write("server/go.mod", "module example.com/server\n\ngo 1.27.0\n");
+    workspace.write("client/go.mod", "module example.com/client\n\ngo 1.27.0\n");
+
+    let server = workspace.command(&["go", "--entry", "Server.main", "server"]);
+    let client = workspace.command(&["go", "--entry", "Client.main", "client"]);
+
+    insta::with_settings!({omit_expression => true}, {
+        insta::assert_snapshot!("go_entry_point_server", workspace.report(&server));
+        insta::assert_snapshot!("go_entry_point_client", workspace.report(&client));
+    });
+    assert!(workspace.path().join("server/main.go").exists());
+    assert!(!workspace.path().join("client/main.go").exists());
+}
+
+#[test]
 fn go_reports_custom_warnings_of_a_program_it_compiles() {
     let workspace = TestWorkspace::empty();
     workspace.write(

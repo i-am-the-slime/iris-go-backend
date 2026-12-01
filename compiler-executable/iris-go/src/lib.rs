@@ -53,19 +53,35 @@ pub fn run(config: GoConfig) -> Result<(), String> {
     let session_config = BuildSessionConfig { color: false, diagnostics: false, version };
     let session = BuildSession::new(project, session_config).map_err(|error| error.to_string())?;
     let snapshot = session.snapshot();
+    let Some(entry_file) = snapshot.engine.module_file(entry_module) else {
+        let unnamed = snapshot.files.iter().filter(|(file_id, file)| {
+            let name = go::module_name(&snapshot.engine, **file_id).filter(|name| !name.is_empty());
+            let registered = name.and_then(|name| snapshot.engine.module_file(&name));
+            file.editable && registered != Some(**file_id)
+        });
+        let unnamed: Vec<_> = unnamed.map(|(&file_id, _)| file_id).collect();
+        session.report_diagnostics(&unnamed).map_err(|error| error.to_string())?;
+        return Err(go::GoError::MissingEntry(config.entry).to_string());
+    };
+    let reachable =
+        go::reachable_files(&snapshot.engine, entry_file).map_err(|error| error.to_string())?;
+    session.check(&reachable).map_err(|error| error.to_string())?;
     let loaded = started.elapsed();
     let load_work = go::Work::so_far().since(work_started);
 
     fs::create_dir_all(&config.destination).map_err(|error| error.to_string())?;
     let module_path = go_module_path(&config.destination, config.package.as_deref(), config.quiet)?;
-    let packages = vendor_foreign_packages(&snapshot, &config.destination, &module_path)?;
+    let packages =
+        vendor_foreign_packages(&snapshot, &reachable, &config.destination, &module_path)?;
     let (mut foreign_packages, vendored) = packages;
     if let Some(coverage) = config.line_directives {
         let directives = line_directives(&snapshot, &config.destination, coverage)?;
         foreign_packages.line_directives = Some(directives);
     }
-    let editable_files = snapshot.files.iter().filter(|(_, file)| file.editable);
-    let editable_files: Vec<_> = editable_files.map(|(&file_id, _)| file_id).collect();
+    let editable_files = reachable
+        .iter()
+        .filter(|file_id| snapshot.files.get(file_id).is_some_and(|file| file.editable));
+    let editable_files: Vec<_> = editable_files.copied().collect();
     let reported = session.report_diagnostics(&editable_files);
     let has_errors = reported.map_err(|error| error.to_string())?;
     if has_errors {
@@ -349,6 +365,7 @@ fn read_text(path: &Path) -> Result<Option<String>, String> {
 /// module, as the JavaScript backend copies `Foo.js` beside `Foo.purs`.
 fn vendor_foreign_packages(
     snapshot: &SessionSnapshot,
+    reachable: &[files::FileId],
     destination: &Path,
     module_path: &str,
 ) -> Result<(go::ForeignPackages, Vec<VendoredPackage>), String> {
@@ -359,7 +376,7 @@ fn vendor_foreign_packages(
     let here = std::env::current_dir().map_err(|error| error.to_string())?;
     let here = dunce::canonicalize(&here).unwrap_or(here);
     for (file_id, file) in snapshot.files.iter() {
-        if file.kind != SourceKind::Project {
+        if file.kind != SourceKind::Project || reachable.binary_search(file_id).is_err() {
             continue;
         }
         let foreign_files = go::foreign_files(&file.path).map_err(|error| error.to_string())?;

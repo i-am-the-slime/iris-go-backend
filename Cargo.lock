@@ -1795,6 +1795,7 @@ name = "iris-go"
 version = "0.1.0"
 dependencies = [
  "dunce",
+ "files",
  "go",
  "iris-build",
  "semver",

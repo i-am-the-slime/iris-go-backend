@@ -196,7 +196,10 @@ where
     let execute = |package: &super::plan::PlannedPackage| {
         let package_sources = package.source_paths.iter().map(|path| sources[path]);
         let package_sources = package_sources.collect_vec();
-        query_package(engine, &package_sources, stage)
+        match stage {
+            BuildStage::Checked => Ok(()),
+            BuildStage::JavaScript => query_package(engine, &package_sources, stage),
+        }
     };
     let execution = match execution {
         PackageExecution::Serial => executor::execute_serial(&plan, events, &execute),
@@ -208,6 +211,7 @@ where
     let sources = sources.into_values().collect_vec();
     let no_inputs = sources.is_empty();
     let (diagnostics, has_errors, failure) = match execution {
+        Ok(()) if stage == BuildStage::Checked => (Vec::new(), false, None),
         Ok(()) => match collect_diagnostics(&compilation, &sources, stage) {
             Ok((diagnostics, has_errors)) => (diagnostics, has_errors, None),
             Err(error) => (Vec::new(), true, Some(error)),
@@ -375,6 +379,13 @@ fn read_source_unit(path: &Path) -> Result<SourceUnitRead, CompileError> {
     });
     let foreign = foreign.collect::<Result<Vec<_>, _>>()?;
     Ok(SourceUnitRead { unit, source, foreign })
+}
+
+pub(crate) fn check_files(
+    compilation: &ProjectCompilation,
+    files: &[FileId],
+) -> Result<(), CompileError> {
+    query_package(compilation.query_engine(), files, BuildStage::Checked)
 }
 
 fn query_package(

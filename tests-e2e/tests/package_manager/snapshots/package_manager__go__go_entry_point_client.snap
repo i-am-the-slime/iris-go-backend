@@ -1,0 +1,16 @@
+---
+source: tests-e2e/tests/package_manager/go.rs
+---
+status: 1
+--- stdout
+--- stderr
+Error! · [CannotUnify] · src/Client.purs:6:8
+  •
+  │
+  • Could not match 'Int' with 'String'
+  │
+  │   main = answer
+  │          ╰─────
+  •
+
+compilation failed

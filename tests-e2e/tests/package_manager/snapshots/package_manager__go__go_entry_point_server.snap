@@ -1,0 +1,7 @@
+---
+source: tests-e2e/tests/package_manager/go.rs
+---
+status: 0
+--- stdout
+--- stderr
+go: wrote 1 Go file to server

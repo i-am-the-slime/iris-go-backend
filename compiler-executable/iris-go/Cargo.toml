@@ -7,6 +7,7 @@ description = "Compiles a Spago workspace from an entry point to a single Go pro
 
 [dependencies]
 dunce = "1.0.5"
+files = { version = "0.1.0", path = "../../compiler-core/files" }
 go = { version = "0.1.0", path = "../../compiler-backend/go" }
 iris-build = { version = "0.1.0", path = "../iris-build" }
 semver = "1"

@@ -183,6 +183,10 @@ impl BuildSession {
             .map_err(|error| SessionError(error.into()))
     }
 
+    pub fn check(&self, files: &[FileId]) -> Result<(), SessionError> {
+        compile::check_files(&self.compilation, files).map_err(|error| SessionError(error.into()))
+    }
+
     pub fn synchronize_paths(&mut self, paths: &[PathBuf]) -> Result<InputChanges, SessionError> {
         let change = self.synchronize(paths).map_err(SessionError)?;
         self.finish_change(change).map_err(SessionError)
