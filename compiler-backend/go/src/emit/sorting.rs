@@ -121,6 +121,16 @@ where
                     .go_function(GoFunction { package: GoPackage::Prim, name: "CompareString" });
                 self.slices("SortFunc", vec![sorted_expression.clone(), compare])
             }
+            Primitive::Int if matches!(self.monotypes.get(element), Monotype::Int) => {
+                let sort =
+                    self.go_function(GoFunction { package: GoPackage::Array, name: "SortInts" });
+                let sort = call(sort, vec![sorted_expression.clone()]);
+                if !reversed {
+                    out.push(self.sorted_unless_descending(sorted_expression, sort));
+                    return Ok(Some(result));
+                }
+                sort
+            }
             _ if !reversed => {
                 let sort = self.slices("Sort", vec![sorted_expression.clone()]);
                 out.push(self.sorted_unless_descending(sorted_expression, sort));

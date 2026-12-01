@@ -153,6 +153,7 @@ pub(super) fn stream_lists<Q>(
         monotypes,
         lists,
         trees,
+        ordering: ordering_data(context),
         appending: false,
         next_local,
         shapes: FxHashMap::default(),
@@ -169,6 +170,20 @@ pub(super) fn stream_lists<Q>(
         index += 1;
     }
     program.functions = streams.functions;
+}
+
+fn ordering_data<Q>(context: &mut Context<'_, Q>) -> Option<DataType>
+where
+    Q: checking::ExternalQueries,
+{
+    let file_id = context.queries.module_file("Data.Ordering")?;
+    let module = context.module(file_id).ok()?;
+    let (item, _) = module
+        .indexed
+        .items
+        .iter_types()
+        .find(|(_, item)| item.name.as_deref() == Some("Ordering"))?;
+    Some(DataType { file_id, item, arguments: std::sync::Arc::from([]) })
 }
 
 fn named_types<Q>(
@@ -277,6 +292,7 @@ struct Streams<'s> {
     monotypes: &'s mut Monotypes,
     lists: FxHashSet<MonotypeId>,
     trees: FxHashSet<MonotypeId>,
+    ordering: Option<DataType>,
     appending: bool,
     next_local: u32,
     shapes: FxHashMap<FunctionId, Shape>,
@@ -307,6 +323,10 @@ impl Streams<'_> {
                     self.shapes.remove(&FunctionId(id as u32));
                 }
                 self.functions.truncate(declared);
+                if let Some(sorted) = self.sorted_list(expression) {
+                    let position = expression.position;
+                    *expression = sorted.located(position);
+                }
             }
         }
         for_each_child_mut(expression, &mut |child| self.rewrite(child));
@@ -974,13 +994,82 @@ impl Streams<'_> {
         let element_type = first.monotype;
         let x = self.fresh("x", element_type);
         let y = self.fresh("y", element_type);
-        let mut compared = comparison.clone();
+        let mut compared = match comparison {
+            Compared::Ordering(comparison) => comparison.clone(),
+            Compared::Greater(left, right) => self.three_way(left, right)?,
+        };
         self.freshen(&mut compared);
         let substitutions =
             FxHashMap::from_iter([(first.id, x.expression()), (second.id, y.expression())]);
         substitute_all(&mut compared, &substitutions);
         let lambda = self.lambda(vec![x, y], compared);
         Some((lambda, unsorted))
+    }
+
+    fn three_way(&mut self, left: &Expression, right: &Expression) -> Option<Expression> {
+        let primitive = matches!(
+            self.monotypes.get(left.monotype),
+            Monotype::Int | Monotype::Char | Monotype::String
+        );
+        let ordering = self.ordering.clone().filter(|_| primitive)?;
+        let monotype = self.monotypes.intern(Monotype::Data(ordering.clone()));
+        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let constant = |constructor| {
+            let kind = ExpressionKind::Construct {
+                data: ordering.clone(),
+                constructor,
+                arguments: vec![],
+            };
+            Expression::new(kind, monotype)
+        };
+        let test = |comparison| {
+            let foreign = Foreign::Operator(Operator::Compare(comparison)).interned();
+            let arguments = vec![left.clone(), right.clone()];
+            Expression::new(ExpressionKind::Foreign { foreign, arguments }, boolean)
+        };
+        let same = ExpressionKind::If {
+            condition: Box::new(test(Comparison::Equal)),
+            then: Box::new(constant(2)),
+            otherwise: Box::new(constant(1)),
+        };
+        let kind = ExpressionKind::If {
+            condition: Box::new(test(Comparison::LessThan)),
+            then: Box::new(constant(0)),
+            otherwise: Box::new(Expression::new(same, monotype)),
+        };
+        Some(Expression::new(kind, monotype))
+    }
+
+    fn sorted_list(&mut self, list: &Expression) -> Option<Expression> {
+        if !self.is_list(list.monotype) {
+            return None;
+        }
+        let Monotype::Data(data) = self.monotypes.get(list.monotype).clone() else { return None };
+        let (comparison, unsorted) = self.sorted(list)?;
+        let (element, _) = self.monotypes.function_parts(comparison.monotype)?;
+        let array = self.monotypes.intern(Monotype::Array(element));
+        let declared = self.functions.len();
+        let elements = match self.array_of(&unsorted, array) {
+            Some(elements) => elements,
+            None => {
+                self.functions.truncate(declared);
+                let foreign = foreign::ARRAY_FROM_LIST.interned();
+                let arguments = vec![unsorted];
+                Expression::new(ExpressionKind::Foreign { foreign, arguments }, array)
+            }
+        };
+        let sorted = self.sort_by(comparison, elements);
+        let head = self.fresh("x", element);
+        let tail = self.fresh("rest", list.monotype);
+        let arguments = vec![head.expression(), tail.expression()];
+        let cons = ExpressionKind::Construct { data: data.clone(), constructor: 1, arguments };
+        let cons = Expression::new(cons, list.monotype);
+        let step = self.lambda(vec![head, tail], cons);
+        let nil = ExpressionKind::Construct { data, constructor: 0, arguments: vec![] };
+        let nil = Expression::new(nil, list.monotype);
+        let foreign = foreign::array_fold_right();
+        let arguments = vec![step, nil, sorted];
+        Some(Expression::new(ExpressionKind::Foreign { foreign, arguments }, list.monotype))
     }
 
     /// `Array.sortBy comparison elements`, its orderings read as `-1`, `0` and `1`.
@@ -2382,7 +2471,7 @@ fn consed_onto(list: &Expression, accumulator: LocalId) -> Option<Option<&Expres
 
 /// The alternative of `sequences` that tests its first two elements, `a : b : _`, by
 /// `cmp a b == GT`: the two and `cmp a b`.
-fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, &Expression)> {
+fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, Compared<'_>)> {
     let [pattern] = alternative.patterns.as_slice() else { return None };
     let PatternKind::Constructor { constructor: 1, arguments, .. } = &pattern.kind else {
         return None;
@@ -2399,21 +2488,44 @@ fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, &Expressi
     let Guarded::Guards(branches) = &alternative.body else { return None };
     let [Guard::Boolean(test)] = branches.first()?.guards.as_slice() else { return None };
     let ExpressionKind::Foreign {
-        foreign: Foreign::Operator(Operator::Compare(Comparison::Equal)),
+        foreign: Foreign::Operator(Operator::Compare(tested)),
         arguments,
     } = &test.kind
     else {
         return None;
     };
-    let [comparison, greater] = arguments.as_slice() else { return None };
-    if !matches!(greater.kind, ExpressionKind::Construct { constructor: 1, ref arguments, .. } if arguments.is_empty())
-    {
-        return None;
+    let [left, right] = arguments.as_slice() else { return None };
+    let reads_only = |expression: &Expression, locals: &[LocalId]| {
+        free_local_references(expression).iter().all(
+            |reference| matches!(reference.kind, ExpressionKind::Local(id) if locals.contains(&id)),
+        )
+    };
+    match tested {
+        Comparison::Equal => {
+            let is_greater = matches!(right.kind, ExpressionKind::Construct { constructor: 1, ref arguments, .. } if arguments.is_empty());
+            (is_greater && reads_only(left, &[first.id, second.id])).then_some((
+                first,
+                second,
+                Compared::Ordering(left),
+            ))
+        }
+        Comparison::GreaterThan
+            if reads_only(left, &[first.id]) && reads_only(right, &[second.id]) =>
+        {
+            Some((first, second, Compared::Greater(left, right)))
+        }
+        Comparison::LessThan
+            if reads_only(left, &[second.id]) && reads_only(right, &[first.id]) =>
+        {
+            Some((first, second, Compared::Greater(right, left)))
+        }
+        _ => None,
     }
-    let reads_only_the_pair = free_local_references(comparison).iter().all(|reference| {
-        matches!(reference.kind, ExpressionKind::Local(id) if id == first.id || id == second.id)
-    });
-    reads_only_the_pair.then_some((first, second, comparison))
+}
+
+enum Compared<'e> {
+    Ordering(&'e Expression),
+    Greater(&'e Expression, &'e Expression),
 }
 
 fn walks_each_once(
