@@ -23,9 +23,13 @@
 //!   returns, and otherwise only assigns locals and the fields of local struct values: the
 //!   counter one more or one less, Ints the same amount more or less (an accumulator), and the
 //!   others a value of the counter or of nothing the loop changes (the last write wins).
+//!   Also a `for i := range count` whose body only adds to Int locals an affine function of
+//!   `i`, at every step or at the steps where an affine function of `i` is even or odd.
 //! - **Shape out**: the number of iterations, from the counter and its bound; each accumulator
 //!   plus its amount times that number; each last write as the last iteration makes it; then
 //!   the block that left the loop.
+//!   For a range, each sum as a closed formula of the number of steps it takes: the
+//!   triangle number of an affine amount, over every step or every other one.
 //! - **Why not earlier**: the references of an `Effect` or `ST` loop are locals only once
 //!   promote-references and keep-parameter-cells have kept them there. It runs once before
 //!   split-struct-locals as well, so that a record a loop updates stays one struct when the
@@ -36,10 +40,11 @@
 //!   one towards a bound that it equals after `counter - bound` steps, also modulo that width.
 //! - **Leaves for**: drop-unreferenced-definitions, for a counter nothing reads afterwards.
 //! - **Pays on**: <altbak Polymorphism, 99.9%>, <altbak EffectRefModify10000, 99.9%>,
-//!   <altbak STRefWrite10000, 99.9%>, <altbak RecordSetLarge1000, 95%>.
+//!   <altbak STRefWrite10000, 99.9%>, <altbak RecordSetLarge1000, 95%>, <altbak ArrayOps, 99.6%>.
 //! - **Fires on**: 1805906001_a_loop_that_counts_to_a_bound_adds_its_step_once_times_the_count,
 //!   1805906002_a_closed_int_or_boolean_expression_is_worked_out_at_compile_time,
-//!   1805906003_a_counted_loop_that_updates_record_fields_adds_their_steps_once.
+//!   1805906003_a_counted_loop_that_updates_record_fields_adds_their_steps_once,
+//!   1805906102_a_sum_over_a_range_of_an_affine_value_at_every_step_or_every_other_is_worked_out_without_a_loop.
 //!
 //! The amounts and bounds are read once instead of at every iteration, so they must be pure and
 //! unable to fail: locals, constants, fields and arithmetic that cannot panic. A loop the bound
@@ -52,7 +57,8 @@ use super::headers::fresh;
 use super::scalars::Structs;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{
-    GoBinaryOperator, GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator,
+    GoBinaryOperator, GoDeclaration, GoExpression, GoPackage, GoQualifier, GoStatement, GoType,
+    GoUnaryOperator,
 };
 
 pub(super) fn close_counted_loops(declarations: &mut [GoDeclaration], structs: &Structs) {
@@ -115,6 +121,9 @@ impl Walk for Closing<'_> {
             let closed = match &body[index] {
                 GoStatement::Loop(looped) => self.closed(looped, None),
                 GoStatement::LabeledLoop { label, body } => self.closed(body, Some(label)),
+                GoStatement::Range { index, element, iterable, body } if element == "_" => {
+                    self.summed(index.as_deref(), iterable, body)
+                }
                 _ => None,
             };
             match closed {
@@ -683,6 +692,7 @@ impl Bindings {
                 for (index, name) in names.iter().enumerate() {
                     let binding = match single {
                         true => Binding::Valued(values[index].clone()),
+                        false if counts_range_steps(values) => Binding::Typed(GoType::Int),
                         false => Binding::Unknown,
                     };
                     self.all.push((name.clone(), binding));
@@ -963,4 +973,357 @@ fn reads(statements: &[GoStatement], local: &str) -> bool {
         });
     }
     read
+}
+
+/// Whether the values are the runtime's `array.RangeSteps(first, last)`, whose step and count
+/// are Ints.
+fn counts_range_steps(values: &[GoExpression]) -> bool {
+    let [GoExpression::Call { function, .. }] = values else { return false };
+    matches!(function.as_ref(), GoExpression::Qualified { package: GoQualifier::Package(GoPackage::Array), name } if name == "RangeSteps")
+}
+
+/// `c0 + c1*i`: an Int that a counter `i` changes by the same amount at each step.
+struct Affine {
+    constant: GoExpression,
+    slope: GoExpression,
+}
+
+impl Affine {
+    /// The expression as an affine function of `counter`, its coefficients reading nothing in
+    /// `changed`.
+    fn of(expression: &GoExpression, counter: &str, changed: &FxHashSet<&str>) -> Option<Affine> {
+        let mut unchanged = changed.clone();
+        unchanged.insert(counter);
+        if is_invariant(expression, &unchanged) {
+            return Some(Affine { constant: expression.clone(), slope: integer(0) });
+        }
+        match strip(expression) {
+            GoExpression::Identifier(name) if name == counter => {
+                Some(Affine { constant: integer(0), slope: integer(1) })
+            }
+            GoExpression::Unary { operator: GoUnaryOperator::Negate, operand } => {
+                let negated = Affine::of(operand, counter, changed)?;
+                Some(Affine {
+                    constant: difference(integer(0), negated.constant),
+                    slope: difference(integer(0), negated.slope),
+                })
+            }
+            GoExpression::Binary { operator, left, right } => {
+                let left = Affine::of(left, counter, changed)?;
+                let right = Affine::of(right, counter, changed)?;
+                match operator {
+                    GoBinaryOperator::Add => Some(Affine {
+                        constant: sum(left.constant, right.constant),
+                        slope: sum(left.slope, right.slope),
+                    }),
+                    GoBinaryOperator::Subtract => Some(Affine {
+                        constant: difference(left.constant, right.constant),
+                        slope: difference(left.slope, right.slope),
+                    }),
+                    GoBinaryOperator::Multiply => {
+                        let (scaled, factor) = match (is_zero(&left.slope), is_zero(&right.slope)) {
+                            (true, _) => (right, left.constant),
+                            (_, true) => (left, right.constant),
+                            _ => return None,
+                        };
+                        Some(Affine {
+                            constant: product(scaled.constant, factor.clone()),
+                            slope: product(scaled.slope, factor),
+                        })
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
+/// Which steps of a counted range a sum takes: all, or those where an affine Int has a parity.
+enum Selection {
+    All,
+    Parity { tested: Affine, odd: bool },
+}
+
+impl Closing<'_> {
+    /// The statements that do what a `for i := range count` loop does, if it only adds an affine
+    /// function of `i` to Int locals, each at every step or at the steps where an affine
+    /// function of `i` is even or odd.
+    fn summed(
+        &mut self,
+        counter: Option<&str>,
+        count: &GoExpression,
+        body: &[GoStatement],
+    ) -> Option<Vec<GoStatement>> {
+        let count_is_int = match strip(count) {
+            GoExpression::Integer(_) => true,
+            GoExpression::Identifier(name) => self.types.get(name) == Some(&GoType::Int),
+            _ => false,
+        };
+        if !count_is_int {
+            return None;
+        }
+        let counter = counter.unwrap_or("_");
+        let mut temporaries: FxHashMap<String, GoExpression> = FxHashMap::default();
+        let mut sums: Vec<(String, GoBinaryOperator, GoExpression, Option<GoExpression>)> = vec![];
+        let statements = body.iter().filter(|statement| !matches!(statement, GoStatement::Line(_)));
+        for statement in statements {
+            let known = |name: &str| temporaries.get(name).cloned();
+            match statement {
+                GoStatement::Define { names, values } => {
+                    let ([name], [value]) = (names.as_slice(), values.as_slice()) else {
+                        return None;
+                    };
+                    let value = substitute(value, &known);
+                    temporaries.insert(name.clone(), value);
+                }
+                GoStatement::If { condition, then, otherwise } if otherwise.is_empty() => {
+                    let condition = substitute(condition, &known);
+                    let mut inner = temporaries.clone();
+                    for statement in
+                        then.iter().filter(|statement| !matches!(statement, GoStatement::Line(_)))
+                    {
+                        let known = |name: &str| inner.get(name).cloned();
+                        if let GoStatement::Define { names, values } = statement {
+                            let ([name], [value]) = (names.as_slice(), values.as_slice()) else {
+                                return None;
+                            };
+                            let value = substitute(value, &known);
+                            inner.insert(name.clone(), value);
+                            continue;
+                        }
+                        let (local, operator, amount) = added(statement)?;
+                        let amount = substitute(&amount, &known);
+                        sums.push((local, operator, amount, Some(condition.clone())));
+                    }
+                }
+                statement => {
+                    let (local, operator, amount) = added(statement)?;
+                    let amount = substitute(&amount, &known);
+                    sums.push((local, operator, amount, None));
+                }
+            }
+        }
+        if sums.is_empty() {
+            return None;
+        }
+        let summed: FxHashSet<&str> = sums.iter().map(|(local, ..)| local.as_str()).collect();
+        if summed.len() != sums.len() || summed.contains(counter) {
+            return None;
+        }
+        let mut planned = vec![];
+        for (local, operator, amount, condition) in &sums {
+            if !self.is_int(&Place::Local(local.clone())) {
+                return None;
+            }
+            let amount = Affine::of(amount, counter, &summed)?;
+            let selection = match condition {
+                None => Selection::All,
+                Some(condition) => parity_test(condition, counter, &summed)?,
+            };
+            planned.push((local.clone(), *operator, amount, selection));
+        }
+        let steps = fresh("steps", &mut self.names);
+        let mut out = vec![
+            define(&steps, count.clone()),
+            GoStatement::If {
+                condition: binary(GoBinaryOperator::LessThan, identifier(&steps), integer(0)),
+                then: vec![assign(&Place::Local(steps.clone()), integer(0))],
+                otherwise: vec![],
+            },
+        ];
+        for (local, operator, amount, selection) in planned {
+            out.extend(self.sum_of(&local, operator, amount, selection, &steps));
+        }
+        Some(out)
+    }
+
+    /// Adds to `local` the sum of `amount` over the selected steps `i` of `0 .. steps`.
+    fn sum_of(
+        &mut self,
+        local: &str,
+        operator: GoBinaryOperator,
+        amount: Affine,
+        selection: Selection,
+        steps: &str,
+    ) -> Vec<GoStatement> {
+        let mut out = vec![];
+        let (first, stride, taken) = match selection {
+            Selection::All => (integer(0), integer(1), identifier(steps)),
+            Selection::Parity { tested, odd } => {
+                let first = fresh("first", &mut self.names);
+                let stride = fresh("stride", &mut self.names);
+                let taken = fresh("taken", &mut self.names);
+                // `tested(i) = c + s*i` has the wanted parity at no step, every step, or every
+                // other step from the first that has it.
+                let wanted = integer(odd as i64);
+                let parity =
+                    |value: GoExpression| binary(GoBinaryOperator::BitwiseAnd, value, integer(1));
+                out.push(define(&first, integer(0)));
+                out.push(define(&stride, integer(1)));
+                out.push(define(&taken, integer(0)));
+                let constant_parity = vec![GoStatement::If {
+                    condition: binary(
+                        GoBinaryOperator::Equal,
+                        parity(tested.constant.clone()),
+                        wanted.clone(),
+                    ),
+                    then: vec![assign(&Place::Local(taken.clone()), identifier(steps))],
+                    otherwise: vec![],
+                }];
+                let alternating = vec![
+                    assign(
+                        &Place::Local(first.clone()),
+                        parity(binary(GoBinaryOperator::BitwiseXor, tested.constant, wanted)),
+                    ),
+                    assign(&Place::Local(stride.clone()), integer(2)),
+                    assign(
+                        &Place::Local(taken.clone()),
+                        binary(
+                            GoBinaryOperator::ShiftRight,
+                            plus(minus(identifier(steps), identifier(&first)), 1),
+                            integer(1),
+                        ),
+                    ),
+                ];
+                out.push(GoStatement::If {
+                    condition: binary(GoBinaryOperator::Equal, parity(tested.slope), integer(0)),
+                    then: constant_parity,
+                    otherwise: alternating,
+                });
+                (identifier(&first), identifier(&stride), identifier(&taken))
+            }
+        };
+        // The steps taken are `first + stride*j` for `j < taken`, where the amount is
+        // `(c + s*first) + (s*stride)*j`.
+        let at_first = sum(amount.constant, product(amount.slope.clone(), first));
+        let mut total = product(at_first, taken.clone());
+        if !is_zero(&amount.slope) {
+            let triangle = fresh("triangle", &mut self.names);
+            out.extend(triangle_number(&triangle, &taken));
+            let rising = product(product(amount.slope, stride), identifier(&triangle));
+            total = sum(total, rising);
+        }
+        out.push(assign(
+            &Place::Local(local.to_string()),
+            binary(operator, identifier(local), total),
+        ));
+        out
+    }
+}
+
+/// Defines `triangle` as `taken*(taken-1)/2`, halving whichever factor is even so that it is
+/// exact before Go's multiplication wraps.
+fn triangle_number(triangle: &str, taken: &GoExpression) -> Vec<GoStatement> {
+    let half = |value: GoExpression| binary(GoBinaryOperator::ShiftRight, value, integer(1));
+    let even = binary(
+        GoBinaryOperator::Equal,
+        binary(GoBinaryOperator::BitwiseAnd, taken.clone(), integer(1)),
+        integer(0),
+    );
+    let place = Place::Local(triangle.to_string());
+    vec![
+        GoStatement::Variable { name: triangle.to_string(), type_: GoType::Int, value: None },
+        GoStatement::If {
+            condition: even,
+            then: vec![assign(&place, product(half(taken.clone()), plus(taken.clone(), -1)))],
+            otherwise: vec![assign(&place, product(taken.clone(), half(plus(taken.clone(), -1))))],
+        },
+    ]
+}
+
+/// `local = local + amount`, with the amount spread over a sum or difference that adds `local`
+/// once: `local + a + b`, `a + local - b`.
+fn added(statement: &GoStatement) -> Option<(String, GoBinaryOperator, GoExpression)> {
+    let GoStatement::Assign { targets, values } = statement else { return None };
+    let ([GoExpression::Identifier(local)], [value]) = (targets.as_slice(), values.as_slice())
+    else {
+        return None;
+    };
+    let amount = amount_added(value, local)?;
+    Some((local.clone(), GoBinaryOperator::Add, amount))
+}
+
+/// The amount `a` that makes the expression `local + a`, where it adds `local` once.
+fn amount_added(expression: &GoExpression, local: &str) -> Option<GoExpression> {
+    if is_identifier(expression, local) {
+        return Some(integer(0));
+    }
+    let GoExpression::Binary { operator, left, right } = strip(expression) else { return None };
+    match operator {
+        GoBinaryOperator::Add => match amount_added(left, local) {
+            Some(amount) => Some(sum(amount, (**right).clone())),
+            None => Some(sum(amount_added(right, local)?, (**left).clone())),
+        },
+        GoBinaryOperator::Subtract => {
+            Some(difference(amount_added(left, local)?, (**right).clone()))
+        }
+        _ => None,
+    }
+}
+
+/// `x&1 == 0`, `x&1 == 1`, `x&1 != 0` or `x&1 != 1` of an affine `x`.
+fn parity_test(
+    condition: &GoExpression,
+    counter: &str,
+    changed: &FxHashSet<&str>,
+) -> Option<Selection> {
+    let GoExpression::Binary { operator, left, right } = strip(condition) else { return None };
+    let (masked, bit) = match (strip(left), strip(right)) {
+        (masked, GoExpression::Integer(bit @ (0 | 1))) => (masked, *bit),
+        (GoExpression::Integer(bit @ (0 | 1)), masked) => (masked, *bit),
+        _ => return None,
+    };
+    let GoExpression::Binary { operator: GoBinaryOperator::BitwiseAnd, left: tested, right: one } =
+        masked
+    else {
+        return None;
+    };
+    if !matches!(strip(one), GoExpression::Integer(1)) {
+        return None;
+    }
+    let odd = match operator {
+        GoBinaryOperator::Equal => bit == 1,
+        GoBinaryOperator::NotEqual => bit == 0,
+        _ => return None,
+    };
+    Some(Selection::Parity { tested: Affine::of(tested, counter, changed)?, odd })
+}
+
+fn is_zero(expression: &GoExpression) -> bool {
+    matches!(strip(expression), GoExpression::Integer(0))
+}
+
+/// `left + right`, leaving out zeros and folding constants.
+fn sum(left: GoExpression, right: GoExpression) -> GoExpression {
+    match (left, right) {
+        (left, GoExpression::Integer(constant)) => plus(left, constant),
+        (GoExpression::Integer(constant), right) => plus(right, constant),
+        (left, right) => binary(GoBinaryOperator::Add, left, right),
+    }
+}
+
+/// `left - right`, leaving out zeros and folding constants.
+fn difference(left: GoExpression, right: GoExpression) -> GoExpression {
+    match (left, right) {
+        (left, GoExpression::Integer(0)) => left,
+        (GoExpression::Integer(0), right) => {
+            GoExpression::Unary { operator: GoUnaryOperator::Negate, operand: Box::new(right) }
+        }
+        (left, right) => minus(left, right),
+    }
+}
+
+/// `left * right`, leaving out ones and zeros and folding constants.
+fn product(left: GoExpression, right: GoExpression) -> GoExpression {
+    match (left, right) {
+        (GoExpression::Integer(0), _) | (_, GoExpression::Integer(0)) => integer(0),
+        (GoExpression::Integer(1), other) | (other, GoExpression::Integer(1)) => other,
+        (GoExpression::Integer(left), GoExpression::Integer(right))
+            if left.checked_mul(right).is_some() =>
+        {
+            integer(left * right)
+        }
+        (left, right) => binary(GoBinaryOperator::Multiply, left, right),
+    }
 }
