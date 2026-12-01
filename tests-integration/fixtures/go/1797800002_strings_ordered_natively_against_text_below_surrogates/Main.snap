@@ -7,6 +7,7 @@ package main
 import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strings"
 )
 
@@ -17,19 +18,31 @@ func initializeMain_() [][]string {
 	kept := []string{}
 	for _, value := range words {
 		if value < "w2" {
-			kept = append(kept, value)
+			if len(kept) == cap(kept) {
+				kept = slices.Grow(kept, len(kept)+16)
+			}
+			kept = kept[:len(kept)+1]
+			kept[len(kept)-1] = value
 		}
 	}
 	kept2 := []string{}
 	for _, value := range words {
 		if "é" < value {
-			kept2 = append(kept2, value)
+			if len(kept2) == cap(kept2) {
+				kept2 = slices.Grow(kept2, len(kept2)+16)
+			}
+			kept2 = kept2[:len(kept2)+1]
+			kept2[len(kept2)-1] = value
 		}
 	}
 	kept3 := []string{}
 	for _, value := range words {
 		if prim.CompareString(value, "") < 0 {
-			kept3 = append(kept3, value)
+			if len(kept3) == cap(kept3) {
+				kept3 = slices.Grow(kept3, len(kept3)+16)
+			}
+			kept3 = kept3[:len(kept3)+1]
+			kept3[len(kept3)-1] = value
 		}
 	}
 	return [][]string{kept, kept2, kept3}
@@ -38,7 +51,11 @@ func initializeMain_() [][]string {
 func main() {
 	texts := make([]string, 0, len(main_))
 	for _, element := range main_ {
-		texts = append(texts, "["+strings.Join(element, " ")+"]")
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+16)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = "[" + strings.Join(element, " ") + "]"
 	}
 	console.Print("[" + strings.Join(texts, " ") + "]")
 }

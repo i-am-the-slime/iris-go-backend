@@ -4,7 +4,10 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Maybe/maybe.go
 package maybe
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 const TagNothing = 0
 
@@ -23,7 +26,11 @@ func AppendShowArrayMaybeInt(buffer []byte, array []Int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowMaybeInt(buffer, element)
 	}

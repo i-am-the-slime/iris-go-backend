@@ -17,6 +17,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -24,7 +25,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -36,7 +41,11 @@ func AppendShowArrayNumber(buffer []byte, array []float64) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowNumber(buffer, element)
 	}

@@ -37,22 +37,22 @@ const (
 	MapIterIterNode
 )
 
-type Tuple struct {
-	Second *MapIter
-	First  tuple.TupleInt
-}
-
-type MaybeTupleTupleIntIntMapIterIntInt struct {
-	Just Tuple
-	Tag  uint8
-}
-
 var SharedMapIterIterLeaf = &MapIter{Tag: MapIterIterLeaf}
 
 type SplitLast struct {
 	Third  *Map
 	First  int
 	Second int
+}
+
+type Tuple struct {
+	Second *MapIter
+	First  tuple.Tuple
+}
+
+type MaybeTupleTupleIntIntMapIterIntInt struct {
+	Just Tuple
+	Tag  uint8
 }
 
 var NoTupleTupleIntIntMapIterIntInt = MaybeTupleTupleIntIntMapIterIntInt{Tag: maybe.TagNothing}
@@ -213,25 +213,6 @@ func LookupGo(k int, value *Map) maybe.Int {
 	}
 }
 
-func StepUnfoldrGo(value *MapIter) MaybeTupleTupleIntIntMapIterIntInt {
-	for {
-		switch value.Tag {
-		case MapIterIterLeaf:
-			return NoTupleTupleIntIntMapIterIntInt
-		case MapIterIterEmit:
-			k := value.IterEmit0
-			v := value.IterEmit1
-			iter := value.IterEmit2
-			return JustTupleTupleIntIntMapIterIntInt(Tuple{First: tuple.TupleInt{First: k, Second: v}, Second: iter})
-		default: // MapIterIterNode
-			m := value.IterNode0
-			iter := value.IterNode1
-			value = IterMapL(iter, m)
-			continue
-		}
-	}
-}
-
 func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
 	if rl != SharedMapLeaf {
 		var result int
@@ -327,29 +308,19 @@ func JustInt(just int) Int {
 
 var NoInt = Int{Tag: TagNothing}
 
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 // Data/Tuple/tuple.go
 package tuple
 
-type TupleInt struct {
+type Tuple struct {
 	First  int
 	Second int
 }
 
 type MainResult struct {
-	Capped   []TupleInt
-	Weighted []TupleInt
+	Capped   []Tuple
+	Weighted []Tuple
 	Bound    int
 	Seeded   int
-}
-
-type Tuple struct {
-	First  any
-	Second any
 }
 
 // main.go
@@ -359,8 +330,8 @@ import (
 	"fixture/Data/Map/Internal"
 	"fixture/Data/Maybe"
 	"fixture/Data/Tuple"
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 )
 
 var main_ = initializeMain_()
@@ -395,23 +366,7 @@ func initializeMain_() tuple.MainResult {
 	for _, element := range mapped {
 		table = countUpTo(limits, table, element)
 	}
-	return tuple.MainResult{Weighted: array.Unfoldr(func(value internal.MaybeTupleTupleIntIntMapIterIntInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value internal.MaybeTupleTupleIntIntMapIterIntInt) internal.Tuple {
-		return value.Just
-	}, func(value internal.Tuple) tuple.TupleInt {
-		return value.First
-	}, func(value internal.Tuple) *internal.MapIter {
-		return value.Second
-	}, internal.StepUnfoldrGo, internal.IterNode(internal.TreeFromTable(accumulator2), internal.SharedMapIterIterLeaf)), Bound: len(accumulator3), Capped: array.Unfoldr(func(value internal.MaybeTupleTupleIntIntMapIterIntInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value internal.MaybeTupleTupleIntIntMapIterIntInt) internal.Tuple {
-		return value.Just
-	}, func(value internal.Tuple) tuple.TupleInt {
-		return value.First
-	}, func(value internal.Tuple) *internal.MapIter {
-		return value.Second
-	}, internal.StepUnfoldrGo, internal.IterNode(internal.TreeFromTable(accumulator4), internal.SharedMapIterIterLeaf)), Seeded: len(table)}
+	return tuple.MainResult{Weighted: mainLoop(internal.IterNode(internal.TreeFromTable(accumulator2), internal.SharedMapIterIterLeaf), []tuple.Tuple{}), Bound: len(accumulator3), Capped: mainLoop(internal.IterNode(internal.TreeFromTable(accumulator4), internal.SharedMapIterIterLeaf), []tuple.Tuple{}), Seeded: len(table)}
 }
 
 func countBy(weight int, counts map[int]int, square int) map[int]int {
@@ -465,6 +420,44 @@ func countUpTo(limits *internal.Map, counts map[int]int, square int) map[int]int
 	}
 	counts[square] = 2
 	return counts
+}
+
+func mainLoop(state *internal.MapIter, produced []tuple.Tuple) []tuple.Tuple {
+	produced = slices.Clip(produced)
+	for {
+		scrutinee := mainLoopGo(state)
+		switch scrutinee.Tag {
+		case maybe.TagJust:
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+16)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = scrutinee.Just.First
+			state = scrutinee.Just.Second
+			continue
+		default: // maybe.TagNothing
+			return produced
+		}
+	}
+}
+
+func mainLoopGo(value *internal.MapIter) internal.MaybeTupleTupleIntIntMapIterIntInt {
+	for {
+		switch value.Tag {
+		case internal.MapIterIterLeaf:
+			return internal.NoTupleTupleIntIntMapIterIntInt
+		case internal.MapIterIterEmit:
+			k := value.IterEmit0
+			v := value.IterEmit1
+			iter := value.IterEmit2
+			return internal.JustTupleTupleIntIntMapIterIntInt(internal.Tuple{First: tuple.Tuple{First: k, Second: v}, Second: iter})
+		default: // internal.MapIterIterNode
+			m := value.IterNode0
+			iter := value.IterNode1
+			value = internal.IterMapL(iter, m)
+			continue
+		}
+	}
 }
 
 func countUpToGo(square int, value *internal.Map) *internal.Map {

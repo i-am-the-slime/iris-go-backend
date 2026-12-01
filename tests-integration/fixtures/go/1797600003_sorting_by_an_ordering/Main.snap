@@ -35,7 +35,9 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	array := *arraypkg.Thaw([]Suit{SuitSpades, SuitClubs, SuitHearts})
-	slices.Sort(array)
+	if !shared.ReverseIfDescending(array) {
+		slices.Sort(array)
+	}
 	performed := shared.Frozen(array)
 	return []string{arraySuit([]Suit{SuitHearts, SuitHearts, SuitSpades, SuitClubs}), arraySuit([]Suit{SuitClubs, SuitSpades, SuitHearts}), arraySuit(performed)}
 }
@@ -44,7 +46,11 @@ func appendShowArraySuit(buffer []byte, array []Suit) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = appendShowSuit(buffer, element)
 	}
@@ -75,6 +81,17 @@ func main() {
 // shared/shared.go
 package shared
 
+func ReverseIfDescending[T ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](xs []T) bool {
+	for i := 1; i < len(xs); i++ {
+		if xs[i-1] <= xs[i] {
+			return false
+		}
+	}
+	for i, j := 0, len(xs)-1; i < j; i, j = i+1, j-1 {
+		xs[i], xs[j] = xs[j], xs[i]
+	}
+	return true
+}
 func Frozen[T any](elements []T) []T {
 	return elements[:len(elements):len(elements)]
 }

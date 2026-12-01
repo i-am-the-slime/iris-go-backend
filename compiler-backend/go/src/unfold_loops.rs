@@ -1,5 +1,4 @@
-//! `unfoldr` into an array whose state holds a `Data.Map`, as a local loop that appends what
-//! each step produces:
+//! `unfoldr` into an array as a local loop that appends what each step produces:
 //!
 //! ```text
 //! unfoldr step seed = loop seed []
@@ -9,11 +8,12 @@
 //! ```
 //!
 //! The simplifier inlines a known step into the loop and case-of-case removes the `Maybe` and the
-//! `Tuple`, so that the state is a parameter of a self tail call: a value the map webs follow
-//! from one step to the next, whose maps may be Go maps or B-trees changed in place
-//! ([`crate::emit::hash_maps`]). Behind the foreign's closures the state would be a value of a
-//! `Maybe` the webs cannot give a native map. The array grows in place, which a persistent
-//! program does not do, so it keeps the foreign.
+//! `Tuple`, so that the state is a parameter of a self tail call and the array is appended to in
+//! place: a counter stays an `int` in a register, and a state that holds a map is a value the map
+//! webs follow from one step to the next, whose maps may be Go maps or B-trees changed in place
+//! ([`crate::emit::hash_maps`]). Behind the foreign the loop calls five closures per element,
+//! and its state is a value of a `Maybe` the webs cannot give a native map. The array grows in
+//! place, which a persistent program does not do, so it keeps the foreign.
 
 use smol_str::SmolStr;
 
@@ -28,11 +28,6 @@ use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes};
 
 const UNFOLDABLE_MODULE: &str = "Data.Unfoldable";
 
-const MAP_MODULE: &str = "Data.Map.Internal";
-
-/// How deep into records and products a state's map is looked for.
-const DEPTH_LIMIT: usize = 3;
-
 pub fn loop_unfolds<Q>(
     program: &mut Program,
     monotypes: &mut Monotypes,
@@ -43,7 +38,6 @@ pub fn loop_unfolds<Q>(
     Q: checking::ExternalQueries,
 {
     let Some(unfoldable) = file_of(modules, UNFOLDABLE_MODULE) else { return };
-    let Some(map_file) = file_of(modules, MAP_MODULE) else { return };
     for index in 0..program.functions.len() {
         let function = &program.functions[index];
         let spelling = monotypes.function_spellings.get(&function.name);
@@ -53,10 +47,6 @@ pub fn loop_unfolds<Q>(
             continue;
         }
         let Some(unfold) = Unfold::of(function.result, monotypes, context) else { continue };
-        let mut maps = Maps { monotypes, context, map_file };
-        if !maps.holds_map(unfold.state, 0) {
-            continue;
-        }
         let position = function.position;
         let mut loops = Loops { unfold, monotypes, next_local, position };
         program.functions[index].body = loops.looped();
@@ -124,45 +114,6 @@ impl Unfold {
             tuple,
             value,
         })
-    }
-}
-
-/// Which types hold a `Data.Map`, themselves or in a field of a record or a product.
-struct Maps<'m, 'c, 'q, Q>
-where
-    Q: checking::ExternalQueries,
-{
-    monotypes: &'m mut Monotypes,
-    context: &'c mut Context<'q, Q>,
-    map_file: files::FileId,
-}
-
-impl<Q> Maps<'_, '_, '_, Q>
-where
-    Q: checking::ExternalQueries,
-{
-    fn holds_map(&mut self, monotype: MonotypeId, depth: usize) -> bool {
-        if depth > DEPTH_LIMIT {
-            return false;
-        }
-        match self.monotypes.get(monotype).clone() {
-            Monotype::Record(fields) => {
-                fields.iter().any(|field| self.holds_map(field.monotype, depth + 1))
-            }
-            Monotype::Data(data) => {
-                let named_map =
-                    self.context.type_name(data.file_id, data.item).is_ok_and(|name| name == "Map");
-                if data.file_id == self.map_file && named_map {
-                    return true;
-                }
-                let Ok(constructors) = self.monotypes.constructors(self.context, &data) else {
-                    return false;
-                };
-                let [constructor] = &constructors[..] else { return false };
-                constructor.fields.iter().any(|&field| self.holds_map(field, depth + 1))
-            }
-            _ => false,
-        }
     }
 }
 

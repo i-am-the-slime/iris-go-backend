@@ -7,6 +7,7 @@ package main
 import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -50,7 +51,11 @@ func initializeMain_() []string {
 	for _, number := range array {
 		if number&1 == 0 {
 			if separated {
-				text = append(text, '|')
+				if len(text) == cap(text) {
+					text = slices.Grow(text, len(text)+16)
+				}
+				text = text[:len(text)+1]
+				text[len(text)-1] = '|'
 			}
 			separated = true
 			text = strconv.AppendInt(text, int64(number), 10)
@@ -63,12 +68,24 @@ func initializeMain_() []string {
 	for _, number := range array2 {
 		if number&1 == 0 {
 			if separated2 {
-				text2 = append(text2, '+')
+				if len(text2) == cap(text2) {
+					text2 = slices.Grow(text2, len(text2)+16)
+				}
+				text2 = text2[:len(text2)+1]
+				text2[len(text2)-1] = '+'
 			}
 			separated2 = true
-			text2 = append(text2, '(')
+			if len(text2) == cap(text2) {
+				text2 = slices.Grow(text2, len(text2)+16)
+			}
+			text2 = text2[:len(text2)+1]
+			text2[len(text2)-1] = '('
 			text2 = strconv.AppendInt(text2, int64(number*number), 10)
-			text2 = append(text2, ')')
+			if len(text2) == cap(text2) {
+				text2 = slices.Grow(text2, len(text2)+16)
+			}
+			text2 = text2[:len(text2)+1]
+			text2[len(text2)-1] = ')'
 		}
 	}
 	value := Branch([]*Tree{Leaf("a"), Branch([]*Tree{Leaf("b")})})
@@ -76,7 +93,11 @@ func initializeMain_() []string {
 	array3 := []string{"x", "y"}
 	for index, element := range array3 {
 		if index > 0 {
-			text3 = append(text3, ',')
+			if len(text3) == cap(text3) {
+				text3 = slices.Grow(text3, len(text3)+16)
+			}
+			text3 = text3[:len(text3)+1]
+			text3[len(text3)-1] = ','
 		}
 		text3 = prim.AppendString(text3, element)
 	}
@@ -99,7 +120,11 @@ func compactRecord(fields []Tuple) string {
 			text = append(text, ", "...)
 		}
 		text = prim.AppendString(text, fields[index].First)
-		text = append(text, '=')
+		if len(text) == cap(text) {
+			text = slices.Grow(text, len(text)+16)
+		}
+		text = text[:len(text)+1]
+		text[len(text)-1] = '='
 		text = appendCompact(text, fields[index].Second)
 	}
 	text = append(text, '}')
@@ -196,7 +221,11 @@ func appendTwice(buffer []byte, value *Tree) []byte {
 		for _, child := range value.Branch {
 			for _, part := range []string{twice(child), "|"} {
 				if separated {
-					buffer = append(buffer, ' ')
+					if len(buffer) == cap(buffer) {
+						buffer = slices.Grow(buffer, len(buffer)+16)
+					}
+					buffer = buffer[:len(buffer)+1]
+					buffer[len(buffer)-1] = ' '
 				}
 				separated = true
 				buffer = prim.AppendString(buffer, part)
@@ -217,7 +246,11 @@ func appendCompact(buffer []byte, value *Tree) []byte {
 		buffer = append(buffer, '(')
 		for index, element := range value.Branch {
 			if index > 0 {
-				buffer = append(buffer, ' ')
+				if len(buffer) == cap(buffer) {
+					buffer = slices.Grow(buffer, len(buffer)+16)
+				}
+				buffer = buffer[:len(buffer)+1]
+				buffer[len(buffer)-1] = ' '
 			}
 			buffer = appendCompact(buffer, element)
 		}
@@ -229,7 +262,11 @@ func appendCompact(buffer []byte, value *Tree) []byte {
 				buffer = append(buffer, ", "...)
 			}
 			buffer = prim.AppendString(buffer, tuple.First)
-			buffer = append(buffer, '=')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = '='
 			buffer = appendCompact(buffer, tuple.Second)
 		}
 		buffer = append(buffer, '}')

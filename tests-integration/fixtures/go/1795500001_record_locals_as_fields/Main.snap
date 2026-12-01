@@ -7,6 +7,7 @@ package show
 import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -14,7 +15,11 @@ func AppendShowArrayTally(buffer []byte, array []shared.Tally) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowRecordCountLabelSeenTotalConsIntConsStringConsBooleanConsIntNil(buffer, element)
 	}
@@ -39,7 +44,11 @@ func AppendShowArrayBody(buffer []byte, array []shared.Body) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowRecordMassVxVyXYConsNumberConsNumberConsNumberConsNumberConsNumberNil(buffer, element)
 	}

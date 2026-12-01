@@ -30,6 +30,7 @@ import (
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strings"
 )
 
@@ -60,7 +61,11 @@ func firstOfEachLastDigit(xs []int) []int {
 			}
 			lst := result.Second
 			if firstOfEachLastDigitComp(lst, pair.Second) != ordering.OrderingEQ {
-				array2 = append(array2, pair)
+				if len(array2) == cap(array2) {
+					array2 = slices.Grow(array2, len(array2)+16)
+				}
+				array2 = array2[:len(array2)+1]
+				array2[len(array2)-1] = pair
 			}
 		}
 		performed := shared.Frozen(array2)
@@ -93,7 +98,11 @@ func firstOfEachLastDigitComp(x int, y int) ordering.Ordering {
 func main() {
 	texts := make([]string, 0, len(main_))
 	for _, element := range main_ {
-		texts = append(texts, prim.ShowInt(element))
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+16)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = prim.ShowInt(element)
 	}
 	console.Print("[" + strings.Join(texts, " ") + "]")
 }

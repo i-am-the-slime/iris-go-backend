@@ -4,13 +4,20 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayBoolean(buffer []byte, array []bool) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendBool(buffer, element)
 	}
@@ -22,7 +29,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -46,6 +57,7 @@ import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -96,7 +108,11 @@ func main() {
 		for index := range count {
 			n4 := 1 + index*step
 			if i != 0 && (prim.IntMod(n4, i) == 0 && prim.IntDiv(n4, i) > 1) {
-				kept = append(kept, n4)
+				if len(kept) == cap(kept) {
+					kept = slices.Grow(kept, len(kept)+16)
+				}
+				kept = kept[:len(kept)+1]
+				kept[len(kept)-1] = n4
 			}
 		}
 		mainLog(output, show.ArrayInt(kept))
@@ -114,7 +130,11 @@ func main() {
 		for index := range count2 {
 			n4 := 1 + index*step2
 			if i > 0 && (prim.IntMod(n4, i) == 0 && prim.IntDiv(n4, i) > 1) {
-				kept2 = append(kept2, n4)
+				if len(kept2) == cap(kept2) {
+					kept2 = slices.Grow(kept2, len(kept2)+16)
+				}
+				kept2 = kept2[:len(kept2)+1]
+				kept2[len(kept2)-1] = n4
 			}
 		}
 		mainLog(output, show.ArrayInt(kept2))

@@ -4,6 +4,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Ordering/ordering.go
 package ordering
 
+import "slices"
+
 type Ordering uint8
 
 const (
@@ -16,7 +18,11 @@ func AppendShowArrayOrdering(buffer []byte, array []Ordering) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowOrdering(buffer, element)
 	}
@@ -45,6 +51,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -52,7 +59,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -64,7 +75,11 @@ func AppendShowArrayBoolean(buffer []byte, array []bool) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendBool(buffer, element)
 	}
@@ -76,7 +91,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -102,6 +121,7 @@ package main
 import (
 	"fixture/Data/Ordering"
 	datashow "fixture/Data/Show"
+	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"slices"
@@ -165,13 +185,17 @@ func initializeMain_() []string {
 		built[index] = element
 	}
 	sorted := slices.Clone(suits)
-	slices.Sort(sorted)
+	if !shared.ReverseIfDescending(sorted) {
+		slices.Sort(sorted)
+	}
 	mapped2 := make([]string, len(sorted))
 	for index, element := range sorted {
 		mapped2[index] = show(element)
 	}
 	sorted2 := slices.Clone(suits)
-	slices.Sort(sorted2)
+	if !shared.ReverseIfDescending(sorted2) {
+		slices.Sort(sorted2)
+	}
 	count2 := min(len(suits), len(sorted2))
 	built2 := make([]ordering.Ordering, count2)
 	for index := range count2 {
@@ -285,4 +309,19 @@ func scaledAdd(factor int, left *Expression, right *Expression) int {
 
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+func ReverseIfDescending[T ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](xs []T) bool {
+	for i := 1; i < len(xs); i++ {
+		if xs[i-1] <= xs[i] {
+			return false
+		}
+	}
+	for i, j := 0, len(xs)-1; i < j; i, j = i+1, j-1 {
+		xs[i], xs[j] = xs[j], xs[i]
+	}
+	return true
 }

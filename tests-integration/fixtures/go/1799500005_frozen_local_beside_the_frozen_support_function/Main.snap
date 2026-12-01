@@ -4,13 +4,20 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -25,13 +32,18 @@ import (
 	"fixture/Data/Show"
 	journal "fixture/Journal_ffi"
 	"fixture/shared"
+	"slices"
 	"strconv"
 )
 
 func main() {
 	array := []int{}
 	for i := 1; i < 5; i++ {
-		array = append(array, i*i)
+		if len(array) == cap(array) {
+			array = slices.Grow(array, len(array)+16)
+		}
+		array = array[:len(array)+1]
+		array[len(array)-1] = i * i
 	}
 	frozen := shared.Frozen2(array)
 	performed := shared.SizeValues{Values: frozen, Size: len(frozen)}

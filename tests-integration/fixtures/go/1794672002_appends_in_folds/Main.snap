@@ -41,12 +41,20 @@ var main_ = initializeMain_()
 func initializeMain_() either.MainResult {
 	accumulator := make([]int, 0, 5)
 	for x := 1; x < 6; x++ {
-		accumulator = append(accumulator, x)
+		if len(accumulator) == cap(accumulator) {
+			accumulator = slices.Grow(accumulator, len(accumulator)+16)
+		}
+		accumulator = accumulator[:len(accumulator)+1]
+		accumulator[len(accumulator)-1] = x
 	}
 	accumulator2 := []int{1}
 	accumulator2 = slices.Grow(slices.Clip(accumulator2), 5)
 	for x := 1; x < 6; x++ {
-		accumulator2 = append(accumulator2, x*2)
+		if len(accumulator2) == cap(accumulator2) {
+			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
+		}
+		accumulator2 = accumulator2[:len(accumulator2)+1]
+		accumulator2[len(accumulator2)-1] = x * 2
 	}
 	accumulator3 := shared.AccSeen{Acc: []int{}, Seen: [][]int{}}
 	accumulator3.Seen = slices.Grow(slices.Clip(accumulator3.Seen), 4)

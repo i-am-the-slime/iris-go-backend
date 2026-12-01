@@ -61,6 +61,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -68,7 +69,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -80,7 +85,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -125,6 +134,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -135,16 +145,28 @@ func main() {
 	journal.Log("st")
 	seen := []int{}
 	for _, i := range []int{3, 1, 2} {
-		seen = append(seen, i)
+		if len(seen) == cap(seen) {
+			seen = slices.Grow(seen, len(seen)+16)
+		}
+		seen = seen[:len(seen)+1]
+		seen[len(seen)-1] = i
 	}
 	for _, i := range []int{3, 1, 2} {
-		seen = append(seen, i*100)
+		if len(seen) == cap(seen) {
+			seen = slices.Grow(seen, len(seen)+16)
+		}
+		seen = seen[:len(seen)+1]
+		seen[len(seen)-1] = i * 100
 	}
 	journal.Log(show.ArrayInt(seen))
 	seen2 := []int{}
 	for index := 0; index < 3; index++ {
 		x := []int{10, 20, 30}[index]
-		seen2 = append(seen2, index+x)
+		if len(seen2) == cap(seen2) {
+			seen2 = slices.Grow(seen2, len(seen2)+16)
+		}
+		seen2 = seen2[:len(seen2)+1]
+		seen2[len(seen2)-1] = index + x
 	}
 	journal.Log(show.ArrayInt(seen2))
 	counter := 0

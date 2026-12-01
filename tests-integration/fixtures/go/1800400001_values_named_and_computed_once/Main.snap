@@ -6,6 +6,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -13,7 +14,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -25,7 +30,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -46,6 +55,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 )
 
 func main() {
@@ -58,7 +68,11 @@ func main() {
 	var text []byte
 	for index, s := range ref {
 		if index > 0 {
-			text = append(text, '/')
+			if len(text) == cap(text) {
+				text = slices.Grow(text, len(text)+16)
+			}
+			text = text[:len(text)+1]
+			text[len(text)-1] = '/'
 		}
 		text = prim.AppendString(text, s)
 	}

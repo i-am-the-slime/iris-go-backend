@@ -39,21 +39,23 @@ func JustInt(just int) Int {
 
 var NoInt = Int{Tag: TagNothing}
 
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 // Data/Show/show.go
 package show
 
-import "github.com/i-am-the-slime/iris-go/prim"
+import (
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+)
 
 func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -65,18 +67,8 @@ func ArrayString(array []string) string {
 	return string(AppendShowArrayString(nil, array))
 }
 
-// Data/Tuple/tuple.go
-package tuple
-
-type Tuple struct {
-	First  any
-	Second any
-}
-
 // Foreign/foreign.go
 package foreign
-
-import "fixture/Data/Maybe"
 
 type ForeignError struct {
 	Field0           string
@@ -132,7 +124,7 @@ const (
 	EitherIntRight
 )
 
-type TupleString struct {
+type Tuple struct {
 	First  string
 	Second EitherInt
 }
@@ -141,22 +133,6 @@ type ListListForeignError struct {
 	Cons0 *ListForeignError
 	Cons1 *ListListForeignError
 }
-
-type TupleTupleStringEitherNonEmptyListForeignErrorInt struct {
-	First  TupleString
-	Second int
-}
-
-type MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt struct {
-	Just TupleTupleStringEitherNonEmptyListForeignErrorInt
-	Tag  uint8
-}
-
-func JustTupleTupleStringEitherNonEmptyListForeignErrorIntInt(just TupleTupleStringEitherNonEmptyListForeignErrorInt) MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt {
-	return MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt{Tag: maybe.TagJust, Just: just}
-}
-
-var NoTupleTupleStringEitherNonEmptyListForeignErrorIntInt = MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt{Tag: maybe.TagNothing}
 
 type NonEmptyFailure struct {
 	Failed bool
@@ -196,12 +172,12 @@ import (
 	"fixture/Foreign"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
-	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
 	"github.com/i-am-the-slime/iris-go/object"
 	"math"
+	"slices"
 )
 
 var SharedListForeignErrorNil = &foreign.ListForeignError{}
@@ -259,8 +235,8 @@ func ReadImpl(a any) (*struct {
 	Vals  []int
 }, foreign.NonEmptyFailure) {
 	if foreignvalue.TagOf(a) == "Object" {
-		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.TupleString {
-			return foreign.TupleString{First: s, Second: either}
+		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.Tuple {
+			return foreign.Tuple{First: s, Second: either}
 		}, object.MapWithKey(a.(*struct {
 			Index map[string]int
 			Ints  int
@@ -294,20 +270,7 @@ func ReadImpl(a any) (*struct {
 			}
 		}))
 		len_ := len(xs)
-		array := arraypkg.Unfoldr(func(value foreign.MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt) bool {
-			return value.Tag == maybe.TagNothing
-		}, func(value foreign.MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt) foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt {
-			return value.Just
-		}, func(value foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt) foreign.TupleString {
-			return value.First
-		}, func(value foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt) int {
-			return value.Second
-		}, func(i int) foreign.MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt {
-			if i < len_ {
-				return foreign.JustTupleTupleStringEitherNonEmptyListForeignErrorIntInt(foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt{First: xs[i], Second: i + 1})
-			}
-			return foreign.NoTupleTupleStringEitherNonEmptyListForeignErrorIntInt
-		}, 0)
+		array := ReadImplLoop(xs, len_, 0, []foreign.Tuple{})
 		object_ := shared.EmptyObject
 		var err foreign.NonEmptyFailure
 		object_ = object.Lend(object_)
@@ -371,6 +334,22 @@ func ReadImplChunkedRevMapReverseUnrolledMap(key string, list *foreign.ListListF
 			continue
 		}
 		return acc
+	}
+}
+
+func ReadImplLoop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tuple) []foreign.Tuple {
+	produced = slices.Clip(produced)
+	for {
+		if state < len_ {
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+16)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = xs[state]
+			state += 1
+			continue
+		}
+		return produced
 	}
 }
 

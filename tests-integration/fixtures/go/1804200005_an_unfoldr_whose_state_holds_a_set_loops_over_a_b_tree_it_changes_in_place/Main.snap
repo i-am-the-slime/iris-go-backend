@@ -35,7 +35,12 @@ func mainLoopState(time int, waiting *shared.OrderedMap[int, struct{}], produced
 		if entryFound {
 			field := entryValue.Key
 			waiting.Delete(field)
-			time, produced = time+field, append(produced, time)
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+16)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = time
+			time += field
 			continue
 		}
 		return produced

@@ -4,7 +4,10 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 type Either struct {
 	Field0 int
@@ -33,7 +36,11 @@ func AppendShowArrayEitherIntInt(buffer []byte, array []Either) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowEitherIntInt(buffer, element.Field0, EitherFailure(element))
 	}

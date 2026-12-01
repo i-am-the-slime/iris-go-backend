@@ -8,6 +8,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"math/bits"
+	"slices"
 	"strings"
 )
 
@@ -49,9 +50,17 @@ func main() {
 	for _, element := range main_ {
 		texts2 := make([]string, 0, len(element))
 		for _, element2 := range element {
-			texts2 = append(texts2, prim.ShowInt(element2))
+			if len(texts2) == cap(texts2) {
+				texts2 = slices.Grow(texts2, len(texts2)+16)
+			}
+			texts2 = texts2[:len(texts2)+1]
+			texts2[len(texts2)-1] = prim.ShowInt(element2)
 		}
-		texts = append(texts, "["+strings.Join(texts2, " ")+"]")
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+16)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = "[" + strings.Join(texts2, " ") + "]"
 	}
 	console.Print("[" + strings.Join(texts, " ") + "]")
 }

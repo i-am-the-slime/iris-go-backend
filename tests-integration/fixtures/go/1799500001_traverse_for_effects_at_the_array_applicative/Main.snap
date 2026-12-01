@@ -10,11 +10,17 @@ func Identity(x struct{}) {
 // Data/Show/show.go
 package show
 
+import "slices"
+
 func AppendShowArrayUnit(buffer []byte, array []struct{}) []byte {
 	buffer = append(buffer, '[')
 	for index := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = append(buffer, "unit"...)
 	}

@@ -7,6 +7,7 @@ package main
 import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -167,7 +168,11 @@ func foldStep(initial string, run func(struct{}) StepString) string {
 			accumulator := []byte(initial)
 			for _, tick := range scrutinee.Emit0 {
 				accumulator = prim.AppendString(accumulator, tick)
-				accumulator = append(accumulator, ';')
+				if len(accumulator) == cap(accumulator) {
+					accumulator = slices.Grow(accumulator, len(accumulator)+16)
+				}
+				accumulator = accumulator[:len(accumulator)+1]
+				accumulator[len(accumulator)-1] = ';'
 			}
 			built := string(accumulator)
 			initial, run = built, scrutinee.Emit1

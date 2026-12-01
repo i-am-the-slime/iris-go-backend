@@ -4,13 +4,20 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -92,7 +99,12 @@ func mainGo2(index int, walker shared.Walker, lines []string) []string {
 				updated.Trail = array.Snoc(walker.Trail, walker.Position)
 				next = updated
 			}
-			index, walker, lines = index+1, next, append(lines, strconv.Itoa(walker.Position)+"->"+strconv.Itoa(next.Position))
+			if len(lines) == cap(lines) {
+				lines = slices.Grow(lines, len(lines)+16)
+			}
+			lines = lines[:len(lines)+1]
+			lines[len(lines)-1] = strconv.Itoa(walker.Position) + "->" + strconv.Itoa(next.Position)
+			index, walker = index+1, next
 			continue
 		}
 		return lines

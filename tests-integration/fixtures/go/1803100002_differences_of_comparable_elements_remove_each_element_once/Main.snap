@@ -34,7 +34,11 @@ func main_(grid []int, peers []int, words []string) shared.MainResult {
 		if counts[element] > 0 {
 			counts[element] -= 1
 		} else {
-			difference2 = append(difference2, element)
+			if len(difference2) == cap(difference2) {
+				difference2 = slices.Grow(difference2, len(difference2)+16)
+			}
+			difference2 = difference2[:len(difference2)+1]
+			difference2[len(difference2)-1] = element
 		}
 	}
 	var counts2 map[string]int
@@ -61,7 +65,11 @@ func main_(grid []int, peers []int, words []string) shared.MainResult {
 			if counts2[element] > 0 {
 				counts2[element] -= 1
 			} else {
-				difference3 = append(difference3, element)
+				if len(difference3) == cap(difference3) {
+					difference3 = slices.Grow(difference3, len(difference3)+16)
+				}
+				difference3 = difference3[:len(difference3)+1]
+				difference3[len(difference3)-1] = element
 			}
 		}
 	}

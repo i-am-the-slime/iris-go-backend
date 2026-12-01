@@ -855,6 +855,7 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
 pub(super) const INTRINSICS: &[(&str, &str, &[&str], Foreign)] = &[
     ("Data.Array", "snoc", &[], Foreign::Snoc),
     ("Data.Array", "fromFoldable", &["foldableArray"], Foreign::Identity),
+    ("Data.Enum", "enumFromTo", &["enumInt", "unfoldable1Array"], Foreign::Range),
     ("Foreign.Object", "insert", &[], OBJECT_INSERT),
     ("Foreign.Object", "delete", &[], OBJECT_DELETE),
     ("Data.Array", "nub", &["ordInt"], array("NubComparable", 1)),

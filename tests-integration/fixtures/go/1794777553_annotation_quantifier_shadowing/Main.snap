@@ -46,7 +46,12 @@ func mainGoFolded(source int, state []string) []string {
 	state = slices.Clip(state)
 	for {
 		if source < 2 {
-			source, state = source+1, append(state, show.Show((tuple.TupleBoolean{First: "label", Second: []bool{true, false}[source]}).Second))
+			if len(state) == cap(state) {
+				state = slices.Grow(state, len(state)+16)
+			}
+			state = state[:len(state)+1]
+			state[len(state)-1] = show.Show((tuple.TupleBoolean{First: "label", Second: []bool{true, false}[source]}).Second)
+			source += 1
 			continue
 		}
 		return state
@@ -57,7 +62,12 @@ func mainGoFolded2(source int, state []string) []string {
 	state = slices.Clip(state)
 	for {
 		if source < 1 {
-			source, state = source+1, append(state, (tuple.TupleString{First: "label", Second: []string{"kept"}[source]}).Second)
+			if len(state) == cap(state) {
+				state = slices.Grow(state, len(state)+16)
+			}
+			state = state[:len(state)+1]
+			state[len(state)-1] = (tuple.TupleString{First: "label", Second: []string{"kept"}[source]}).Second
+			source += 1
 			continue
 		}
 		return state

@@ -4,13 +4,20 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -30,6 +37,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -41,7 +49,11 @@ func initializeMain_() []string {
 	for value := 1; value < 101; value++ {
 		value2 := value - 5
 		if value2 > 0 {
-			kept = append(kept, value2)
+			if len(kept) == cap(kept) {
+				kept = slices.Grow(kept, len(kept)+16)
+			}
+			kept = kept[:len(kept)+1]
+			kept[len(kept)-1] = value2
 		}
 	}
 	accumulator := 0

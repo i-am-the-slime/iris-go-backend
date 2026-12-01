@@ -17,6 +17,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -24,7 +25,11 @@ func AppendShowArrayChar(buffer []byte, array []rune) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowChar(buffer, element)
 	}
@@ -36,7 +41,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -48,7 +57,11 @@ func AppendShowArrayNumber(buffer []byte, array []float64) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowNumber(buffer, element)
 	}
@@ -60,7 +73,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -120,7 +137,9 @@ func initializeMain_() []string {
 		result2 = 'a'
 	}
 	sorted := slices.Clone([]rune{'q', 'b', 'Z', 'a', result, result2})
-	slices.Sort(sorted)
+	if !shared.ReverseIfDescending(sorted) {
+		slices.Sort(sorted)
+	}
 	sorted2 := slices.Clone(surrogates)
 	slices.SortFunc(sorted2, prim.CompareString)
 	array2 := shared.SortByKey(entries, func(x shared.Entry) int {
@@ -182,7 +201,9 @@ func initializeMain_() []string {
 		mapped7[index] = array7[index].Name
 	}
 	sorted3 := slices.Clone(prim.StringToCharArray("hello"))
-	slices.Sort(sorted3)
+	if !shared.ReverseIfDescending(sorted3) {
+		slices.Sort(sorted3)
+	}
 	return []string{show.ArrayInt([]int{-2147483648, -7, 0, 3, 3, 5, 2147483647}), show.ArrayInt([]int{}), show.ArrayInt([]int{1, 2, 8, 9}), show.ArrayInt([]int{9, 8, 2, 1}), show.ArrayNumber(shared.SortNumbers(numbers)), show.ArrayString(mapped), show.ArrayChar(sorted), show.ArrayString([]string{"", "Banana", "apple", "apple", "pear"}), show.ArrayString(sorted2), show.ArrayInt([]int{1, 3, 4}), show.ArrayString([]string{"a", "b", "c"}), show.ArrayString(mapped2), show.ArrayString(mapped3), show.ArrayString(mapped4), show.ArrayString(mapped5), show.ArrayString(mapped6), show.ArrayString(mapped7), show.ArrayString(shared.SortByKey([]string{"ccc", "a", "bb", "d", ""}, func(x string) int {
 		return prim.CodeUnitLength(x)
 	})), show.ArrayInt([]int{3, 2, 1, 1}), prim.CharArrayToString(sorted3)}
@@ -260,6 +281,17 @@ func SortNumbers(xs []float64) []float64 {
 	return sorted
 }
 
+func ReverseIfDescending[T ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](xs []T) bool {
+	for i := 1; i < len(xs); i++ {
+		if xs[i-1] <= xs[i] {
+			return false
+		}
+	}
+	for i, j := 0, len(xs)-1; i < j; i, j = i+1, j-1 {
+		xs[i], xs[j] = xs[j], xs[i]
+	}
+	return true
+}
 type Entry struct {
 	Name    string
 	Weight  float64

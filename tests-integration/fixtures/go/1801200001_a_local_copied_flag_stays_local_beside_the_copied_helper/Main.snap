@@ -4,13 +4,20 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -59,7 +66,11 @@ func pushedCopies(times int, values []int) []int {
 			return values
 		}
 		cells := *array.Thaw(values)
-		cells = append(cells, times)
+		if len(cells) == cap(cells) {
+			cells = slices.Grow(cells, len(cells)+16)
+		}
+		cells = cells[:len(cells)+1]
+		cells[len(cells)-1] = times
 		array2 := shared.Copied(cells)
 		times, values = times-1, array2
 	}

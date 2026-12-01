@@ -4,7 +4,10 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Int64/int64.go
 package dataint64
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func FromInt(a int) int64 {
 	return int64(a)
@@ -14,7 +17,11 @@ func AppendShowArrayInt64(buffer []byte, array []int64) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowInt64(buffer, element)
 	}
@@ -35,13 +42,20 @@ func ArrayInt64(array []int64) string {
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -56,7 +70,10 @@ func ArrayInt(array []int) string {
 // Data/UInt64/uint64.go
 package datauint64
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func UnsafeFromInt(a int) uint64 {
 	return uint64(a)
@@ -66,7 +83,11 @@ func AppendShowArrayUInt64(buffer []byte, array []uint64) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowUInt64(buffer, element)
 	}
@@ -93,6 +114,7 @@ import (
 	"fixture/Data/UInt64"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -112,13 +134,21 @@ func initializeMain_() []string {
 	kept := []int64{}
 	for _, x := range mapped {
 		if x < 2 {
-			kept = append(kept, x)
+			if len(kept) == cap(kept) {
+				kept = slices.Grow(kept, len(kept)+16)
+			}
+			kept = kept[:len(kept)+1]
+			kept[len(kept)-1] = x
 		}
 	}
 	kept2 := []uint64{}
 	for _, x := range mapped2 {
 		if x <= 2 {
-			kept2 = append(kept2, x)
+			if len(kept2) == cap(kept2) {
+				kept2 = slices.Grow(kept2, len(kept2)+16)
+			}
+			kept2 = kept2[:len(kept2)+1]
+			kept2[len(kept2)-1] = x
 		}
 	}
 	mapped3 := make([]int, len(mapped))

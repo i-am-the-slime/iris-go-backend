@@ -4,6 +4,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Ordering/ordering.go
 package ordering
 
+import "slices"
+
 type Ordering uint8
 
 const (
@@ -16,7 +18,11 @@ func AppendShowArrayOrdering(buffer []byte, array []Ordering) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowOrdering(buffer, element)
 	}
@@ -43,13 +49,20 @@ func ArrayOrdering(array []Ordering) string {
 // Data/Show/show.go
 package show
 
-import "github.com/i-am-the-slime/iris-go/prim"
+import (
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+)
 
 func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -85,7 +98,12 @@ func reifiedEach(n int, done []string) []string {
 		if n > 3 {
 			return done
 		}
-		n, done = n+1, append(done, "n="+strconv.Itoa(n*10+n)+"n="+strconv.Itoa(n*10+1))
+		if len(done) == cap(done) {
+			done = slices.Grow(done, len(done)+16)
+		}
+		done = done[:len(done)+1]
+		done[len(done)-1] = "n=" + strconv.Itoa(n*10+n) + "n=" + strconv.Itoa(n*10+1)
+		n += 1
 	}
 }
 

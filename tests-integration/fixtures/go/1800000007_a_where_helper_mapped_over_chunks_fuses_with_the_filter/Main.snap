@@ -28,6 +28,7 @@ import (
 	journal "fixture/Journal_ffi"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
+	"slices"
 	"strconv"
 )
 
@@ -89,7 +90,11 @@ func foldPulledFPullFF(ref *shared.Ref[int], ref2 *shared.Ref[int], ref3 *shared
 					for index := range count {
 						number := i3 + index*step
 						if number&1 == 1 {
-							mapped = append(mapped, number*3)
+							if len(mapped) == cap(mapped) {
+								mapped = slices.Grow(mapped, len(mapped)+16)
+							}
+							mapped = mapped[:len(mapped)+1]
+							mapped[len(mapped)-1] = number * 3
 						}
 					}
 					taken = array.Slice(0, i2, mapped)

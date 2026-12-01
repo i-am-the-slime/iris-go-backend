@@ -8,6 +8,7 @@ import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -68,7 +69,11 @@ func renderList(items []*Value) string {
 	text := []byte("[")
 	for index, element := range items {
 		if index > 0 {
-			text = append(text, ',')
+			if len(text) == cap(text) {
+				text = slices.Grow(text, len(text)+16)
+			}
+			text = text[:len(text)+1]
+			text[len(text)-1] = ','
 		}
 		text = appendRender(text, element)
 	}
@@ -82,7 +87,11 @@ func appendRender(buffer []byte, value *Value) []byte {
 		buffer = append(buffer, '[')
 		for index, element := range value.List {
 			if index > 0 {
-				buffer = append(buffer, ',')
+				if len(buffer) == cap(buffer) {
+					buffer = slices.Grow(buffer, len(buffer)+16)
+				}
+				buffer = buffer[:len(buffer)+1]
+				buffer[len(buffer)-1] = ','
 			}
 			buffer = appendRender(buffer, element)
 		}

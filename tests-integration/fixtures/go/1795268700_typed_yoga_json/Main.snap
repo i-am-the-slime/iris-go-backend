@@ -185,22 +185,9 @@ type IdLabelNameNoteTags struct {
 	Id    int
 }
 
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 var MemptyItem []Item = []Item{}
 
 var MemptyMaybeBoolean []Boolean = []Boolean{}
-
-// Data/Tuple/tuple.go
-package tuple
-
-type Tuple struct {
-	First  any
-	Second any
-}
 
 // Foreign/foreign.go
 package foreign
@@ -410,26 +397,10 @@ const (
 	EitherObjectIntRight
 )
 
-type TupleString struct {
+type Tuple struct {
 	First  string
 	Second EitherInt
 }
-
-type TupleTupleStringEitherNonEmptyListForeignErrorInt struct {
-	First  TupleString
-	Second int
-}
-
-type MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt struct {
-	Just TupleTupleStringEitherNonEmptyListForeignErrorInt
-	Tag  uint8
-}
-
-func JustTupleTupleStringEitherNonEmptyListForeignErrorIntInt(just TupleTupleStringEitherNonEmptyListForeignErrorInt) MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt {
-	return MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt{Tag: maybe.TagJust, Just: just}
-}
-
-var NoTupleTupleStringEitherNonEmptyListForeignErrorIntInt = MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt{Tag: maybe.TagNothing}
 
 type ListListForeignError struct {
 	Cons0 *ListForeignError
@@ -690,7 +661,6 @@ import (
 	"fixture/Foreign"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
-	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
@@ -840,7 +810,12 @@ func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
 					err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(elem.Left.First, elem.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, err.Left.Second))}}
 				} else if err.Failed && elem.Tag == foreign.EitherItemRight {
 				} else if !err.Failed && elem.Tag == foreign.EitherItemRight {
-					array_, err = append(array_, elem.Right), foreign.NonEmptyFailure{}
+					if len(array_) == cap(array_) {
+						array_ = slices.Grow(array_, len(array_)+16)
+					}
+					array_ = array_[:len(array_)+1]
+					array_[len(array_)-1] = elem.Right
+					err = foreign.NonEmptyFailure{}
 				} else {
 					err = foreign.NonEmptyFailure{Failed: true, Left: elem.Left}
 				}
@@ -881,7 +856,12 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 					err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err2.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(elem.Left.First, elem.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, err2.Left.Second))}}
 				} else if err2.Failed && elem.Tag == foreign.EitherMaybeBooleanRight {
 				} else if !err2.Failed && elem.Tag == foreign.EitherMaybeBooleanRight {
-					array_, err2 = append(array_, elem.Right), foreign.NonEmptyFailure{}
+					if len(array_) == cap(array_) {
+						array_ = slices.Grow(array_, len(array_)+16)
+					}
+					array_ = array_[:len(array_)+1]
+					array_[len(array_)-1] = elem.Right
+					err2 = foreign.NonEmptyFailure{}
 				} else {
 					err2 = foreign.NonEmptyFailure{Failed: true, Left: elem.Left}
 				}
@@ -1075,8 +1055,8 @@ func ReadImplObject(a any) (*struct {
 	Vals  []int
 }, foreign.NonEmptyFailure) {
 	if foreignvalue.TagOf(a) == "Object" {
-		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.TupleString {
-			return foreign.TupleString{First: s, Second: either}
+		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.Tuple {
+			return foreign.Tuple{First: s, Second: either}
 		}, object.MapWithKey(a.(*struct {
 			Index map[string]int
 			Ints  int
@@ -1110,20 +1090,7 @@ func ReadImplObject(a any) (*struct {
 			}
 		}))
 		len_ := len(xs)
-		array := arraypkg.Unfoldr(func(value foreign.MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt) bool {
-			return value.Tag == maybe.TagNothing
-		}, func(value foreign.MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt) foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt {
-			return value.Just
-		}, func(value foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt) foreign.TupleString {
-			return value.First
-		}, func(value foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt) int {
-			return value.Second
-		}, func(i int) foreign.MaybeTupleTupleStringEitherNonEmptyListForeignErrorIntInt {
-			if i < len_ {
-				return foreign.JustTupleTupleStringEitherNonEmptyListForeignErrorIntInt(foreign.TupleTupleStringEitherNonEmptyListForeignErrorInt{First: xs[i], Second: i + 1})
-			}
-			return foreign.NoTupleTupleStringEitherNonEmptyListForeignErrorIntInt
-		}, 0)
+		array := ReadImplLoop(xs, len_, 0, []foreign.Tuple{})
 		object_ := EmptyObject
 		var err foreign.NonEmptyFailure
 		object_ = object.Lend(object_)
@@ -1182,6 +1149,22 @@ func ReadImplJoin(f func(shared.Empty) maybe.IdLabelNameNoteTags, err foreign.No
 		return maybe.Item{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, field0.Second))}}
 	}
 	return maybe.Item{}, foreign.NonEmptyFailure{Failed: true, Left: field0}
+}
+
+func ReadImplLoop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tuple) []foreign.Tuple {
+	produced = slices.Clip(produced)
+	for {
+		if state < len_ {
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+16)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = xs[state]
+			state += 1
+			continue
+		}
+		return produced
+	}
 }
 
 func ReadJSONGoArrayItemReusing(acc *foreign.ListForeignError, list *foreign.ListForeignError) *foreign.ListForeignError {

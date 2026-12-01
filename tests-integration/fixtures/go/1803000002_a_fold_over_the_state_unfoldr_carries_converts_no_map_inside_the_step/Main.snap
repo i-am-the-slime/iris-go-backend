@@ -104,7 +104,12 @@ func mainLoop(state shared.Waiting, produced []int) []int {
 			for _, element := range result {
 				updated = release(updated, element)
 			}
-			state, produced = updated, append(produced, field)
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+16)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = field
+			state = updated
 			continue
 		}
 		return produced

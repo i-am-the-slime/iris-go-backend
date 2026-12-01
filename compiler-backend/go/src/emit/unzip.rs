@@ -1,10 +1,11 @@
 use smol_str::SmolStr;
 
-use super::{Emitter, builtin_call, identifier_expression, length};
+use super::{Emitter, builtin_call, call, identifier_expression, length};
 use crate::error::GoResult;
-use crate::monomorphic::{Expression, Local, LocalId, Pattern, PatternKind};
+use crate::foreign::Foreign;
+use crate::monomorphic::{Expression, ExpressionKind, Local, LocalId, Pattern, PatternKind};
 use crate::monotype::{DataType, Monotype, MonotypeId};
-use crate::syntax::{GoBuiltin, GoExpression, GoStatement};
+use crate::syntax::{GoBuiltin, GoExpression, GoPackage, GoStatement};
 
 impl<'q, Q> Emitter<'_, '_, 'q, Q>
 where
@@ -24,6 +25,9 @@ where
         let [first, second] = self.only_constructor_fields(&zipped)?[..] else {
             return Ok(None);
         };
+        if let Some((lefts, rights)) = zipped_into_pairs(pairs, &zipped) {
+            return self.unzip_zipped(lefts, rights, &unzipped, out).map(Some);
+        }
         let pairs = self.value(pairs, out)?;
         let pairs = self.hoist(pairs, "pairs", out);
         let firsts = self.allocated_like(&pairs, first, "firsts", out)?;
@@ -90,4 +94,61 @@ where
         out.push(GoStatement::Define { names: vec![allocated.clone()], values: vec![made] });
         Ok(allocated)
     }
+}
+
+impl<'q, Q> Emitter<'_, '_, 'q, Q>
+where
+    Q: checking::ExternalQueries,
+{
+    /// `unzip (zip lefts rights)` is the two arrays cut to the shorter one's length, copied
+    /// without building the pairs.
+    fn unzip_zipped(
+        &mut self,
+        lefts: &Expression,
+        rights: &Expression,
+        unzipped: &DataType,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<GoExpression> {
+        let lefts = self.value(lefts, out)?;
+        let lefts = self.hoist(lefts, "lefts", out);
+        let rights = self.value(rights, out)?;
+        let rights = self.hoist(rights, "rights", out);
+        let count = self.temporary("count");
+        let shorter =
+            builtin_call(GoBuiltin::Min, vec![length(lefts.clone()), length(rights.clone())]);
+        out.push(GoStatement::Define { names: vec![count.clone()], values: vec![shorter] });
+        let copied = |array: GoExpression| {
+            let prefix = GoExpression::Slice {
+                value: Box::new(array),
+                low: None,
+                high: Some(Box::new(identifier_expression(&count))),
+            };
+            call(GoExpression::qualified(GoPackage::Slices, "Clone"), vec![prefix])
+        };
+        let arrays = vec![copied(lefts), copied(rights)];
+        self.import(GoPackage::Slices);
+        self.construct(unzipped, 0, arrays)
+    }
+}
+
+/// The two arrays of `zipWith (\a b -> Pair a b) lefts rights`, whose pairs are made of their
+/// elements in order by the only constructor of `pair`.
+fn zipped_into_pairs<'e>(
+    pairs: &'e Expression,
+    pair: &DataType,
+) -> Option<(&'e Expression, &'e Expression)> {
+    let ExpressionKind::Foreign { foreign, arguments } = &pairs.kind else { return None };
+    let Foreign::Call { function, .. } = foreign else { return None };
+    if function.package != GoPackage::Array || function.name != "ZipWith" {
+        return None;
+    }
+    let [combine, lefts, rights] = &arguments[..] else { return None };
+    let ExpressionKind::Lambda { parameters, body } = &combine.kind else { return None };
+    let [left, right] = &parameters[..] else { return None };
+    let ExpressionKind::Construct { data, constructor: 0, arguments: fields } = &body.kind else {
+        return None;
+    };
+    let [first, second] = &fields[..] else { return None };
+    let is_local = |field: &Expression, local: &Local| matches!(field.kind, ExpressionKind::Local(id) if id == local.id);
+    (data == pair && is_local(first, left) && is_local(second, right)).then_some((lefts, rights))
 }

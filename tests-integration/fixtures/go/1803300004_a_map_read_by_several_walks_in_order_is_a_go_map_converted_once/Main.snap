@@ -50,8 +50,10 @@ const (
 	MapIterIterNode
 )
 
+var SharedMapIterIterLeaf = &MapIter{Tag: MapIterIterLeaf}
+
 type Tuple struct {
-	First  tuple.TupleString
+	First  tuple.Tuple
 	Second *MapIter
 }
 
@@ -59,8 +61,6 @@ type MaybeTupleTupleStringIntMapIterStringInt struct {
 	Just Tuple
 	Tag  uint8
 }
-
-var SharedMapIterIterLeaf = &MapIter{Tag: MapIterIterLeaf}
 
 var NoTupleTupleStringIntMapIterStringInt = MaybeTupleTupleStringIntMapIterStringInt{Tag: maybe.TagNothing}
 
@@ -184,25 +184,6 @@ func VoidGo(value *MapInt) *MapUnit {
 	return Node(value.Node0, value.Node1, value.Node2, struct{}{}, VoidGo(value.Node4), VoidGo(value.Node5))
 }
 
-func StepUnfoldrGo(value *MapIter) MaybeTupleTupleStringIntMapIterStringInt {
-	for {
-		switch value.Tag {
-		case MapIterIterLeaf:
-			return NoTupleTupleStringIntMapIterStringInt
-		case MapIterIterEmit:
-			k := value.IterEmit0
-			v := value.IterEmit1
-			iter := value.IterEmit2
-			return JustTupleTupleStringIntMapIterStringInt(Tuple{First: tuple.TupleString{First: k, Second: v}, Second: iter})
-		default: // MapIterIterNode
-			m := value.IterNode0
-			iter := value.IterNode1
-			value = IterMapL(iter, m)
-			continue
-		}
-	}
-}
-
 func IterMapLGo(iter *MapIter, value *MapInt) *MapIter {
 	var mapIterStringIntCells alloc.Cells[MapIter]
 	for {
@@ -257,11 +238,6 @@ const TagNothing = 0
 
 const TagJust = 1
 
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 // Data/Set/set.go
 package set
 
@@ -289,21 +265,16 @@ func FoldrGo(f func(string) func(*direct.ConsList[string]) *direct.ConsList[stri
 // Data/Tuple/tuple.go
 package tuple
 
-type TupleString struct {
+type Tuple struct {
 	First  string
 	Second int
 }
 
 type Read struct {
-	Entries []TupleString
+	Entries []Tuple
 	Keys    []string
 	Size    int
 	Total   int
-}
-
-type Tuple struct {
-	First  any
-	Second any
 }
 
 // main.go
@@ -314,9 +285,9 @@ import (
 	"fixture/Data/Maybe"
 	"fixture/Data/Set"
 	"fixture/Data/Tuple"
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -372,23 +343,45 @@ func initializeMain_() []tuple.Read {
 	} else {
 		result2 = none.Node1
 	}
-	return []tuple.Read{{Keys: argument, Total: b, Size: result, Entries: array.Unfoldr(func(value internal.MaybeTupleTupleStringIntMapIterStringInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value internal.MaybeTupleTupleStringIntMapIterStringInt) internal.Tuple {
-		return value.Just
-	}, func(value internal.Tuple) tuple.TupleString {
-		return value.First
-	}, func(value internal.Tuple) *internal.MapIter {
-		return value.Second
-	}, internal.StepUnfoldrGo, internal.IterNode(counts, internal.SharedMapIterIterLeaf))}, {Keys: argument2, Total: b2, Size: result2, Entries: array.Unfoldr(func(value internal.MaybeTupleTupleStringIntMapIterStringInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value internal.MaybeTupleTupleStringIntMapIterStringInt) internal.Tuple {
-		return value.Just
-	}, func(value internal.Tuple) tuple.TupleString {
-		return value.First
-	}, func(value internal.Tuple) *internal.MapIter {
-		return value.Second
-	}, internal.StepUnfoldrGo, internal.IterNode(none, internal.SharedMapIterIterLeaf))}}
+	return []tuple.Read{{Keys: argument, Total: b, Size: result, Entries: mainLoop(internal.IterNode(counts, internal.SharedMapIterIterLeaf), []tuple.Tuple{})}, {Keys: argument2, Total: b2, Size: result2, Entries: mainLoop(internal.IterNode(none, internal.SharedMapIterIterLeaf), []tuple.Tuple{})}}
+}
+
+func mainLoop(state *internal.MapIter, produced []tuple.Tuple) []tuple.Tuple {
+	produced = slices.Clip(produced)
+	for {
+		scrutinee := mainLoopGo(state)
+		switch scrutinee.Tag {
+		case maybe.TagJust:
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+16)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = scrutinee.Just.First
+			state = scrutinee.Just.Second
+			continue
+		default: // maybe.TagNothing
+			return produced
+		}
+	}
+}
+
+func mainLoopGo(value *internal.MapIter) internal.MaybeTupleTupleStringIntMapIterStringInt {
+	for {
+		switch value.Tag {
+		case internal.MapIterIterLeaf:
+			return internal.NoTupleTupleStringIntMapIterStringInt
+		case internal.MapIterIterEmit:
+			k := value.IterEmit0
+			v := value.IterEmit1
+			iter := value.IterEmit2
+			return internal.JustTupleTupleStringIntMapIterStringInt(internal.Tuple{First: tuple.Tuple{First: k, Second: v}, Second: iter})
+		default: // internal.MapIterIterNode
+			m := value.IterNode0
+			iter := value.IterNode1
+			value = internal.IterMapL(iter, m)
+			continue
+		}
+	}
 }
 
 func mainGoFolded(m_ *internal.MapInt, state int) int {

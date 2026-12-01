@@ -6,6 +6,7 @@ package main
 
 import (
 	"fixture/shared"
+	"slices"
 	"strconv"
 )
 
@@ -17,7 +18,11 @@ func initializeMain_() shared.MainResult {
 		if value < 4 {
 			for _, value2 := range numbers {
 				if value2 > value {
-					bound = append(bound, strconv.Itoa(value)+":"+strconv.Itoa(value2))
+					if len(bound) == cap(bound) {
+						bound = slices.Grow(bound, len(bound)+16)
+					}
+					bound = bound[:len(bound)+1]
+					bound[len(bound)-1] = strconv.Itoa(value) + ":" + strconv.Itoa(value2)
 				}
 			}
 		}
@@ -56,7 +61,11 @@ func initializeMain_() shared.MainResult {
 	for _, value := range numbers {
 		x := value + 1
 		if x&1 == 0 {
-			mapped2 = append(mapped2, strconv.Itoa(x))
+			if len(mapped2) == cap(mapped2) {
+				mapped2 = slices.Grow(mapped2, len(mapped2)+16)
+			}
+			mapped2 = mapped2[:len(mapped2)+1]
+			mapped2[len(mapped2)-1] = strconv.Itoa(x)
 		}
 	}
 	return shared.MainResult{Pairs: bound, Below: count, Comprehension: bound2, OverRange: accumulator, Indexed: mapped, Materialised: mapped2}

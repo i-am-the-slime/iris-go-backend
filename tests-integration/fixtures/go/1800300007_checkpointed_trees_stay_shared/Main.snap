@@ -129,7 +129,11 @@ func insertedReusing(key int, value *Tree) *Tree {
 func main() {
 	texts := make([]string, 0, len(main_))
 	for _, element := range main_ {
-		texts = append(texts, prim.ShowInt(element))
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+16)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = prim.ShowInt(element)
 	}
 	console.Print("[" + strings.Join(texts, " ") + "]")
 }

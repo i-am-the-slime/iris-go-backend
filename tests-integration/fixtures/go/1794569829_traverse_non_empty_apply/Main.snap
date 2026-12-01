@@ -37,7 +37,11 @@ func initializeMain_() maybe.ArrayInt {
 	carried := accumulator.Just
 	for _, element := range array {
 		if element&1 == 0 {
-			carried = append(carried, element>>1)
+			if len(carried) == cap(carried) {
+				carried = slices.Grow(carried, len(carried)+16)
+			}
+			carried = carried[:len(carried)+1]
+			carried[len(carried)-1] = element >> 1
 		} else {
 			accumulator = maybe.NoArrayInt
 			break

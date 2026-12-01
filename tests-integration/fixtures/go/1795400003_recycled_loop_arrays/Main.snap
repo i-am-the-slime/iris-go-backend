@@ -7,6 +7,7 @@ package show
 import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -14,7 +15,11 @@ func AppendShowArrayArrayInt(buffer []byte, array [][]int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowArrayInt(buffer, element)
 	}
@@ -26,7 +31,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -38,7 +47,11 @@ func AppendShowArrayParticle(buffer []byte, array []shared.Particle) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowRecordPositionVelocityConsNumberConsNumberNil(buffer, element)
 	}
@@ -85,6 +98,7 @@ import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
+	"slices"
 	"strings"
 )
 
@@ -168,7 +182,11 @@ func shrinkGo(values []int) []int {
 		mapped := shared.Recycle(valuesSpare, 0)
 		for _, value := range values {
 			if value > 2 {
-				mapped = append(mapped, value-1)
+				if len(mapped) == cap(mapped) {
+					mapped = slices.Grow(mapped, len(mapped)+16)
+				}
+				mapped = mapped[:len(mapped)+1]
+				mapped[len(mapped)-1] = value - 1
 			}
 		}
 		valuesOwned, valuesSpare = mapped, valuesOwned

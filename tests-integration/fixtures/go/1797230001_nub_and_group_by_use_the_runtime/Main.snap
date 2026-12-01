@@ -10,6 +10,7 @@ import (
 	"fixture/shared"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
+	"slices"
 )
 
 func Nub(xs []float64) []float64 {
@@ -50,9 +51,17 @@ func Nub(xs []float64) []float64 {
 			}
 			lst := result.Second
 			if lst < x_ {
-				array2 = append(array2, pair)
+				if len(array2) == cap(array2) {
+					array2 = slices.Grow(array2, len(array2)+16)
+				}
+				array2 = array2[:len(array2)+1]
+				array2[len(array2)-1] = pair
 			} else if lst != x_ {
-				array2 = append(array2, pair)
+				if len(array2) == cap(array2) {
+					array2 = slices.Grow(array2, len(array2)+16)
+				}
+				array2 = array2[:len(array2)+1]
+				array2[len(array2)-1] = pair
 			}
 		}
 		performed := shared.Frozen(array2)
@@ -91,6 +100,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -98,7 +108,11 @@ func AppendShowArrayArrayInt(buffer []byte, array [][]int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowArrayInt(buffer, element)
 	}
@@ -110,7 +124,11 @@ func AppendShowArrayNumber(buffer []byte, array []float64) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowNumber(buffer, element)
 	}
@@ -122,7 +140,11 @@ func AppendShowArrayBoolean(buffer []byte, array []bool) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendBool(buffer, element)
 	}
@@ -134,7 +156,11 @@ func AppendShowArrayChar(buffer []byte, array []rune) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowChar(buffer, element)
 	}
@@ -146,7 +172,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -158,7 +188,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -215,6 +249,7 @@ import (
 	"fixture/shared"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 )
 
 func main() {
@@ -241,7 +276,11 @@ func main() {
 			}
 			lst := result2.Second
 			if mainComp(lst, pair.Second) != ordering.OrderingEQ {
-				array2 = append(array2, pair)
+				if len(array2) == cap(array2) {
+					array2 = slices.Grow(array2, len(array2)+16)
+				}
+				array2 = array2[:len(array2)+1]
+				array2[len(array2)-1] = pair
 			}
 		}
 		performed := shared.Frozen(array2)

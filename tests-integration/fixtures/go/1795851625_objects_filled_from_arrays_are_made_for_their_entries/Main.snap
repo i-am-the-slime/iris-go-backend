@@ -13,16 +13,12 @@ type Int struct {
 	Tag  uint8
 }
 
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 // Data/Show/show.go
 package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -30,7 +26,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -42,7 +42,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -63,29 +67,24 @@ package tuple
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
-type TupleString struct {
+type Tuple struct {
 	First  string
 	Second int
 }
 
-type TupleTupleStringInt struct {
-	First  TupleString
-	Second int
-}
-
-type Tuple struct {
-	First  any
-	Second any
-}
-
-func AppendShowArrayTupleStringInt(buffer []byte, array []TupleString) []byte {
+func AppendShowArrayTupleStringInt(buffer []byte, array []Tuple) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowTupleStringInt(buffer, element)
 	}
@@ -93,7 +92,7 @@ func AppendShowArrayTupleStringInt(buffer []byte, array []TupleString) []byte {
 	return buffer
 }
 
-func AppendShowTupleStringInt(buffer []byte, tuple TupleString) []byte {
+func AppendShowTupleStringInt(buffer []byte, tuple Tuple) []byte {
 	buffer = append(buffer, "(Tuple "...)
 	buffer = prim.AppendShowString(buffer, tuple.First)
 	buffer = append(buffer, ' ')
@@ -102,7 +101,7 @@ func AppendShowTupleStringInt(buffer []byte, tuple TupleString) []byte {
 	return buffer
 }
 
-func ArrayTupleStringInt(array []TupleString) string {
+func ArrayTupleStringInt(array []Tuple) string {
 	return string(AppendShowArrayTupleStringInt(nil, array))
 }
 
@@ -114,7 +113,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/object"
 )
 
-func FromFoldable(l []tuple.TupleString) *struct {
+func FromFoldable(l []tuple.Tuple) *struct {
 	Index map[string]int
 	Ints  int
 	Keys  []string
@@ -131,20 +130,18 @@ func FromFoldable(l []tuple.TupleString) *struct {
 package main
 
 import (
-	"fixture/Data/Maybe"
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
 	"fixture/Foreign/Object"
 	mainffi "fixture/Main_ffi"
-	"fixture/shared/Data.Tuple+Data.Maybe"
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/object"
+	"slices"
 	"strconv"
 )
 
 func main() {
 	mainffi.Log("-- array-index keys come first, the others in the order they were first set")
-	numbered := foreignobject.FromFoldable([]tuple.TupleString{{First: "b", Second: 0}, {First: "a", Second: 1}, {First: "2", Second: 2}, {First: "1", Second: 3}, {First: "b", Second: 4}, {First: "10", Second: 5}, {First: "c", Second: 6}})
+	numbered := foreignobject.FromFoldable([]tuple.Tuple{{First: "b", Second: 0}, {First: "a", Second: 1}, {First: "2", Second: 2}, {First: "1", Second: 3}, {First: "b", Second: 4}, {First: "10", Second: 5}, {First: "c", Second: 6}})
 	mainffi.Log(show.ArrayString(object.Keys(numbered)))
 	mainffi.Log(show.ArrayInt(object.ToArrayWithKey(func(_ string, v int) int {
 		return v
@@ -207,47 +204,21 @@ func main() {
 		lookupST7 = 1
 	}
 	object.Poke("c", lookupST7, object2)
-	xs := object.ToArrayWithKey(func(s string, i int) tuple.TupleString {
-		return tuple.TupleString{First: s, Second: i}
+	xs := object.ToArrayWithKey(func(s string, i int) tuple.Tuple {
+		return tuple.Tuple{First: s, Second: i}
 	}, object2)
 	len_ := len(xs)
-	mainffi.Log(tuple.ArrayTupleStringInt(array.Unfoldr(func(value tuple_maybe.MaybeTupleTupleStringIntInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value tuple_maybe.MaybeTupleTupleStringIntInt) tuple.TupleTupleStringInt {
-		return value.Just
-	}, func(value tuple.TupleTupleStringInt) tuple.TupleString {
-		return value.First
-	}, func(value tuple.TupleTupleStringInt) int {
-		return value.Second
-	}, func(i int) tuple_maybe.MaybeTupleTupleStringIntInt {
-		if i < len_ {
-			return tuple_maybe.JustTupleTupleStringIntInt(tuple.TupleTupleStringInt{First: xs[i], Second: i + 1})
-		}
-		return tuple_maybe.NoTupleTupleStringIntInt
-	}, 0)))
+	mainffi.Log(tuple.ArrayTupleStringInt(mainLoop(xs, len_, 0, []tuple.Tuple{})))
 	mainffi.Log("-- an object filled in ST, then grown and shrunk")
 	object3 := object.New[int]()
 	for i := 1; i < 13; i++ {
 		object.Poke(strconv.Itoa(i%7), i, object3)
 	}
-	xs2 := object.ToArrayWithKey(func(s string, i int) tuple.TupleString {
-		return tuple.TupleString{First: s, Second: i}
+	xs2 := object.ToArrayWithKey(func(s string, i int) tuple.Tuple {
+		return tuple.Tuple{First: s, Second: i}
 	}, object.Remove("3", object.Insert("x", 0, object3)))
 	len_2 := len(xs2)
-	mainffi.Log(tuple.ArrayTupleStringInt(array.Unfoldr(func(value tuple_maybe.MaybeTupleTupleStringIntInt) bool {
-		return value.Tag == maybe.TagNothing
-	}, func(value tuple_maybe.MaybeTupleTupleStringIntInt) tuple.TupleTupleStringInt {
-		return value.Just
-	}, func(value tuple.TupleTupleStringInt) tuple.TupleString {
-		return value.First
-	}, func(value tuple.TupleTupleStringInt) int {
-		return value.Second
-	}, func(i int) tuple_maybe.MaybeTupleTupleStringIntInt {
-		if i < len_2 {
-			return tuple_maybe.JustTupleTupleStringIntInt(tuple.TupleTupleStringInt{First: xs2[i], Second: i + 1})
-		}
-		return tuple_maybe.NoTupleTupleStringIntInt
-	}, 0)))
+	mainffi.Log(tuple.ArrayTupleStringInt(mainLoop(xs2, len_2, 0, []tuple.Tuple{})))
 	x, found8 := object.Lookup("5", object3)
 	var result string
 	if found8 {
@@ -257,24 +228,21 @@ func main() {
 	}
 	mainffi.Log(strconv.Itoa(object.Size(object3)) + " " + result)
 	mainffi.Log("-- nothing to fill")
-	mainffi.Log(show.ArrayString(object.Keys(foreignobject.FromFoldable([]tuple.TupleString{}))))
+	mainffi.Log(show.ArrayString(object.Keys(foreignobject.FromFoldable([]tuple.Tuple{}))))
 }
 
-// shared/Data.Tuple+Data.Maybe/tuple_maybe.go
-package tuple_maybe
-
-import (
-	"fixture/Data/Maybe"
-	"fixture/Data/Tuple"
-)
-
-type MaybeTupleTupleStringIntInt struct {
-	Just tuple.TupleTupleStringInt
-	Tag  uint8
+func mainLoop(xs []tuple.Tuple, len_ int, state int, produced []tuple.Tuple) []tuple.Tuple {
+	produced = slices.Clip(produced)
+	for {
+		if state < len_ {
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+16)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = xs[state]
+			state += 1
+			continue
+		}
+		return produced
+	}
 }
-
-func JustTupleTupleStringIntInt(just tuple.TupleTupleStringInt) MaybeTupleTupleStringIntInt {
-	return MaybeTupleTupleStringIntInt{Tag: maybe.TagJust, Just: just}
-}
-
-var NoTupleTupleStringIntInt = MaybeTupleTupleStringIntInt{Tag: maybe.TagNothing}

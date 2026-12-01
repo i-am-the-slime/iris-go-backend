@@ -5,6 +5,7 @@
 //! effect only turns into a closure where it is used as a first-class value.
 
 mod aliases;
+mod appends;
 mod application;
 mod argonaut;
 mod array_parameters;

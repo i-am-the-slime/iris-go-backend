@@ -121,6 +121,11 @@ where
                     .go_function(GoFunction { package: GoPackage::Prim, name: "CompareString" });
                 self.slices("SortFunc", vec![sorted_expression.clone(), compare])
             }
+            _ if !reversed => {
+                let sort = self.slices("Sort", vec![sorted_expression.clone()]);
+                out.push(self.sorted_unless_descending(sorted_expression, sort));
+                return Ok(Some(result));
+            }
             _ => self.slices("Sort", vec![sorted_expression.clone()]),
         };
         out.push(GoStatement::Expression(sort));
@@ -128,6 +133,25 @@ where
             out.push(GoStatement::Expression(self.slices("Reverse", vec![sorted_expression])));
         }
         Ok(Some(result))
+    }
+
+    /// `sort`, except that elements already in strictly descending order, which pattern-defeating
+    /// quicksort takes apart run by run, are reversed in one pass: no two of them are equal, so the
+    /// reversal is the one ascending order.
+    fn sorted_unless_descending(
+        &mut self,
+        elements: GoExpression,
+        sort: GoExpression,
+    ) -> GoStatement {
+        let reverse = self.support_function("reverseIfDescending", REVERSE_IF_DESCENDING_SOURCE);
+        let reversed = call(identifier_expression(&reverse), vec![elements]);
+        let not_reversed =
+            GoExpression::Unary { operator: GoUnaryOperator::Not, operand: Box::new(reversed) };
+        GoStatement::If {
+            condition: not_reversed,
+            then: vec![GoStatement::Expression(sort)],
+            otherwise: vec![],
+        }
     }
 
     /// A stable sort by a key of each element. An ascending Int, Char or enumeration key is read
@@ -641,3 +665,17 @@ func {name}Merge[K {name}Ordered](into []{name}Entry[K], from []{name}Entry[K], 
 \tcopy(into[k:], from[j:high])
 }
 ";
+
+/// Reverses Ints, Chars or enumerations that are in strictly descending order, reporting whether
+/// it did.
+const REVERSE_IF_DESCENDING_SOURCE: &str = "func {name}[T ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64](xs []T) bool {
+\tfor i := 1; i < len(xs); i++ {
+\t\tif xs[i-1] <= xs[i] {
+\t\t\treturn false
+\t\t}
+\t}
+\tfor i, j := 0, len(xs)-1; i < j; i, j = i+1, j-1 {
+\t\txs[i], xs[j] = xs[j], xs[i]
+\t}
+\treturn true
+}";

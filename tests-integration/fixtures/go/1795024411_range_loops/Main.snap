@@ -7,6 +7,7 @@ package main
 import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
+	"slices"
 	"strconv"
 )
 
@@ -18,7 +19,11 @@ func initializeMain_() shared.MainResult {
 	step, count := array.RangeSteps(bound, 1)
 	for index := range count {
 		i := bound + index*step
-		seen = append(seen, i)
+		if len(seen) == cap(seen) {
+			seen = slices.Grow(seen, len(seen)+16)
+		}
+		seen = seen[:len(seen)+1]
+		seen[len(seen)-1] = i
 	}
 	step2, count2 := array.RangeSteps(1, bound)
 	accumulator := 0

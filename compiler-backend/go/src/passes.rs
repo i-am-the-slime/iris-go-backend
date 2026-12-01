@@ -244,6 +244,8 @@ passes! {
     ReturnFailuresApart = "return-failures-apart", Optional, Persistent;
     /// Tests `0 <= i && i < n` as one unsigned comparison.
     TestBoundsUnsigned = "test-bounds-unsigned", Optional, Persistent;
+    /// Writes an element a loop appends by index into room the slice doubles.
+    WriteAppendsByIndex = "write-appends-by-index", Optional, Persistent;
     /// Calls a constructor's function where a composite literal of its fields builds it.
     CallConstructorFunctions = "call-constructor-functions", Optional, Persistent;
     /// Puts the directives set-lines-aside took out back; required, or the lines are lost.

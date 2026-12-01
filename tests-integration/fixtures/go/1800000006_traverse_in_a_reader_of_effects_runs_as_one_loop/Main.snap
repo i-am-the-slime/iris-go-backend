@@ -34,13 +34,20 @@ type StringFailure struct {
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -72,7 +79,12 @@ func TraverseFrom(function func(int, struct{}) (int, either.StringFailure), arra
 			if err.Failed {
 				return nil, err
 			}
-			index, field0 = index+1, append(field0, i)
+			if len(field0) == cap(field0) {
+				field0 = slices.Grow(field0, len(field0)+16)
+			}
+			field0 = field0[:len(field0)+1]
+			field0[len(field0)-1] = i
+			index += 1
 			continue
 		} else {
 			return field0, either.StringFailure{}
@@ -147,7 +159,12 @@ func mainFrom(index int, field0 []int) ([]int, either.StringFailure) {
 	field0 = slices.Clip(field0)
 	for {
 		if index < 5 {
-			index, field0 = index+1, append(field0, (1+index)*2)
+			if len(field0) == cap(field0) {
+				field0 = slices.Grow(field0, len(field0)+16)
+			}
+			field0 = field0[:len(field0)+1]
+			field0[len(field0)-1] = (1 + index) * 2
+			index += 1
 			continue
 		}
 		return field0, either.StringFailure{}

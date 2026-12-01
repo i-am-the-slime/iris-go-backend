@@ -272,17 +272,11 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited map[stri
 				}
 			}
 		}
-		tree := internal.TreeFromTable(accumulator)
-		var result3 int
-		if tree != internal.SharedMapLeaf {
-			result3 = tree.Node1
-		} else {
-			result3 = 0
-		}
+		produced := ladderLengthClimbGoFolded(internal.TreeFromTable(accumulator), []string{})
 		for key := range accumulator {
 			delete(unvisitedCaptured, key)
 		}
-		steps, level, unvisited = steps+1, ladderLengthClimbGoFolded(tree, make([]string, 0, result3)), unvisitedCaptured
+		steps, level, unvisited = steps+1, produced, unvisitedCaptured
 	}
 }
 

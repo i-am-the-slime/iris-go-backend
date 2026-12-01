@@ -20,10 +20,18 @@ func main_(own []string, inherited []string) []string {
 		if seen != nil {
 			if !seen[added] {
 				seen[added] = true
-				union = append(union, added)
+				if len(union) == cap(union) {
+					union = slices.Grow(union, len(union)+16)
+				}
+				union = union[:len(union)+1]
+				union[len(union)-1] = added
 			}
 		} else if !slices.Contains(union, added) {
-			union = append(union, added)
+			if len(union) == cap(union) {
+				union = slices.Grow(union, len(union)+16)
+			}
+			union = union[:len(union)+1]
+			union[len(union)-1] = added
 			if len(union) > 32 {
 				seen = make(map[string]bool, len(union))
 				for _, element := range union {

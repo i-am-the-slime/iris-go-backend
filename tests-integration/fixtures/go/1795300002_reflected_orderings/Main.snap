@@ -4,6 +4,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Ordering/ordering.go
 package ordering
 
+import "slices"
+
 type Ordering uint8
 
 const (
@@ -16,7 +18,11 @@ func AppendShowArrayOrdering(buffer []byte, array []Ordering) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowOrdering(buffer, element)
 	}

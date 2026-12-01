@@ -35,6 +35,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -42,7 +43,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -54,7 +59,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -78,6 +87,7 @@ import (
 	"fixture/Data/Show"
 	journal "fixture/Journal_ffi"
 	"fixture/shared"
+	"slices"
 	"strconv"
 )
 
@@ -88,7 +98,11 @@ func main() {
 		switch array[xIndex].Tag {
 		case maybe.TagNothing:
 		default: // maybe.TagJust
-			bound = append(bound, array[xIndex].Just)
+			if len(bound) == cap(bound) {
+				bound = slices.Grow(bound, len(bound)+16)
+			}
+			bound = bound[:len(bound)+1]
+			bound[len(bound)-1] = array[xIndex].Just
 		}
 	}
 	journal.Log(show.ArrayInt(bound))
@@ -98,7 +112,11 @@ func main() {
 		switch array2[xIndex].Tag {
 		case maybe.TagNothing:
 		default: // maybe.TagJust
-			bound2 = append(bound2, array2[xIndex].Just)
+			if len(bound2) == cap(bound2) {
+				bound2 = slices.Grow(bound2, len(bound2)+16)
+			}
+			bound2 = bound2[:len(bound2)+1]
+			bound2[len(bound2)-1] = array2[xIndex].Just
 		}
 	}
 	journal.Log(show.ArrayString(bound2))
@@ -106,7 +124,11 @@ func main() {
 	mapped := []string{}
 	for _, value := range array3 {
 		for leftRightIndex := range value {
-			mapped = append(mapped, strconv.Itoa(value[leftRightIndex].Left)+value[leftRightIndex].Right)
+			if len(mapped) == cap(mapped) {
+				mapped = slices.Grow(mapped, len(mapped)+16)
+			}
+			mapped = mapped[:len(mapped)+1]
+			mapped[len(mapped)-1] = strconv.Itoa(value[leftRightIndex].Left) + value[leftRightIndex].Right
 		}
 	}
 	journal.Log(show.ArrayString(mapped))

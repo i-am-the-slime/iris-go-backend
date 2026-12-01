@@ -247,6 +247,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 )
 
 var main_ = initializeMain_()
@@ -258,7 +259,11 @@ func initializeMain_() int {
 		if cell == types.SharedListNil {
 			break
 		}
-		elements = append(elements, int(cell.Cons0))
+		if len(elements) == cap(elements) {
+			elements = slices.Grow(elements, len(elements)+16)
+		}
+		elements = elements[:len(elements)+1]
+		elements[len(elements)-1] = int(cell.Cons0)
 		cell = cell.Cons1
 	}
 	return len(elements) + len(direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(maybe.String) *direct.ConsList[string] {

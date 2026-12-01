@@ -4,7 +4,10 @@ source: tests-integration/src/fixtures/go_backend.rs
 // main.go
 package main
 
-import shared2 "fixture/shared"
+import (
+	shared2 "fixture/shared"
+	"slices"
+)
 
 var main_ = initializeMain_()
 
@@ -19,7 +22,11 @@ func initializeMain_() shared2.MainResult {
 		predicates += 1
 		performed := x > 2
 		if performed {
-			kept = append(kept, x)
+			if len(kept) == cap(kept) {
+				kept = slices.Grow(kept, len(kept)+16)
+			}
+			kept = kept[:len(kept)+1]
+			kept[len(kept)-1] = x
 		}
 	}
 	mapped := make([]int, len(kept))

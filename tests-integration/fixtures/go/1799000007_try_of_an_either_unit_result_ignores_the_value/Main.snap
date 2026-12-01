@@ -7,6 +7,7 @@ package main
 import (
 	journal "fixture/Journal_ffi"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -130,7 +131,11 @@ func appendShowArrayEitherFailureInt(buffer []byte, array []EitherInt) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = appendShowEitherFailureInt(buffer, element.Right, EitherIntFailure(element))
 	}
@@ -163,7 +168,11 @@ func appendShowArrayArrayEitherFailureInt(buffer []byte, array [][]EitherInt) []
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = appendShowArrayEitherFailureInt(buffer, element)
 	}

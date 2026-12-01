@@ -24,6 +24,7 @@ package show
 import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -31,7 +32,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -43,7 +48,11 @@ func AppendShowArrayXY(buffer []byte, array []shared.XY) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowRecordXYConsIntConsIntNil(buffer, element)
 	}
@@ -64,7 +73,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -95,6 +108,7 @@ import (
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -146,7 +160,11 @@ func initializeMain_() []string {
 	for _, value := range array3 {
 		if value > 1 {
 			scanned6 = semiring.Add(scanned6, value*2)
-			built3 = append(built3, scanned6)
+			if len(built3) == cap(built3) {
+				built3 = slices.Grow(built3, len(built3)+16)
+			}
+			built3 = built3[:len(built3)+1]
+			built3[len(built3)-1] = scanned6
 		}
 	}
 	scanned7 := 1
@@ -201,7 +219,11 @@ func initializeMain_() []string {
 	for _, element := range array8 {
 		scanned12 = semiring.Add(scanned12, element)
 		if scanned12&1 == 0 {
-			kept = append(kept, scanned12)
+			if len(kept) == cap(kept) {
+				kept = slices.Grow(kept, len(kept)+16)
+			}
+			kept = kept[:len(kept)+1]
+			kept[len(kept)-1] = scanned12
 		}
 	}
 	array9 := []int{10, 20}
@@ -211,7 +233,11 @@ func initializeMain_() []string {
 		array10 := []int{1, 1, 1}
 		for _, element := range array10 {
 			scanned13 = semiring.Add(scanned13, element)
-			bound = append(bound, scanned13)
+			if len(bound) == cap(bound) {
+				bound = slices.Grow(bound, len(bound)+16)
+			}
+			bound = bound[:len(bound)+1]
+			bound[len(bound)-1] = scanned13
 		}
 	}
 	array11 := []int{1, 2, 3, 4}
@@ -340,7 +366,11 @@ func initializeMain_() []string {
 	built14 := []int{0}
 	for _, value := range array33 {
 		if value > 1 {
-			built14 = append(built14, value)
+			if len(built14) == cap(built14) {
+				built14 = slices.Grow(built14, len(built14)+16)
+			}
+			built14 = built14[:len(built14)+1]
+			built14[len(built14)-1] = value
 		}
 	}
 	array34 := []int{1, 2}

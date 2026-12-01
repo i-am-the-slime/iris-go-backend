@@ -4,13 +4,20 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Show/show.go
 package show
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -22,7 +29,11 @@ func AppendShowArrayBoolean(buffer []byte, array []bool) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendBool(buffer, element)
 	}
@@ -67,10 +78,19 @@ func describeShowDictionary(show func(any) string, depths []int, label string, d
 			text = prim.AppendString(text, showCaptured(value))
 			return string(text)
 		default:
-			labelBytes = append(labelBytes, '>')
-			show, depths, depth, value = func(coerced any) string {
+			if len(labelBytes) == cap(labelBytes) {
+				labelBytes = slices.Grow(labelBytes, len(labelBytes)+16)
+			}
+			labelBytes = labelBytes[:len(labelBytes)+1]
+			labelBytes[len(labelBytes)-1] = '>'
+			if len(depths) == cap(depths) {
+				depths = slices.Grow(depths, len(depths)+16)
+			}
+			depths = depths[:len(depths)+1]
+			depths[len(depths)-1] = depth
+			show, depth, value = func(coerced any) string {
 				return prim.ShowArray(showCaptured, coerced.([]any))
-			}, append(depths, depth), depth-1, []any{value}
+			}, depth-1, []any{value}
 			continue
 		}
 	}

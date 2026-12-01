@@ -120,6 +120,7 @@ package show
 
 import (
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strconv"
 )
 
@@ -127,7 +128,11 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = strconv.AppendInt(buffer, int64(element), 10)
 	}
@@ -139,7 +144,11 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = prim.AppendShowString(buffer, element)
 	}
@@ -218,7 +227,11 @@ var initial internal.Model = internal.Model{Todos: internal.SharedMapTodoLeaf, N
 func view(todos *shared.OrderedMap[int, shared.Todo]) string {
 	accumulator := make([]string, 0, todos.Len())
 	for _, value := range todos.All() {
-		accumulator = append(accumulator, value.Title)
+		if len(accumulator) == cap(accumulator) {
+			accumulator = slices.Grow(accumulator, len(accumulator)+16)
+		}
+		accumulator = accumulator[:len(accumulator)+1]
+		accumulator[len(accumulator)-1] = value.Title
 	}
 	copied := new(shared.OrderedMap[int, struct{}])
 	for key := range todos.All() {
@@ -276,7 +289,11 @@ func view(todos *shared.OrderedMap[int, shared.Todo]) string {
 	}
 	accumulator5 = slices.Grow(slices.Clip(accumulator5), copied4.Len())
 	for key := range copied4.All() {
-		accumulator5 = append(accumulator5, key)
+		if len(accumulator5) == cap(accumulator5) {
+			accumulator5 = slices.Grow(accumulator5, len(accumulator5)+16)
+		}
+		accumulator5 = accumulator5[:len(accumulator5)+1]
+		accumulator5[len(accumulator5)-1] = key
 	}
 	text = show.AppendShowArrayInt(text, accumulator5)
 	text = append(text, ')')
@@ -288,7 +305,11 @@ func view(todos *shared.OrderedMap[int, shared.Todo]) string {
 	}
 	accumulator6 = slices.Grow(slices.Clip(accumulator6), copied5.Len())
 	for _, value := range copied5.All() {
-		accumulator6 = append(accumulator6, value)
+		if len(accumulator6) == cap(accumulator6) {
+			accumulator6 = slices.Grow(accumulator6, len(accumulator6)+16)
+		}
+		accumulator6 = accumulator6[:len(accumulator6)+1]
+		accumulator6[len(accumulator6)-1] = value
 	}
 	text2 = show.AppendShowArrayString(text2, accumulator6)
 	return prim.StringJoinWith(" | ", []string{show.ArrayString(accumulator), show.ArrayInt(direct.FromFoldable(func(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int]) func(*direct.ConsList[int]) func(*internal.MapUnit) *direct.ConsList[int] {

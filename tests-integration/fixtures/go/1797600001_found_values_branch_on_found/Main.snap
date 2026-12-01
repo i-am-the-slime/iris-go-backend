@@ -4,7 +4,10 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Maybe/maybe.go
 package maybe
 
-import "github.com/i-am-the-slime/iris-go/prim"
+import (
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+)
 
 type Char int64
 
@@ -23,7 +26,11 @@ func AppendShowArrayMaybeChar(buffer []byte, array []Char) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
-			buffer = append(buffer, ',')
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
 		}
 		buffer = AppendShowMaybeChar(buffer, element)
 	}

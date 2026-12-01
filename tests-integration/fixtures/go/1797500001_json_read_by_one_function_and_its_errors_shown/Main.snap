@@ -432,7 +432,12 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 					err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err3.Left.First, Second: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(elem.Left.First, elem.Left.Second), ReadImplGoConsBooleanConsArrayStringConsStringNil(foreign.SharedListForeignErrorNil, err3.Left.Second))}}
 				} else if err3.Failed && elem.Tag == foreign.EitherStringRight {
 				} else if !err3.Failed && elem.Tag == foreign.EitherStringRight {
-					array_2, err3 = append(array_2, elem.Right), foreign.NonEmptyFailure{}
+					if len(array_2) == cap(array_2) {
+						array_2 = slices.Grow(array_2, len(array_2)+16)
+					}
+					array_2 = array_2[:len(array_2)+1]
+					array_2[len(array_2)-1] = elem.Right
+					err3 = foreign.NonEmptyFailure{}
 				} else {
 					err3 = foreign.NonEmptyFailure{Failed: true, Left: elem.Left}
 				}
