@@ -743,15 +743,17 @@ where
         let ExpressionKind::If { condition, then, otherwise } = &looping.body.kind else {
             return None;
         };
-        let is_produced = |expression: &Expression| {
-            matches!(expression.kind, ExpressionKind::Local(local) if local == produced.id)
-        };
+        let is_produced = |expression: &Expression| matches!(expression.kind, ExpressionKind::Local(local) if local == produced.id);
         let (recursion, stops_when_greater) = match (is_produced(then), is_produced(otherwise)) {
             (true, false) => (otherwise.as_ref(), true),
             (false, true) => (then.as_ref(), false),
             _ => return None,
         };
-        let ExpressionKind::Foreign { foreign: Foreign::Operator(Operator::Compare(comparison)), arguments: compared } = &condition.kind else {
+        let ExpressionKind::Foreign {
+            foreign: Foreign::Operator(Operator::Compare(comparison)),
+            arguments: compared,
+        } = &condition.kind
+        else {
             return None;
         };
         let [left, right] = compared.as_slice() else { return None };
@@ -784,21 +786,21 @@ where
         {
             return None;
         }
-        let is_local = |expression: &Expression, local: LocalId| {
-            matches!(expression.kind, ExpressionKind::Local(read) if read == local)
-        };
+        let is_local = |expression: &Expression, local: LocalId| matches!(expression.kind, ExpressionKind::Local(read) if read == local);
         let is_one = |expression: &Expression| {
             matches!(expression.kind, ExpressionKind::Literal(Literal::Int(1)))
         };
         let counts_up = match &next[counter].kind {
-            ExpressionKind::Foreign { foreign: Foreign::Operator(Operator::IntAdd), arguments: added } => {
-                match added.as_slice() {
-                    [left, right] => {
-                        (is_local(left, state) && is_one(right)) || (is_one(left) && is_local(right, state))
-                    }
-                    _ => false,
+            ExpressionKind::Foreign {
+                foreign: Foreign::Operator(Operator::IntAdd),
+                arguments: added,
+            } => match added.as_slice() {
+                [left, right] => {
+                    (is_local(left, state) && is_one(right))
+                        || (is_one(left) && is_local(right, state))
                 }
-            }
+                _ => false,
+            },
             _ => false,
         };
         let appends_counter = match &next[carried.len()].kind {
@@ -807,10 +809,9 @@ where
             }
             _ => false,
         };
-        let keeps_the_rest = carried
-            .iter()
-            .enumerate()
-            .all(|(position, parameter)| position == counter || is_local(&next[position], parameter.id));
+        let keeps_the_rest = carried.iter().enumerate().all(|(position, parameter)| {
+            position == counter || is_local(&next[position], parameter.id)
+        });
         (counts_up && appends_counter && keeps_the_rest)
             .then_some(UnfoldedRange { first: &arguments[counter], last })
     }
@@ -879,7 +880,10 @@ where
                 let count = self.temporary("count");
                 out.push(GoStatement::Define {
                     names: vec![count.clone()],
-                    values: vec![builtin_call(GoBuiltin::Max, vec![span, GoExpression::Integer(0)])],
+                    values: vec![builtin_call(
+                        GoBuiltin::Max,
+                        vec![span, GoExpression::Integer(0)],
+                    )],
                 });
                 identifier_expression(&count)
             }
@@ -1127,7 +1131,8 @@ where
                 }
                 let index = index.unwrap_or_else(|| self.temporary("index"));
                 let value = sorted_element(array, &steps, &index);
-                let prefix = vec![GoStatement::Define { names: vec![element], values: vec![value] }];
+                let prefix =
+                    vec![GoStatement::Define { names: vec![element], values: vec![value] }];
                 return Ok((Header::Positions { index: Some(index), count }, prefix));
             }
             (Source::Zip(zip), Order::Forward) => {
@@ -1169,7 +1174,10 @@ where
                 )
             }
             (
-                Source::Replicate { .. } | Source::Zip(_) | Source::Guard { .. } | Source::Sorted { .. },
+                Source::Replicate { .. }
+                | Source::Zip(_)
+                | Source::Guard { .. }
+                | Source::Sorted { .. },
                 Order::Backward,
             ) => {
                 unreachable!("invariant violated: generated arrays are read forwards")

@@ -71,9 +71,9 @@ where
             Monotype::Array(element) => matches!(self.monotypes.get(*element), Monotype::Int),
             _ => false,
         };
-        ints && self.primitive_ordering(compare, from_ordering).is_some_and(|ordering| {
-            ordering.primitive == Primitive::Int && ordering.is_identity()
-        })
+        ints && self
+            .primitive_ordering(compare, from_ordering)
+            .is_some_and(|ordering| ordering.primitive == Primitive::Int && ordering.is_identity())
     }
 
     pub(super) fn primitive_sort(

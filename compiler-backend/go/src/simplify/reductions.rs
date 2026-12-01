@@ -709,8 +709,7 @@ fn kept_step(arguments: &[Expression]) -> Option<(Option<Local>, Local, Expressi
     if !matches!(scrutinee.kind, ExpressionKind::Local(local) if local == accumulator.id) {
         return None;
     }
-    let ([pattern], Guarded::Unconditional(kept)) = (first.patterns.as_slice(), &first.body)
-    else {
+    let ([pattern], Guarded::Unconditional(kept)) = (first.patterns.as_slice(), &first.body) else {
         return None;
     };
     let PatternKind::Constructor { data: matched, constructor: matched_constructor, arguments } =
@@ -732,7 +731,8 @@ fn kept_step(arguments: &[Expression]) -> Option<(Option<Local>, Local, Expressi
     let [kept] = arguments.as_slice() else { return None };
     let same = matched == data && built == data;
     let same = same && matched_constructor == constructor && built_constructor == constructor;
-    (same && !mentions_local(kept, accumulator.id)).then(|| (carried, element.clone(), kept.clone()))
+    (same && !mentions_local(kept, accumulator.id))
+        .then(|| (carried, element.clone(), kept.clone()))
 }
 
 fn appends_each_step(arguments: &[Expression]) -> bool {
@@ -746,6 +746,7 @@ fn appends_each_step(arguments: &[Expression]) -> bool {
         return false;
     };
     let [onto, appended] = arguments.as_slice() else { return false };
-    let onto_accumulator = matches!(onto.kind, ExpressionKind::Local(local) if local == accumulator.id);
+    let onto_accumulator =
+        matches!(onto.kind, ExpressionKind::Local(local) if local == accumulator.id);
     onto_accumulator && !mentions_local(appended, accumulator.id)
 }

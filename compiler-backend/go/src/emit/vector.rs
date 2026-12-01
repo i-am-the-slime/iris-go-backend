@@ -187,13 +187,16 @@ where
             return Ok(None);
         };
         let Plan { kernel, inputs, captures, initial } = plan;
-        if let Some(text) = summed_code_points(&kernel, &inputs)
+        if let Some(summed) = summed_ints(&kernel, &inputs)
             && let Some(initial) = initial
         {
-            let text = self.value(text, out)?;
+            let (sum, summed) = match code_points_of(summed) {
+                Some(text) => (self.qualified(GoPackage::Prim, "SumCodePoints"), text),
+                None => (self.qualified(GoPackage::Array, "SumInts"), summed),
+            };
+            let summed = self.value(summed, out)?;
             let initial = self.value(initial, out)?;
-            let sum = self.qualified(GoPackage::Prim, "SumCodePoints");
-            return Ok(Some(call(sum, vec![text, initial])));
+            return Ok(Some(call(sum, vec![summed, initial])));
         }
         let line = self.spans.enclosing().cloned();
         let name = self.kernel_name(&kernel, line);
@@ -410,7 +413,7 @@ pub(super) fn attach_kernels(files: &mut Vec<GoSourceFile>, kernels: &Kernels) {
     files.extend(added);
 }
 
-fn summed_code_points<'e>(kernel: &Kernel, inputs: &[&'e Expression]) -> Option<&'e Expression> {
+fn summed_ints<'e>(kernel: &Kernel, inputs: &[&'e Expression]) -> Option<&'e Expression> {
     let Shape::Fold { step, reduction: Reduction::Add } = &kernel.shape else { return None };
     let sums_lane = match step {
         Term::Binary(Arithmetic::Add, left, right) => matches!(
@@ -423,7 +426,7 @@ fn summed_code_points<'e>(kernel: &Kernel, inputs: &[&'e Expression]) -> Option<
     if kernel.element != Element::Int || !kernel.bindings.is_empty() || !sums_lane {
         return None;
     }
-    code_points_of(input)
+    Some(input)
 }
 
 fn code_points_of(array: &Expression) -> Option<&Expression> {
