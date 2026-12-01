@@ -299,7 +299,7 @@ func initializeMain_() []tuple.Read {
 		index := 1 + index2
 		mapped[index2] = strconv.Itoa(prim.IntModPositive(index*index, 13))
 	}
-	accumulator := make(map[string]int)
+	accumulator := make(map[string]int, len(mapped))
 	for _, word := range mapped {
 		counted := accumulator
 		counted[word] += 1

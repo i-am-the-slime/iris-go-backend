@@ -1,0 +1,5 @@
+[(Tuple "fig" 2),(Tuple "pear" 3),(Tuple "plum" 1)]
+[(Tuple "fig" 2),(Tuple "pear" 3),(Tuple "plum" 1)]
+[(Tuple "fig" 2),(Tuple "pear" 3),(Tuple "plum" 1)]
+[(Tuple (Tuple 0 "tag0") 2),(Tuple (Tuple 0 "tag1") 1),(Tuple (Tuple 1 "tag0") 1),(Tuple (Tuple 1 "tag1") 1),(Tuple (Tuple 2 "tag0") 1),(Tuple (Tuple 2 "tag1") 1)]
+0

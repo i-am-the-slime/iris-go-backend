@@ -39,7 +39,7 @@ func main() {
 		window.Seen[x] = start + 1
 		accumulator = shared.Window{Start: start, Seen: window.Seen}
 	}
-	accumulator2 := make(map[string]int)
+	accumulator2 := make(map[string]int, len(words))
 	for _, word := range words {
 		counts := accumulator2
 		value, found := counts[word]

@@ -596,8 +596,8 @@ impl<'r> Rewrite<'r> {
         }
     }
 
-    /// A fold over an array that only inserts into a Go map it starts empty: the map is made
-    /// for as many entries as the array has.
+    /// A fold over an array that only inserts into a Go map it starts empty, and reads it on the
+    /// way: the map is made for as many entries as the array has, at most one for each step.
     fn size_hint(&mut self, expression: &mut Expression) {
         let int = self.monotypes.intern(Monotype::Int);
         let ExpressionKind::Foreign { foreign, arguments } = &mut expression.kind else { return };
@@ -622,7 +622,14 @@ impl<'r> Rewrite<'r> {
         visit(body, &mut |node| {
             if let ExpressionKind::Foreign { foreign: Foreign::HashMap(operation), .. } = &node.kind
             {
-                only_inserts &= *operation == HashMapOperation::Insert;
+                only_inserts &= matches!(
+                    operation,
+                    HashMapOperation::Insert
+                        | HashMapOperation::Add
+                        | HashMapOperation::Lookup
+                        | HashMapOperation::Get
+                        | HashMapOperation::Member
+                );
             }
         });
         if only_inserts {
