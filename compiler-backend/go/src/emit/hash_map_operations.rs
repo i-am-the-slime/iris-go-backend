@@ -113,12 +113,6 @@ where
                 let table = self.value(&arguments[0], out)?;
                 self.sorted_entries(table, table_type, monotype, out)?
             }
-            HashMapOperation::SortedValues => {
-                let table_type = arguments[0].monotype;
-                let table = self.value(&arguments[0], out)?;
-                let (_, values) = self.sorted_arrays(table, table_type, out)?;
-                identifier_expression(&values)
-            }
             HashMapOperation::Copy => {
                 let table = self.value(&arguments[0], out)?;
                 let clone = self.qualified(GoPackage::Maps, "Clone");
@@ -139,7 +133,7 @@ where
             HashMapOperation::FoldedLeft { .. }
             | HashMapOperation::FoldedRight { .. }
             | HashMapOperation::Searched { .. } => {
-                unreachable!("invariant violated: a walk in place of a Go map")
+                self.walked_in_order(operation, arguments, monotype, out)?
             }
             HashMapOperation::Min
             | HashMapOperation::Max
@@ -329,7 +323,7 @@ where
     }
 
     /// The locals of the keys of a Go map in ascending order and of its values in theirs.
-    fn sorted_arrays(
+    pub(super) fn sorted_arrays(
         &mut self,
         table: GoExpression,
         table_type: MonotypeId,
@@ -369,17 +363,27 @@ where
     ) -> GoResult<GoExpression> {
         let leaves = self.key_leaves(key)?;
         let compare = identifier_expression(&self.map_key_comparison(key, &leaves)?);
-        let integers = leaves.iter().all(|(_, monotype)| {
+        let integer = |monotype: &MonotypeId| {
             matches!(self.monotypes.get(*monotype), Monotype::Int | Monotype::Char)
-        });
-        if !integers {
-            self.import(GoPackage::Slices);
-            let function = self.support_function("sortedEntries", ENTRIES_SOURCE);
-            return Ok(call(identifier_expression(&function), vec![table, compare]));
-        }
+        };
+        let leading = leaves.iter().take_while(|(_, monotype)| integer(monotype)).count();
+        let function = match leading {
+            0 => {
+                self.import(GoPackage::Slices);
+                let function = self.support_function("sortedEntries", ENTRIES_SOURCE);
+                return Ok(call(identifier_expression(&function), vec![table, compare]));
+            }
+            leading if leading == leaves.len() => {
+                self.support_function("sortedFieldEntries", FIELD_ENTRIES_SOURCE)
+            }
+            _ => {
+                self.import(GoPackage::Slices);
+                self.support_function("sortedLeadingFieldEntries", LEADING_FIELD_ENTRIES_SOURCE)
+            }
+        };
         let type_ = self.go_type(key)?;
         let mut arguments = vec![table, compare];
-        for (path, _) in &leaves {
+        for (path, _) in &leaves[..leading] {
             let key_parameter = identifier_expression("key");
             let leaf = path.iter().fold(key_parameter, |value, name| field(value, name));
             arguments.push(GoExpression::Function {
@@ -391,7 +395,6 @@ where
                 )))],
             });
         }
-        let function = self.support_function("sortedFieldEntries", FIELD_ENTRIES_SOURCE);
         Ok(call(identifier_expression(&function), arguments))
     }
 
@@ -573,16 +576,118 @@ const FIELD_ENTRIES_SOURCE: &str = "func {name}[K comparable, V any](table map[K
 
 const ENTRIES_SOURCE: &str =
     "func {name}[K comparable, V any](table map[K]V, compare func(K, K) int) ([]K, []V) {
-\tkeys := make([]K, 0, len(table))
-\tfor key := range table {
-\t\tkeys = append(keys, key)
+\ttype entry struct {
+\t\tkey   K
+\t\tvalue V
 \t}
-\tslices.SortFunc(keys, compare)
-\tvalues := make([]V, len(keys))
-\tfor index, key := range keys {
-\t\tvalues[index] = table[key]
+\tentries := make([]entry, 0, len(table))
+\tfor key, value := range table {
+\t\tentries = append(entries, entry{key, value})
+\t}
+\tslices.SortFunc(entries, func(left entry, right entry) int { return compare(left.key, right.key) })
+\tkeys := make([]K, len(entries))
+\tvalues := make([]V, len(entries))
+\tfor index, entry := range entries {
+\t\tkeys[index], values[index] = entry.key, entry.value
 \t}
 \treturn keys, values
+}
+";
+
+// The keys of a product whose leading fields are integers, sorted by those fields first as
+// `sortedFieldEntries` sorts all of them, and then each run of keys equal in them by `compare`.
+const LEADING_FIELD_ENTRIES_SOURCE: &str = "func {name}[K comparable, V any](table map[K]V, compare func(K, K) int, fields ...func(K) int64) ([]K, []V) {
+\tcount := len(table)
+\tkeys := make([]K, 0, count)
+\tvalues := make([]V, 0, count)
+\tfor key, value := range table {
+\t\tkeys = append(keys, key)
+\t\tvalues = append(values, value)
+\t}
+\tinsertion := func(keys []K, values []V) {
+\t\tfor index := 1; index < len(keys); index++ {
+\t\t\tkey, value := keys[index], values[index]
+\t\t\tat := index
+\t\t\tfor ; at > 0 && compare(keys[at-1], key) > 0; at-- {
+\t\t\t\tkeys[at], values[at] = keys[at-1], values[at-1]
+\t\t\t}
+\t\t\tkeys[at], values[at] = key, value
+\t\t}
+\t}
+\tif count <= 32 {
+\t\tinsertion(keys, values)
+\t\treturn keys, values
+\t}
+\torder := make([]int32, count)
+\tfor index := range order {
+\t\torder[index] = int32(index)
+\t}
+\tspare := make([]int32, count)
+\tdigits := make([]uint64, count)
+\tfor field := len(fields) - 1; field >= 0; field-- {
+\t\tproject := fields[field]
+\t\tlowest := project(keys[0])
+\t\thighest := lowest
+\t\tfor index, key := range keys {
+\t\t\tdigit := project(key)
+\t\t\tdigits[index] = uint64(digit)
+\t\t\tlowest = min(lowest, digit)
+\t\t\thighest = max(highest, digit)
+\t\t}
+\t\tbase := uint64(lowest)
+\t\tspan := uint64(highest) - base
+\t\tfor shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
+\t\t\tvar starts [256]int
+\t\t\tfor _, at := range order {
+\t\t\t\tstarts[byte((digits[at]-base)>>shift)]++
+\t\t\t}
+\t\t\ttotal := 0
+\t\t\tfor bucket := range starts {
+\t\t\t\tstarts[bucket], total = total, total+starts[bucket]
+\t\t\t}
+\t\t\tfor _, at := range order {
+\t\t\t\tbucket := byte((digits[at] - base) >> shift)
+\t\t\t\tspare[starts[bucket]] = at
+\t\t\t\tstarts[bucket]++
+\t\t\t}
+\t\t\torder, spare = spare, order
+\t\t}
+\t}
+\tsortedKeys := make([]K, count)
+\tsortedValues := make([]V, count)
+\tfor index, at := range order {
+\t\tsortedKeys[index], sortedValues[index] = keys[at], values[at]
+\t}
+\tsameFields := func(left K, right K) bool {
+\t\tfor _, project := range fields {
+\t\t\tif project(left) != project(right) {
+\t\t\t\treturn false
+\t\t\t}
+\t\t}
+\t\treturn true
+\t}
+\tfor low := 0; low < count; {
+\t\thigh := low + 1
+\t\tfor high < count && sameFields(sortedKeys[low], sortedKeys[high]) {
+\t\t\thigh++
+\t\t}
+\t\tif high-low <= 16 {
+\t\t\tinsertion(sortedKeys[low:high], sortedValues[low:high])
+\t\t} else {
+\t\t\tfor index := low; index < high; index++ {
+\t\t\t\torder[index-low] = int32(index)
+\t\t\t}
+\t\t\trun := order[:high-low]
+\t\t\tslices.SortFunc(run, func(left int32, right int32) int { return compare(sortedKeys[left], sortedKeys[right]) })
+\t\t\tfor index, at := range run {
+\t\t\t\tkeys[index], values[index] = sortedKeys[at], sortedValues[at]
+\t\t\t}
+\t\t\tcopy(sortedKeys[low:high], keys[:high-low])
+\t\t\tcopy(sortedValues[low:high], values[:high-low])
+\t\t}
+\t\tlow = high
+\t}
+\treturn sortedKeys, sortedValues
 }
 ";
 

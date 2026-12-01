@@ -67,7 +67,6 @@ where
             HashMapOperation::Size
             | HashMapOperation::IsEmpty
             | HashMapOperation::SortedEntries
-            | HashMapOperation::SortedValues
             | HashMapOperation::Difference
             | HashMapOperation::Min
             | HashMapOperation::Max
@@ -172,9 +171,6 @@ where
                 ];
                 self.record_value(monotype, fields)?
             }
-            HashMapOperation::SortedValues => {
-                unreachable!("invariant violated: the values of a map kept in order copied out")
-            }
             HashMapOperation::Min | HashMapOperation::Max => {
                 let table = self.value(&arguments[0], out)?;
                 let name = if operation == HashMapOperation::Min { "Min" } else { "Max" };
@@ -229,7 +225,7 @@ where
 
     /// A fold or a search of a map kept in order, as a loop over its entries where they are,
     /// forward or backward, that runs the callback on each: nothing is copied out of the map.
-    fn walked_in_order(
+    pub(super) fn walked_in_order(
         &mut self,
         operation: HashMapOperation,
         arguments: &[Expression],
@@ -272,6 +268,8 @@ where
                 });
             }
         }
+        let table_type = arguments[table_position].monotype;
+        let hashed = matches!(self.monotypes.get(table_type), Monotype::HashMap(..));
         let table = self.value(&arguments[table_position], out)?;
         // An array the step only appends to grows in place, from room for every entry when
         // every step appends.
@@ -289,8 +287,12 @@ where
             let clipped = self.clip(&result, place, monotype);
             let every_step =
                 accumulated.is_some_and(|position| appended_every_step(&callback, position, place));
+            let size = match hashed {
+                true => super::length(table.clone()),
+                false => method(table.clone(), "Len", vec![]),
+            };
             match every_step {
-                true => out.push(grown(clipped, method(table.clone(), "Len", vec![]))),
+                true => out.push(grown(clipped, size)),
                 false => out.push(clipped),
             }
         }
@@ -343,22 +345,59 @@ where
                 values: vec![answer],
             }),
         }
-        let order = match operation {
-            HashMapOperation::FoldedRight { .. } => "Backward",
-            _ => "All",
+        let backward = matches!(operation, HashMapOperation::FoldedRight { .. });
+        let walk = match (hashed, operation) {
+            // A search answers the same in any order.
+            (true, HashMapOperation::Searched { .. }) => {
+                entries_ranged(table, key_name, value_name, body)
+            }
+            (true, _) => {
+                let walked = Walked { key_name, value_name, body };
+                self.walked_sorted(table, table_type, backward, walked, out)?
+            }
+            (false, _) => {
+                let order = if backward { "Backward" } else { "All" };
+                entries_ranged(method(table, order, vec![]), key_name, value_name, body)
+            }
         };
-        let (index, element) = match (key_name.as_str(), value_name.as_str()) {
-            ("_", "_") => (None, "_".to_string()),
-            (_, "_") => (Some(key_name), "_".to_string()),
-            _ => (Some(key_name), value_name),
-        };
-        out.push(GoStatement::Range {
-            index,
-            element,
-            iterable: method(table, order, vec![]),
-            body,
-        });
+        out.push(walk);
         Ok(identifier_expression(&result))
+    }
+
+    /// A walk of a Go map's entries in ascending order of their keys, or descending: a loop over
+    /// its keys sorted, that reads each value at its key's position among them.
+    fn walked_sorted(
+        &mut self,
+        table: GoExpression,
+        table_type: MonotypeId,
+        backward: bool,
+        walked: Walked,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<GoStatement> {
+        let Walked { key_name, value_name, mut body } = walked;
+        let (keys, values) = self.sorted_arrays(table, table_type, out)?;
+        let mut in_order = |sorted: &str| match backward {
+            true => call(
+                self.qualified(GoPackage::Slices, "Backward"),
+                vec![identifier_expression(sorted)],
+            ),
+            false => identifier_expression(sorted),
+        };
+        if key_name == "_" {
+            let iterable = in_order(&values);
+            return Ok(GoStatement::Range { index: None, element: value_name, iterable, body });
+        }
+        let iterable = in_order(&keys);
+        if value_name == "_" {
+            return Ok(GoStatement::Range { index: None, element: key_name, iterable, body });
+        }
+        let at = self.temporary("at");
+        let value = GoExpression::Index {
+            value: Box::new(identifier_expression(&values)),
+            index: Box::new(identifier_expression(&at)),
+        };
+        body.insert(0, GoStatement::Define { names: vec![value_name], values: vec![value] });
+        Ok(GoStatement::Range { index: Some(at), element: key_name, iterable, body })
     }
 
     /// `new(orderedMap[K, V])`, an empty map of the type.
@@ -1387,3 +1426,26 @@ func (m *{name}[K, V]) holesEach() int {
 }
 "
 );
+
+/// The names a walk's loop gives each key and value, `_` for one the step does not read, and the
+/// step.
+struct Walked {
+    key_name: String,
+    value_name: String,
+    body: Vec<GoStatement>,
+}
+
+/// `for key, value := range iterable { body }` over what yields a map's entries.
+fn entries_ranged(
+    iterable: GoExpression,
+    key_name: String,
+    value_name: String,
+    body: Vec<GoStatement>,
+) -> GoStatement {
+    let (index, element) = match (key_name.as_str(), value_name.as_str()) {
+        ("_", "_") => (None, "_".to_string()),
+        (_, "_") => (Some(key_name), "_".to_string()),
+        _ => (Some(key_name), value_name),
+    };
+    GoStatement::Range { index, element, iterable, body }
+}

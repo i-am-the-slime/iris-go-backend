@@ -136,10 +136,22 @@ pub(crate) fn operations_used(
             (decided, lines)
         }
     };
-    // A read of the order of a Go map is a read of the tree it is converted to.
+    // A read of the order of a Go map is a read of the tree it is converted to, unless it is a
+    // walk and the only read of its order: then it walks the map's entries sorted, which the
+    // tree would have been built from.
+    let mut order_reads: FxHashMap<Node, usize> = FxHashMap::default();
+    for &(id, node) in &decided.calls {
+        if operations[&id].reads_order() {
+            *order_reads.entry(decided.root(node)).or_default() += 1;
+        }
+    }
     let does = |id: &FunctionId, node: Node| match decided.representation(node) {
         Representation::Tree => false,
-        Representation::GoMap => !operations[id].reads_order(),
+        Representation::GoMap => {
+            let operation = operations[id];
+            !operation.reads_order()
+                || operation.walks() && order_reads[&decided.root(node)] == 1
+        }
         Representation::Ordered => true,
     };
     let used = decided
@@ -813,6 +825,9 @@ struct Webs<'p> {
     ordering: Vec<(Node, *const Expression)>,
     /// The nodes that an operation reads the order of other than by walking the map's values.
     searched: Vec<Node>,
+    /// The maps' expressions where an operation walks their values, which a Go map that is
+    /// read in order nowhere else walks sorted rather than as the tree.
+    walked_at: FxHashSet<*const Expression>,
     /// Whether a Go map whose values are walked where a write follows is kept in order, or a
     /// tree: the first spares the tree's copies of a map a loop writes, the second keeps the Go
     /// map's own lookups for one that is walked only once it is built ([`analyse`]).
@@ -1015,6 +1030,7 @@ impl<'p> Webs<'p> {
             lookups: vec![],
             ordering: vec![],
             searched: vec![],
+            walked_at: FxHashSet::default(),
             walks_kept_in_order: true,
             ordered_roots: FxHashSet::default(),
             linear: vec![],
@@ -1966,6 +1982,8 @@ impl<'p> Webs<'p> {
             self.ordering.push((node, std::ptr::from_ref(&arguments[position])));
             if !operation.walks() {
                 self.searched.push(node);
+            } else {
+                self.walked_at.insert(std::ptr::from_ref(&arguments[position]));
             }
         }
         if operation == MapOperation::Difference {
@@ -3195,10 +3213,15 @@ impl<'p> Webs<'p> {
         }
         let idle = self.drop_idle_webs(&mut tree, hope);
         let ordered = self.ordered_webs(&tree);
+        let mut order_reads: FxHashMap<Node, usize> = FxHashMap::default();
+        for &(node, _) in &self.ordering {
+            *order_reads.entry(root_of(&mut self.parents, node)).or_default() += 1;
+        }
         let mut read_as_trees = vec![];
         for &(node, at) in &self.ordering {
             let root = root_of(&mut self.parents, node);
-            if !tree[root] && !ordered[root] {
+            let walked_sorted = self.walked_at.contains(&at) && order_reads[&root] == 1;
+            if !tree[root] && !ordered[root] && !walked_sorted {
                 read_as_trees.push(at);
             }
         }

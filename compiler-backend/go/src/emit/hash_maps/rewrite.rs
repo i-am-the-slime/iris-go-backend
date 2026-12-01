@@ -1009,8 +1009,8 @@ impl<'r> Rewrite<'r> {
         Expression::new(lambda, monotype)
     }
 
-    /// A fold or a search of a map kept in order, as a loop over its entries where they are,
-    /// with its callback a function of exactly the key, value and accumulator it is handed.
+    /// A fold or a search of a native map, as a loop over its entries, with its callback a
+    /// function of exactly the key, value and accumulator it is handed.
     fn walk_in_place(
         &mut self,
         operation: MapOperation,
@@ -1061,9 +1061,8 @@ impl<'r> Rewrite<'r> {
         }
     }
 
-    /// A fold or a search of a native map's values in ascending order of their keys, as the
-    /// array's over its sorted entries. A fold that hands its callback the keys too folds the
-    /// keys and reads each value under its key.
+    /// A fold or a search of a native map, as a loop over its entries: in place for a map kept in
+    /// order, over its entries sorted for a Go map.
     fn walk(
         &mut self,
         operation: MapOperation,
@@ -1074,75 +1073,7 @@ impl<'r> Rewrite<'r> {
         let Some(table) = arguments.pop() else {
             unreachable!("invariant violated: a walk of no map")
         };
-        let (key_type, value_type) = self.entry_types(table.monotype);
-        let keys_type = self.monotypes.intern(Monotype::Array(key_type));
-        let values_type = self.monotypes.intern(Monotype::Array(value_type));
-        let entries_type = self.monotypes.intern(Monotype::Record(
-            vec![
-                RecordField { label: SmolStr::new("keys"), monotype: keys_type },
-                RecordField { label: SmolStr::new("values"), monotype: values_type },
-            ]
-            .into(),
-        ));
-        if let Monotype::OrderedMap(..) = self.monotypes.get(table.monotype) {
-            return self.walk_in_place(operation, arguments, table, monotype);
-        }
-        let mut bindings = vec![];
-        let table = self.named("table", table, &mut bindings);
-        if !matches!(operation, MapOperation::FoldLeftWithKey | MapOperation::FoldRightWithKey) {
-            let values = hash_map(HashMapOperation::SortedValues, vec![table], values_type);
-            let foreign = match operation {
-                MapOperation::FoldLeft => crate::foreign::array_fold(),
-                MapOperation::FoldRight => crate::foreign::array_fold_right(),
-                MapOperation::Any => crate::foreign::ARRAY_ANY.interned(),
-                MapOperation::All => crate::foreign::ARRAY_ALL.interned(),
-                _ => unreachable!("invariant violated: a walk that is no fold or search"),
-            };
-            arguments.push(values);
-            let walked = Expression::new(ExpressionKind::Foreign { foreign, arguments }, monotype);
-            return let_in(bindings, walked);
-        }
-        let sorted = hash_map(HashMapOperation::SortedEntries, vec![table.clone()], entries_type);
-        let entries = self.named("entries", sorted, &mut bindings);
-        let field = |label: &str, monotype: MonotypeId| {
-            let record = Box::new(entries.clone());
-            Expression::new(ExpressionKind::Access { record, label: SmolStr::new(label) }, monotype)
-        };
-        let walked = match operation {
-            MapOperation::FoldLeftWithKey | MapOperation::FoldRightWithKey => {
-                let [function, seed] = <[Expression; 2]>::try_from(arguments)
-                    .unwrap_or_else(|_| unreachable!("invariant violated: a fold's arguments"));
-                let accumulator = self.fresh("accumulator", monotype);
-                let key = self.fresh("key", key_type);
-                let get = vec![key.expression(), table.clone()];
-                let value = hash_map(HashMapOperation::Get, get, value_type);
-                let left = operation == MapOperation::FoldLeftWithKey;
-                let (applied_to, parameters) = match left {
-                    true => (
-                        vec![key.expression(), accumulator.expression(), value],
-                        vec![accumulator.clone(), key.clone()],
-                    ),
-                    false => (
-                        vec![key.expression(), value, accumulator.expression()],
-                        vec![key.clone(), accumulator.clone()],
-                    ),
-                };
-                let body = applied_to_reads(function, applied_to, monotype);
-                let types: Vec<MonotypeId> =
-                    parameters.iter().map(|local| local.monotype).collect();
-                let step_type = self.function_type(&types, monotype);
-                let lambda = ExpressionKind::Lambda { parameters, body: Box::new(body) };
-                let step = Expression::new(lambda, step_type);
-                let foreign = match left {
-                    true => crate::foreign::array_fold(),
-                    false => crate::foreign::array_fold_right(),
-                };
-                let arguments = vec![step, seed, field("keys", keys_type)];
-                Expression::new(ExpressionKind::Foreign { foreign, arguments }, monotype)
-            }
-            _ => unreachable!("invariant violated: a walk that is no fold or search"),
-        };
-        let_in(bindings, walked)
+        self.walk_in_place(operation, arguments, table, monotype)
     }
 
     fn fresh(&mut self, name: &str, monotype: MonotypeId) -> Local {

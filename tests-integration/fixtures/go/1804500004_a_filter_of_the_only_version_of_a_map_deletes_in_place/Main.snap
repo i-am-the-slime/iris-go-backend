@@ -1,35 +1,84 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Map/Internal/internal.go
-package internal
+// Data/Semiring/semiring.go
+package semiring
+
+func Add(i int, i2 int) int {
+	return i + i2
+}
+
+// main.go
+package main
 
 import (
-	"github.com/i-am-the-slime/iris-go/alloc"
-	"math/bits"
+	"fixture/Data/Semiring"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+	"strings"
 )
 
-type Map struct {
-	Node4 *Map
-	Node5 *Map
-	Node0 int
-	Node1 int
-	Node2 int
-	Node3 int
+var main_ = initializeMain_()
+
+func initializeMain_() []int {
+	accumulator := make(map[int]int)
+	for element := 1; element < 1001; element++ {
+		accumulator = step(accumulator, element)
+	}
+	accumulator2 := 0
+	_, values := shared.SortedIntegerEntries(accumulator)
+	for _, value := range values {
+		accumulator2 = semiring.Add(accumulator2, value)
+	}
+	accumulator3 := 0
+	copied := make(map[int]int, len(accumulator))
+	for key, value := range accumulator {
+		if value > 500 {
+			copied[key] = value
+		}
+	}
+	_, values2 := shared.SortedIntegerEntries(copied)
+	for _, value := range values2 {
+		accumulator3 = semiring.Add(accumulator3, value)
+	}
+	return []int{accumulator2, len(accumulator), accumulator3}
 }
 
-var SharedMapLeaf = &Map{}
-
-type SplitLast struct {
-	Third  *Map
-	First  int
-	Second int
+func step(table map[int]int, index int) map[int]int {
+	if index%100 == 0 {
+		for key, value := range table {
+			if value%3 == 0 {
+				delete(table, key)
+			}
+		}
+		return table
+	}
+	if index%70 == 0 {
+		for key, value := range table {
+			table[key] = value + 1
+		}
+		return table
+	}
+	table[index*37%101] = index
+	return table
 }
 
-type Entries struct {
-	Keys   []int
-	Values []int
+func main() {
+	texts := make([]string, 0, len(main_))
+	for _, element := range main_ {
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+16)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = prim.ShowInt(element)
+	}
+	console.Print("[" + strings.Join(texts, " ") + "]")
 }
+
+// shared/shared.go
+package shared
 
 func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
 	count := len(table)
@@ -78,359 +127,4 @@ func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
 		values, spareValues = spareValues, values
 	}
 	return keys, values
-}
-
-func Node(node0 int, node1 int, node2 int, node3 int, node4 *Map, node5 *Map) *Map {
-	return &Map{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
-}
-
-func UnsafeNodeInt(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			return Node(1, 1, k, v, l, r)
-		}
-		return Node(1+r.Node0, 1+r.Node1, k, v, l, r)
-	}
-	h1 := l.Node0
-	s1 := l.Node1
-	if r == SharedMapLeaf {
-		return Node(1+h1, 1+s1, k, v, l, r)
-	}
-	h2 := r.Node0
-	result := max(h1, h2)
-	return Node(1+result, 1+s1+r.Node1, k, v, l, r)
-}
-
-func FilterGo(x func(int) bool, value *Map) *Map {
-	if value == SharedMapLeaf {
-		return SharedMapLeaf
-	}
-	v := value.Node3
-	l := value.Node4
-	r := value.Node5
-	if x(v) {
-		return UnsafeBalancedNode(value.Node2, v, FilterGo(x, l), FilterGo(x, r))
-	}
-	value2 := FilterGo(x, r)
-	scrutinee := FilterGo(x, l)
-	if scrutinee == SharedMapLeaf {
-		return value2
-	}
-	lk := scrutinee.Node2
-	lv := scrutinee.Node3
-	ll := scrutinee.Node4
-	lr := scrutinee.Node5
-	scrutinee2 := UnsafeSplitLast(lk, lv, ll, lr)
-	return UnsafeBalancedNode2(scrutinee2.First, scrutinee2.Second, scrutinee2.Third, value2, scrutinee)
-}
-
-func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
-	var cells alloc.Cells[Map]
-	return TreeFromKeysChunked(keys, values, low, high, &cells)
-}
-
-func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[Map]) *Map {
-	if low == high {
-		return SharedMapLeaf
-	}
-	var middle int
-	var key int
-	var count int
-	middle = (low + high) >> 1
-	key = keys[middle]
-	count = high - low
-	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
-}
-
-func TreeFromTable(table map[int]int) *Map {
-	var entries Entries
-	var keys []int
-	var values []int
-	keys2, values2 := SortedIntegerEntries(table)
-	entries = Entries{Keys: keys2, Values: values2}
-	keys = entries.Keys
-	values = entries.Values
-	return TreeFromKeys(keys, values, 0, len(keys))
-}
-
-func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
-		}
-		if r != SharedMapLeaf {
-			rh := r.Node0
-			rk := r.Node2
-			rv := r.Node3
-			rl := r.Node4
-			rr := r.Node5
-			if rh > 1 {
-				return UnsafeBalancedNodeRotateLeft(k, v, l, rk, rv, rl, rr, r)
-			}
-		}
-		return UnsafeNodeInt(k, v, l, r)
-	}
-	lh := l.Node0
-	lk := l.Node2
-	lv := l.Node3
-	ll := l.Node4
-	lr := l.Node5
-	if r != SharedMapLeaf {
-		rh := r.Node0
-		rk := r.Node2
-		rv := r.Node3
-		rl := r.Node4
-		rr := r.Node5
-		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeft(k, v, l, rk, rv, rl, rr, r)
-		}
-		if lh > rh+1 {
-			return UnsafeBalancedNodeRotateRight2(k, v, lk, lv, ll, lr, r)
-		}
-	}
-	if r == SharedMapLeaf {
-		if lh > 1 {
-			return UnsafeBalancedNodeRotateRight2(k, v, lk, lv, ll, lr, r)
-		}
-	}
-	return UnsafeNodeInt(k, v, l, r)
-}
-
-func UnsafeBalancedNode2(k int, v int, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			donor.Node0 = 1
-			donor.Node1 = 1
-			donor.Node2 = k
-			donor.Node3 = v
-			donor.Node4 = SharedMapLeaf
-			donor.Node5 = SharedMapLeaf
-			return donor
-		}
-		if r != SharedMapLeaf {
-			rh := r.Node0
-			rk := r.Node2
-			rv := r.Node3
-			rl := r.Node4
-			rr := r.Node5
-			if rh > 1 {
-				return UnsafeBalancedNodeRotateLeft(k, v, l, rk, rv, rl, rr, donor)
-			}
-		}
-		return UnsafeNodeIntReusing(k, v, l, r, donor)
-	}
-	lh := l.Node0
-	lk := l.Node2
-	lv := l.Node3
-	ll := l.Node4
-	lr := l.Node5
-	if r != SharedMapLeaf {
-		rh := r.Node0
-		rk := r.Node2
-		rv := r.Node3
-		rl := r.Node4
-		rr := r.Node5
-		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeft(k, v, l, rk, rv, rl, rr, donor)
-		}
-		if lh > rh+1 {
-			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r, donor)
-		}
-	}
-	if r == SharedMapLeaf {
-		if lh > 1 {
-			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r, donor)
-		}
-	}
-	return UnsafeNodeIntReusing(k, v, l, r, donor)
-}
-
-func UnsafeSplitLast(k int, v int, l *Map, r *Map) SplitLast {
-	if r == SharedMapLeaf {
-		return SplitLast{First: k, Second: v, Third: l}
-	}
-	rk := r.Node2
-	rv := r.Node3
-	rl := r.Node4
-	rr := r.Node5
-	scrutinee := UnsafeSplitLast(rk, rv, rl, rr)
-	return SplitLast{First: scrutinee.First, Second: scrutinee.Second, Third: UnsafeBalancedNode(k, v, l, scrutinee.Third)}
-}
-
-func UnsafeNodeIntReusing(k int, v int, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
-			donor.Node0 = 1
-			donor.Node1 = 1
-			donor.Node2 = k
-			donor.Node3 = v
-			donor.Node4 = l
-			donor.Node5 = r
-			return donor
-		}
-		h2 := r.Node0
-		s2 := r.Node1
-		donor.Node0 = 1 + h2
-		donor.Node1 = 1 + s2
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
-		return donor
-	}
-	h1 := l.Node0
-	s1 := l.Node1
-	if r == SharedMapLeaf {
-		donor.Node0 = 1 + h1
-		donor.Node1 = 1 + s1
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
-		return donor
-	}
-	h22 := r.Node0
-	s22 := r.Node1
-	result := max(h1, h22)
-	donor.Node0 = 1 + result
-	donor.Node1 = 1 + s1 + s22
-	donor.Node2 = k
-	donor.Node3 = v
-	donor.Node4 = l
-	donor.Node5 = r
-	return donor
-}
-
-func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map, donor *Map) *Map {
-	if rl != SharedMapLeaf {
-		lh := rl.Node0
-		lk := rl.Node2
-		lv := rl.Node3
-		ll := rl.Node4
-		lr := rl.Node5
-		var result int
-		if rr == SharedMapLeaf {
-			result = 0
-		} else {
-			result = rr.Node0
-		}
-		if lh > result {
-			return UnsafeNodeIntReusing(lk, lv, UnsafeNodeInt(k, v, l, ll), UnsafeNodeInt(rk, rv, lr, rr), donor)
-		}
-	}
-	return UnsafeNodeIntReusing(rk, rv, UnsafeNodeInt(k, v, l, rl), rr, donor)
-}
-
-func UnsafeBalancedNodeRotateRight(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map, donor *Map) *Map {
-	if lr != SharedMapLeaf {
-		rh := lr.Node0
-		rk := lr.Node2
-		rv := lr.Node3
-		rl := lr.Node4
-		rr := lr.Node5
-		var result int
-		if ll == SharedMapLeaf {
-			result = 0
-		} else {
-			result = ll.Node0
-		}
-		if result <= rh {
-			return UnsafeNodeIntReusing(rk, rv, UnsafeNodeInt(lk, lv, ll, rl), UnsafeNodeInt(k, v, rr, r), donor)
-		}
-	}
-	return UnsafeNodeIntReusing(lk, lv, ll, UnsafeNodeInt(k, v, lr, r), donor)
-}
-
-func UnsafeBalancedNodeRotateRight2(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
-	if lr != SharedMapLeaf {
-		rh := lr.Node0
-		rk := lr.Node2
-		rv := lr.Node3
-		rl := lr.Node4
-		rr := lr.Node5
-		var result int
-		if ll == SharedMapLeaf {
-			result = 0
-		} else {
-			result = ll.Node0
-		}
-		if result <= rh {
-			return UnsafeNodeIntReusing(rk, rv, UnsafeNodeInt(lk, lv, ll, rl), UnsafeNodeInt(k, v, rr, r), lr)
-		}
-	}
-	return UnsafeNodeInt(lk, lv, ll, UnsafeNodeInt(k, v, lr, r))
-}
-
-// main.go
-package main
-
-import (
-	"fixture/Data/Map/Internal"
-	"github.com/i-am-the-slime/iris-go/console"
-	"github.com/i-am-the-slime/iris-go/prim"
-	"slices"
-	"strings"
-)
-
-var main_ = initializeMain_()
-
-func initializeMain_() []int {
-	accumulator := make(map[int]int)
-	for element := 1; element < 1001; element++ {
-		accumulator = step(accumulator, element)
-	}
-	built := internal.TreeFromTable(accumulator)
-	argument := mainGo(0, built)
-	var result int
-	if built == internal.SharedMapLeaf {
-		result = 0
-	} else {
-		result = built.Node1
-	}
-	return []int{argument, result, mainGo(0, internal.FilterGo(func(value int) bool {
-		return value > 500
-	}, built))}
-}
-
-func step(table map[int]int, index int) map[int]int {
-	if index%100 == 0 {
-		for key, value := range table {
-			if value%3 == 0 {
-				delete(table, key)
-			}
-		}
-		return table
-	}
-	if index%70 == 0 {
-		for key, value := range table {
-			table[key] = value + 1
-		}
-		return table
-	}
-	table[index*37%101] = index
-	return table
-}
-
-func mainGo(z_ int, m_ *internal.Map) int {
-	for {
-		if m_ == internal.SharedMapLeaf {
-			return z_
-		}
-		v := m_.Node3
-		l := m_.Node4
-		r := m_.Node5
-		z_, m_ = mainGo(z_, l)+v, r
-	}
-}
-
-func main() {
-	texts := make([]string, 0, len(main_))
-	for _, element := range main_ {
-		if len(texts) == cap(texts) {
-			texts = slices.Grow(texts, len(texts)+16)
-		}
-		texts = texts[:len(texts)+1]
-		texts[len(texts)-1] = prim.ShowInt(element)
-	}
-	console.Print("[" + strings.Join(texts, " ") + "]")
 }

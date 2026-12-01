@@ -745,8 +745,6 @@ pub enum HashMapOperation {
     /// A new map of the same keys, each under what the callback makes of its key and value: of
     /// the callback and the map, which it leaves as it is.
     Mapped,
-    /// The map's values in ascending order of their keys, as an array.
-    SortedValues,
     /// `foldl f z m` of a map kept in order, a loop over its entries in place: of the callback,
     /// the seed and the map. With the key, the callback takes the key, the accumulator and the
     /// value.
@@ -773,7 +771,6 @@ impl HashMapOperation {
             | HashMapOperation::Size
             | HashMapOperation::IsEmpty
             | HashMapOperation::SortedEntries
-            | HashMapOperation::SortedValues
             | HashMapOperation::BalancedHeight
             | HashMapOperation::Min
             | HashMapOperation::Max

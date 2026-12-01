@@ -8,26 +8,26 @@ import (
 	"cmp"
 	"fixture/Data/Maybe"
 	"fixture/Data/Tuple"
+	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"math/bits"
-	"slices"
 )
 
-type MapIntInt struct {
-	Node4 *MapIntInt
-	Node5 *MapIntInt
+type MapInt struct {
+	Node4 *MapInt
+	Node5 *MapInt
 	Node0 int
 	Node1 int
 	Node2 int
 	Node3 int
 }
 
-var SharedMapIntIntLeaf = &MapIntInt{}
+var SharedMapIntLeaf = &MapInt{}
 
 type MapIterInt struct {
 	IterEmit2 *MapIterInt
-	IterNode0 *MapIntInt
+	IterNode0 *MapInt
 	IterNode1 *MapIterInt
 	IterEmit0 int
 	IterEmit1 int
@@ -70,21 +70,21 @@ const (
 
 var SharedMapIterTupleIntIntIterLeaf = &MapIterTupleIntInt{Tag: MapIterTupleIntIntIterLeaf}
 
-type MapStringInt struct {
+type MapString struct {
 	Node2 string
-	Node4 *MapStringInt
-	Node5 *MapStringInt
+	Node4 *MapString
+	Node5 *MapString
 	Node0 int
 	Node1 int
 	Node3 int
 }
 
-var SharedMapStringIntLeaf = &MapStringInt{}
+var SharedMapStringLeaf = &MapString{}
 
 type MapIterString struct {
 	IterEmit0 string
 	IterEmit2 *MapIterString
-	IterNode0 *MapStringInt
+	IterNode0 *MapString
 	IterNode1 *MapIterString
 	IterEmit1 int
 	Tag       uint8
@@ -146,61 +146,12 @@ func JustTupleTupleStringIntMapIterStringInt(just TupleTupleStringInt) MaybeTupl
 	return MaybeTupleTupleStringIntMapIterStringInt{Tag: maybe.TagJust, Just: just}
 }
 
-type EntriesOfArrayIntArrayInt struct {
+type EntriesOfArrayInt struct {
 	Keys   []int
 	Values []int
 }
 
-func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	lowest, highest := keys[0], keys[0]
-	for _, key := range keys {
-		lowest = min(lowest, key)
-		highest = max(highest, key)
-	}
-	base := uint64(int64(lowest))
-	span := uint64(int64(highest)) - base
-	spareKeys := make([]K, count)
-	spareValues := make([]V, count)
-	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-		var starts [256]int
-		for _, key := range keys {
-			starts[byte((uint64(int64(key))-base)>>shift)]++
-		}
-		total := 0
-		for digit := range starts {
-			starts[digit], total = total, total+starts[digit]
-		}
-		for index, key := range keys {
-			digit := byte((uint64(int64(key)) - base) >> shift)
-			at := starts[digit]
-			spareKeys[at], spareValues[at] = key, values[index]
-			starts[digit] = at + 1
-		}
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	return keys, values
-}
-
-type EntriesOfArrayTupleIntIntArrayInt struct {
+type EntriesOfArrayTupleIntInt struct {
 	Keys   []tuple.TupleInt
 	Values []int
 }
@@ -275,136 +226,12 @@ func SortedFieldEntries[K comparable, V any](table map[K]V, compare func(K, K) i
 	return sortedKeys, sortedValues
 }
 
-type EntriesOfArrayStringArrayInt struct {
+type EntriesOfArrayString struct {
 	Keys   []string
 	Values []int
 }
 
-func SortedStringEntries[V any](table map[string]V, compare func(string, string) int) ([]string, []V) {
-	count := len(table)
-	keys := make([]string, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	for _, key := range keys {
-		for at := 0; at < len(key); at++ {
-			if key[at] >= 0xEE {
-				slices.SortFunc(keys, compare)
-				for index, key := range keys {
-					values[index] = table[key]
-				}
-				return keys, values
-			}
-		}
-	}
-	insertion := func(keys []string, values []V) {
-		for index := 1; index < len(keys); index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-	}
-	if count <= 32 {
-		insertion(keys, values)
-		return keys, values
-	}
-	prefixes := make([]uint64, count)
-	var counts [8][256]int
-	for index, key := range keys {
-		var prefix uint64
-		for at := 0; at < 8 && at < len(key); at++ {
-			prefix |= uint64(key[at]) << (56 - 8*at)
-		}
-		prefixes[index] = prefix
-		for digit := range 8 {
-			counts[digit][byte(prefix>>(8*digit))]++
-		}
-	}
-	sparePrefixes := make([]uint64, count)
-	spareKeys := make([]string, count)
-	spareValues := make([]V, count)
-	for digit := range 8 {
-		starts := &counts[digit]
-		shift := 8 * digit
-		if starts[byte(prefixes[0]>>shift)] == count {
-			continue
-		}
-		total := 0
-		for bucket := range starts {
-			starts[bucket], total = total, total+starts[bucket]
-		}
-		for index, prefix := range prefixes {
-			bucket := byte(prefix >> shift)
-			at := starts[bucket]
-			sparePrefixes[at], spareKeys[at], spareValues[at] = prefix, keys[index], values[index]
-			starts[bucket] = at + 1
-		}
-		prefixes, sparePrefixes = sparePrefixes, prefixes
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	for low := 0; low < count; {
-		high := low + 1
-		for high < count && prefixes[high] == prefixes[low] {
-			high++
-		}
-		if high-low <= 16 {
-			insertion(keys[low:high], values[low:high])
-		} else {
-			order := make([]int, high-low)
-			for index := range order {
-				order[index] = low + index
-			}
-			slices.SortFunc(order, func(left int, right int) int { return compare(keys[left], keys[right]) })
-			for index, from := range order {
-				spareKeys[index], spareValues[index] = keys[from], values[from]
-			}
-			copy(keys[low:high], spareKeys[:high-low])
-			copy(values[low:high], spareValues[:high-low])
-		}
-		low = high
-	}
-	return keys, values
-}
-
-type MapIntUnit struct {
-	Node3 struct{}
-	Node4 *MapIntUnit
-	Node5 *MapIntUnit
-	Node0 int
-	Node1 int
-	Node2 int
-}
-
-var SharedMapIntUnitLeaf = &MapIntUnit{}
-
-type EntriesOfArrayIntArrayUnit struct {
-	Keys   []int
-	Values []struct{}
-}
-
-type MapStringUnit struct {
-	Node3 struct{}
-	Node2 string
-	Node4 *MapStringUnit
-	Node5 *MapStringUnit
-	Node0 int
-	Node1 int
-}
-
-var SharedMapStringUnitLeaf = &MapStringUnit{}
-
-type EntriesOfArrayStringArrayUnit struct {
-	Keys   []string
-	Values []struct{}
-}
-
-func IterNodeMapIterInt(iterNode0 *MapIntInt, iterNode1 *MapIterInt) *MapIterInt {
+func IterNodeMapIterInt(iterNode0 *MapInt, iterNode1 *MapIterInt) *MapIterInt {
 	return &MapIterInt{Tag: MapIterIntIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
 }
 
@@ -412,7 +239,7 @@ func IterNodeMapIterTupleIntInt(iterNode0 *MapTupleIntInt, iterNode1 *MapIterTup
 	return &MapIterTupleIntInt{Tag: MapIterTupleIntIntIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
 }
 
-func IterNodeMapIterString(iterNode0 *MapStringInt, iterNode1 *MapIterString) *MapIterString {
+func IterNodeMapIterString(iterNode0 *MapString, iterNode1 *MapIterString) *MapIterString {
 	return &MapIterString{Tag: MapIterStringIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
 }
 
@@ -420,23 +247,23 @@ func Node(node0 int, node1 int, node2 tuple.TupleInt, node3 int, node4 *MapTuple
 	return &MapTupleIntInt{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
 }
 
-var IterMapLInt func(*MapIterInt, *MapIntInt) *MapIterInt = IterMapLGoInt
+var IterMapLInt func(*MapIterInt, *MapInt) *MapIterInt = IterMapLGoInt
 
 var IterMapLTupleIntInt func(*MapIterTupleIntInt, *MapTupleIntInt) *MapIterTupleIntInt = IterMapLGoTupleIntInt
 
-var IterMapLString func(*MapIterString, *MapStringInt) *MapIterString = IterMapLGoString
+var IterMapLString func(*MapIterString, *MapString) *MapIterString = IterMapLGoString
 
-func IterMapLGoInt(iter *MapIterInt, value *MapIntInt) *MapIterInt {
+func IterMapLGoInt(iter *MapIterInt, value *MapInt) *MapIterInt {
 	var mapIterIntIntCells alloc.Cells[MapIterInt]
 	for {
-		if value == SharedMapIntIntLeaf {
+		if value == SharedMapIntLeaf {
 			return iter
 		}
 		k := value.Node2
 		v := value.Node3
 		l := value.Node4
 		r := value.Node5
-		if r == SharedMapIntIntLeaf {
+		if r == SharedMapIntLeaf {
 			iter, value = mapIterIntIntCells.New(MapIterInt{Tag: MapIterIntIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: iter}), l
 			continue
 		}
@@ -462,17 +289,17 @@ func IterMapLGoTupleIntInt(iter *MapIterTupleIntInt, value *MapTupleIntInt) *Map
 	}
 }
 
-func IterMapLGoString(iter *MapIterString, value *MapStringInt) *MapIterString {
+func IterMapLGoString(iter *MapIterString, value *MapString) *MapIterString {
 	var mapIterStringIntCells alloc.Cells[MapIterString]
 	for {
-		if value == SharedMapStringIntLeaf {
+		if value == SharedMapStringLeaf {
 			return iter
 		}
 		k := value.Node2
 		v := value.Node3
 		l := value.Node4
 		r := value.Node5
-		if r == SharedMapStringIntLeaf {
+		if r == SharedMapStringLeaf {
 			iter, value = mapIterStringIntCells.New(MapIterString{Tag: MapIterStringIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: iter}), l
 			continue
 		}
@@ -480,14 +307,14 @@ func IterMapLGoString(iter *MapIterString, value *MapStringInt) *MapIterString {
 	}
 }
 
-func TreeFromKeys(keys []int, values []int, low int, high int) *MapIntInt {
-	var cells alloc.Cells[MapIntInt]
+func TreeFromKeys(keys []int, values []int, low int, high int) *MapInt {
+	var cells alloc.Cells[MapInt]
 	return TreeFromKeysChunked(keys, values, low, high, &cells)
 }
 
-func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[MapIntInt]) *MapIntInt {
+func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[MapInt]) *MapInt {
 	if low == high {
-		return SharedMapIntIntLeaf
+		return SharedMapIntLeaf
 	}
 	var middle int
 	var key int
@@ -495,15 +322,15 @@ func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *all
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(MapIntInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+	return cells.New(MapInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
-func TreeFromTable(table map[int]int) *MapIntInt {
-	var entries EntriesOfArrayIntArrayInt
+func TreeFromTable(table map[int]int) *MapInt {
+	var entries EntriesOfArrayInt
 	var keys []int
 	var values []int
-	keys2, values2 := SortedIntegerEntries(table)
-	entries = EntriesOfArrayIntArrayInt{Keys: keys2, Values: values2}
+	keys2, values2 := shared.SortedIntegerEntries(table)
+	entries = EntriesOfArrayInt{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
 	return TreeFromKeys(keys, values, 0, len(keys))
@@ -523,7 +350,7 @@ func TreeFromKeys2(keys []tuple.TupleInt, values []int, low int, high int) *MapT
 }
 
 func TreeFromTable2(table map[tuple.TupleInt]int) *MapTupleIntInt {
-	var entries EntriesOfArrayTupleIntIntArrayInt
+	var entries EntriesOfArrayTupleIntInt
 	var keys []tuple.TupleInt
 	var values []int
 	keys2, values2 := SortedFieldEntries(table, CompareKeys, func(key tuple.TupleInt) int64 {
@@ -531,20 +358,20 @@ func TreeFromTable2(table map[tuple.TupleInt]int) *MapTupleIntInt {
 	}, func(key tuple.TupleInt) int64 {
 		return int64(key.Second)
 	})
-	entries = EntriesOfArrayTupleIntIntArrayInt{Keys: keys2, Values: values2}
+	entries = EntriesOfArrayTupleIntInt{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
 	return TreeFromKeys2(keys, values, 0, len(keys))
 }
 
-func TreeFromKeys3(keys []string, values []int, low int, high int) *MapStringInt {
-	var cells alloc.Cells[MapStringInt]
+func TreeFromKeys3(keys []string, values []int, low int, high int) *MapString {
+	var cells alloc.Cells[MapString]
 	return TreeFromKeys3Chunked(keys, values, low, high, &cells)
 }
 
-func TreeFromKeys3Chunked(keys []string, values []int, low int, high int, cells *alloc.Cells[MapStringInt]) *MapStringInt {
+func TreeFromKeys3Chunked(keys []string, values []int, low int, high int, cells *alloc.Cells[MapString]) *MapString {
 	if low == high {
-		return SharedMapStringIntLeaf
+		return SharedMapStringLeaf
 	}
 	var middle int
 	var key string
@@ -552,76 +379,18 @@ func TreeFromKeys3Chunked(keys []string, values []int, low int, high int, cells 
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(MapStringInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys3Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys3Chunked(keys, values, middle+1, high, cells)})
+	return cells.New(MapString{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys3Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys3Chunked(keys, values, middle+1, high, cells)})
 }
 
-func TreeFromTable3(table map[string]int) *MapStringInt {
-	var entries EntriesOfArrayStringArrayInt
+func TreeFromTable3(table map[string]int) *MapString {
+	var entries EntriesOfArrayString
 	var keys []string
 	var values []int
-	keys2, values2 := SortedStringEntries(table, prim.CompareString)
-	entries = EntriesOfArrayStringArrayInt{Keys: keys2, Values: values2}
+	keys2, values2 := shared.SortedStringEntries(table, prim.CompareString)
+	entries = EntriesOfArrayString{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
 	return TreeFromKeys3(keys, values, 0, len(keys))
-}
-
-func TreeFromKeys4(keys []int, values []struct{}, low int, high int) *MapIntUnit {
-	var cells alloc.Cells[MapIntUnit]
-	return TreeFromKeys4Chunked(keys, values, low, high, &cells)
-}
-
-func TreeFromKeys4Chunked(keys []int, values []struct{}, low int, high int, cells *alloc.Cells[MapIntUnit]) *MapIntUnit {
-	if low == high {
-		return SharedMapIntUnitLeaf
-	}
-	var middle int
-	var key int
-	var count int
-	middle = (low + high) >> 1
-	key = keys[middle]
-	count = high - low
-	return cells.New(MapIntUnit{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys4Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys4Chunked(keys, values, middle+1, high, cells)})
-}
-
-func TreeFromTable4(table map[int]struct{}) *MapIntUnit {
-	var entries EntriesOfArrayIntArrayUnit
-	var keys []int
-	var values []struct{}
-	keys2, values2 := SortedIntegerEntries(table)
-	entries = EntriesOfArrayIntArrayUnit{Keys: keys2, Values: values2}
-	keys = entries.Keys
-	values = entries.Values
-	return TreeFromKeys4(keys, values, 0, len(keys))
-}
-
-func TreeFromKeys5(keys []string, values []struct{}, low int, high int) *MapStringUnit {
-	var cells alloc.Cells[MapStringUnit]
-	return TreeFromKeys5Chunked(keys, values, low, high, &cells)
-}
-
-func TreeFromKeys5Chunked(keys []string, values []struct{}, low int, high int, cells *alloc.Cells[MapStringUnit]) *MapStringUnit {
-	if low == high {
-		return SharedMapStringUnitLeaf
-	}
-	var middle int
-	var key string
-	var count int
-	middle = (low + high) >> 1
-	key = keys[middle]
-	count = high - low
-	return cells.New(MapStringUnit{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys5Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys5Chunked(keys, values, middle+1, high, cells)})
-}
-
-func TreeFromTable5(table map[string]struct{}) *MapStringUnit {
-	var entries EntriesOfArrayStringArrayUnit
-	var keys []string
-	var values []struct{}
-	keys2, values2 := SortedStringEntries(table, prim.CompareString)
-	entries = EntriesOfArrayStringArrayUnit{Keys: keys2, Values: values2}
-	keys = entries.Keys
-	values = entries.Values
-	return TreeFromKeys5(keys, values, 0, len(keys))
 }
 
 // Data/Maybe/maybe.go
@@ -802,6 +571,8 @@ import (
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
 	mainffi "fixture/Main_ffi"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 )
 
@@ -865,8 +636,16 @@ func main() {
 		table[14] = struct{}{}
 		return table
 	})
-	produced := mainGoFolded(internal.TreeFromTable4(intSet), []int{})
-	mainffi.Log(show.ArrayInt(produced))
+	accumulator := make([]int, 0, len(intSet))
+	keys, _ := shared.SortedIntegerEntries(intSet)
+	for _, key := range keys {
+		if len(accumulator) == cap(accumulator) {
+			accumulator = slices.Grow(accumulator, len(accumulator)+16)
+		}
+		accumulator = accumulator[:len(accumulator)+1]
+		accumulator[len(accumulator)-1] = key
+	}
+	mainffi.Log(show.ArrayInt(accumulator))
 	wordSet := mainffi.Timed(func(_ struct{}) map[string]struct{} {
 		table := make(map[string]struct{})
 		table["pear"] = struct{}{}
@@ -878,8 +657,16 @@ func main() {
 		table["fig"] = struct{}{}
 		return table
 	})
-	produced2 := mainGoFolded2(internal.TreeFromTable5(wordSet), []string{})
-	mainffi.Log(show.ArrayString(produced2))
+	accumulator2 := make([]string, 0, len(wordSet))
+	keys2, _ := shared.SortedStringEntries(wordSet, prim.CompareString)
+	for _, key := range keys2 {
+		if len(accumulator2) == cap(accumulator2) {
+			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
+		}
+		accumulator2 = accumulator2[:len(accumulator2)+1]
+		accumulator2[len(accumulator2)-1] = key
+	}
+	mainffi.Log(show.ArrayString(accumulator2))
 }
 
 func mainLoop(state *internal.MapIterInt, produced []tuple.TupleInt) []tuple.TupleInt {
@@ -996,26 +783,148 @@ func mainLoopGo3(value *internal.MapIterString) internal.MaybeTupleTupleStringIn
 	}
 }
 
-func mainGoFolded(m_ *internal.MapIntUnit, state []int) []int {
-	for {
-		if m_ == internal.SharedMapIntUnitLeaf {
-			return state
-		}
-		k := m_.Node2
-		l := m_.Node4
-		r := m_.Node5
-		m_, state = r, append(mainGoFolded(l, state), k)
+// shared/shared.go
+package shared
+
+import "slices"
+
+func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
+	count := len(table)
+	keys := make([]K, 0, count)
+	values := make([]V, 0, count)
+	for key, value := range table {
+		keys = append(keys, key)
+		values = append(values, value)
 	}
+	if count <= 32 {
+		for index := 1; index < count; index++ {
+			key, value := keys[index], values[index]
+			at := index
+			for ; at > 0 && keys[at-1] > key; at-- {
+				keys[at], values[at] = keys[at-1], values[at-1]
+			}
+			keys[at], values[at] = key, value
+		}
+		return keys, values
+	}
+	lowest, highest := keys[0], keys[0]
+	for _, key := range keys {
+		lowest = min(lowest, key)
+		highest = max(highest, key)
+	}
+	base := uint64(int64(lowest))
+	span := uint64(int64(highest)) - base
+	spareKeys := make([]K, count)
+	spareValues := make([]V, count)
+	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
+		var starts [256]int
+		for _, key := range keys {
+			starts[byte((uint64(int64(key))-base)>>shift)]++
+		}
+		total := 0
+		for digit := range starts {
+			starts[digit], total = total, total+starts[digit]
+		}
+		for index, key := range keys {
+			digit := byte((uint64(int64(key)) - base) >> shift)
+			at := starts[digit]
+			spareKeys[at], spareValues[at] = key, values[index]
+			starts[digit] = at + 1
+		}
+		keys, spareKeys = spareKeys, keys
+		values, spareValues = spareValues, values
+	}
+	return keys, values
 }
 
-func mainGoFolded2(m_ *internal.MapStringUnit, state []string) []string {
-	for {
-		if m_ == internal.SharedMapStringUnitLeaf {
-			return state
-		}
-		k := m_.Node2
-		l := m_.Node4
-		r := m_.Node5
-		m_, state = r, append(mainGoFolded2(l, state), k)
+func SortedStringEntries[V any](table map[string]V, compare func(string, string) int) ([]string, []V) {
+	count := len(table)
+	keys := make([]string, 0, count)
+	values := make([]V, 0, count)
+	for key, value := range table {
+		keys = append(keys, key)
+		values = append(values, value)
 	}
+	for _, key := range keys {
+		for at := 0; at < len(key); at++ {
+			if key[at] >= 0xEE {
+				slices.SortFunc(keys, compare)
+				for index, key := range keys {
+					values[index] = table[key]
+				}
+				return keys, values
+			}
+		}
+	}
+	insertion := func(keys []string, values []V) {
+		for index := 1; index < len(keys); index++ {
+			key, value := keys[index], values[index]
+			at := index
+			for ; at > 0 && keys[at-1] > key; at-- {
+				keys[at], values[at] = keys[at-1], values[at-1]
+			}
+			keys[at], values[at] = key, value
+		}
+	}
+	if count <= 32 {
+		insertion(keys, values)
+		return keys, values
+	}
+	prefixes := make([]uint64, count)
+	var counts [8][256]int
+	for index, key := range keys {
+		var prefix uint64
+		for at := 0; at < 8 && at < len(key); at++ {
+			prefix |= uint64(key[at]) << (56 - 8*at)
+		}
+		prefixes[index] = prefix
+		for digit := range 8 {
+			counts[digit][byte(prefix>>(8*digit))]++
+		}
+	}
+	sparePrefixes := make([]uint64, count)
+	spareKeys := make([]string, count)
+	spareValues := make([]V, count)
+	for digit := range 8 {
+		starts := &counts[digit]
+		shift := 8 * digit
+		if starts[byte(prefixes[0]>>shift)] == count {
+			continue
+		}
+		total := 0
+		for bucket := range starts {
+			starts[bucket], total = total, total+starts[bucket]
+		}
+		for index, prefix := range prefixes {
+			bucket := byte(prefix >> shift)
+			at := starts[bucket]
+			sparePrefixes[at], spareKeys[at], spareValues[at] = prefix, keys[index], values[index]
+			starts[bucket] = at + 1
+		}
+		prefixes, sparePrefixes = sparePrefixes, prefixes
+		keys, spareKeys = spareKeys, keys
+		values, spareValues = spareValues, values
+	}
+	for low := 0; low < count; {
+		high := low + 1
+		for high < count && prefixes[high] == prefixes[low] {
+			high++
+		}
+		if high-low <= 16 {
+			insertion(keys[low:high], values[low:high])
+		} else {
+			order := make([]int, high-low)
+			for index := range order {
+				order[index] = low + index
+			}
+			slices.SortFunc(order, func(left int, right int) int { return compare(keys[left], keys[right]) })
+			for index, from := range order {
+				spareKeys[index], spareValues[index] = keys[from], values[from]
+			}
+			copy(keys[low:high], spareKeys[:high-low])
+			copy(values[low:high], spareValues[:high-low])
+		}
+		low = high
+	}
+	return keys, values
 }

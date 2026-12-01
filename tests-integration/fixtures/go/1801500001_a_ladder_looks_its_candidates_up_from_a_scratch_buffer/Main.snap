@@ -6,31 +6,150 @@ package plus
 
 var Empty []struct{} = []struct{}{}
 
-// Data/Map/Internal/internal.go
-package internal
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Int struct {
+	Just int
+	Tag  uint8
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Just: just}
+}
+
+type Char int64
+
+const NoChar Char = 1 << 32
+
+// main.go
+package main
 
 import (
-	"github.com/i-am-the-slime/iris-go/alloc"
+	"fixture/Data/Maybe"
+	"fixture/shared"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
-	"math/bits"
 	"slices"
 )
 
-type Map struct {
-	Node3 struct{}
-	Node2 string
-	Node4 *Map
-	Node5 *Map
-	Node0 int
-	Node1 int
+var main_ = initializeMain_()
+
+func initializeMain_() int {
+	return ladderLength("hit", "cog", []string{"hot", "dot", "dog", "lot", "log", "cog"})
 }
 
-var SharedMapLeaf = &Map{}
-
-type Entries struct {
-	Keys   []string
-	Values []struct{}
+func ladderLength(begin string, end string, words []string) int {
+	accumulator := make(map[string]struct{}, len(words))
+	for _, a := range words {
+		m := accumulator
+		m[a] = struct{}{}
+		accumulator = m
+	}
+	delete(accumulator, begin)
+	return ladderLengthClimb(end, 1, []string{begin}, accumulator)
 }
+
+func ladderLengthClimb(end string, steps int, level []string, unvisited map[string]struct{}) int {
+	var scratch []byte
+	for {
+		unvisitedCaptured := unvisited
+		if len(level) == 0 {
+			return 0
+		}
+		found := maybe.NoInt
+		for index, value := range level {
+			if value == end {
+				found = maybe.JustInt(index)
+				break
+			}
+		}
+		var result bool
+		switch found.Tag {
+		case maybe.TagNothing:
+			result = false
+		default: // maybe.TagJust
+			result = true
+		}
+		if result {
+			return steps
+		}
+		accumulator := make(map[string]struct{})
+		for _, word := range level {
+			wordUnits := prim.UTF16(word)
+			wordASCII := wordUnits.ASCII()
+			step, count := arraypkg.RangeSteps(0, wordUnits.Length()-1)
+			for index := range count {
+				position := index * step
+				array := []rune{'a', 'c', 'd', 'g', 'h', 'i', 'l', 'o', 't'}
+				for _, letter := range array {
+					var result2 bool
+					if uint(position) < uint(len(wordASCII)) {
+						result2 = rune(wordASCII[position]) == letter
+					} else {
+						left0, found2 := wordUnits.CharAt(position)
+						if found2 {
+							result2 = left0 == letter
+						} else {
+							result2 = false
+						}
+					}
+					if !result2 {
+						var wordCut string
+						if position > 0 && position <= len(wordASCII) {
+							wordCut = wordASCII[:position]
+						} else {
+							wordCut = wordUnits.Take(position)
+						}
+						var wordCut2 string
+						if uint(position+1) < uint(len(wordASCII)) {
+							wordCut2 = wordASCII[position+1:]
+						} else {
+							wordCut2 = wordUnits.Drop(position + 1)
+						}
+						scratch = prim.AppendString(prim.AppendRune(prim.AppendString(scratch[:0], wordCut), letter), wordCut2)
+						_, found2 := unvisitedCaptured[string(scratch)]
+						if found2 {
+							value := string(scratch)
+							m := accumulator
+							m[value] = struct{}{}
+							accumulator = m
+						}
+					}
+				}
+			}
+		}
+		accumulator2 := make([]string, 0, len(accumulator))
+		keys, _ := shared.SortedStringEntries(accumulator, prim.CompareString)
+		for _, key := range keys {
+			if len(accumulator2) == cap(accumulator2) {
+				accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
+			}
+			accumulator2 = accumulator2[:len(accumulator2)+1]
+			accumulator2[len(accumulator2)-1] = key
+		}
+		for key := range accumulator {
+			delete(unvisitedCaptured, key)
+		}
+		steps, level, unvisited = steps+1, accumulator2, unvisitedCaptured
+	}
+}
+
+func main() {
+	console.Print(prim.ShowInt(main_))
+}
+
+// shared/shared.go
+package shared
+
+import "slices"
 
 func SortedStringEntries[V any](table map[string]V, compare func(string, string) int) ([]string, []V) {
 	count := len(table)
@@ -122,176 +241,4 @@ func SortedStringEntries[V any](table map[string]V, compare func(string, string)
 		low = high
 	}
 	return keys, values
-}
-
-func TreeFromKeys(keys []string, values []struct{}, low int, high int) *Map {
-	var cells alloc.Cells[Map]
-	return TreeFromKeysChunked(keys, values, low, high, &cells)
-}
-
-func TreeFromKeysChunked(keys []string, values []struct{}, low int, high int, cells *alloc.Cells[Map]) *Map {
-	if low == high {
-		return SharedMapLeaf
-	}
-	var middle int
-	var key string
-	var count int
-	middle = (low + high) >> 1
-	key = keys[middle]
-	count = high - low
-	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
-}
-
-func TreeFromTable(table map[string]struct{}) *Map {
-	var entries Entries
-	var keys []string
-	var values []struct{}
-	keys2, values2 := SortedStringEntries(table, prim.CompareString)
-	entries = Entries{Keys: keys2, Values: values2}
-	keys = entries.Keys
-	values = entries.Values
-	return TreeFromKeys(keys, values, 0, len(keys))
-}
-
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
-
-type Int struct {
-	Just int
-	Tag  uint8
-}
-
-var NoInt = Int{Tag: TagNothing}
-
-func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
-}
-
-type Char int64
-
-const NoChar Char = 1 << 32
-
-// main.go
-package main
-
-import (
-	"fixture/Data/Map/Internal"
-	"fixture/Data/Maybe"
-	arraypkg "github.com/i-am-the-slime/iris-go/array"
-	"github.com/i-am-the-slime/iris-go/console"
-	"github.com/i-am-the-slime/iris-go/prim"
-)
-
-var main_ = initializeMain_()
-
-func initializeMain_() int {
-	return ladderLength("hit", "cog", []string{"hot", "dot", "dog", "lot", "log", "cog"})
-}
-
-func ladderLength(begin string, end string, words []string) int {
-	accumulator := make(map[string]struct{}, len(words))
-	for _, a := range words {
-		m := accumulator
-		m[a] = struct{}{}
-		accumulator = m
-	}
-	delete(accumulator, begin)
-	return ladderLengthClimb(end, 1, []string{begin}, accumulator)
-}
-
-func ladderLengthClimb(end string, steps int, level []string, unvisited map[string]struct{}) int {
-	var scratch []byte
-	for {
-		unvisitedCaptured := unvisited
-		if len(level) == 0 {
-			return 0
-		}
-		found := maybe.NoInt
-		for index, value := range level {
-			if value == end {
-				found = maybe.JustInt(index)
-				break
-			}
-		}
-		var result bool
-		switch found.Tag {
-		case maybe.TagNothing:
-			result = false
-		default: // maybe.TagJust
-			result = true
-		}
-		if result {
-			return steps
-		}
-		accumulator := make(map[string]struct{})
-		for _, word := range level {
-			wordUnits := prim.UTF16(word)
-			wordASCII := wordUnits.ASCII()
-			step, count := arraypkg.RangeSteps(0, wordUnits.Length()-1)
-			for index := range count {
-				position := index * step
-				array := []rune{'a', 'c', 'd', 'g', 'h', 'i', 'l', 'o', 't'}
-				for _, letter := range array {
-					var result2 bool
-					if uint(position) < uint(len(wordASCII)) {
-						result2 = rune(wordASCII[position]) == letter
-					} else {
-						left0, found2 := wordUnits.CharAt(position)
-						if found2 {
-							result2 = left0 == letter
-						} else {
-							result2 = false
-						}
-					}
-					if !result2 {
-						var wordCut string
-						if position > 0 && position <= len(wordASCII) {
-							wordCut = wordASCII[:position]
-						} else {
-							wordCut = wordUnits.Take(position)
-						}
-						var wordCut2 string
-						if uint(position+1) < uint(len(wordASCII)) {
-							wordCut2 = wordASCII[position+1:]
-						} else {
-							wordCut2 = wordUnits.Drop(position + 1)
-						}
-						scratch = prim.AppendString(prim.AppendRune(prim.AppendString(scratch[:0], wordCut), letter), wordCut2)
-						_, found2 := unvisitedCaptured[string(scratch)]
-						if found2 {
-							value := string(scratch)
-							m := accumulator
-							m[value] = struct{}{}
-							accumulator = m
-						}
-					}
-				}
-			}
-		}
-		produced := ladderLengthClimbGoFolded(internal.TreeFromTable(accumulator), []string{})
-		for key := range accumulator {
-			delete(unvisitedCaptured, key)
-		}
-		steps, level, unvisited = steps+1, produced, unvisitedCaptured
-	}
-}
-
-func ladderLengthClimbGoFolded(m_ *internal.Map, state []string) []string {
-	for {
-		if m_ == internal.SharedMapLeaf {
-			return state
-		}
-		k := m_.Node2
-		l := m_.Node4
-		r := m_.Node5
-		m_, state = r, append(ladderLengthClimbGoFolded(l, state), k)
-	}
-}
-
-func main() {
-	console.Print(prim.ShowInt(main_))
 }
