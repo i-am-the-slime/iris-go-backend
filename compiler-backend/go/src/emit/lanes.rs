@@ -26,7 +26,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{
-    GoBinaryOperator, GoDeclaration, GoExpression, GoPackage, GoStatement, GoType,
+    GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement, GoType,
 };
 
 use super::build::{binary, length};
@@ -290,9 +290,15 @@ impl Sum {
 fn counts_a_range(before: &[GoStatement], count: &str) -> bool {
     before.iter().any(|statement| {
         let GoStatement::Define { names, values } = statement else { return false };
-        matches!((names.as_slice(), values.as_slice()),
-            ([_, counted], [GoExpression::Call { function, .. }])
-                if counted == count && function.is_qualified(GoPackage::Array, "RangeSteps"))
+        match (names.as_slice(), values.as_slice()) {
+            ([_, counted], [GoExpression::Call { function, .. }]) => {
+                counted == count && function.is_qualified(GoPackage::Array, "RangeSteps")
+            }
+            ([counted], [GoExpression::Call { function, .. }]) => {
+                counted == count && function.is_builtin(GoBuiltin::Max)
+            }
+            _ => false,
+        }
     })
 }
 

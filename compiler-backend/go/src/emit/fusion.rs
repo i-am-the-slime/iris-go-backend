@@ -45,12 +45,13 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::foreign::{
-    ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_SCANL, Boundary, Foreign, GoFunction,
-    Iteration, OBJECT_KEYS,
+    ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_SCANL, Boundary, Comparison, Foreign,
+    GoFunction, Iteration, OBJECT_KEYS, Operator,
 };
 use crate::monomorphic::traversal::mentions_local;
 use crate::monomorphic::{
-    Alternative, Binding, Expression, ExpressionKind, Guarded, Literal, Local, Pattern, PatternKind,
+    Alternative, Binding, Expression, ExpressionKind, Guarded, Literal, Local, LocalId, Pattern,
+    PatternKind,
 };
 use crate::monotype::{Monotype, MonotypeId};
 use crate::naming::VALUE;
@@ -302,6 +303,7 @@ where
         let array = past_bindings(array);
         self.stage_parts(array, demand, false).is_some()
             || range_bounds(array).is_some()
+            || self.unfolded_range(array).is_some()
             || (demand.order == Order::Forward && self.generated(array).is_some())
     }
 
@@ -496,6 +498,9 @@ where
         let source = match (literal_range(current), range_bounds(current)) {
             (Some((first, last)), _) if !positional => Source::Range { first, last },
             (_, Some(bounds)) => Source::Stepping(self.steps(bounds, read, out)?),
+            (_, None) if let Some(unfolded) = self.unfolded_range(current) => {
+                Source::Stepping(self.counted_up(unfolded, out)?)
+            }
             (_, None) if entries && let Some(object) = keys_of(current) => {
                 let object = self.value(object, out)?;
                 Source::Entries(self.hoist(object, "object", out))
@@ -713,6 +718,137 @@ where
         });
         let step = identifier_expression(&step);
         Ok(Steps { first: start, step, count: identifier_expression(&count) })
+    }
+
+    fn unfolded_range<'e>(&self, array: &'e Expression) -> Option<UnfoldedRange<'e>> {
+        let ExpressionKind::Apply { function, arguments } = &array.kind else { return None };
+        let ExpressionKind::Function(id) = function.kind else { return None };
+        let looping = self.program.function(id);
+        let (produced, carried) = looping.parameters.split_last()?;
+        if arguments.len() != looping.parameters.len()
+            || produced.monotype != array.monotype
+            || !matches!(&arguments.last()?.kind, ExpressionKind::Array(elements) if elements.is_empty())
+        {
+            return None;
+        }
+        let ExpressionKind::If { condition, then, otherwise } = &looping.body.kind else {
+            return None;
+        };
+        let is_produced = |expression: &Expression| {
+            matches!(expression.kind, ExpressionKind::Local(local) if local == produced.id)
+        };
+        let (recursion, stops_when_greater) = match (is_produced(then), is_produced(otherwise)) {
+            (true, false) => (otherwise.as_ref(), true),
+            (false, true) => (then.as_ref(), false),
+            _ => return None,
+        };
+        let ExpressionKind::Foreign { foreign: Foreign::Operator(Operator::Compare(comparison)), arguments: compared } = &condition.kind else {
+            return None;
+        };
+        let [left, right] = compared.as_slice() else { return None };
+        let (state, bound) = match (comparison, stops_when_greater) {
+            (Comparison::GreaterThan, true) | (Comparison::LessThanOrEqual, false) => (left, right),
+            (Comparison::LessThan, true) | (Comparison::GreaterThanOrEqual, false) => (right, left),
+            _ => return None,
+        };
+        let ExpressionKind::Local(state) = state.kind else { return None };
+        let counter = carried.iter().position(|parameter| parameter.id == state)?;
+        if !matches!(self.monotypes.get(carried[counter].monotype), Monotype::Int) {
+            return None;
+        }
+        let last = match &bound.kind {
+            ExpressionKind::Literal(Literal::Int(last)) => UnfoldedBound::Literal(*last),
+            ExpressionKind::Local(local) => {
+                let position = carried.iter().position(|parameter| parameter.id == *local)?;
+                if position == counter {
+                    return None;
+                }
+                UnfoldedBound::Argument(&arguments[position])
+            }
+            _ => return None,
+        };
+        let ExpressionKind::Apply { function: again, arguments: next } = &recursion.kind else {
+            return None;
+        };
+        if !matches!(again.kind, ExpressionKind::Function(callee) if callee == id)
+            || next.len() != arguments.len()
+        {
+            return None;
+        }
+        let is_local = |expression: &Expression, local: LocalId| {
+            matches!(expression.kind, ExpressionKind::Local(read) if read == local)
+        };
+        let is_one = |expression: &Expression| {
+            matches!(expression.kind, ExpressionKind::Literal(Literal::Int(1)))
+        };
+        let counts_up = match &next[counter].kind {
+            ExpressionKind::Foreign { foreign: Foreign::Operator(Operator::IntAdd), arguments: added } => {
+                match added.as_slice() {
+                    [left, right] => {
+                        (is_local(left, state) && is_one(right)) || (is_one(left) && is_local(right, state))
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        let appends_counter = match &next[carried.len()].kind {
+            ExpressionKind::Foreign { foreign: Foreign::Snoc, arguments: appended } => {
+                matches!(appended.as_slice(), [onto, element] if is_local(onto, produced.id) && is_local(element, state))
+            }
+            _ => false,
+        };
+        let keeps_the_rest = carried
+            .iter()
+            .enumerate()
+            .all(|(position, parameter)| position == counter || is_local(&next[position], parameter.id));
+        (counts_up && appends_counter && keeps_the_rest)
+            .then_some(UnfoldedRange { first: &arguments[counter], last })
+    }
+
+    fn counted_up(
+        &mut self,
+        UnfoldedRange { first, last }: UnfoldedRange<'_>,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<Steps> {
+        let start = self.value(first, out)?;
+        let start = if is_simple(&start) {
+            start
+        } else {
+            let start = self.typed_constant(start, first.monotype)?;
+            self.hoist(start, "first", out)
+        };
+        let end = match last {
+            UnfoldedBound::Literal(last) => GoExpression::Integer(last),
+            UnfoldedBound::Argument(last) => self.value(last, out)?,
+        };
+        let span = match (&start, &end) {
+            (GoExpression::Integer(first), GoExpression::Integer(last)) => {
+                GoExpression::Integer(last - first + 1)
+            }
+            (GoExpression::Integer(first), _) if *first <= 1 => {
+                binary(GoBinaryOperator::Add, end, GoExpression::Integer(1 - first))
+            }
+            (GoExpression::Integer(first), _) => {
+                binary(GoBinaryOperator::Subtract, end, GoExpression::Integer(first - 1))
+            }
+            _ => {
+                let span = binary(GoBinaryOperator::Subtract, end, start.clone());
+                binary(GoBinaryOperator::Add, span, GoExpression::Integer(1))
+            }
+        };
+        let count = match span {
+            GoExpression::Integer(span) => GoExpression::Integer(span.max(0)),
+            span => {
+                let count = self.temporary("count");
+                out.push(GoStatement::Define {
+                    names: vec![count.clone()],
+                    values: vec![builtin_call(GoBuiltin::Max, vec![span, GoExpression::Integer(0)])],
+                });
+                identifier_expression(&count)
+            }
+        };
+        Ok(Steps { first: start, step: GoExpression::Integer(1), count })
     }
 
     pub(super) fn mapped_parts<'e>(&self, array: &'e Expression) -> Option<Mapped<'e>> {
@@ -1712,4 +1848,14 @@ fn counted_position(counter: &str, index: Option<&str>) -> Vec<GoStatement> {
     let next = binary(GoBinaryOperator::Add, count.clone(), GoExpression::Integer(1));
     statements.push(GoStatement::Assign { targets: vec![count], values: vec![next] });
     statements
+}
+
+struct UnfoldedRange<'e> {
+    first: &'e Expression,
+    last: UnfoldedBound<'e>,
+}
+
+enum UnfoldedBound<'e> {
+    Literal(i64),
+    Argument(&'e Expression),
 }
