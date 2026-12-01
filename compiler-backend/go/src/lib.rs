@@ -258,10 +258,12 @@ impl Simplification<'_> {
     ) -> monomorphic::Program {
         let Specialized { program, next_local, thunk_parameters } = specialized;
         let evaluate_closed_scalars = self.plan.enabled(PassId::EvaluateClosedScalars);
+        let fold_trees_unbuilt = self.plan.enabled(PassId::FoldTreesUnbuilt);
         let settings = simplify::Settings {
             coverage: self.coverage,
             writes: self.writes,
             evaluate_closed_scalars,
+            fold_trees_unbuilt,
         };
         let program = self.plan.transform(PassId::Simplify, program, |program| {
             simplify::simplify(
