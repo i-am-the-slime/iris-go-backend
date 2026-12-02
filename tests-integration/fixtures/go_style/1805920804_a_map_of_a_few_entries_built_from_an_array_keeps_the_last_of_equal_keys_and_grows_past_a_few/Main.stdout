@@ -1,0 +1,6 @@
+[(Tuple "a" 2),(Tuple "b" 3),(Tuple "c" 4)]
+(Just 3)
+[(Tuple "0" 22),(Tuple "1" 23),(Tuple "10" 21),(Tuple "2" 24),(Tuple "3" 25),(Tuple "4" 26),(Tuple "5" 27),(Tuple "6" 28),(Tuple "7" 29),(Tuple "8" 30),(Tuple "9" 20)]
+[(Tuple "q" 1),(Tuple "r" 1),(Tuple "s" 1),(Tuple "t" 1),(Tuple "u" 1),(Tuple "v" 1),(Tuple "w" 1),(Tuple "x" 3),(Tuple "y" 2),(Tuple "z" 1)]
+[(Tuple "x" 2),(Tuple "y" 1),(Tuple "z" 1)]
+1
