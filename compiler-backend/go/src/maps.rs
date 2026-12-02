@@ -97,6 +97,7 @@ pub enum MapOperation {
     Filter,
     /// `filterWithKey p m`: a map of the entries that satisfy `p`.
     FilterWithKey,
+    FilterKeys,
     /// `map f m`: a map of the same keys, each value `f` of the one there.
     Map,
     /// `mapWithIndex f m`: `map` that hands `f` each key as well.
@@ -106,6 +107,7 @@ pub enum MapOperation {
     FilterInPlace,
     /// `filterWithKey p m` of the only version of `m`.
     FilterWithKeyInPlace,
+    FilterKeysInPlace,
     /// `map f m` of the only version of `m`, to values of the same type: overwrites each value.
     MapInPlace,
     /// `mapWithIndex f m` of the only version of `m`, to values of the same type.
@@ -154,6 +156,7 @@ impl MapOperation {
             "foldrWithIndex" => MapOperation::FoldRightWithKey,
             "filter" => MapOperation::Filter,
             "filterWithKey" => MapOperation::FilterWithKey,
+            "filterKeys" => MapOperation::FilterKeys,
             "map" => MapOperation::Map,
             "mapWithIndex" => MapOperation::MapWithKey,
             _ => return None,
@@ -190,6 +193,7 @@ impl MapOperation {
         match self {
             MapOperation::Filter => Some(MapOperation::FilterInPlace),
             MapOperation::FilterWithKey => Some(MapOperation::FilterWithKeyInPlace),
+            MapOperation::FilterKeys => Some(MapOperation::FilterKeysInPlace),
             MapOperation::Map => Some(MapOperation::MapInPlace),
             MapOperation::MapWithKey => Some(MapOperation::MapWithKeyInPlace),
             MapOperation::UnionWith => Some(MapOperation::UnionWithInPlace),
@@ -203,6 +207,7 @@ impl MapOperation {
         match self {
             MapOperation::FilterInPlace => MapOperation::Filter,
             MapOperation::FilterWithKeyInPlace => MapOperation::FilterWithKey,
+            MapOperation::FilterKeysInPlace => MapOperation::FilterKeys,
             MapOperation::MapInPlace => MapOperation::Map,
             MapOperation::MapWithKeyInPlace => MapOperation::MapWithKey,
             MapOperation::UnionWithInPlace => MapOperation::UnionWith,
@@ -218,6 +223,7 @@ impl MapOperation {
             self,
             MapOperation::Filter
                 | MapOperation::FilterWithKey
+                | MapOperation::FilterKeys
                 | MapOperation::Map
                 | MapOperation::MapWithKey
                 | MapOperation::UnionWith
@@ -266,10 +272,12 @@ impl MapOperation {
             | MapOperation::All
             | MapOperation::Filter
             | MapOperation::FilterWithKey
+            | MapOperation::FilterKeys
             | MapOperation::Map
             | MapOperation::MapWithKey
             | MapOperation::FilterInPlace
             | MapOperation::FilterWithKeyInPlace
+            | MapOperation::FilterKeysInPlace
             | MapOperation::MapInPlace
             | MapOperation::MapWithKeyInPlace
             | MapOperation::UnionWith

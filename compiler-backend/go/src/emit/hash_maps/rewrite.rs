@@ -962,29 +962,31 @@ impl<'r> Rewrite<'r> {
             }
             MapOperation::Filter
             | MapOperation::FilterWithKey
+            | MapOperation::FilterKeys
             | MapOperation::Map
             | MapOperation::MapWithKey => {
                 let (function, table) = (next(), next());
                 let entry = self.entry_callback(operation, function, &table, hash);
                 let copy = match operation {
-                    MapOperation::Filter | MapOperation::FilterWithKey => {
-                        HashMapOperation::Filtered
-                    }
+                    MapOperation::Filter
+                    | MapOperation::FilterWithKey
+                    | MapOperation::FilterKeys => HashMapOperation::Filtered,
                     _ => HashMapOperation::Mapped,
                 };
                 hash_map(copy, vec![entry, table], hash)
             }
             MapOperation::FilterInPlace
             | MapOperation::FilterWithKeyInPlace
+            | MapOperation::FilterKeysInPlace
             | MapOperation::MapInPlace
             | MapOperation::MapWithKeyInPlace => {
                 let (function, table) = (next(), next());
                 let copied = operation.copied();
                 let entry = self.entry_callback(copied, function, &table, hash);
                 let written = match copied {
-                    MapOperation::Filter | MapOperation::FilterWithKey => {
-                        HashMapOperation::Retained
-                    }
+                    MapOperation::Filter
+                    | MapOperation::FilterWithKey
+                    | MapOperation::FilterKeys => HashMapOperation::Retained,
                     _ => HashMapOperation::Overwritten,
                 };
                 hash_map(written, vec![entry, table], hash)
@@ -1024,7 +1026,7 @@ impl<'r> Rewrite<'r> {
     ) -> Expression {
         let (key_type, value_type) = self.entry_types(table.monotype);
         let answer = match operation {
-            MapOperation::Filter | MapOperation::FilterWithKey => {
+            MapOperation::Filter | MapOperation::FilterWithKey | MapOperation::FilterKeys => {
                 self.monotypes.intern(Monotype::Boolean)
             }
             _ => self.entry_types(hash).1,
@@ -1033,6 +1035,7 @@ impl<'r> Rewrite<'r> {
         let value = self.fresh("value", value_type);
         let arguments = match operation {
             MapOperation::Filter | MapOperation::Map => vec![value.expression()],
+            MapOperation::FilterKeys => vec![key.expression()],
             _ => vec![key.expression(), value.expression()],
         };
         let body = applied_to_reads(function, arguments, answer);

@@ -399,8 +399,10 @@ fn map_shapes(
             | MapOperation::All
             | MapOperation::Filter
             | MapOperation::FilterWithKey
+            | MapOperation::FilterKeys
             | MapOperation::FilterInPlace
             | MapOperation::FilterWithKeyInPlace
+            | MapOperation::FilterKeysInPlace
             | MapOperation::MapInPlace
             | MapOperation::MapWithKeyInPlace => {}
         }

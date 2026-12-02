@@ -678,11 +678,19 @@ impl Shapes for SummaryShapes<'_> {
     }
 
     fn runs_now(&mut self, call: &Expression, callback: &Expression) -> bool {
-        let ExpressionKind::Foreign { foreign: Foreign::Call { boundary, .. }, .. } = &call.kind
-        else {
+        if !matches!(callback.kind, ExpressionKind::Lambda { .. }) {
             return false;
-        };
-        boundary.iteration.is_some() && matches!(callback.kind, ExpressionKind::Lambda { .. })
+        }
+        match &call.kind {
+            ExpressionKind::Foreign { foreign: Foreign::Call { boundary, .. }, .. } => {
+                boundary.iteration.is_some()
+            }
+            ExpressionKind::Foreign { foreign: Foreign::HashMap(operation), arguments } => {
+                runs_callback(*operation)
+                    && arguments.first().is_some_and(|first| std::ptr::eq(first, callback))
+            }
+            _ => false,
+        }
     }
 
     fn holds_cells(&mut self, monotype: MonotypeId) -> bool {
@@ -1083,4 +1091,18 @@ fn destructurings<'e>(
     crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
         destructurings(child, parameter, cases, mentions)
     });
+}
+
+fn runs_callback(operation: HashMapOperation) -> bool {
+    matches!(
+        operation,
+        HashMapOperation::Filtered
+            | HashMapOperation::Mapped
+            | HashMapOperation::Retained
+            | HashMapOperation::Overwritten
+            | HashMapOperation::FoldedLeft { .. }
+            | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::FoldedAnyOrder
+            | HashMapOperation::Searched { .. }
+    )
 }
