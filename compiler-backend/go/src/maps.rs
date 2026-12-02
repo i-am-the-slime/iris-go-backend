@@ -673,6 +673,9 @@ where
     if !derives_order(context, file_id, item)? {
         return Ok(false);
     }
+    if is_enumeration(context, file_id, item)? {
+        return Ok(take_leaf(leaves));
+    }
     let Some(fields) = product_fields(context, file_id, item, &arguments)? else {
         return Ok(false);
     };
@@ -753,6 +756,31 @@ where
         }
     }
     Ok(derives_eq && derives_ord)
+}
+
+fn is_enumeration<Q>(
+    context: &mut Context<'_, Q>,
+    file_id: FileId,
+    item: TypeItemId,
+) -> QueryResult<bool>
+where
+    Q: checking::ExternalQueries,
+{
+    let module = context.module(file_id)?;
+    let IndexedTypeItemKind::Data { constructors, .. } = &module.indexed.items[item].kind else {
+        return Ok(false);
+    };
+    if constructors.is_empty() {
+        return Ok(false);
+    }
+    for &term in constructors {
+        let Some(signature) = module.checked.lookup_term_item_type(term) else { return Ok(false) };
+        let (_, body) = context.types.peel_quantifiers(signature);
+        if context.types.function_parts(body).is_some() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 fn product_fields<Q>(

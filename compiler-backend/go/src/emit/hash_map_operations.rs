@@ -390,7 +390,10 @@ where
         let leaves = self.key_leaves(key)?;
         let compare = identifier_expression(&self.map_key_comparison(key, &leaves)?);
         let integer = |monotype: &MonotypeId| {
-            matches!(self.monotypes.get(*monotype), Monotype::Int | Monotype::Char)
+            matches!(
+                self.monotypes.get(*monotype),
+                Monotype::Int | Monotype::Char | Monotype::Data(_)
+            )
         };
         let leading = leaves.iter().take_while(|(_, monotype)| integer(monotype)).count();
         let function = match leading {
@@ -433,7 +436,10 @@ where
             body: vec![GoStatement::Return(Some(value))],
         };
         let integer = |monotype: &MonotypeId| {
-            matches!(self.monotypes.get(*monotype), Monotype::Int | Monotype::Char)
+            matches!(
+                self.monotypes.get(*monotype),
+                Monotype::Int | Monotype::Char | Monotype::Data(_)
+            )
         };
         let leading = leaves.iter().take_while(|(_, monotype)| integer(monotype)).count();
         let text = match leaves.get(leading) {
@@ -569,6 +575,10 @@ where
             }
             Monotype::Data(data) => {
                 let layout = self.data_layout(&data)?;
+                if layout.kind == DataKind::Enumeration {
+                    leaves.push((path.clone(), key));
+                    return Ok(());
+                }
                 match &layout.constructors[..] {
                     [constructor]
                         if layout.kind == DataKind::Product

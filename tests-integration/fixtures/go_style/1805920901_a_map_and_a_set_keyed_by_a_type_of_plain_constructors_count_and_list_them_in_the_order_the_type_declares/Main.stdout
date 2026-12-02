@@ -1,0 +1,9 @@
+abandoned: 142
+accepted: 143
+deferred: 286
+rejected: 429
+in order: ["rejected=429","accepted=143","deferred=286","abandoned=142"]
+seen: ["accepted","abandoned"]
+deferred seen: false
+pairs: ["0/rejected=63","0/accepted=27","0/deferred=54","0/abandoned=21","1/rejected=61","1/accepted=10","1/deferred=39","1/abandoned=35","2/rejected=62","2/accepted=17","2/deferred=62","2/abandoned=14"]
+total: 500500
