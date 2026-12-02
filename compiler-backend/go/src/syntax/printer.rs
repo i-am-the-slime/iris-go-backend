@@ -905,11 +905,16 @@ fn is_plain_place(place: &GoExpression) -> bool {
     match place {
         GoExpression::Identifier(_) => true,
         GoExpression::Field { value, .. } => is_plain_place(value),
-        GoExpression::Index { value, index } => {
-            is_plain_place(value)
-                && matches!(index.as_ref(), GoExpression::Identifier(_) | GoExpression::Integer(_))
-        }
+        GoExpression::Index { value, index } => is_plain_place(value) && is_plain_index(index),
         _ => false,
+    }
+}
+
+fn is_plain_index(index: &GoExpression) -> bool {
+    match index {
+        GoExpression::Integer(_) => true,
+        GoExpression::Conversion { value, .. } => is_plain_index(value),
+        _ => is_plain_place(index),
     }
 }
 
@@ -925,6 +930,10 @@ fn same_place(place: &GoExpression, other: &GoExpression) -> bool {
             GoExpression::Index { value: left, index: left_index },
             GoExpression::Index { value: right, index: right_index },
         ) => same_place(left, right) && same_place(left_index, right_index),
+        (
+            GoExpression::Conversion { type_: left_type, value: left },
+            GoExpression::Conversion { type_: right_type, value: right },
+        ) => left_type == right_type && same_place(left, right),
         _ => false,
     }
 }
