@@ -14,13 +14,16 @@
 //! A loop that indexes a string until it reaches the string's length asks for
 //! the length on every iteration. Where the loop never changes the string,
 //! the length is counted once, before the loop.
+//!
+//! `stripSuffix` splits a string before its last few code units, counting all of them first; the
+//! split is made from the end instead.
 
 use rustc_hash::FxHashSet;
 
 use crate::naming::numbered;
 use crate::syntax::{
-    DeclarationNames, GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement, Name,
-    statements_names,
+    DeclarationNames, GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoPackage,
+    GoStatement, Name, statements_names,
 };
 
 use super::views::{carried_unchanged, view_invariant_strings};
@@ -44,6 +47,7 @@ impl Walk for Capped {
         ascii_length(value);
         literal_length(value);
         compared_length(value);
+        split_before_last(value);
     }
 
     fn statement(&mut self, statement: &mut GoStatement) {
@@ -108,6 +112,38 @@ fn ascii_length(value: &mut GoExpression) {
     *value = GoExpression::Call {
         function: Box::new(GoExpression::qualified(GoPackage::Prim, measured)),
         arguments: std::mem::take(shown_arguments),
+    };
+}
+
+/// `direct.SplitAt(prim.CodeUnitLength(s) - n, s)`, the split before the last `n` code units that
+/// `stripSuffix` makes, is `direct.SplitAtLast(n, s)`, which reads only the end of `s` when
+/// those code units are ASCII bytes, instead of counting every code unit of `s` and walking
+/// them again to the split.
+fn split_before_last(value: &mut GoExpression) {
+    let GoExpression::Call { function, arguments } = value else { return };
+    if !function.is_qualified(GoPackage::Direct, "SplitAt") {
+        return;
+    }
+    let [position, GoExpression::Identifier(text)] = arguments.as_slice() else { return };
+    let GoExpression::Binary { operator: GoBinaryOperator::Subtract, left, right } =
+        position.unattributed()
+    else {
+        return;
+    };
+    let GoExpression::Integer(count) = right.unattributed() else { return };
+    let GoExpression::Call { function: measured, arguments: measured_arguments } =
+        left.unattributed()
+    else {
+        return;
+    };
+    let measures_text = matches!(measured_arguments.as_slice(),
+        [GoExpression::Identifier(name)] if name == text);
+    if !measured.is_qualified(GoPackage::Prim, "CodeUnitLength") || !measures_text || *count < 0 {
+        return;
+    }
+    *value = GoExpression::Call {
+        function: Box::new(GoExpression::qualified(GoPackage::Direct, "SplitAtLast")),
+        arguments: vec![GoExpression::Integer(*count), GoExpression::Identifier(text.clone())],
     };
 }
 
@@ -451,9 +487,11 @@ fn viewed_length<'h>(
     value: &'h GoExpression,
 ) -> Option<(&'h str, &'h str, &'h str)> {
     let GoExpression::Call { function, arguments } = value else { return None };
-    let [GoExpression::Identifier(string)] = arguments.as_slice() else { return None };
+    // `prim.UTF16WithASCII(textASCII, text)` views the text it is given last.
+    let Some(GoExpression::Identifier(string)) = arguments.last() else { return None };
     let counted = match () {
         _ if function.is_qualified(GoPackage::Prim, "UTF16") => "CodeUnitLength",
+        _ if function.is_qualified(GoPackage::Prim, "UTF16WithASCII") => "CodeUnitLength",
         _ if function.is_qualified(GoPackage::Direct, "CodePoints") => "CodePointLength",
         _ => return None,
     };

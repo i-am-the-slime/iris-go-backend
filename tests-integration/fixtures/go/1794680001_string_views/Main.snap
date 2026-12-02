@@ -105,8 +105,8 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	text := prim.StringJoinWith(" ", []string{"a😀", "naïve 😀 banana 日本 a𝄞a"})
-	textUnits := prim.UTF16(text)
-	textASCII := textUnits.ASCII()
+	textASCII := prim.ASCIIText(text)
+	textUnits := prim.UTF16WithASCII(textASCII, text)
 	step, count := array.RangeSteps(0, textUnits.Length()-1)
 	mapped := make([]maybe.Char, count)
 	for index := range count {
@@ -135,8 +135,8 @@ func initializeMain_() []string {
 }
 
 func charAtLoopViewsTheText(text string, i int, count int) int {
-	textUnits := prim.UTF16(text)
-	textASCII := textUnits.ASCII()
+	textASCII := prim.ASCIIText(text)
+	textUnits := prim.UTF16WithASCII(textASCII, text)
 	for {
 		if i >= textUnits.Length() {
 			return count
@@ -210,8 +210,8 @@ func lastIndexOfLoopViewsTheText(text string, offset int, count int) int {
 }
 
 func slicesInALoopViewTheText(text string, i int, pieces []string) []string {
-	textUnits := prim.UTF16(text)
-	textASCII := textUnits.ASCII()
+	textASCII := prim.ASCIIText(text)
+	textUnits := prim.UTF16WithASCII(textASCII, text)
 	for {
 		if i >= textUnits.Length() {
 			return pieces
@@ -320,8 +320,8 @@ func literalIndexesAloneWalkTheText(text string, count int) int {
 }
 
 func closureInTheLoopReadsTheView(text string, i int, found []maybe.Char) []maybe.Char {
-	textUnits := prim.UTF16(text)
-	textASCII := textUnits.ASCII()
+	textASCII := prim.ASCIIText(text)
+	textUnits := prim.UTF16WithASCII(textASCII, text)
 	for {
 		if i >= textUnits.Length() {
 			return found

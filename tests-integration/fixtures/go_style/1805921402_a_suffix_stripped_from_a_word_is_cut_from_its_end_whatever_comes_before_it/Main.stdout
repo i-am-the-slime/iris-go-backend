@@ -1,0 +1,30 @@
+"12ms" ms (Just "12")
+"ms" ms (Just "")
+"s" ms Nothing
+"" ms Nothing
+"1msms" ms (Just "1ms")
+"1 ms" ms (Just "1 ")
+"é12ms" ms (Just "é12")
+"😀ms" ms (Just "😀")
+"12mś" ms Nothing
+"12😀" ms Nothing
+"12ms" 😀 Nothing
+"ms" 😀 Nothing
+"s" 😀 Nothing
+"" 😀 Nothing
+"1msms" 😀 Nothing
+"1 ms" 😀 Nothing
+"é12ms" 😀 Nothing
+"😀ms" 😀 Nothing
+"12mś" 😀 Nothing
+"12😀" 😀 (Just "12")
+"12ms" empty (Just "12ms")
+"ms" empty (Just "ms")
+"s" empty (Just "s")
+"" empty (Just "")
+"1msms" empty (Just "1msms")
+"1 ms" empty (Just "1 ms")
+"é12ms" empty (Just "é12ms")
+"😀ms" empty (Just "😀ms")
+"12mś" empty (Just "12mś")
+"12😀" empty (Just "12😀")

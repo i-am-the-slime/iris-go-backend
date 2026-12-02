@@ -149,19 +149,35 @@ pub(super) fn view_invariant_strings(
     drop_unused_aliases(looped, &aliases);
     let mut definitions: Vec<(String, GoExpression)> = vec![];
     for ((string, view), local) in views {
-        let value = GoExpression::Call {
+        let viewed = GoExpression::Call {
             function: Box::new(GoExpression::qualified(view.package(), view.constructor())),
             arguments: vec![GoExpression::Identifier(string.clone())],
         };
-        definitions.push((local.clone(), value));
         match view {
-            View::CodeUnits => definitions.extend(read_ascii_bytes(looped, &string, &local, fresh)),
+            View::CodeUnits => match read_ascii_bytes(looped, &string, &local, fresh) {
+                Some(ascii) => definitions.extend(viewed_through_ascii(&string, &local, ascii)),
+                None => definitions.push((local, viewed)),
+            },
             View::CodePoints => {
+                definitions.push((local.clone(), viewed));
                 definitions.extend(read_ascii_points(looped, &string, &local, fresh))
             }
         }
     }
     definitions
+}
+
+/// `textASCII := prim.ASCIIText(text)` and `textUnits := prim.UTF16WithASCII(textASCII, text)`:
+/// both inline into the loop's function, so that a walk over a short ASCII word or field, which
+/// is over after a few bytes, does not pay a call to tell that the text is ASCII.
+fn viewed_through_ascii(string: &str, view: &str, ascii: String) -> [(String, GoExpression); 2] {
+    let text = GoExpression::Identifier(string.to_string());
+    let tested = call(GoExpression::qualified(GoPackage::Prim, "ASCIIText"), vec![text.clone()]);
+    let viewed = call(
+        GoExpression::qualified(GoPackage::Prim, "UTF16WithASCII"),
+        vec![GoExpression::Identifier(ascii.clone()), text],
+    );
+    [(ascii, tested), (view.to_string(), viewed)]
 }
 
 /// Each `char, found := textUnits.CharAt(i)` of the loop reads a code unit of ASCII text as its
@@ -177,14 +193,14 @@ pub(super) fn view_invariant_strings(
 /// }
 /// ```
 ///
-/// with `textASCII := textUnits.ASCII()` before the loop, the text when every code unit is
-/// one byte of it and "" otherwise. Returns that definition when a read uses it.
+/// with `textASCII` defined before the loop as the text when every code unit is one byte of it
+/// and "" otherwise. Returns its name when a read uses it.
 fn read_ascii_bytes(
     looped: &mut Vec<GoStatement>,
     string: &str,
     view: &str,
     fresh: &mut dyn FnMut(String) -> String,
-) -> Option<(String, GoExpression)> {
+) -> Option<String> {
     let ascii = fresh(format!("{string}ASCII"));
     let text = ascii.clone();
     let reads = ByteReads { method: "CharAt", type_: GoType::Rune, text, test: None };
@@ -215,14 +231,7 @@ fn read_ascii_bytes(
             block.splice(position - hoisted.len() - 1..position - hoisted.len() - 1, hoisted);
         }
     });
-    let value = GoExpression::Call {
-        function: Box::new(GoExpression::Field {
-            value: Box::new(GoExpression::Identifier(view.to_string())),
-            name: "ASCII".into(),
-        }),
-        arguments: vec![],
-    };
-    read.then_some((ascii, value))
+    read.then_some(ascii)
 }
 
 fn read_ascii_points(

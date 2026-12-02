@@ -79,8 +79,8 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited *oamap.M
 		}
 		accumulator := oamap.NewStrings[struct{}](0)
 		for _, word := range level {
-			wordUnits := prim.UTF16(word)
-			wordASCII := wordUnits.ASCII()
+			wordASCII := prim.ASCIIText(word)
+			wordUnits := prim.UTF16WithASCII(wordASCII, word)
 			step, count := arraypkg.RangeSteps(0, wordUnits.Length()-1)
 			for index := range count {
 				position := index * step
