@@ -12,7 +12,7 @@ use crate::foreign::{ARRAY_SLICE, Comparison, Foreign, Iteration, Operator};
 use crate::monomorphic::traversal::{for_each_child, for_each_child_mut, mentions_local};
 use crate::monomorphic::{Binding, Expression, ExpressionKind, Literal, Local, LocalId};
 use crate::monotype::{Monotype, MonotypeId};
-use crate::purity::is_within_size;
+use crate::purity::{is_cheap, is_within_size};
 
 const VIEWED_CALLBACK_SIZE: usize = 24;
 const VIEWED_READS: usize = 2;
@@ -65,6 +65,19 @@ impl<'e> View<'e> {
         }
     }
 
+    /// Whether computing an element costs no more than reading it would: no callback allocates.
+    fn computes_cheaply(&self) -> bool {
+        match self {
+            View::Range { .. } => true,
+            View::Map { callback, inner } => {
+                matches!(&callback.kind, ExpressionKind::Lambda { body, .. } if is_cheap(body))
+                    && inner.computes_cheaply()
+            }
+            View::Prefix { inner, .. } | View::EmptyWhen { inner, .. } => inner.computes_cheaply(),
+            View::Stored(_) => true,
+        }
+    }
+
     /// Whether the parts that the length and the reads repeat are cheap to repeat.
     fn repeats_cheaply(&self) -> bool {
         match self {
@@ -86,17 +99,33 @@ fn is_viewable_callback(callback: &Expression) -> bool {
         && is_within_size(callback, VIEWED_CALLBACK_SIZE)
 }
 
-/// Whether the array a binding builds is only measured and read, and how often it is read.
+/// Whether the array a binding builds is only measured and read, and how often it is read. A read
+/// in a lambda or a loop runs any number of times, which only an element as cheap to compute as
+/// to read may: `names = map (\id -> "client-" <> show id) (range 0 n)` read once per request
+/// would build a string per request instead of one per name.
 pub(super) fn viewable(binding: &Binding, body: &Expression) -> bool {
     let view = View::of(&binding.value);
     if !view.builds() || !view.repeats_cheaply() {
         return false;
     }
-    let mut reads = 0;
-    only_measured_and_read(body, binding.local.id, &mut reads) && reads <= VIEWED_READS
+    let mut reads = Reads { count: 0, repeated: false };
+    only_measured_and_read(body, binding.local.id, false, &mut reads)
+        && reads.count <= VIEWED_READS
+        && (!reads.repeated || view.computes_cheaply())
 }
 
-fn only_measured_and_read(expression: &Expression, local: LocalId, reads: &mut usize) -> bool {
+/// How many reads of a viewed array there are, and whether one of them may run more than once.
+struct Reads {
+    count: usize,
+    repeated: bool,
+}
+
+fn only_measured_and_read(
+    expression: &Expression,
+    local: LocalId,
+    repeated: bool,
+    reads: &mut Reads,
+) -> bool {
     let is_local = |expression: &Expression| matches!(expression.kind, ExpressionKind::Local(id) if id == local);
     match &expression.kind {
         ExpressionKind::Local(id) => *id != local,
@@ -107,13 +136,19 @@ fn only_measured_and_read(expression: &Expression, local: LocalId, reads: &mut u
         ExpressionKind::Foreign { foreign: Foreign::Operator(Operator::ArrayIndex), arguments }
             if is_local(&arguments[0]) =>
         {
-            *reads += 1;
+            reads.count += 1;
+            reads.repeated |= repeated;
             !mentions_local(&arguments[1], local)
+        }
+        ExpressionKind::Lambda { body, .. } => only_measured_and_read(body, local, true, reads),
+        ExpressionKind::EffectEach { array, body, .. } => {
+            only_measured_and_read(array, local, repeated, reads)
+                && only_measured_and_read(body, local, true, reads)
         }
         _ => {
             let mut only = true;
             for_each_child(expression, &mut |child| {
-                only = only && only_measured_and_read(child, local, reads)
+                only = only && only_measured_and_read(child, local, repeated, reads)
             });
             only
         }
