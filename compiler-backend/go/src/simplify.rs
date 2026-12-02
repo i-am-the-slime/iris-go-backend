@@ -7,7 +7,7 @@ use std::collections::hash_map::Entry;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use crate::foreign::{Boundary, Foreign, LineCoverage};
+use crate::foreign::{Boundary, CODE_UNIT_CONTAINS, Foreign, LineCoverage, STRING_REPLACE_ALL};
 use crate::graph::{on_cycles, strongly_connected};
 use crate::monomorphic::traversal::{
     for_each_binder_mut, for_each_child, for_each_child_mut, free_locals, prune_unreachable,
@@ -967,6 +967,9 @@ impl<'m> Simplifier<'m> {
                 }
                 let mut then = self.expression(*then);
                 let mut otherwise = self.expression(*otherwise);
+                if replaces_only_when_contained(&condition, &then, &otherwise) {
+                    return then;
+                }
                 if is_discardable(&condition) {
                     settle(&mut then, &condition, true);
                     settle(&mut otherwise, &condition, false);
@@ -1133,7 +1136,14 @@ impl<'m> Simplifier<'m> {
                     let guards = guards.collect();
                     GuardedBranch { guards, body: self.expression(branch.body) }
                 });
-                let branches = branches.collect();
+                let mut branches: Vec<GuardedBranch> = branches.collect();
+                if let [contained, otherwise] = branches.as_slice()
+                    && let [Guard::Boolean(condition)] = contained.guards.as_slice()
+                    && otherwise.guards.is_empty()
+                    && replaces_only_when_contained(condition, &contained.body, &otherwise.body)
+                {
+                    return Guarded::Unconditional(branches.swap_remove(0).body);
+                }
                 decided_guards(branches)
             }
         }
@@ -2009,6 +2019,37 @@ fn chooses_on(expression: &Expression, local: LocalId) -> bool {
         _ => {}
     });
     found
+}
+
+/// Whether `if contains pattern text then replaceAll pattern replacement text else text` is
+/// `replaceAll pattern replacement text`: a text without the pattern is its own replacement, so
+/// the test only scans the text once more. The plain replacement then joins the chains of
+/// replacements that are written in one pass.
+fn replaces_only_when_contained(
+    condition: &Expression,
+    then: &Expression,
+    otherwise: &Expression,
+) -> bool {
+    let ExpressionKind::Foreign { foreign: tested, arguments: tested_arguments } = &condition.kind
+    else {
+        return false;
+    };
+    let ExpressionKind::Foreign { foreign: replaced, arguments: replaced_arguments } = &then.kind
+    else {
+        return false;
+    };
+    let ([pattern, text], [replaced_pattern, _, replaced_text]) =
+        (tested_arguments.as_slice(), replaced_arguments.as_slice())
+    else {
+        return false;
+    };
+    tested.calls(CODE_UNIT_CONTAINS)
+        && replaced.calls(STRING_REPLACE_ALL)
+        && matches!(pattern.kind, ExpressionKind::Literal(Literal::String(_)))
+        && matches!(text.kind, ExpressionKind::Local(_))
+        && pattern == replaced_pattern
+        && text == replaced_text
+        && text == otherwise
 }
 
 /// Each test of `condition` within a branch that `condition` being `truth` leads to, as the

@@ -249,6 +249,10 @@ pub const STRING_TO_LOWER: Foreign = prim("StringToLower", 1);
 
 pub const STRING_TRIM: Foreign = prim("StringTrim", 1);
 
+pub const STRING_REPLACE_ALL: Foreign = prim("StringReplaceAll", 3);
+
+pub const CODE_UNIT_CONTAINS: Foreign = prim("CodeUnitContains", 2);
+
 pub const ARRAY_APPEND: Foreign = array("Append", 2);
 
 pub const ARRAY_INSERT_AT: Foreign = array_with("InsertAt", 5, found(0, 1));
@@ -617,7 +621,7 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.String.Common", "toLower", STRING_TO_LOWER),
     ("Data.String.Common", "trim", STRING_TRIM),
     ("Data.String.Common", "replace", prim("StringReplace", 3)),
-    ("Data.String.Common", "replaceAll", prim("StringReplaceAll", 3)),
+    ("Data.String.Common", "replaceAll", STRING_REPLACE_ALL),
     ("Data.String.CodeUnits", "singleton", prim("CharSingleton", 1)),
     ("Data.String.CodeUnits", "fromCharArray", FROM_CHAR_ARRAY),
     ("Data.String.CodeUnits", "toCharArray", TO_CHAR_ARRAY),
@@ -902,7 +906,7 @@ pub(super) const INTRINSICS: &[(&str, &str, &[&str], Foreign)] = &[
     ("Data.Array", "fromFoldable", &["foldableList"], ARRAY_FROM_LIST),
     ("Data.Foldable", "intercalate", &["foldableArray", "monoidString"], prim("StringJoinWith", 2)),
     ("Data.Array", "intercalate", &["monoidString"], prim("StringJoinWith", 2)),
-    ("Data.String.CodeUnits", "contains", &[], prim("CodeUnitContains", 2)),
+    ("Data.String.CodeUnits", "contains", &[], CODE_UNIT_CONTAINS),
     (
         "Data.Foldable",
         "traverse_",
