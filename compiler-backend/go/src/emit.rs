@@ -99,6 +99,7 @@ mod recycling;
 mod reference_equality;
 mod references;
 mod replacements;
+mod returned_justs;
 mod reuse;
 mod scalars;
 mod scratch_keys;

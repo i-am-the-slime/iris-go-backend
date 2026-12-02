@@ -170,6 +170,8 @@ func unsafeSplitCompare(k int, m *Map) Split {
 }
 
 func mainGo(value *Map) *Trie {
+	var carriedJust Trie
+foundJust:
 	for {
 		if value == sharedMapLeaf {
 			return nil
@@ -183,13 +185,18 @@ func mainGo(value *Map) *Trie {
 			continue
 		}
 		if 3 == mk {
-			return JustTrie(mv)
+			carriedJust = mv
+			break foundJust
 		}
 		value = mr
 	}
+	returnedJust := carriedJust
+	return &returnedJust
 }
 
 func mainGo2(value *Map) *Trie {
+	var carriedJust Trie
+foundJust:
 	for {
 		if value == sharedMapLeaf {
 			return nil
@@ -203,10 +210,13 @@ func mainGo2(value *Map) *Trie {
 			continue
 		}
 		if 30 == mk {
-			return JustTrie(mv)
+			carriedJust = mv
+			break foundJust
 		}
 		value = mr
 	}
+	returnedJust := carriedJust
+	return &returnedJust
 }
 
 func unsafeBalancedNodeRotateLeft(k int, v Trie, l *Map, rk int, rv Trie, rl *Map, rr *Map) *Map {

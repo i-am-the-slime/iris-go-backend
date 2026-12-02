@@ -14,8 +14,8 @@ use super::{
     diverging, divisions, filled_objects, first_found, forwarders, fresh, fused_loops, groups,
     guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
     lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
-    reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams, string_walks, text,
-    unpacked, unreferenced, updates, upsert, vector, wrappers,
+    returned_justs, reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams,
+    string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -244,6 +244,9 @@ where
         run(PassId::CloseCountedLoops, &|d| counted_loops::close_counted_loops(d, &structs));
         run(PassId::SplitStructLocals, &|d| scalars::split_struct_locals(d, &structs));
         run(PassId::CarryMaybesApart, &|d| carried_maybes::carry_maybes_apart(d, &boxed_justs));
+        run(PassId::BuildReturnedJustsOutsideLoops, &|d| {
+            returned_justs::build_returned_justs_outside_loops(d, &boxed_justs)
+        });
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::InlineCalledCellLoops, &|d| inlining::inline_called_cell_loops(d, &structs));
         run(PassId::InlineCellConstructors, &|d| inlining::inline_cell_constructors(d));

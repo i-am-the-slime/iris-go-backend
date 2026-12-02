@@ -1,0 +1,5 @@
+[(Just { id: 0, priority: 0, tenant: 0 }),(Just { id: 3, priority: 0, tenant: 1 }),(Just { id: 6, priority: 0, tenant: 2 }),(Just { id: 6, priority: 0, tenant: 3 }),(Just { id: 9, priority: 0, tenant: 4 })]
+(Just 9)
+0
+[(Just { position: 0, value: 4 }),(Just { position: 4, value: 36 }),Nothing,Nothing]
+[{ position: 0, value: 4 },{ position: 1, value: -9 }]

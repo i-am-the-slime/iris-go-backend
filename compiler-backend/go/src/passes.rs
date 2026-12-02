@@ -195,6 +195,8 @@ passes! {
     SplitStructLocals = "split-struct-locals", Optional, Persistent;
     /// Carries a local `Maybe` of a record as whether it is a `Just` and the record.
     CarryMaybesApart = "carry-maybes-apart", Optional, Persistent;
+    /// Boxes a `Just` of a record that a function's final loop returns once the loop is left.
+    BuildReturnedJustsOutsideLoops = "build-returned-justs-outside-loops", Optional, Persistent;
     /// Inlines the loops over cells that a function calls.
     InlineCalledCellLoops = "inline-called-cell-loops", Optional, Persistent;
     /// Inlines the functions that construct cells.
