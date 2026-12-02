@@ -57,7 +57,9 @@ where
                 };
                 Some(self.standard(GoPackage::Strconv, name, vec![value.clone(), radix.clone()]))
             }
-            (GoPackage::Array, "Replicate", [count, _]) if is_zero_literal(&arguments[1]) => {
+            (GoPackage::Array, "Replicate", [count, value])
+                if is_zero_literal(&arguments[1]) && is_zero_valued(value) =>
+            {
                 let slice = GoType::Slice(Box::new(self.go_type(arguments[1].monotype).ok()?));
                 let at_least_none = vec![count.clone(), GoExpression::Integer(0)];
                 let count = builtin_call(GoBuiltin::Max, at_least_none);
@@ -83,15 +85,29 @@ where
     }
 }
 
-/// A literal of its Go type's zero value, which `make` fills an array with.
+/// A literal of its Go type's zero value, which `make` fills an array with: a record counts when
+/// all its fields do.
 fn is_zero_literal(value: &Expression) -> bool {
     match &value.kind {
+        ExpressionKind::Record(fields) => fields.iter().all(|(_, field)| is_zero_literal(field)),
         ExpressionKind::Literal(Literal::Int(0) | Literal::Boolean(false)) => true,
         ExpressionKind::Literal(Literal::String(text)) => text.is_empty(),
         ExpressionKind::Literal(Literal::Number(text)) => {
             !text.starts_with('-') && text.parse::<f64>().is_ok_and(|number| number == 0.0)
         }
         _ => false,
+    }
+}
+
+/// Whether the emitted value is its Go type's zero value: a record must have become a struct,
+/// since a `map` literal is not `nil`.
+fn is_zero_valued(value: &GoExpression) -> bool {
+    match value {
+        GoExpression::Composite { type_: GoType::Named(_) | GoType::Struct(_), fields } => {
+            fields.iter().all(|(_, field)| is_zero_valued(field))
+        }
+        GoExpression::Composite { .. } => false,
+        _ => true,
     }
 }
 
