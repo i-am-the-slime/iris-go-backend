@@ -230,6 +230,7 @@ where
             recycled_maps: FxHashMap::default(),
             vector_kernels: vector::Kernels::default(),
             byte_buffers: FxHashMap::default(),
+            fold_into: None,
             entry_loops: vec![],
             writers: FxHashMap::default(),
             pending_writers: vec![],
@@ -445,6 +446,9 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// The string parameters of the tail loop being emitted that it builds in a `[]byte`, with
     /// the buffer's name; the parameter itself reads `string(buffer)`.
     byte_buffers: FxHashMap<LocalId, String>,
+    /// The array of a string fold that `write_text` asks to append to its buffer instead of a
+    /// buffer of its own, with that buffer.
+    fold_into: Option<(*const Expression, String)>,
     entry_loops: Vec<fusion::EntryLoop>,
     writers: FxHashMap<FunctionId, String>,
     pending_writers: Vec<FunctionId>,

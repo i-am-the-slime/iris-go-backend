@@ -106,6 +106,12 @@ where
             self.write_replaced(&replacements, text, buffer, out)?;
             return Ok(true);
         }
+        if let Foreign::Call { boundary, .. } = foreign
+            && let Some(iteration) = boundary.iteration
+            && self.folds_text(iteration, arguments, expression.monotype)
+        {
+            return self.write_folded_text(iteration, arguments, expression.monotype, buffer, out);
+        }
         let Foreign::Call { function, .. } = foreign else { return Ok(false) };
         if function.package != GoPackage::Prim {
             return Ok(false);
@@ -521,6 +527,12 @@ where
                     }
                 })
             }
+            ExpressionKind::Foreign { foreign: Foreign::Call { boundary, .. }, arguments }
+                if let Some(iteration) = boundary.iteration
+                    && self.folds_text(iteration, arguments, expression.monotype) =>
+            {
+                true
+            }
             ExpressionKind::Foreign { foreign, .. } => is_shown(foreign),
             ExpressionKind::Literal(Literal::String(_)) => true,
             ExpressionKind::Apply { function, arguments } => match function.kind {
@@ -553,7 +565,9 @@ where
             arguments
                 .extend(parameters.iter().map(|(parameter, _)| identifier_expression(parameter)));
             let written = call(identifier_expression(writer), arguments);
-            *body = vec![GoStatement::Return(Some(to_string(written)))];
+            // The buffer the writer starts from nil is the result's alone: it is not copied.
+            let finished = self.qualified(GoPackage::Prim, "BufferString");
+            *body = vec![GoStatement::Return(Some(call(finished, vec![written])))];
         }
     }
 

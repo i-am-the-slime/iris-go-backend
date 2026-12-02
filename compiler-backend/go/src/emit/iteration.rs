@@ -97,6 +97,52 @@ where
         Ok(Some(value))
     }
 
+    /// Whether a fold of `arguments` (step, initial, array) builds its string in a buffer, its
+    /// step appending to the accumulator: `foldMap render nodes` is such a fold.
+    pub(super) fn folds_text(
+        &self,
+        iteration: Iteration,
+        arguments: &[Expression],
+        monotype: MonotypeId,
+    ) -> bool {
+        let accumulator_position = match iteration {
+            Iteration::FoldLeft => 0,
+            Iteration::FoldRight => 1,
+            _ => return false,
+        };
+        let Some(Found::Inline { parameters, body }) = self.callback(&arguments[0], 2) else {
+            return false;
+        };
+        let callback = Callback::Inline { parameters, body };
+        !self.owned_string_appends(&callback, accumulator_position, monotype).is_empty()
+    }
+
+    /// A string fold (`folds_text`) written into the buffer: it appends to the buffer itself
+    /// rather than to one of its own that the buffer then copies.
+    pub(super) fn write_folded_text(
+        &mut self,
+        iteration: Iteration,
+        arguments: &[Expression],
+        monotype: MonotypeId,
+        buffer: &str,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<bool> {
+        self.fold_into = Some((std::ptr::from_ref(&arguments[2]), buffer.to_string()));
+        let folded = self.iteration(iteration, arguments, monotype, out);
+        self.fold_into = None;
+        let value = match folded? {
+            Some(GoExpression::Identifier(name)) if name == buffer => return Ok(true),
+            Some(value) => value,
+            None => return Ok(false),
+        };
+        let appended = self.buffer_append(identifier_expression(buffer), value);
+        out.push(GoStatement::Assign {
+            targets: vec![identifier_expression(buffer)],
+            values: vec![appended],
+        });
+        Ok(true)
+    }
+
     pub(super) fn callback<'e>(&self, function: &'e Expression, arity: usize) -> Option<Found<'e>> {
         let (head, leading): (&Expression, &[Expression]) = match &function.kind {
             ExpressionKind::Apply { function, arguments } => (function, arguments),
@@ -201,16 +247,28 @@ where
             Iteration::FoldLeft => (0, 1, Order::Forward),
             _ => (1, 0, Order::Backward),
         };
+        let into = self.fold_into.take_if(|(folded, _)| std::ptr::eq(*folded, array));
         let initial = self.value(initial, out)?;
         let initial_value = initial.clone();
         let absorbing = self.absorbing_pattern(&callback, accumulator_position)?;
         let demand = Demand { order, breaks: absorbing.is_some(), ..Demand::FORWARD };
         let need = Need::Argument { callback: &callback, position: element_position };
         let pipeline = self.pipeline(array, demand, need, out)?;
-        let accumulator = self.temporary("accumulator");
         let string_appends = self.owned_string_appends(&callback, accumulator_position, monotype);
         let buffered = !string_appends.is_empty();
-        if buffered {
+        // A fold whose text is written on into a buffer appends to that buffer from the start.
+        let into = into.filter(|_| buffered).map(|(_, buffer)| buffer);
+        let accumulator = match &into {
+            Some(buffer) => buffer.clone(),
+            None => self.temporary("accumulator"),
+        };
+        if let Some(buffer) = &into {
+            if !matches!(&initial, GoExpression::String(text) if text.is_empty()) {
+                let appended = self.buffer_append(identifier_expression(buffer), initial);
+                let targets = vec![identifier_expression(buffer)];
+                out.push(GoStatement::Assign { targets, values: vec![appended] });
+            }
+        } else if buffered {
             let names = vec![accumulator.clone()];
             out.push(GoStatement::Define { names, values: vec![to_bytes(initial)] });
         } else {
@@ -273,6 +331,9 @@ where
             out.remove(position);
         }
         out.extend(looped.statements);
+        if into.is_some() {
+            return Ok(identifier_expression(&accumulator));
+        }
         if buffered {
             let built = self.temporary("built");
             let finished =
