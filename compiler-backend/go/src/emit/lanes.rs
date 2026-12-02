@@ -21,6 +21,21 @@
 //! step reads of its low bits, such as the `index&1` of an alternating weight. Every element is
 //! still read and every step's work done in order; only the additions are grouped differently,
 //! which Int's wrapping addition does not see.
+//!
+//! A loop over the Ints `array.SortedSteps` puts in order, `sorted[first+index*step]` for a step
+//! of 1 or -1, reads a round from the eight elements next to each other that hold it, forwards
+//! or, when the step is -1, backwards:
+//!
+//! ```go
+//! reversed := step >> 63 & 7
+//! for round := range count >> 3 {
+//!     base := round << 3
+//!     start := first + base*step - reversed
+//!     chunk := sorted[start : start+8]
+//!     sum0 += (1 + (base|0)&1) * chunk[0^reversed]
+//!     …
+//! }
+//! ```
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -73,7 +88,7 @@ impl Blocks<'_> {
                 self.slices.contains(array)
                     || self.arrays.contains(&(element.clone(), array.clone()))
             }
-            Source::Count(_) => true,
+            Source::Count(_) | Source::Sorted(_) => true,
         }
     }
 }
@@ -113,6 +128,18 @@ struct Sum {
 enum Source {
     Array { array: String, element: String },
     Count(String),
+    Sorted(Sorted),
+}
+
+/// The indices below the count of the Ints `array.SortedSteps` gives, whose first let reads
+/// the element at each: `element := array[first+index*step]`, a step of 1 or -1.
+struct Sorted {
+    array: String,
+    first: String,
+    step: String,
+    count: String,
+    element: String,
+    read: GoExpression,
 }
 
 impl Source {
@@ -120,7 +147,59 @@ impl Source {
         match self {
             Source::Array { array, .. } => length(GoExpression::Identifier(array.clone())),
             Source::Count(count) => GoExpression::Identifier(count.clone()),
+            Source::Sorted(sorted) => GoExpression::Identifier(sorted.count.clone()),
         }
+    }
+
+    fn reads_array(&self, expression: &GoExpression) -> bool {
+        match self {
+            Source::Array { array, .. } | Source::Sorted(Sorted { array, .. }) => {
+                mentions(expression, array)
+            }
+            Source::Count(_) => false,
+        }
+    }
+}
+
+impl Sorted {
+    /// The loop's read of `array.SortedSteps`'s elements, taken out of its lets, when the count
+    /// is the length of what it sorted.
+    fn read_by(
+        before: &[GoStatement],
+        count: &str,
+        index: &str,
+        lets: &mut Vec<(String, GoExpression)>,
+    ) -> Option<Sorted> {
+        let (array, first, step) = before.iter().find_map(|statement| {
+            let GoStatement::Define { names, values } = statement else { return None };
+            let ([array, first, step], [GoExpression::Call { function, .. }]) =
+                (names.as_slice(), values.as_slice())
+            else {
+                return None;
+            };
+            function
+                .is_qualified(GoPackage::Array, "SortedSteps")
+                .then(|| (array.clone(), first.clone(), step.clone()))
+        })?;
+        let named = |name: &str| Box::new(GoExpression::Identifier(name.to_string()));
+        let counts_the_array = before.iter().any(|statement| {
+            let GoStatement::Define { names, values } = statement else { return false };
+            matches!((names.as_slice(), values.as_slice()),
+                ([counted], [length_of]) if counted == count && *length_of == length(*named(&array)))
+        });
+        let read = GoExpression::Index {
+            value: named(&array),
+            index: Box::new(binary(
+                GoBinaryOperator::Add,
+                *named(&first),
+                binary(GoBinaryOperator::Multiply, *named(index), *named(&step)),
+            )),
+        };
+        if !counts_the_array || lets.first().map(|(_, value)| value) != Some(&read) {
+            return None;
+        }
+        let (element, _) = lets.remove(0);
+        Some(Sorted { array, first, step, count: count.to_string(), element, read })
     }
 }
 
@@ -162,11 +241,21 @@ impl Sum {
                 _ => None,
             })
             .collect();
+        let mut lets = lets?;
+        let source = match (source, index) {
+            (Source::Count(count), Some(index)) => {
+                match Sorted::read_by(before, &count, index, &mut lets) {
+                    Some(sorted) => Source::Sorted(sorted),
+                    None => Source::Count(count),
+                }
+            }
+            (source, _) => source,
+        };
         let sum = Sum {
             accumulator: accumulator.clone(),
             index: index.clone(),
             source,
-            lets: lets?,
+            lets,
             step: step.clone(),
         };
         sum.reads_only_its_round().then_some(sum)
@@ -177,9 +266,9 @@ impl Sum {
     fn reads_only_its_round(&self) -> bool {
         let expressions = self.lets.iter().map(|(_, value)| value).chain([&self.step]);
         expressions.into_iter().all(|expression| {
-            let reads_array = matches!(&self.source,
-                Source::Array { array, .. } if mentions(expression, array));
-            !mentions(expression, &self.accumulator) && !reads_array && !builds_closure(expression)
+            !mentions(expression, &self.accumulator)
+                && !self.source.reads_array(expression)
+                && !builds_closure(expression)
         })
     }
 
@@ -193,6 +282,9 @@ impl Sum {
             names: vec![base.clone()],
             values: vec![shifted(GoBinaryOperator::ShiftLeft, named(&round))],
         }];
+        let mut before_rounds = vec![];
+        // The `reversed` that turns a lane's number into its position in a sorted chunk.
+        let mut lane_order = None;
         let chunk = match &self.source {
             Source::Array { array, .. } => {
                 let chunk = fresh("chunk", names);
@@ -207,13 +299,57 @@ impl Sum {
                 });
                 Some(chunk)
             }
+            Source::Sorted(sorted) => {
+                let reversed = fresh("reversed", names);
+                before_rounds.push(GoStatement::Define {
+                    names: vec![reversed.clone()],
+                    values: vec![binary(
+                        GoBinaryOperator::BitwiseAnd,
+                        binary(
+                            GoBinaryOperator::ShiftRight,
+                            named(&sorted.step),
+                            GoExpression::Integer(63),
+                        ),
+                        GoExpression::Integer(LANES - 1),
+                    )],
+                });
+                let start = fresh("start", names);
+                let at_base = binary(GoBinaryOperator::Multiply, named(&base), named(&sorted.step));
+                body.push(GoStatement::Define {
+                    names: vec![start.clone()],
+                    values: vec![binary(
+                        GoBinaryOperator::Subtract,
+                        binary(GoBinaryOperator::Add, named(&sorted.first), at_base),
+                        named(&reversed),
+                    )],
+                });
+                let chunk = fresh("chunk", names);
+                let end =
+                    binary(GoBinaryOperator::Add, named(&start), GoExpression::Integer(LANES));
+                body.push(GoStatement::Define {
+                    names: vec![chunk.clone()],
+                    values: vec![GoExpression::Slice {
+                        value: Box::new(named(&sorted.array)),
+                        low: Some(Box::new(named(&start))),
+                        high: Some(Box::new(end)),
+                    }],
+                });
+                lane_order = Some(reversed);
+                Some(chunk)
+            }
             Source::Count(_) => None,
         };
         for (lane, sum) in sums.iter().enumerate() {
             let lane = GoExpression::Integer(lane as i64);
+            let at = match &lane_order {
+                Some(reversed) => {
+                    binary(GoBinaryOperator::BitwiseXor, lane.clone(), named(reversed))
+                }
+                None => lane.clone(),
+            };
             let element = chunk.as_ref().map(|chunk| GoExpression::Index {
                 value: Box::new(named(chunk)),
-                index: Box::new(lane.clone()),
+                index: Box::new(at),
             });
             let index = binary(GoBinaryOperator::BitwiseOr, named(&base), lane);
             body.extend(self.step_into(sum, element, index, Some(&base), names));
@@ -231,21 +367,43 @@ impl Sum {
                 value: Box::new(named(array)),
                 index: Box::new(named(&tail_index)),
             }),
+            Source::Sorted(sorted) => Some(sorted.read.clone()),
             Source::Count(_) => None,
         };
         let tail = self.step_into(&self.accumulator, tail_element, named(&tail_index), None, names);
         let whole_rounds = shifted(GoBinaryOperator::ShiftLeft, rounds.clone());
-        vec![
-            GoStatement::Define { names: sums.clone(), values: zeros },
-            GoStatement::Range { index: Some(round), element: "_".into(), iterable: rounds, body },
-            added(&self.accumulator, total),
-            GoStatement::Counting {
-                variable: tail_index,
-                start: whole_rounds,
-                end: self.source.count(),
-                body: tail,
+        let in_rounds = |body| GoStatement::Range {
+            index: Some(round.clone()),
+            element: "_".into(),
+            iterable: rounds.clone(),
+            body,
+        };
+        let loop_ = match parity_read_by(&body) {
+            Some(offset) => GoStatement::If {
+                condition: binary(
+                    GoBinaryOperator::Equal,
+                    binary(GoBinaryOperator::BitwiseAnd, named(&offset), GoExpression::Integer(1)),
+                    GoExpression::Integer(0),
+                ),
+                then: vec![in_rounds(with_parity(&body, &offset, 0))],
+                otherwise: vec![in_rounds(with_parity(&body, &offset, 1))],
             },
-        ]
+            None => in_rounds(body),
+        };
+        before_rounds
+            .into_iter()
+            .chain([
+                GoStatement::Define { names: sums.clone(), values: zeros },
+                loop_,
+                added(&self.accumulator, total),
+                GoStatement::Counting {
+                    variable: tail_index,
+                    start: whole_rounds,
+                    end: self.source.count(),
+                    body: tail,
+                },
+            ])
+            .collect()
     }
 
     /// The lets and the step for one element, adding into `sum`, with the lets renamed apart.
@@ -262,7 +420,11 @@ impl Sum {
             None => value,
         };
         let mut replacements: FxHashMap<String, GoExpression> = FxHashMap::default();
-        if let (Source::Array { element: name, .. }, Some(element)) = (&self.source, element) {
+        if let (
+            Source::Array { element: name, .. } | Source::Sorted(Sorted { element: name, .. }),
+            Some(element),
+        ) = (&self.source, element)
+        {
             replacements.insert(name.clone(), element);
         }
         if let Some(name) = &self.index {
@@ -496,5 +658,71 @@ impl Walk for Ints {
             self.0.insert(name.clone());
         }
         go_traversal::statement(self, statement);
+    }
+}
+
+/// The one local whose parity a round reads through `(offset + lane) & 1`, as an element's
+/// position in a whole made of parts does, when the round does not define it: the round then
+/// runs as one of two loops, each with the lanes' parities as constants.
+fn parity_read_by(body: &[GoStatement]) -> Option<String> {
+    let mut offsets = FxHashSet::default();
+    let mut defined = FxHashSet::default();
+    for statement in body {
+        if let GoStatement::Define { names, .. } = statement {
+            defined.extend(names.iter().cloned());
+        }
+        let mut statement = statement.clone();
+        go_traversal::each_expression_in_statement(&mut statement, |expression| {
+            if let Some((offset, _)) = parity_of_lane(expression) {
+                offsets.insert(offset.to_string());
+            }
+        });
+    }
+    let mut offsets = offsets.into_iter();
+    let offset = offsets.next()?;
+    (offsets.next().is_none() && !defined.contains(&offset)).then_some(offset)
+}
+
+/// The round with `(offset + lane) & 1` as the constant it is for an offset of that parity.
+fn with_parity(body: &[GoStatement], offset: &str, parity: i64) -> Vec<GoStatement> {
+    let mut body = body.to_vec();
+    let mut fold = Parity { offset, parity };
+    body.iter_mut().for_each(|statement| fold.statement(statement));
+    body
+}
+
+struct Parity<'o> {
+    offset: &'o str,
+    parity: i64,
+}
+
+impl Walk for Parity<'_> {
+    fn expression(&mut self, value: &mut GoExpression) {
+        if let Some((offset, lane)) = parity_of_lane(value)
+            && offset == self.offset
+        {
+            *value = GoExpression::Integer((self.parity + lane) & 1);
+            return;
+        }
+        go_traversal::expression(self, value);
+    }
+}
+
+/// `(offset + lane) & 1` or `(lane + offset) & 1`, for a local offset and a constant lane.
+fn parity_of_lane(value: &GoExpression) -> Option<(&str, i64)> {
+    let GoExpression::Binary { operator: GoBinaryOperator::BitwiseAnd, left, right } = value else {
+        return None;
+    };
+    let (
+        GoExpression::Binary { operator: GoBinaryOperator::Add, left: x, right: y },
+        GoExpression::Integer(1),
+    ) = (left.as_ref(), right.as_ref())
+    else {
+        return None;
+    };
+    match (x.as_ref(), y.as_ref()) {
+        (GoExpression::Identifier(offset), GoExpression::Integer(lane))
+        | (GoExpression::Integer(lane), GoExpression::Identifier(offset)) => Some((offset, *lane)),
+        _ => None,
     }
 }
