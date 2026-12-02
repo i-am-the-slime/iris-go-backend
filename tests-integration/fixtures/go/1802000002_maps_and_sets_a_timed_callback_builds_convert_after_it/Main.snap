@@ -220,10 +220,6 @@ func IterNodeMapIterString(iterNode0 *MapString, iterNode1 *MapIterString) *MapI
 	return &MapIterString{Tag: MapIterStringIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
 }
 
-func Node(node0 int, node1 int, node2 tuple.TupleInt, node3 int, node4 *MapTupleIntInt, node5 *MapTupleIntInt) *MapTupleIntInt {
-	return &MapTupleIntInt{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
-}
-
 var IterMapLInt func(*MapIterInt, *MapInt) *MapIterInt = IterMapLGoInt
 
 var IterMapLTupleIntInt func(*MapIterTupleIntInt, *MapTupleIntInt) *MapIterTupleIntInt = IterMapLGoTupleIntInt
@@ -314,6 +310,11 @@ func TreeFromTable(table map[int]int) *MapInt {
 }
 
 func TreeFromKeys2(keys []tuple.TupleInt, values []int, low int, high int) *MapTupleIntInt {
+	var cells alloc.Cells[MapTupleIntInt]
+	return TreeFromKeys2Chunked(keys, values, low, high, &cells)
+}
+
+func TreeFromKeys2Chunked(keys []tuple.TupleInt, values []int, low int, high int, cells *alloc.Cells[MapTupleIntInt]) *MapTupleIntInt {
 	if low == high {
 		return SharedMapTupleIntIntLeaf
 	}
@@ -323,7 +324,7 @@ func TreeFromKeys2(keys []tuple.TupleInt, values []int, low int, high int) *MapT
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return Node(bits.Len(uint(count)), count, key, values[middle], TreeFromKeys2(keys, values, low, middle), TreeFromKeys2(keys, values, middle+1, high))
+	return cells.New(MapTupleIntInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys2Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys2Chunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable2(table *oamap.Map[tuple.TupleInt, int]) *MapTupleIntInt {

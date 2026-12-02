@@ -37,10 +37,6 @@ func TallyTally(tally0 int, tally1 *Tally) *Tally {
 	return &Tally{Tally0: tally0, Tally1: tally1}
 }
 
-func Rung(rung0 int, rung1 int, rung2 *Ladder) *Ladder {
-	return &Ladder{Rung0: int32(rung0), Rung1: int32(rung1), Rung2: rung2}
-}
-
 func main() {
 	ladder := climb(100)
 	journal.Log(strconv.Itoa(spread(ladder)))
@@ -62,8 +58,13 @@ func spread(value *Ladder) int {
 }
 
 func swapped(value *Ladder) *Ladder {
+	var cells alloc.Cells[Ladder]
+	return swappedChunked(value, &cells)
+}
+
+func swappedChunked(value *Ladder, cells *alloc.Cells[Ladder]) *Ladder {
 	if value != sharedLadderGround {
-		return Rung(int(value.Rung1), int(value.Rung0), swapped(value.Rung2))
+		return cells.New(Ladder{Rung0: value.Rung1, Rung1: value.Rung0, Rung2: swappedChunked(value.Rung2, cells)})
 	}
 	return sharedLadderGround
 }

@@ -76,19 +76,20 @@ func IterNode(iterNode0 *MapInt, iterNode1 *MapIter) *MapIter {
 	return &MapIter{Tag: MapIterIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
 }
 
-func Node(node0 int, node1 int, node2 string, node3 struct{}, node4 *MapUnit, node5 *MapUnit) *MapUnit {
-	return &MapUnit{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
-}
-
 var Void func(*MapInt) *MapUnit = VoidGo
 
 var IterMapL func(*MapIter, *MapInt) *MapIter = IterMapLGo
 
 func VoidGo(value *MapInt) *MapUnit {
+	var cells alloc.Cells[MapUnit]
+	return VoidMapStringIntGoChunked(value, &cells)
+}
+
+func VoidMapStringIntGoChunked(value *MapInt, cells *alloc.Cells[MapUnit]) *MapUnit {
 	if value == SharedMapIntLeaf {
 		return SharedMapUnitLeaf
 	}
-	return Node(value.Node0, value.Node1, value.Node2, struct{}{}, VoidGo(value.Node4), VoidGo(value.Node5))
+	return cells.New(MapUnit{Node0: value.Node0, Node1: value.Node1, Node2: value.Node2, Node3: struct{}{}, Node4: VoidMapStringIntGoChunked(value.Node4, cells), Node5: VoidMapStringIntGoChunked(value.Node5, cells)})
 }
 
 func IterMapLGo(iter *MapIter, value *MapInt) *MapIter {

@@ -24,18 +24,6 @@ const (
 	ExprVal
 )
 
-func Val(val int) *Expr {
-	return &Expr{Tag: ExprVal, Val: val}
-}
-
-func Add(field0 *Expr, field1 *Expr) *Expr {
-	return &Expr{Tag: ExprAdd, Field0: field0, Field1: field1}
-}
-
-func Mul(field0 *Expr, field1 *Expr) *Expr {
-	return &Expr{Tag: ExprMul, Field0: field0, Field1: field1}
-}
-
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
@@ -72,13 +60,18 @@ func evaluate(value *Expr) int {
 }
 
 func doubled(value *Expr) *Expr {
+	var cells alloc.Cells[Expr]
+	return doubledChunked(value, &cells)
+}
+
+func doubledChunked(value *Expr, cells *alloc.Cells[Expr]) *Expr {
 	switch value.Tag {
 	case ExprVal:
-		return Val(value.Val * 2)
+		return cells.New(Expr{Tag: ExprVal, Val: value.Val * 2})
 	case ExprAdd:
-		return Add(doubled(value.Field0), doubled(value.Field1))
+		return cells.New(Expr{Tag: ExprAdd, Field0: doubledChunked(value.Field0, cells), Field1: doubledChunked(value.Field1, cells)})
 	default: // ExprMul
-		return Mul(doubled(value.Field0), doubled(value.Field1))
+		return cells.New(Expr{Tag: ExprMul, Field0: doubledChunked(value.Field0, cells), Field1: doubledChunked(value.Field1, cells)})
 	}
 }
 

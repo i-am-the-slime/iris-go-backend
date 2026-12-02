@@ -22,10 +22,6 @@ type Tree struct {
 
 var sharedTreeLeaf = &Tree{}
 
-func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
-	return &Tree{Node0: node0, Node1: node1, Node2: node2}
-}
-
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
@@ -102,10 +98,15 @@ func stashedAfter(countdown int, tree *Tree) int {
 }
 
 func incremented(value *Tree) *Tree {
+	var cells alloc.Cells[Tree]
+	return incrementedChunked(value, &cells)
+}
+
+func incrementedChunked(value *Tree, cells *alloc.Cells[Tree]) *Tree {
 	if value == sharedTreeLeaf {
 		return sharedTreeLeaf
 	}
-	return Node(incremented(value.Node0), value.Node1+1, incremented(value.Node2))
+	return cells.New(Tree{Node0: incrementedChunked(value.Node0, cells), Node1: value.Node1 + 1, Node2: incrementedChunked(value.Node2, cells)})
 }
 
 func keptAfter(countdown int, tree *Tree) int {
