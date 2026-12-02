@@ -677,28 +677,6 @@ fn is_int(expression: &Expression, value: i64) -> bool {
     matches!(expression.kind, ExpressionKind::Literal(Literal::Int(literal)) if literal == value)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::show_number;
-
-    #[test]
-    fn numbers_show_as_javascript_writes_them() {
-        assert_eq!(show_number(1.5), "1.5");
-        assert_eq!(show_number(-2.0), "-2.0");
-        assert_eq!(show_number(-0.0), "0.0");
-        assert_eq!(show_number(100.0), "100.0");
-        assert_eq!(show_number(0.1 + 0.2), "0.30000000000000004");
-        assert_eq!(show_number(0.000001), "0.000001");
-        assert_eq!(show_number(1.5e-7), "1.5e-7");
-        assert_eq!(show_number(123456789012345680000.0), "123456789012345680000.0");
-        assert_eq!(show_number(1e21), "1e+21");
-        assert_eq!(show_number(-1.25e300), "-1.25e+300");
-        assert_eq!(show_number(f64::INFINITY), "Infinity");
-        assert_eq!(show_number(f64::NEG_INFINITY), "-Infinity");
-        assert_eq!(show_number(f64::NAN), "NaN");
-    }
-}
-
 impl Simplifier<'_> {
     pub(super) fn write_boolean_choices_as_conditions(&mut self, expression: &mut Expression) {
         for_each_child_mut(expression, &mut |child| {
@@ -755,5 +733,27 @@ fn is_condition(expression: &Expression) -> bool {
             arguments.iter().all(is_condition)
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::show_number;
+
+    #[test]
+    fn numbers_show_as_javascript_writes_them() {
+        assert_eq!(show_number(1.5), "1.5");
+        assert_eq!(show_number(-2.0), "-2.0");
+        assert_eq!(show_number(-0.0), "0.0");
+        assert_eq!(show_number(100.0), "100.0");
+        assert_eq!(show_number(0.1 + 0.2), "0.30000000000000004");
+        assert_eq!(show_number(0.000001), "0.000001");
+        assert_eq!(show_number(1.5e-7), "1.5e-7");
+        assert_eq!(show_number(123456789012345680000.0), "123456789012345680000.0");
+        assert_eq!(show_number(1e21), "1e+21");
+        assert_eq!(show_number(-1.25e300), "-1.25e+300");
+        assert_eq!(show_number(f64::INFINITY), "Infinity");
+        assert_eq!(show_number(f64::NEG_INFINITY), "-Infinity");
+        assert_eq!(show_number(f64::NAN), "NaN");
     }
 }

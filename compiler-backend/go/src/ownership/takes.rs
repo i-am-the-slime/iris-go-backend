@@ -394,10 +394,12 @@ enum Overwrite {
     Anything,
 }
 
+type ParameterPlace = (FunctionId, usize, Vec<SmolStr>);
+
 struct Summaries<'p> {
     program: &'p Program,
     /// What each function does with the map at a place of a parameter, `None` while it is found.
-    overwrites: RefCell<FxHashMap<(FunctionId, usize, Vec<SmolStr>), Option<Overwrite>>>,
+    overwrites: RefCell<FxHashMap<ParameterPlace, Option<Overwrite>>>,
 }
 
 impl Summaries<'_> {
@@ -474,10 +476,10 @@ fn scope_of(function: &Function, local: LocalId) -> Option<&Expression> {
                 }
             }
         }
-        ExpressionKind::Lambda { parameters, body } => {
-            if parameters.iter().any(|parameter| parameter.id == local) {
-                scope = Some(body.as_ref());
-            }
+        ExpressionKind::Lambda { parameters, body }
+            if parameters.iter().any(|parameter| parameter.id == local) =>
+        {
+            scope = Some(body.as_ref());
         }
         _ => {}
     });
