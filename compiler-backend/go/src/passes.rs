@@ -175,6 +175,8 @@ passes! {
     DropClipsOfFreshSlices = "drop-clips-of-fresh-slices", Optional, Persistent;
     /// Gives an object that a loop then fills, one poke a step, room for every step.
     PresizeFilledObjects = "presize-filled-objects", Optional, Persistent;
+    /// Runs the loop that reads an array, a step at a time, inside the loop that fills it.
+    FuseFilledArrayLoops = "fuse-filled-array-loops", Optional, Persistent;
     /// Keeps a reference cell's value in a local where nothing else shares the cell.
     PromoteReferences = "promote-references", Optional, Persistent;
     /// Takes apart composite literals that are only read field by field.

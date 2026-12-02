@@ -50,6 +50,7 @@ mod forwarders;
 mod found;
 mod fresh;
 mod from_list;
+mod fused_loops;
 mod fusion;
 mod groups;
 mod guards;

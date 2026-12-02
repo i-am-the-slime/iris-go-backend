@@ -11,11 +11,11 @@ use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, balanced,
     balanced_emission, branch_tests, builders, carried_maybes, cells, chunks, code_point_sums,
     code_points, composites, conditions, counted_appends, counted_loops, diverging, divisions,
-    filled_objects, first_found, forwarders, fresh, groups, guards, hash_maps, headers, in_place,
-    index_arrays, inlining, intervals, joins, known, lanes, lengths, lines, maybe, merging,
-    narrow_fields, prefix_counts, probes, ranges, references, reuse, scalars, scratch_keys,
-    shorthands, singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates,
-    upsert, vector, wrappers,
+    filled_objects, first_found, forwarders, fresh, fused_loops, groups, guards, hash_maps,
+    headers, in_place, index_arrays, inlining, intervals, joins, known, lanes, lengths, lines,
+    maybe, merging, narrow_fields, prefix_counts, probes, ranges, references, reuse, scalars,
+    scratch_keys, shorthands, singletons, stacks, streams, string_walks, text, unpacked,
+    unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -251,6 +251,7 @@ where
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::UpdateStructsInPlace, &|d| in_place::update_structs_in_place(d, &structs));
         run(PassId::PromoteReferences, &|d| references::promote_references(d));
+        run(PassId::FuseFilledArrayLoops, &|d| fused_loops::fuse_filled_array_loops(d));
     }
 
     fn keep_cells_in_locals(&self, plan: &Plan, declarations: &mut [GoDeclaration]) {
