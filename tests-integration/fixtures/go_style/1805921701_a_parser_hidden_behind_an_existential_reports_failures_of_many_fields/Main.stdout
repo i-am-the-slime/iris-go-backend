@@ -1,0 +1,7 @@
+(Right bye)
+(Right hello)
+(Left unknown wave for command (a greeting, expected hello or bye))
+(Left empty modifier (anything))
+loop with bye
+failed: unknown wave for command (a greeting, expected hello or bye)
+done

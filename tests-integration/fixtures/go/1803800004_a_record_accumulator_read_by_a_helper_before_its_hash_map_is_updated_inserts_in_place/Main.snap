@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
+assertion_line: 33
 ---
 // Data/Maybe/maybe.go
 package maybe
@@ -127,17 +128,17 @@ func initializeMain_() tuple.MainResult {
 	owned.Balances = hashmap.Lend(owned.Balances)
 	array := arraypkg.Slice(0, 12, mapped)
 	for _, element := range array {
-		owned = book(owned, element)
+		owned = book(owned, &element)
 	}
 	owned2 := owned
 	owned2.Balances = hashmap.Lend(owned2.Balances)
 	array2 := arraypkg.Slice(12, len(mapped), mapped)
 	for _, element := range array2 {
-		owned2 = book(owned2, element)
+		owned2 = book(owned2, &element)
 	}
 	accumulator := shared.Audit{Current: shared.Book{Balances: hashmap.NativeEmpty[string, int](), Refused: 0}, Refusals: []hashmap.Native[string, int]{}}
 	for _, element := range mapped {
-		auditInPlace(&accumulator, element)
+		auditInPlace(&accumulator, &element)
 	}
 	mapped2 := make([][]tuple.Tuple, len(accumulator.Refusals))
 	for index, element := range accumulator.Refusals {
@@ -146,7 +147,7 @@ func initializeMain_() tuple.MainResult {
 	return tuple.MainResult{Opened: mainEntriesOf(owned.Balances), Closed: mainEntriesOf(owned2.Balances), Refused: owned2.Refused, Refusals: mapped2}
 }
 
-func book(state shared.Book, entry Entry) shared.Book {
+func book(state shared.Book, entry *Entry) shared.Book {
 	if entry.Tag == EntryPay {
 		who := entry.Field0
 		updated := state
@@ -222,7 +223,7 @@ func main() {
 	_ = main_
 }
 
-func auditInPlace(audit *shared.Audit, entry Entry) {
+func auditInPlace(audit *shared.Audit, entry *Entry) {
 	current := audit.Current
 	refusals := audit.Refusals
 	if entry.Tag == EntryTake {

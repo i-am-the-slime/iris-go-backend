@@ -125,6 +125,7 @@ mod updates;
 mod upsert;
 mod vector;
 mod views;
+mod wide_parameters;
 mod wrappers;
 
 use std::collections::BTreeSet;
