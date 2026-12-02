@@ -112,7 +112,7 @@ func ReadInt(value any) (int, NonEmptyFailure) {
 }
 
 func Show(foreignError *ForeignError) string {
-	return string(AppendShow(nil, foreignError))
+	return prim.BufferString(AppendShow(nil, foreignError))
 }
 
 func AppendShow(buffer []byte, foreignError *ForeignError) []byte {

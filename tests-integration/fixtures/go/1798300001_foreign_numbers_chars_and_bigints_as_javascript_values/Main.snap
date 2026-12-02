@@ -185,7 +185,7 @@ func ErrorAtProperty(errorAtProperty0 string, errorAtProperty1 *ForeignError) *F
 }
 
 func Show(foreignError *ForeignError) string {
-	return string(AppendShow(nil, foreignError))
+	return prim.BufferString(AppendShow(nil, foreignError))
 }
 
 func Alt(bigInt *big.Int, err NonEmptyFailure, either EitherBigInt) (*big.Int, NonEmptyFailure) {

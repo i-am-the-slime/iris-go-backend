@@ -56,6 +56,7 @@ package main
 import (
 	"fixture/Data/Show"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
 	"strings"
 )
 
@@ -69,7 +70,7 @@ func initializeMain_() []string {
 }
 
 func repeat(n int) string {
-	return string(appendRepeat(nil, n))
+	return prim.BufferString(appendRepeat(nil, n))
 }
 
 func appendRepeat(buffer []byte, n int) []byte {

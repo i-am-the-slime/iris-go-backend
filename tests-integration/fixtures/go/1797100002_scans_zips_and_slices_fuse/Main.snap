@@ -380,9 +380,8 @@ func initializeMain_() []string {
 	}
 	letters := prim.StringToCharArray("bca")
 	n2 := len(letters)
-	array35 := prim.StringToCharArray("abcab")
 	accumulator4 := arraypkg.Range(0, len(letters))
-	for _, element := range array35 {
+	for _, element := range prim.EachCodeUnit("abcab") {
 		accumulator4 = row(letters, accumulator4, element)
 	}
 	var result []int

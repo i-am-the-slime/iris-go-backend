@@ -17,11 +17,11 @@ func initializeMain_() []string {
 }
 
 func prefixed(n int, text string) string {
-	return string(appendPrefixed(nil, n, text))
+	return prim.BufferString(appendPrefixed(nil, n, text))
 }
 
 func repeat(n int) string {
-	return string(appendRepeat(nil, n))
+	return prim.BufferString(appendRepeat(nil, n))
 }
 
 func appendRepeat(buffer []byte, n int) []byte {

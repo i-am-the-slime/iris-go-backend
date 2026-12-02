@@ -190,7 +190,7 @@ func Right(right string) EitherString {
 }
 
 func Show(foreignError *ForeignError) string {
-	return string(AppendShow(nil, foreignError))
+	return prim.BufferString(AppendShow(nil, foreignError))
 }
 
 func Pure(x any) EitherForeign {

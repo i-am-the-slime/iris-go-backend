@@ -98,7 +98,7 @@ func search(target int, key int) Outcome {
 }
 
 func firsts(list *List) string {
-	return string(appendFirsts(nil, list))
+	return prim.BufferString(appendFirsts(nil, list))
 }
 
 var entries *List = Cons(EntryEntry("k", "l", "m", "n", "o", "p", "q", "r", "s", "t"), Cons(sharedEntryBlank, sharedListNil))

@@ -121,7 +121,13 @@ pub fn compile_program(
         set_folds::walk_set_folds(program, &mut monotypes, &modules, &mut context, &mut next_local)
     });
     plan.run(PassId::MapUnfolds, &mut program, |program| {
-        set_folds::walk_map_unfolds(program, &mut monotypes, &modules, &mut context, &mut next_local)
+        set_folds::walk_map_unfolds(
+            program,
+            &mut monotypes,
+            &modules,
+            &mut context,
+            &mut next_local,
+        )
     });
     plan.run(PassId::TailLoops, &mut program, |program| {
         tail_loops::loop_tail_recursions(

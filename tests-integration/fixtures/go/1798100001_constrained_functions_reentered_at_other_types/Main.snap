@@ -110,18 +110,15 @@ func mapChange(rose Rose) Rose {
 }
 
 func foldMapVisit(rose Rose) string {
-	return string(appendFoldMapVisit(nil, rose))
+	return prim.BufferString(appendFoldMapVisit(nil, rose))
 }
 
 func appendFoldMapVisit(buffer []byte, rose Rose) []byte {
 	buffer = strconv.AppendInt(buffer, int64(rose.First), 10)
 	buffer = append(buffer, ';')
-	accumulator := []byte(nil)
 	for _, x := range rose.Second {
-		accumulator = appendFoldMapVisit(accumulator, x)
+		buffer = appendFoldMapVisit(buffer, x)
 	}
-	built := prim.BufferString(accumulator)
-	buffer = prim.AppendString(buffer, built)
 	return buffer
 }
 

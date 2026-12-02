@@ -7,22 +7,26 @@ package main
 import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
 	"strings"
 )
 
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	array := prim.StringToCharArray("banana")
-	mapped := make([]rune, len(array))
-	for index, c := range array {
+	mapped := []rune{}
+	for _, c := range prim.EachCodeUnit("banana") {
 		var result rune
 		if c == 'a' {
 			result = 'A'
 		} else {
 			result = c
 		}
-		mapped[index] = result
+		if len(mapped) == cap(mapped) {
+			mapped = slices.Grow(mapped, len(mapped)+16)
+		}
+		mapped = mapped[:len(mapped)+1]
+		mapped[len(mapped)-1] = result
 	}
 	return []string{prim.CharArrayToString([]rune{'A', 'A', 'c'}), prim.CharArrayToString([]rune{'é', 'A'}), prim.CharArrayToString(mapped)}
 }

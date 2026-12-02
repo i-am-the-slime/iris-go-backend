@@ -132,14 +132,13 @@ impl Entries {
         let Monotype::Data(tuple) = monotypes.get(element).clone() else { return None };
         let constructors = monotypes.constructors(context, &tuple).ok()?;
         let [constructor] = &constructors[..] else { return None };
-        let fits = constructor.name == "Tuple"
-            && constructor.fields[..] == [tree.key(), tree.value()];
+        let fits =
+            constructor.name == "Tuple" && constructor.fields[..] == [tree.key(), tree.value()];
         fits.then_some(Entries { tree, pair: Pair { array, element, tuple } })
     }
 }
 
-fn file_of(
-modules: &Modules, name: &str) -> Option<files::FileId> {
+fn file_of(modules: &Modules, name: &str) -> Option<files::FileId> {
     let module = modules.indices().find(|&module| modules.name(module) == name)?;
     Some(modules.file(module))
 }
@@ -367,21 +366,21 @@ impl Walks<'_> {
         let data = pair.tuple.clone();
         let entry = ExpressionKind::Construct { data, constructor: 0, arguments };
         let entry = self.located(entry, pair.element);
-        let snoc = ExpressionKind::Foreign { foreign: &Foreign::Snoc, arguments: vec![left, entry] };
+        let snoc =
+            ExpressionKind::Foreign { foreign: &Foreign::Snoc, arguments: vec![left, entry] };
         let appended = self.located(snoc, array);
         let onward = self.call(&walk, vec![appended, node.right.expression()], array);
         let case = self.case(&tree, accumulator.expression(), &node, onward, array);
-        let walker = ExpressionKind::Lambda {
-            parameters: vec![accumulator, tree],
-            body: Box::new(case),
-        };
+        let walker =
+            ExpressionKind::Lambda { parameters: vec![accumulator, tree], body: Box::new(case) };
         let walker = self.located(walker, walk.monotype);
         let map = match function.parameters.as_slice() {
             [map] => map.clone(),
             _ => self.local("m", self.tree.map),
         };
         let size = self.size(map.expression());
-        let room = ExpressionKind::Foreign { foreign: &Foreign::ArrayWithRoom, arguments: vec![size] };
+        let room =
+            ExpressionKind::Foreign { foreign: &Foreign::ArrayWithRoom, arguments: vec![size] };
         let room = self.located(room, array);
         let start = self.call(&walk, vec![room, map.expression()], array);
         let bindings = vec![Binding { local: walk, value: walker }];

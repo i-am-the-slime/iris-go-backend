@@ -110,7 +110,7 @@ func initializeMain_() []string {
 }
 
 func twice(value *Tree) string {
-	return string(appendTwice(nil, value))
+	return prim.BufferString(appendTwice(nil, value))
 }
 
 func compactRecord(fields []Tuple) string {
@@ -150,7 +150,7 @@ func indentedBranch(level int, children []*Tree) string {
 }
 
 func indentedMarginGo(p int) string {
-	return string(appendIndentedMarginGo(nil, p))
+	return prim.BufferString(appendIndentedMarginGo(nil, p))
 }
 
 func appendIndentedMargin(buffer []byte, depth int) []byte {
