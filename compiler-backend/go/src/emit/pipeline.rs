@@ -10,12 +10,12 @@ use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, balanced,
     balanced_emission, branch_tests, builders, carried_maybes, cells, chunks, code_point_sums,
-    code_points, composites, conditions, counted_loops, diverging, divisions, filled_objects,
-    first_found, forwarders, fresh, groups, guards, hash_maps, headers, in_place, index_arrays,
-    inlining, intervals, joins, known, lanes, lengths, lines, maybe, merging, narrow_fields,
-    prefix_counts, probes, ranges, references, reuse, scalars, scratch_keys, shorthands,
-    singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates, upsert,
-    vector, wrappers,
+    code_points, composites, conditions, counted_appends, counted_loops, diverging, divisions,
+    filled_objects, first_found, forwarders, fresh, groups, guards, hash_maps, headers, in_place,
+    index_arrays, inlining, intervals, joins, known, lanes, lengths, lines, maybe, merging,
+    narrow_fields, prefix_counts, probes, ranges, references, reuse, scalars, scratch_keys,
+    shorthands, singletons, stacks, streams, string_walks, text, unpacked, unreferenced, updates,
+    upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -387,10 +387,14 @@ where
         plan.run(PassId::TestBoundsUnsigned, declarations, |declarations| {
             conditions::test_bounds_unsigned(declarations)
         });
+        let structs = scalars::structs_of(&self.type_declarations);
+        let filled = plan.run(PassId::FillCountedAppends, declarations, |declarations| {
+            counted_appends::fill_counted_appends(declarations, &structs)
+        });
         let appended = plan.run(PassId::WriteAppendsByIndex, declarations, |declarations| {
             appends::write_appends_in_loops_by_index(declarations)
         });
-        if appended == Some(true) {
+        if appended == Some(true) || filled == Some(true) {
             self.imports.insert(GoPackage::Slices.path().into());
         }
         plan.run(PassId::StopAtFirstFound, declarations, first_found::stop_at_first_found);

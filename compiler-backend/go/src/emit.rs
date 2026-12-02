@@ -31,6 +31,7 @@ mod composites;
 mod conditions;
 mod constructors;
 mod conventions;
+mod counted_appends;
 mod counted_loops;
 mod declarations;
 mod differences;

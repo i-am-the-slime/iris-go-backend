@@ -571,7 +571,7 @@ impl Walk for Reading<'_> {
 }
 
 /// The counter's step: `counter - 1`, `counter + 1` or `1 + counter`.
-fn counter_step(counter: &str, update: &GoExpression) -> Option<i64> {
+pub(super) fn counter_step(counter: &str, update: &GoExpression) -> Option<i64> {
     let GoExpression::Binary { operator, left, right } = strip(update) else { return None };
     let one = |side: &GoExpression| matches!(strip(side), GoExpression::Integer(1));
     match operator {
@@ -595,7 +595,7 @@ fn is_last_write(update: &GoExpression, counter: &str, changed: &FxHashSet<&str>
 
 /// Whether the expression reads none of the `changed` locals and evaluates without effects or
 /// failure, so that reading it once stands for reading it at every iteration.
-fn is_invariant(expression: &GoExpression, changed: &FxHashSet<&str>) -> bool {
+pub(super) fn is_invariant(expression: &GoExpression, changed: &FxHashSet<&str>) -> bool {
     match expression {
         GoExpression::Identifier(name) => !changed.contains(name.as_str()),
         GoExpression::Integer(_)
@@ -627,7 +627,10 @@ fn is_invariant(expression: &GoExpression, changed: &FxHashSet<&str>) -> bool {
 }
 
 /// The types of the names the declaration binds to values of one type only.
-fn local_types(declaration: &GoDeclaration, structs: &Structs) -> FxHashMap<String, GoType> {
+pub(super) fn local_types(
+    declaration: &GoDeclaration,
+    structs: &Structs,
+) -> FxHashMap<String, GoType> {
     let mut bindings = Bindings::default();
     if let GoDeclaration::Function { parameters, body, .. } = declaration {
         bindings.parameters(parameters);
@@ -856,7 +859,7 @@ fn is_arithmetic(operator: GoBinaryOperator) -> bool {
 
 /// The expression with each local `known` gives a value for read as that value, all at once,
 /// outside function literals that bind one of them again.
-fn substitute(
+pub(super) fn substitute(
     expression: &GoExpression,
     known: &dyn Fn(&str) -> Option<GoExpression>,
 ) -> GoExpression {
@@ -884,7 +887,7 @@ impl Walk for Substitution<'_> {
     }
 }
 
-fn strip(expression: &GoExpression) -> &GoExpression {
+pub(super) fn strip(expression: &GoExpression) -> &GoExpression {
     match expression {
         GoExpression::Attributed { value, .. } => strip(value),
         expression => expression,

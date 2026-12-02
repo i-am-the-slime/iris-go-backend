@@ -18,13 +18,47 @@ func initializeMain_() shared.MainResult {
 	bound := 4
 	seen := []int{}
 	step, count := array.RangeSteps(bound, 1)
-	for index := range count {
-		i := bound + index*step
-		if len(seen) == cap(seen) {
-			seen = slices.Grow(seen, len(seen)+16)
+	remaining := count - 1
+	if 0 < count && remaining < 2147483648 {
+		at := 0
+		start := len(seen)
+		seen = slices.Grow(seen, remaining+1)[:start+(remaining+1)]
+		filled := seen[start:]
+		for round := range len(filled) >> 3 {
+			base := round << 3
+			chunk := filled[base:base+8]
+			i := bound + at*step
+			chunk[0] = i
+			i2 := bound + (at+1)*step
+			chunk[1] = i2
+			i3 := bound + (at+2)*step
+			chunk[2] = i3
+			i4 := bound + (at+3)*step
+			chunk[3] = i4
+			i5 := bound + (at+4)*step
+			chunk[4] = i5
+			i6 := bound + (at+5)*step
+			chunk[5] = i6
+			i7 := bound + (at+6)*step
+			chunk[6] = i7
+			i8 := bound + (at+7)*step
+			chunk[7] = i8
+			at += 8
 		}
-		seen = seen[:len(seen)+1]
-		seen[len(seen)-1] = i
+		for index := len(filled) >> 3 << 3; index < len(filled); index++ {
+			i := bound + at*step
+			filled[index] = i
+			at += 1
+		}
+	} else {
+		for index := range count {
+			i := bound + index*step
+			if len(seen) == cap(seen) {
+				seen = slices.Grow(seen, len(seen)+16)
+			}
+			seen = seen[:len(seen)+1]
+			seen[len(seen)-1] = i
+		}
 	}
 	step2, count2 := array.RangeSteps(1, bound)
 	accumulator := 0
