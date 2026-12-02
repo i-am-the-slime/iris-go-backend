@@ -152,6 +152,14 @@ where
             || self.is_open_addressed(map)
     }
 
+    /// The method that looks a key up, of the key and the map: `Take` where the value is
+    /// written back under the key, which keeps the entry's position for the write.
+    pub(super) fn lookup_method(&self, arguments: &[Expression]) -> &'static str {
+        let takes = self.is_open_addressed(arguments[1].monotype)
+            && self.ownership.writes_back(&arguments[0]);
+        if takes { "Take" } else { "Lookup" }
+    }
+
     pub(super) fn ordered_map_operation(
         &mut self,
         operation: HashMapOperation,
@@ -180,7 +188,12 @@ where
                 let value = self.value(&arguments[1], out)?;
                 let table = self.value(&arguments[2], out)?;
                 let table = self.hoist_table(table, out);
-                out.push(written(&table, "Insert", vec![key, value]));
+                match self.is_open_addressed(arguments[2].monotype)
+                    && self.ownership.puts_back(&arguments[0])
+                {
+                    true => self.put_back(&table, key, value, out),
+                    false => out.push(written(&table, "Insert", vec![key, value])),
+                }
                 table
             }
             HashMapOperation::Delete => {
@@ -200,7 +213,7 @@ where
             HashMapOperation::Lookup => {
                 let key = self.value(&arguments[0], out)?;
                 let table = self.value(&arguments[1], out)?;
-                let found = method(table, "Lookup", vec![key]);
+                let found = method(table, self.lookup_method(arguments), vec![key]);
                 self.maybe_of_found(found, monotype, out)?
             }
             HashMapOperation::Member => {
@@ -548,6 +561,29 @@ where
 
     fn hoist_table(&mut self, table: GoExpression, out: &mut Vec<GoStatement>) -> GoExpression {
         self.hoist(table, "table", out)
+    }
+
+    /// `if !table.PutBack(key, value) { table.Insert(key, value) }`: the insert of a value that a
+    /// `Take` of the key found stores it where the take found the key, without a search, and
+    /// inlined, where the value's type is known.
+    fn put_back(
+        &mut self,
+        table: &GoExpression,
+        key: GoExpression,
+        value: GoExpression,
+        out: &mut Vec<GoStatement>,
+    ) {
+        let key = self.hoist(key, "key", out);
+        let value = self.hoist(value, "value", out);
+        let put = method(table.clone(), "PutBack", vec![key.clone(), value.clone()]);
+        out.push(GoStatement::If {
+            condition: GoExpression::Unary {
+                operator: GoUnaryOperator::Not,
+                operand: Box::new(put),
+            },
+            then: vec![written(table, "Insert", vec![key, value])],
+            otherwise: vec![],
+        });
     }
 
     /// `value, found := lookup` as the `Maybe` of the value.

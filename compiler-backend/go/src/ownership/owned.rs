@@ -42,6 +42,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::places::{Layout, Place, Step};
 use super::summaries::{Use, Uses};
+use super::takes::Takes;
 use crate::foreign::{self, Foreign, Iteration};
 use crate::graph::strongly_connected;
 use crate::monomorphic::traversal::{for_each_child, mentions_local, visit};
@@ -124,6 +125,10 @@ pub(crate) struct Ownership {
     bought_seeds: FxHashMap<*const Expression, Vec<Purchase>>,
     /// The places every caller passes unique.
     owned: FxHashSet<Owner>,
+    /// The keys of the lookups of Go maps whose values go back under them ([`super::takes`]).
+    written_back_keys: FxHashSet<*const Expression>,
+    /// The keys of the inserts that put back what such a lookup found.
+    put_back_keys: FxHashSet<*const Expression>,
 }
 
 /// A place copied once to be owned; only appended to when no write overwrites an element.
@@ -138,18 +143,43 @@ impl Ownership {
     pub(crate) fn analyse(program: &Program, monotypes: &Monotypes) -> Ownership {
         let operations = FxHashMap::default();
         let uses = Uses::analyse(program, monotypes, &operations);
-        let mut engine = Engine::new(program, monotypes, &uses);
-        engine.settle_results();
-        // First every purchase that could pay off, then only those that do.
-        let purchases = engine.settle_owned(&Buying::Anything);
-        let needed = engine.needed_purchases(&purchases);
-        let purchases = engine.settle_owned(&Buying::Only(needed.keys().cloned().collect()));
-        engine.into_ownership(purchases)
+        let mut takes = Takes::find(program, monotypes);
+        // A map type one of whose stored values turns out shared takes nothing, which can only
+        // make fewer values fresh: the analysis runs again without it until every one is.
+        loop {
+            let mut engine = Engine::new(program, monotypes, &uses, &takes);
+            engine.settle_results();
+            // First every purchase that could pay off, then only those that do.
+            let purchases = engine.settle_owned(&Buying::Anything);
+            let needed = engine.needed_purchases(&purchases);
+            let purchases = engine.settle_owned(&Buying::Only(needed.keys().cloned().collect()));
+            let sharing = engine.maps_storing_shared_values();
+            if sharing.is_empty() {
+                let mut ownership = engine.into_ownership(purchases);
+                ownership.written_back_keys = takes.written_back_keys();
+                ownership.put_back_keys = takes.put_back_keys();
+                return ownership;
+            }
+            drop(engine);
+            takes.share(&sharing);
+        }
     }
 
     /// Whether `operand`, the array, object or hash map a write changes, is changed in place.
     pub(crate) fn writes_in_place(&self, operand: &Expression) -> bool {
         self.sites.contains(&std::ptr::from_ref(operand))
+    }
+
+    /// Whether the insert into a Go map by this key, its first argument, puts back the value a
+    /// lookup of the key found, when one did.
+    pub(crate) fn puts_back(&self, key: &Expression) -> bool {
+        self.put_back_keys.contains(&std::ptr::from_ref(key))
+    }
+
+    /// Whether the value that the lookup of a Go map by this key, its first argument, finds goes
+    /// back under the key, or is dropped with the map.
+    pub(crate) fn writes_back(&self, key: &Expression) -> bool {
+        self.written_back_keys.contains(&std::ptr::from_ref(key))
     }
 
     /// The places of parameters `function` copies on entry.
@@ -246,6 +276,8 @@ struct Engine<'p, 'u> {
     program: &'p Program,
     monotypes: &'p Monotypes,
     uses: &'u Uses<'p>,
+    /// The lookups that take their values out of Go maps.
+    takes: &'u Takes<'p>,
     origins: Vec<FxHashMap<LocalId, Origin<'p>>>,
     results: Vec<Vec<(Place, Freshness)>>,
     calls: Vec<CallSite<'p>>,
@@ -263,11 +295,17 @@ struct Engine<'p, 'u> {
 }
 
 impl<'p, 'u> Engine<'p, 'u> {
-    fn new(program: &'p Program, monotypes: &'p Monotypes, uses: &'u Uses<'p>) -> Engine<'p, 'u> {
+    fn new(
+        program: &'p Program,
+        monotypes: &'p Monotypes,
+        uses: &'u Uses<'p>,
+        takes: &'u Takes<'p>,
+    ) -> Engine<'p, 'u> {
         let mut engine = Engine {
             program,
             monotypes,
             uses,
+            takes,
             origins: vec![],
             results: vec![vec![]; program.functions.len()],
             calls: vec![],
@@ -344,6 +382,10 @@ impl<'p, 'u> Engine<'p, 'u> {
             }
             ExpressionKind::Case { scrutinees, alternatives } => {
                 for (position, scrutinee) in scrutinees.iter().enumerate() {
+                    if self.takes.takes(scrutinee) {
+                        self.taken(scrutinee, position, alternatives, expression, origins);
+                        continue;
+                    }
                     if !is_path(scrutinee) {
                         continue;
                     }
@@ -619,6 +661,9 @@ impl<'p, 'u> Engine<'p, 'u> {
                 }
                 self.call_freshness(function, callee, arguments, self.result(callee, path))
             }
+            ExpressionKind::Foreign { foreign, .. } if self.takes.takes(expression) => {
+                taken_freshness(foreign, path)
+            }
             ExpressionKind::Foreign { foreign, arguments } => {
                 self.foreign_freshness(function, foreign, arguments, path)
             }
@@ -774,7 +819,8 @@ impl<'p, 'u> Engine<'p, 'u> {
                 | Foreign::Unfoldr
                 | Foreign::Unfoldr1
                 | Foreign::TurnRound
-        ) || foreign.calls(foreign::ARRAY_APPEND)
+        ) || foreign.calls(foreign::ARRAY_MAP)
+            || foreign.calls(foreign::ARRAY_APPEND)
             || foreign.calls(foreign::ARRAY_REPLICATE)
             || foreign.calls(foreign::ARRAY_REVERSE);
         if builds_an_array {
@@ -1286,7 +1332,58 @@ fn count_tail_calls(
     }
 }
 
-impl Engine<'_, '_> {
+impl<'p> Engine<'p, '_> {
+    /// The locals the alternatives of a `case` on a take bind of the value it takes: of the
+    /// constructor that holds it, `Just`, and of the records and products it holds.
+    fn taken(
+        &self,
+        scrutinee: &'p Expression,
+        position: usize,
+        alternatives: &'p [crate::monomorphic::Alternative],
+        scope: &'p Expression,
+        origins: &mut FxHashMap<LocalId, Origin<'p>>,
+    ) {
+        use crate::monomorphic::PatternKind;
+        for alternative in alternatives {
+            let PatternKind::Constructor { constructor, arguments, .. } =
+                &alternative.patterns[position].kind
+            else {
+                continue;
+            };
+            let [value] = arguments.as_slice() else { continue };
+            let mut bound = vec![];
+            let mut steps = vec![Step::Constructor { constructor: *constructor, field: 0 }];
+            self.pattern_steps(value, &mut steps, &mut bound);
+            for (local, steps) in bound {
+                origins.insert(local, Origin::Pattern { scrutinee, steps, scope });
+            }
+        }
+    }
+
+    /// The map types whose lookups take although a value stored in one is not fresh there.
+    fn maps_storing_shared_values(&self) -> FxHashSet<MonotypeId> {
+        let mut sharing = FxHashSet::default();
+        for stored in self.takes.stored() {
+            let (Monotype::HashMap(_, value) | Monotype::OrderedMap(_, value)) =
+                self.monotypes.get(stored.map)
+            else {
+                sharing.insert(stored.map);
+                continue;
+            };
+            let Layout::Tracked(places) = Layout::of(self.monotypes, *value) else {
+                sharing.insert(stored.map);
+                continue;
+            };
+            let fresh = places.iter().all(|place| {
+                self.freshness(stored.function, stored.value, &place.0).holds(&self.owned)
+            });
+            if !fresh {
+                sharing.insert(stored.map);
+            }
+        }
+        sharing
+    }
+
     /// The locals a pattern binds of the places of records and products it takes apart, with the
     /// steps to each; a constructor of a type of more than one holds no places.
     fn pattern_steps(
@@ -1323,6 +1420,16 @@ impl Engine<'_, '_> {
             }
             _ => {}
         }
+    }
+}
+
+/// What a take answers at `path`: its value, which the map held alone and gives up, is fresh
+/// at every place; the `Maybe` a lookup wraps it in holds it in `Just`.
+fn taken_freshness(foreign: &Foreign, path: &[Step]) -> Freshness {
+    match (foreign, path.first()) {
+        (Foreign::HashMap(crate::maps::HashMapOperation::Get), _) => Freshness::Fresh,
+        (_, Some(Step::Constructor { field: 0, .. })) => Freshness::Fresh,
+        _ => Freshness::Shared,
     }
 }
 

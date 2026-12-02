@@ -58,7 +58,7 @@ func initializeMain_() []string {
 	for index, element := range problems {
 		mapped3[index] = someLabels(element)
 	}
-	return array.Append(mapped, array.Append(mapped2, array.Append(mapped3, []string{"context1"})))
+	return array.Append(mapped, array.Append(mapped2, append(mapped3, "context1")))
 }
 
 func byLabel(variant2 variant.InvalidLateMissing) string {

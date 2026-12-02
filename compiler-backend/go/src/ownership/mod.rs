@@ -24,6 +24,7 @@ impl Writes {
 mod owned;
 mod places;
 mod summaries;
+mod takes;
 #[cfg(test)]
 mod tests;
 

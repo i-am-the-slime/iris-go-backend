@@ -381,11 +381,14 @@ func book(state shared.Book, entry Entry) shared.Book {
 	state.Balances.Insert(from, result4+-cents2)
 	updated3.Balances = state.Balances
 	updated4 := updated3
-	result5, found5 := updated3.Balances.Lookup(to)
+	result5, found5 := updated3.Balances.Take(to)
 	if !found5 {
 		result5 = 0
 	}
-	updated3.Balances.Insert(to, result5+cents2)
+	value := result5 + cents2
+	if !updated3.Balances.PutBack(to, value) {
+		updated3.Balances.Insert(to, value)
+	}
 	updated4.Balances = updated3.Balances
 	return updated4
 }

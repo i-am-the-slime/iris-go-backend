@@ -23,7 +23,7 @@ use super::places::{Layout, Place, Step};
 use crate::emit::hash_maps::HASHED;
 use crate::emit::uniqueness::{self, Scope, Shapes, Usage};
 use crate::foreign::{self, Foreign, HandsBack, Operator};
-use crate::maps::{MapOperation, ObjectOperation};
+use crate::maps::{HashMapOperation, MapOperation, ObjectOperation};
 use crate::monomorphic::traversal::visit;
 use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId, LocalId, Program};
 use crate::monotype::{Monotype, MonotypeId, Monotypes};
@@ -797,6 +797,12 @@ fn foreign_use(foreign: &Foreign, arguments: &[Expression], position: usize) -> 
         Foreign::ReferenceNew if position == 0 => Use::Linear,
         Foreign::ReferenceWrite | Foreign::ReferenceWriteThrough if position == 0 => Use::Linear,
         Foreign::Snoc if position == 0 => Use::Linear,
+        // A Go map keeps the value it stores.
+        Foreign::HashMap(HashMapOperation::Insert | HashMapOperation::Singleton)
+            if position == 1 =>
+        {
+            Use::Linear
+        }
         Foreign::ArrayUpdated | Foreign::ArrayInserted if position == 2 => Use::Linear,
         Foreign::ArrayDeleted if position == 1 => Use::Linear,
         Foreign::PopStack | Foreign::TurnRound => Use::Linear,

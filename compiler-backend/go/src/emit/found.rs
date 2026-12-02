@@ -167,7 +167,10 @@ where
                 let table = self.value(&arguments[1], out)?;
                 let held = arguments[1].monotype;
                 let entry = match self.is_int_set(held) || self.is_open_addressed(held) {
-                    true => super::ordered_map_operations::method(table, "Lookup", vec![key]),
+                    true => {
+                        let lookup = self.lookup_method(arguments);
+                        super::ordered_map_operations::method(table, lookup, vec![key])
+                    }
                     false => GoExpression::Index { value: Box::new(table), index: Box::new(key) },
                 };
                 (entry, None)

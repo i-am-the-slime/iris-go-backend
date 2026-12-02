@@ -44,14 +44,16 @@ func main() {
 	}
 	accumulator2 := oamap.NewStrings[int](len(words))
 	for _, word := range words {
-		value, found := accumulator2.Lookup(word)
+		value, found := accumulator2.Take(word)
 		var result int
 		if found {
 			result = value + 1
 		} else {
 			result = 1
 		}
-		accumulator2.Insert(word, result)
+		if !accumulator2.PutBack(word, result) {
+			accumulator2.Insert(word, result)
+		}
 	}
 	output := &shared.Ref[int]{Value: accumulator2.Len() + accumulator.Start + len(accumulator.Seen)}
 	output.Value = 0

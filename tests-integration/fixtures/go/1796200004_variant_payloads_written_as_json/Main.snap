@@ -104,7 +104,6 @@ package main
 import (
 	"fixture/Data/Variant"
 	shared2 "fixture/shared"
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
 	"github.com/i-am-the-slime/iris-go/object"
@@ -121,7 +120,7 @@ func initializeMain_() []string {
 	}
 	object2 := object.New[any]()
 	performed := object.Poke("f", shared, object2)
-	return array.Append(mapped, []string{foreignvalue.UnsafeStringify(object.Insert("e", shared, performed))})
+	return append(mapped, foreignvalue.UnsafeStringify(object.Insert("e", shared, performed)))
 }
 
 var shapes []variant.CountFlagNamePointRatioTags = []variant.CountFlagNamePointRatioTags{variant.Name("a"), variant.Point(shared2.X{X: 1}), variant.Count(3), variant.Ratio(1.5), variant.Flag(true), variant.Tags([]string{"p", "q"})}
