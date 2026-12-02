@@ -522,7 +522,9 @@ pub(super) fn terminates(statements: &[GoStatement]) -> bool {
                 && !breaks(&default.body)
         }
         Some(GoStatement::Loop(body)) => !breaks(body),
-        Some(GoStatement::LabeledLoop { label, body }) => !breaks(body) && !breaks_to(body, label),
+        Some(GoStatement::LabeledLoop { label, body, once }) => {
+            (!once || terminates(body)) && !breaks(body) && !breaks_to(body, label)
+        }
         _ => false,
     }
 }

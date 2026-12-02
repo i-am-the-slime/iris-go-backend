@@ -78,7 +78,8 @@ func initializeMain_() []int {
 		}
 		var result int
 	matched:
-		for {
+		switch {
+		default:
 			if accumulator.Tag == SequenceOne {
 				guarded := accumulator.One0.(int)
 				if guarded == 1 {

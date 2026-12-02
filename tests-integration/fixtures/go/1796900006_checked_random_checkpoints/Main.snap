@@ -648,7 +648,8 @@ func mainGoChecked(tree *redblack.Tree, kept *redblack_types.ListTree, folded in
 		v := next%3 == 0
 		var grown *redblack.Tree
 	matched:
-		for {
+		switch {
+		default:
 			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 				scrutinee := redblack.InsChecked(k, v, tree, treeOwned)
 				if scrutinee != redblack.SharedTreeLeaf {
@@ -690,7 +691,8 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, folded in
 	v := next%3 == 0
 	var grown *redblack.Tree
 matched:
-	for {
+	switch {
+	default:
 		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 			scrutinee := redblack.InsReusing(k, v, tree)
 			if scrutinee != redblack.SharedTreeLeaf {

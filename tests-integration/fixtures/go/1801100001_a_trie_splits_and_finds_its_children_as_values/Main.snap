@@ -59,7 +59,8 @@ func initializeMain_() int {
 	scrutinee := mainGo(trie2.Children)
 	var result int
 matched:
-	for {
+	switch {
+	default:
 		if scrutinee != nil {
 			field := *scrutinee
 			result = field.Passing
@@ -71,7 +72,8 @@ matched:
 	scrutinee2 := mainGo2(trie2.Children)
 	var result2 int
 matched2:
-	for {
+	switch {
+	default:
 		if scrutinee2 != nil {
 			field := *scrutinee2
 			result2 = field.Passing

@@ -165,8 +165,8 @@ impl Rewrite<'_> {
                 then: self.block(then, own),
             },
             GoStatement::Loop(body) => GoStatement::Loop(self.block(body, own)),
-            GoStatement::LabeledLoop { label, body } => {
-                GoStatement::LabeledLoop { label, body: self.block(body, own) }
+            GoStatement::LabeledLoop { label, body, once } => {
+                GoStatement::LabeledLoop { label, body: self.block(body, own), once }
             }
             GoStatement::Range { index, element, iterable, body } => GoStatement::Range {
                 index,

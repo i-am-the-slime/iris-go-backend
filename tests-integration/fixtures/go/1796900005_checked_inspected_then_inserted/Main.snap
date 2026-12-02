@@ -706,7 +706,8 @@ func mainGo(tree *redblack.Tree, kept *redblack_types.ListTree, inspected int, n
 			next = tree
 		} else {
 		matched:
-			for {
+			switch {
+			default:
 				if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 					scrutinee := redblack.Ins(key, true, tree)
 					if scrutinee != redblack.SharedTreeLeaf {
@@ -761,7 +762,8 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, inspected
 		next = tree
 	} else {
 	matched:
-		for {
+		switch {
+		default:
 			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 				scrutinee := redblack.InsReusing(key, true, tree)
 				if scrutinee != redblack.SharedTreeLeaf {
@@ -802,7 +804,8 @@ func mainGoReusingChecked(tree *redblack.Tree, kept *redblack_types.ListTree, in
 		next = tree
 	} else {
 	matched:
-		for {
+		switch {
+		default:
 			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 				scrutinee := redblack.InsChecked(key, true, tree, treeOwned)
 				if scrutinee != redblack.SharedTreeLeaf {

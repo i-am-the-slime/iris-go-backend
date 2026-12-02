@@ -501,12 +501,18 @@ impl Printer {
             GoStatement::Continue => self.line("continue"),
             GoStatement::Break => self.line("break"),
             GoStatement::BreakTo(label) => self.line(&format!("break {label}")),
-            GoStatement::LabeledLoop { label, body } => {
+            GoStatement::LabeledLoop { label, body, once } => {
                 let indentation = self.indentation;
                 self.indentation = indentation.saturating_sub(1);
                 self.line(&format!("{label}:"));
                 self.indentation = indentation;
-                self.line("for {");
+                match once {
+                    true => {
+                        self.line("switch {");
+                        self.line("default:");
+                    }
+                    false => self.line("for {"),
+                }
                 self.block(body);
                 self.line("}");
             }

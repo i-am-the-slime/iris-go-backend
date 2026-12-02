@@ -120,7 +120,7 @@ impl Walk for Closing<'_> {
             go_traversal::statement(self, &mut body[index]);
             let closed = match &body[index] {
                 GoStatement::Loop(looped) => self.closed(looped, None),
-                GoStatement::LabeledLoop { label, body } => self.closed(body, Some(label)),
+                GoStatement::LabeledLoop { label, body, .. } => self.closed(body, Some(label)),
                 GoStatement::Range { index, element, iterable, body } if element == "_" => {
                     self.summed(index.as_deref(), iterable, body)
                 }

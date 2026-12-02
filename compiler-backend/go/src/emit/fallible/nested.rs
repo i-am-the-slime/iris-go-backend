@@ -210,8 +210,9 @@ impl<'n> NestedResults<'n> {
             GoStatement::Loop(body) => {
                 out.push(GoStatement::Loop(self.block(body, own, names, changed)))
             }
-            GoStatement::LabeledLoop { label, body } => out.push(GoStatement::LabeledLoop {
+            GoStatement::LabeledLoop { label, body, once } => out.push(GoStatement::LabeledLoop {
                 label,
+                once,
                 body: self.block(body, own, names, changed),
             }),
             GoStatement::Range { index, element, iterable, body } => out.push(GoStatement::Range {

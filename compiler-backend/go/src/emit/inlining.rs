@@ -314,7 +314,7 @@ impl Inliner<'_> {
         let mut exits = Exits { label: &label, result: result_name.as_deref(), count: 0 };
         exits.block(&mut body);
         statements.push(if exits.count > 0 {
-            GoStatement::LabeledLoop { label, body }
+            GoStatement::LabeledLoop { label, body, once: false }
         } else {
             GoStatement::Loop(body)
         });

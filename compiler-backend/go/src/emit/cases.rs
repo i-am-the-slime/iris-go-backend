@@ -191,7 +191,7 @@ where
         self.tail_loop = saved;
         outcome?;
         if breaks_to(&body, &label) {
-            out.push(GoStatement::LabeledLoop { label, body });
+            out.push(GoStatement::LabeledLoop { label, body, once: true });
         } else {
             out.extend(body);
         }

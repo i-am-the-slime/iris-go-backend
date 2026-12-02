@@ -507,9 +507,9 @@ impl Rewrite<'_> {
                 self.block(&mut body);
                 GoStatement::Loop(body)
             }
-            GoStatement::LabeledLoop { label, mut body } => {
+            GoStatement::LabeledLoop { label, mut body, once } => {
                 self.block(&mut body);
-                GoStatement::LabeledLoop { label, body }
+                GoStatement::LabeledLoop { label, body, once }
             }
             mut statement => {
                 go_traversal::statement(&mut Reads::new(self, &mut before), &mut statement);

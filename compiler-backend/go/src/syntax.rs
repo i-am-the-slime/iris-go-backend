@@ -225,6 +225,7 @@ pub enum GoStatement {
     LabeledLoop {
         label: String,
         body: Vec<GoStatement>,
+        once: bool,
     },
     /// A `//line` directive: Go attributes the code after it, up to the next one, to the
     /// PureScript source.

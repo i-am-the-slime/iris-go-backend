@@ -512,7 +512,8 @@ func projectedChildGoOrProjectedChildGoChecked(step int, tree *redblack.Tree, ke
 				k := n*2 + 1
 				var tree2 *redblack.Tree
 			matched:
-				for {
+				switch {
+				default:
 					if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 						scrutinee := redblack.Ins(k, true, tree)
 						if scrutinee != redblack.SharedTreeLeaf {
@@ -533,7 +534,8 @@ func projectedChildGoOrProjectedChildGoChecked(step int, tree *redblack.Tree, ke
 				}
 				var probedTreesGrown *redblack.Tree
 			matched2:
-				for {
+				switch {
+				default:
 					if tree2 != redblack.SharedTreeLeaf && tree2.Node0 == redblack.ColorRed {
 						scrutinee := redblack.Ins(key, true, tree2)
 						if scrutinee != redblack.SharedTreeLeaf {
@@ -553,7 +555,8 @@ func projectedChildGoOrProjectedChildGoChecked(step int, tree *redblack.Tree, ke
 			v := n%3 == 0
 			var next *redblack.Tree
 		matched3:
-			for {
+			switch {
+			default:
 				if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 					scrutinee := redblack.Ins(k2, v, tree)
 					if scrutinee != redblack.SharedTreeLeaf {
@@ -582,7 +585,8 @@ func projectedChildGoOrProjectedChildGoChecked(step int, tree *redblack.Tree, ke
 				k := n*2 + 1
 				var tree2 *redblack.Tree
 			matched4:
-				for {
+				switch {
+				default:
 					if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 						scrutinee := redblack.Ins(k, true, tree)
 						if scrutinee != redblack.SharedTreeLeaf {
@@ -607,7 +611,8 @@ func projectedChildGoOrProjectedChildGoChecked(step int, tree *redblack.Tree, ke
 				}
 				var probedTreesGrown *redblack.Tree
 			matched5:
-				for {
+				switch {
+				default:
 					if tree2 != redblack.SharedTreeLeaf && tree2.Node0 == redblack.ColorRed {
 						scrutinee := redblack.Ins(key, true, tree2)
 						if scrutinee != redblack.SharedTreeLeaf {
@@ -631,7 +636,8 @@ func projectedChildGoOrProjectedChildGoChecked(step int, tree *redblack.Tree, ke
 			v := n%3 == 0
 			var next *redblack.Tree
 		matched6:
-			for {
+			switch {
+			default:
 				if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 					scrutinee := redblack.InsChecked(k2, v, tree, treeOwned)
 					if scrutinee != redblack.SharedTreeLeaf {
@@ -691,7 +697,8 @@ func projectedChildGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree,
 		k := n*2 + 1
 		var tree2 *redblack.Tree
 	matched:
-		for {
+		switch {
+		default:
 			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 				scrutinee := redblack.Ins(k, true, tree)
 				if scrutinee != redblack.SharedTreeLeaf {
@@ -712,7 +719,8 @@ func projectedChildGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree,
 		}
 		var probedTreesGrown *redblack.Tree
 	matched2:
-		for {
+		switch {
+		default:
 			if tree2 != redblack.SharedTreeLeaf && tree2.Node0 == redblack.ColorRed {
 				scrutinee := redblack.Ins(key, true, tree2)
 				if scrutinee != redblack.SharedTreeLeaf {
@@ -731,7 +739,8 @@ func projectedChildGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree,
 	v := n%3 == 0
 	var next *redblack.Tree
 matched3:
-	for {
+	switch {
+	default:
 		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
 			scrutinee := redblack.InsChecked(k2, v, tree, true)
 			if scrutinee != redblack.SharedTreeLeaf {

@@ -170,7 +170,7 @@ impl Analysis<'_, '_, '_> {
                 *state = state.join(&entered);
             }
             GoStatement::Loop(body) => self.looping(state, None, body, Header::Forever),
-            GoStatement::LabeledLoop { label, body } => {
+            GoStatement::LabeledLoop { label, body, .. } => {
                 let label = label.clone();
                 self.looping(state, Some(label), body, Header::Forever)
             }
