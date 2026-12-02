@@ -46,7 +46,7 @@ use super::{
 use crate::error::GoResult;
 use crate::foreign::{
     ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_SCANL, Boundary, Comparison, Foreign,
-    GoFunction, Iteration, OBJECT_KEYS, Operator,
+    GoFunction, Iteration, OBJECT_KEYS, Operator, TO_CHAR_ARRAY,
 };
 use crate::monomorphic::traversal::mentions_local;
 use crate::monomorphic::{
@@ -105,6 +105,8 @@ enum Source<'e> {
         array: GoExpression,
         steps: Steps,
     },
+    /// The chars of `toCharArray text`, read from the string without making the array.
+    CodeUnits(GoExpression),
 }
 
 pub(super) struct EntryLoop {
@@ -292,7 +294,7 @@ impl<'e> Pipeline<'e> {
             Source::Replicate { count, .. } => count.clone(),
             Source::Sorted { steps, .. } => steps.count.clone(),
             Source::Zip(zip) => zip.count.clone(),
-            Source::Guard { .. } | Source::Parts(_) => return None,
+            Source::Guard { .. } | Source::Parts(_) | Source::CodeUnits(_) => return None,
             Source::Entries { object, .. } => length(field(object.clone(), "Keys")),
         })
     }
@@ -597,6 +599,14 @@ where
                 };
                 let operands = pipelines;
                 Ok(Source::Zip(Box::new(Zip { operands, callback, produces, count })))
+            }
+            None if demand.order == Order::Forward
+                && !demand.positions
+                && let ExpressionKind::Foreign { foreign, arguments } = &array.kind
+                && foreign.calls(TO_CHAR_ARRAY) =>
+            {
+                let text = self.value(&arguments[0], out)?;
+                Ok(Source::CodeUnits(self.hoist(text, "text", out)))
             }
             None => {
                 if demand.order == Order::Forward
@@ -1152,6 +1162,11 @@ where
                 self.zip_element(*zip, &index, &element, &mut prefix)?;
                 return Ok((Header::Positions { index: Some(index), count }, prefix));
             }
+            (Source::CodeUnits(text), Order::Forward) => {
+                let each = GoFunction { package: GoPackage::Prim, name: "EachCodeUnit" };
+                let iterable = call(self.go_function(each), vec![text]);
+                Header::Range { index, element, iterable }
+            }
             (Source::Guard { condition, value }, Order::Forward) => {
                 let mut prefix = vec![];
                 if let Some(index) = index {
@@ -1184,7 +1199,8 @@ where
                 Source::Replicate { .. }
                 | Source::Zip(_)
                 | Source::Guard { .. }
-                | Source::Sorted { .. },
+                | Source::Sorted { .. }
+                | Source::CodeUnits(_),
                 Order::Backward,
             ) => {
                 unreachable!("invariant violated: generated arrays are read forwards")
@@ -1233,9 +1249,12 @@ where
             Source::Stepping(steps) => stepped_value(&steps, index),
             Source::Replicate { value, .. } => value,
             Source::Sorted { array, steps } => sorted_element(array, &steps, index),
-            Source::Guard { .. } | Source::Entries { .. } | Source::Parts(_) => {
+            Source::Guard { .. }
+            | Source::Entries { .. }
+            | Source::Parts(_)
+            | Source::CodeUnits(_) => {
                 unreachable!(
-                    "invariant violated: a guard, an object or parts are not read by position"
+                    "invariant violated: a guard, an object, parts or chars are not read by position"
                 )
             }
             Source::Zip(zip) => {
