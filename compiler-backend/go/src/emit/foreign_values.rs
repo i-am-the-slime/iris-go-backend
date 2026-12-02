@@ -739,6 +739,9 @@ where
         {
             return self.fused_length(&arguments[0], monotype, out);
         }
+        if let Some(looped) = self.object_loop(*foreign, arguments, monotype, out)? {
+            return Ok(looped);
+        }
         if let Foreign::Call { boundary, .. } = foreign
             && let Some(iteration) = boundary.iteration
             && let Some(iterated) = self.iteration(iteration, arguments, monotype, out)?

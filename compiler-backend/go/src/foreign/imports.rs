@@ -213,6 +213,14 @@ pub const CASE_JSON: Foreign = argonaut("CaseJson", 7);
 
 pub const OBJECT_SIZE: Foreign = object("Size", 1, PLAIN);
 
+pub const OBJECT_MAP: Foreign = object("FmapObject", 2, PLAIN);
+
+pub const OBJECT_MAP_WITH_KEY: Foreign = uncurried(object("MapWithKey", 2, PLAIN), &[(1, 2)]);
+
+pub const OBJECT_FILTER: Foreign = object("Filter", 2, PLAIN);
+
+pub const OBJECT_FILTER_WITH_KEY: Foreign = uncurried(object("FilterWithKey", 2, PLAIN), &[(0, 2)]);
+
 pub const ARRAY_SLICE: Foreign = array_with("Slice", 3, PLAIN);
 
 pub const ARRAY_SORT_BY: Foreign = uncurried(direct("SortBy", 3), &[(0, 2)]);
@@ -562,8 +570,8 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Foreign.Object", "empty", object("Empty", 0, INSTANTIATE)),
     ("Foreign.Object", "_copyST", perform_in(GoPackage::Object, "CopyST", 1, PLAIN)),
     ("Foreign.Object", "runST", Foreign::RunEffect),
-    ("Foreign.Object", "_fmapObject", object("FmapObject", 2, PLAIN)),
-    ("Foreign.Object", "_mapWithKey", uncurried(object("MapWithKey", 2, PLAIN), &[(1, 2)])),
+    ("Foreign.Object", "_fmapObject", OBJECT_MAP),
+    ("Foreign.Object", "_mapWithKey", OBJECT_MAP_WITH_KEY),
     ("Foreign.Object", "_foldM", Foreign::ObjectFoldM),
     (
         "Foreign.Object",
@@ -869,13 +877,8 @@ pub(super) const INTRINSICS: &[(&str, &str, &[&str], Foreign)] = &[
     ("Data.Enum", "enumFromTo", &["enumInt", "unfoldable1Array"], Foreign::Range),
     ("Foreign.Object", "insert", &[], OBJECT_INSERT),
     ("Foreign.Object", "delete", &[], OBJECT_DELETE),
-    (
-        "Foreign.Object",
-        "filterWithKey",
-        &[],
-        uncurried(object("FilterWithKey", 2, PLAIN), &[(0, 2)]),
-    ),
-    ("Foreign.Object", "filter", &[], object("Filter", 2, PLAIN)),
+    ("Foreign.Object", "filterWithKey", &[], OBJECT_FILTER_WITH_KEY),
+    ("Foreign.Object", "filter", &[], OBJECT_FILTER),
     ("Foreign.Object", "union", &[], object("Union", 2, PLAIN)),
     ("Data.Array", "nub", &["ordInt"], array("NubComparable", 1)),
     ("Data.Array", "nub", &["ordChar"], array("NubComparable", 1)),

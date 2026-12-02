@@ -82,6 +82,7 @@ mod merging;
 mod mutable;
 mod names;
 mod narrow_fields;
+mod object_loops;
 mod operators;
 mod ordered_map_operations;
 mod overwrite;

@@ -1,0 +1,13 @@
+2,6,k1,k2,k3,k5,
+2,6,10,14,18,22,26,30,k1,k2,k3,k5,k6,k7,k9,k10,k11,k13,k14,k15,k17,k18,k19,k21,k22,k23,k25,k26,k27,k29,
+812517
+[(Tuple "2" 15),(Tuple "6" 3),(Tuple "k1" 6),(Tuple "k2" 9),(Tuple "k3" 12),(Tuple "k5" 18)]
+[(Tuple "2" "2!"),(Tuple "6" "6!"),(Tuple "10" "10!"),(Tuple "14" "14!"),(Tuple "18" "18!"),(Tuple "22" "22!"),(Tuple "26" "26!"),(Tuple "30" "30!"),(Tuple "k1" "k1!"),(Tuple "k2" "k2!"),(Tuple "k3" "k3!"),(Tuple "k5" "k5!"),(Tuple "k6" "k6!"),(Tuple "k7" "k7!"),(Tuple "k9" "k9!"),(Tuple "k10" "k10!"),(Tuple "k11" "k11!"),(Tuple "k13" "k13!"),(Tuple "k14" "k14!"),(Tuple "k15" "k15!"),(Tuple "k17" "k17!"),(Tuple "k18" "k18!"),(Tuple "k19" "k19!"),(Tuple "k21" "k21!"),(Tuple "k22" "k22!"),(Tuple "k23" "k23!"),(Tuple "k25" "k25!"),(Tuple "k26" "k26!"),(Tuple "k27" "k27!"),(Tuple "k29" "k29!")]
+[(Tuple "2" "2=5"),(Tuple "6" "6=1"),(Tuple "k1" "k1=2"),(Tuple "k2" "k2=3"),(Tuple "k3" "k3=4"),(Tuple "k5" "k5=6")]
+[(Tuple "k1" 8),(Tuple "k3" 10),(Tuple "k5" 12),(Tuple "k7" 14),(Tuple "k9" 16),(Tuple "k11" 18),(Tuple "k13" 20),(Tuple "k15" 22),(Tuple "k17" 24),(Tuple "k19" 26),(Tuple "k21" 28),(Tuple "k23" 30),(Tuple "k25" 32),(Tuple "k27" 34),(Tuple "k29" 36)]
+[(Tuple "2" 29),(Tuple "6" 25),(Tuple "10" 42),(Tuple "14" 34),(Tuple "18" 26),(Tuple "22" 18),(Tuple "26" 10),(Tuple "k1" 4),(Tuple "k10" 33),(Tuple "k11" 36),(Tuple "k13" 42),(Tuple "k14" 45),(Tuple "k15" 48),(Tuple "k17" 54),(Tuple "k18" 57),(Tuple "k19" 60)]
+[(Tuple "2" 15),(Tuple "6" 3),(Tuple "k1" 6),(Tuple "k2" 9),(Tuple "k3" 12),(Tuple "k5" 18)]
+0 Nothing
+20 Nothing Nothing (Just 5)
+2,6,14,18,26,30,k1,k3,k6,k7,k9,k10,k13,k15,k18,k19,k21,k22,k25,k27,
+(Just 31)

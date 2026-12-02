@@ -93,7 +93,11 @@ enum Source<'e> {
         condition: GoExpression,
         value: GoExpression,
     },
-    Entries(GoExpression),
+    /// An object's entries, read from `ordered`, the table of them in property order.
+    Entries {
+        object: GoExpression,
+        ordered: GoExpression,
+    },
     /// The arrays of `xs <> ys` or `concat xss`, one after the other: a loop over the parts
     /// around a loop over each.
     Parts(GoExpression),
@@ -230,7 +234,7 @@ enum Header {
     Backward { index: Option<String>, element: String, array: GoExpression },
     Stepping { index: Option<String>, element: String, steps: Steps, order: Order },
     Positions { index: Option<String>, count: GoExpression },
-    Entries { key: String, value: String, object: GoExpression },
+    Entries { key: String, value: String, ordered: GoExpression },
     If(GoExpression, Option<SourceLine>),
 }
 
@@ -289,7 +293,7 @@ impl<'e> Pipeline<'e> {
             Source::Sorted { steps, .. } => steps.count.clone(),
             Source::Zip(zip) => zip.count.clone(),
             Source::Guard { .. } | Source::Parts(_) => return None,
-            Source::Entries(object) => length(field(object.clone(), "Keys")),
+            Source::Entries { object, .. } => length(field(object.clone(), "Keys")),
         })
     }
 
@@ -509,7 +513,10 @@ where
             }
             (_, None) if entries && let Some(object) = keys_of(current) => {
                 let object = self.value(object, out)?;
-                Source::Entries(self.hoist(object, "object", out))
+                let object = self.hoist(object, "object", out);
+                let in_order = self.qualified(GoPackage::Object, "InPropertyOrder");
+                let ordered = self.hoist(call(in_order, vec![object.clone()]), "entries", out);
+                Source::Entries { object, ordered }
             }
             (_, None) if demand.order == Order::Forward && self.sorts_ints_ascending(current) => {
                 self.sorted_steps(current, out)?
@@ -1158,7 +1165,7 @@ where
                 }
                 return Ok((Header::If(condition, None), prefix));
             }
-            (Source::Entries(object), Order::Forward) if index.is_none() => {
+            (Source::Entries { object, ordered }, Order::Forward) if index.is_none() => {
                 let value = self.temporary(VALUE);
                 let key = element;
                 self.entry_loops.push(EntryLoop {
@@ -1166,9 +1173,9 @@ where
                     key: key.clone(),
                     value: value.clone(),
                 });
-                Header::Entries { key, value, object }
+                Header::Entries { key, value, ordered }
             }
-            (Source::Entries(_), _) => {
+            (Source::Entries { .. }, _) => {
                 unreachable!(
                     "invariant violated: an object's entries are read forwards, without positions"
                 )
@@ -1226,7 +1233,7 @@ where
             Source::Stepping(steps) => stepped_value(&steps, index),
             Source::Replicate { value, .. } => value,
             Source::Sorted { array, steps } => sorted_element(array, &steps, index),
-            Source::Guard { .. } | Source::Entries(_) | Source::Parts(_) => {
+            Source::Guard { .. } | Source::Entries { .. } | Source::Parts(_) => {
                 unreachable!(
                     "invariant violated: a guard, an object or parts are not read by position"
                 )
@@ -1358,15 +1365,24 @@ where
                 Header::Positions { index, count } => {
                     GoStatement::Range { index, element: "_".into(), iterable: count, body }
                 }
-                Header::Entries { key, value, object } => {
+                Header::Entries { key, value, ordered } => {
                     self.entry_loops.retain(|entry| entry.key != key || entry.value != value);
                     let key_read = key != "_" && mentioned_in(&mut body, &key);
                     let value_read = mentioned_in(&mut body, &value);
-                    let index = key_read.then_some(key);
+                    let slot = key_read.then(|| self.temporary("slot"));
+                    if let Some(slot) = &slot {
+                        let read = GoExpression::Index {
+                            value: Box::new(field(ordered.clone(), "Keys")),
+                            index: Box::new(identifier_expression(slot)),
+                        };
+                        body.insert(
+                            0,
+                            GoStatement::Define { names: vec![key], values: vec![read] },
+                        );
+                    }
                     let element = if value_read { value } else { "_".into() };
-                    let entries = self.qualified(GoPackage::Object, "Entries");
-                    let iterable = call(entries, vec![object]);
-                    GoStatement::Range { index, element, iterable, body }
+                    let iterable = field(ordered, "Vals");
+                    GoStatement::Range { index: slot, element, iterable, body }
                 }
                 Header::If(condition, _) => {
                     GoStatement::If { condition, then: body, otherwise: vec![] }
@@ -1379,7 +1395,7 @@ where
 
     /// The argument a callback takes for the element in `flow`, bound to a
     /// variable unless it is already one or is read once, as an argument.
-    fn receive(
+    pub(super) fn receive(
         &mut self,
         flow: GoExpression,
         callback: &Callback<'_>,

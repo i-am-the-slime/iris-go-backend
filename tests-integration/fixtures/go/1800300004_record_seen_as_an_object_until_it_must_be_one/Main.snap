@@ -44,8 +44,9 @@ func main() {
 	journal.Log("8")
 	journal.Log("{ alice: 40, bob: 80, carol: 120 }")
 	journal.Log("3")
+	entries := object.InPropertyOrder(scores)
 	accumulator := 0
-	for _, value := range object.Entries(scores) {
+	for _, value := range entries.Vals {
 		accumulator += value
 	}
 	journal.Log(strconv.Itoa(accumulator))

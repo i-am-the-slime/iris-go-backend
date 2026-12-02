@@ -1056,16 +1056,17 @@ func ReadImplObject(a any) (*struct {
 	Vals  []int
 }, foreign.NonEmptyFailure) {
 	if foreignvalue.TagOf(a) == "Object" {
-		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.Tuple {
-			return foreign.Tuple{First: s, Second: either}
-		}, object.MapWithKey(a.(*struct {
+		source := a.(*struct {
 			Index object.Index
 			Ints  int
 			Keys  []string
 			Vals  []any
-		}), func(key string, value any) foreign.EitherInt {
+		})
+		values := make([]foreign.EitherInt, len(source.Vals))
+		for slot, value := range source.Vals {
+			key := source.Keys[slot]
 			error_ := foreign.LeftEitherInt(foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), Second: foreign.SharedListForeignErrorNil})
-			var result foreign.EitherInt
+			var result2 foreign.EitherInt
 			if foreignvalue.TagOf(value) == "Number" {
 				number := foreignvalue.Number(value)
 				var integer maybe.Int
@@ -1076,20 +1077,26 @@ func ReadImplObject(a any) (*struct {
 				}
 				switch integer.Tag {
 				case maybe.TagNothing:
-					result = error_
+					result2 = error_
 				default: // maybe.TagJust
-					result = foreign.RightEitherInt(integer.Just)
+					result2 = foreign.RightEitherInt(integer.Just)
 				}
 			} else {
-				result = error_
+				result2 = error_
 			}
-			switch result.Tag {
+			var result foreign.EitherInt
+			switch result2.Tag {
 			case foreign.EitherIntLeft:
-				return foreign.LeftEitherInt(foreign.MapFunction(key, result.Left))
+				result = foreign.LeftEitherInt(foreign.MapFunction(key, result2.Left))
 			default: // foreign.EitherIntRight
-				return foreign.RightEitherInt(result.Right)
+				result = foreign.RightEitherInt(result2.Right)
 			}
-		}))
+			values[slot] = result
+		}
+		mapped := object.WithValues(source, values)
+		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.Tuple {
+			return foreign.Tuple{First: s, Second: either}
+		}, mapped)
 		len_ := len(xs)
 		array := ReadImplLoop(xs, len_, 0, []foreign.Tuple{})
 		object_ := EmptyObject
