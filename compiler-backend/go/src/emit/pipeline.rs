@@ -392,6 +392,12 @@ where
         if buffered == Some(true) {
             self.imports.insert(GoPackage::Prim.path().into());
         }
+        let branched = plan.run(PassId::AppendBranchValues, declarations, |declarations| {
+            buffers::append_branch_values(declarations)
+        });
+        if branched == Some(true) {
+            self.imports.insert(GoPackage::Prim.path().into());
+        }
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::CallForwarded, &|d| forwarders.call_forwarded(d));
         run(PassId::DropUnreferencedDefinitions, &|d| {

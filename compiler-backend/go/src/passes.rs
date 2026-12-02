@@ -267,6 +267,8 @@ passes! {
     BuildLookedUpKeysInScratch = "build-looked-up-keys-in-scratch", Optional, Persistent;
     /// Builds a string a loop carries and appends to in a byte buffer.
     BuildCarriedStringsInBuffers = "build-carried-strings-in-buffers", Optional, Persistent;
+    /// Appends a string a branch picks only for an append to a buffer in the branch instead.
+    AppendBranchValues = "append-branch-values", Optional, Persistent;
     /// Calls the Go functions that foreign forwarders forward to directly.
     CallForwarded = "call-forwarded", Optional, Persistent;
     /// Drops definitions left without a reference; required, as Go rejects an unused local.

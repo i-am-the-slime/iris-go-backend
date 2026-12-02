@@ -5,8 +5,10 @@
 //! The ownership analysis decides when this is safe: the step reads the accumulator only to append
 //! to it or to pass it on unchanged, so no one sees the buffer while it still grows.
 
+mod branched;
 mod carried;
 
+pub(super) use branched::append_branch_values;
 pub(super) use carried::build_carried_strings_in_buffers;
 
 use super::iteration::Callback;
