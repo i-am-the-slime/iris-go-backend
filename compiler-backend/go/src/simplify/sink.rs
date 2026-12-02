@@ -10,7 +10,10 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::Simplifier;
-use crate::monomorphic::traversal::{for_each_child_mut, mentions_local, rename_local, visit};
+use crate::foreign::{Foreign, Operator};
+use crate::monomorphic::traversal::{
+    for_each_alternative_child, for_each_child_mut, mentions_local, rename_local, visit,
+};
 use crate::monomorphic::{Binding, Expression, ExpressionKind, FunctionId, Guarded, LocalId};
 use crate::purity::{KnownFunctions, is_movable_along_its_path, is_within_size, runs_effect};
 
@@ -52,11 +55,13 @@ impl Simplifier<'_> {
     /// copies it would take.
     fn sinkable(&self, binding: &Binding, body: &Expression) -> bool {
         let id = binding.local.id;
+        let branching = branching(binding);
         mentions_local(body, id)
-            && !needed_on_every_path(self, body, id)
+            && !needed_on_every_path(self, body, id, branching)
             && is_movable_along_its_path(&binding.value)
             && calls_only_deferrable_functions(self, &binding.value, 4)
-            && (places(self, body, id) == 1 || is_within_size(&binding.value, COPIED_SIZE))
+            && (places(self, body, id, branching) == 1
+                || is_within_size(&binding.value, COPIED_SIZE))
     }
 
     /// The body with the binding placed at each point that leads only to its uses, or its value
@@ -72,7 +77,8 @@ impl Simplifier<'_> {
         if !mentions_local(expression, id) {
             return;
         }
-        if needed_on_every_path(self, expression, id) {
+        let branching = branching(binding);
+        if needed_on_every_path(self, expression, id, branching) {
             let copy = self.copy(binding, expression, *copies);
             *copies += 1;
             if matches!(expression.kind, ExpressionKind::Local(local) if local == copy.local.id) {
@@ -81,7 +87,14 @@ impl Simplifier<'_> {
             }
             let monotype = expression.monotype;
             let placeholder = Expression::new(ExpressionKind::Unit, monotype);
-            let inner = std::mem::replace(expression, placeholder);
+            let mut inner = std::mem::replace(expression, placeholder);
+            if branching == Branching::PerBranch && is_only_scrutinee(&inner, copy.local.id) {
+                super::substitute_in_place(&mut inner, copy.local.id, &copy.value, self.monotypes);
+                let fuel = std::mem::replace(&mut self.fuel, 1);
+                *expression = self.expression(inner);
+                self.fuel = fuel;
+                return;
+            }
             *expression = Expression::new(
                 ExpressionKind::Let { bindings: vec![copy], body: Box::new(inner) },
                 monotype,
@@ -106,6 +119,9 @@ impl Simplifier<'_> {
                 }
             }
             ExpressionKind::Let { body, .. } => self.place(binding, body, copies),
+            ExpressionKind::Foreign { foreign, arguments } if is_short_circuit(foreign) => {
+                self.place(binding, &mut arguments[1], copies)
+            }
             _ => unreachable!("invariant violated: only a branching expression leaves a use out"),
         }
     }
@@ -127,13 +143,19 @@ impl Simplifier<'_> {
 
 /// Whether every way through the expression uses the local, or reaches a point this pass cannot
 /// move it past. A lambda that captures it uses it.
-fn needed_on_every_path(known: &impl KnownFunctions, expression: &Expression, id: LocalId) -> bool {
+fn needed_on_every_path(
+    known: &impl KnownFunctions,
+    expression: &Expression,
+    id: LocalId,
+    branching: Branching,
+) -> bool {
     match &expression.kind {
         ExpressionKind::If { condition, then, otherwise } => {
             mentions_local(condition, id)
                 || runs_effect(known, condition)
-                || (needed_on_every_path(known, then, id)
-                    && needed_on_every_path(known, otherwise, id))
+                || (branching == Branching::Shared
+                    && needed_on_every_path(known, then, id, branching)
+                    && needed_on_every_path(known, otherwise, id, branching))
         }
         ExpressionKind::Case { scrutinees, alternatives } => {
             scrutinees
@@ -147,47 +169,78 @@ fn needed_on_every_path(known: &impl KnownFunctions, expression: &Expression, id
                         })
                     }),
                 })
-                || alternatives.iter().all(|alternative| match &alternative.body {
-                    Guarded::Unconditional(body) => needed_on_every_path(known, body, id),
-                    Guarded::Guards(branches) => {
-                        branches.iter().all(|branch| needed_on_every_path(known, &branch.body, id))
-                    }
-                })
+                || (branching == Branching::Shared
+                    && alternatives.iter().all(|alternative| match &alternative.body {
+                        Guarded::Unconditional(body) => {
+                            needed_on_every_path(known, body, id, branching)
+                        }
+                        Guarded::Guards(branches) => branches
+                            .iter()
+                            .all(|branch| needed_on_every_path(known, &branch.body, id, branching)),
+                    }))
         }
         ExpressionKind::Let { bindings, body } => {
             is_recursive_group(bindings)
                 || bindings.iter().any(|binding| {
                     mentions_local(&binding.value, id) || runs_effect(known, &binding.value)
                 })
-                || needed_on_every_path(known, body, id)
+                || needed_on_every_path(known, body, id, branching)
+        }
+        ExpressionKind::Foreign { foreign, arguments } if is_short_circuit(foreign) => {
+            mentions_local(&arguments[0], id) || runs_effect(known, &arguments[0])
         }
         _ => mentions_local(expression, id),
     }
 }
 
 /// The number of copies placing the local's binding in the expression takes.
-fn places(known: &impl KnownFunctions, expression: &Expression, id: LocalId) -> usize {
+fn places(
+    known: &impl KnownFunctions,
+    expression: &Expression,
+    id: LocalId,
+    branching: Branching,
+) -> usize {
     if !mentions_local(expression, id) {
         return 0;
     }
-    if needed_on_every_path(known, expression, id) {
+    if needed_on_every_path(known, expression, id, branching) {
         return 1;
     }
     match &expression.kind {
         ExpressionKind::If { then, otherwise, .. } => {
-            places(known, then, id) + places(known, otherwise, id)
+            places(known, then, id, branching) + places(known, otherwise, id, branching)
         }
         ExpressionKind::Case { alternatives, .. } => alternatives
             .iter()
             .map(|alternative| match &alternative.body {
-                Guarded::Unconditional(body) => places(known, body, id),
+                Guarded::Unconditional(body) => places(known, body, id, branching),
                 Guarded::Guards(branches) => {
-                    branches.iter().map(|branch| places(known, &branch.body, id)).sum()
+                    branches.iter().map(|branch| places(known, &branch.body, id, branching)).sum()
                 }
             })
             .sum(),
-        ExpressionKind::Let { body, .. } => places(known, body, id),
+        ExpressionKind::Let { body, .. } => places(known, body, id, branching),
+        ExpressionKind::Foreign { foreign, arguments } if is_short_circuit(foreign) => {
+            places(known, &arguments[1], id, branching)
+        }
         _ => 1,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Branching {
+    Shared,
+    PerBranch,
+}
+
+fn branching(binding: &Binding) -> Branching {
+    match binding.value.kind {
+        ExpressionKind::Foreign { foreign: Foreign::MaybeIndex, .. }
+            if is_within_size(&binding.value, COPIED_SIZE) =>
+        {
+            Branching::PerBranch
+        }
+        _ => Branching::Shared,
     }
 }
 
@@ -301,6 +354,21 @@ fn locals_bound_in(expression: &Expression) -> FxHashSet<LocalId> {
         }
     });
     bound
+}
+
+fn is_only_scrutinee(expression: &Expression, id: LocalId) -> bool {
+    let ExpressionKind::Case { scrutinees, alternatives } = &expression.kind else { return false };
+    let is_local = |scrutinee: &Expression| matches!(scrutinee.kind, ExpressionKind::Local(local) if local == id);
+    let mentioning = scrutinees.iter().filter(|scrutinee| mentions_local(scrutinee, id)).count();
+    let mut mentioned_in_alternatives = false;
+    for_each_alternative_child(alternatives, &mut |child| {
+        mentioned_in_alternatives = mentioned_in_alternatives || mentions_local(child, id)
+    });
+    scrutinees.iter().any(is_local) && mentioning == 1 && !mentioned_in_alternatives
+}
+
+fn is_short_circuit(foreign: &Foreign) -> bool {
+    matches!(foreign, Foreign::Operator(Operator::BooleanAnd | Operator::BooleanOr))
 }
 
 /// A let group whose bindings refer to each other, which the simplifier keeps as written.

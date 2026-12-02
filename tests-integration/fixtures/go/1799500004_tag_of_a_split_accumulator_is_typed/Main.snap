@@ -86,53 +86,21 @@ func farthest(array []int) distances.Distance {
 		} else {
 			d = distances.DistanceDistance(n, n*2, 0, 1, n, 3)
 		}
-		var result bool
-		if d.Tag == distances.DistanceNone && accumulatorTag == distances.DistanceNone {
-			result = false
-		} else if d.Tag == distances.DistanceNone {
-			result = false
-		} else if accumulatorTag == distances.DistanceNone {
-			result = true
-		} else {
-			left0 := d.Distance0
-			left1 := d.Distance1
-			left2 := int(d.Distance2)
-			left3 := int(d.Distance3)
-			left4 := d.Distance4
-			if left0 < accumulatorDistance0 {
-				result = false
-			} else if left0 == accumulatorDistance0 {
-				if left1 < accumulatorDistance1 {
-					result = false
-				} else if left1 == accumulatorDistance1 {
-					if left2 < accumulatorDistance2 {
-						result = false
-					} else if left2 == accumulatorDistance2 {
-						if left3 < accumulatorDistance3 {
-							result = false
-						} else if left3 == accumulatorDistance3 {
-							if left4 < accumulatorDistance4 {
-								result = false
-							} else if left4 == accumulatorDistance4 {
-								result = int(d.Distance5) > accumulatorDistance5
-							} else {
-								result = true
-							}
-						} else {
-							result = true
-						}
-					} else {
-						result = true
-					}
+		if !(d.Tag == distances.DistanceNone && accumulatorTag == distances.DistanceNone) {
+			if d.Tag != distances.DistanceNone {
+				if accumulatorTag == distances.DistanceNone {
+					accumulatorDistance0, accumulatorDistance1, accumulatorDistance2, accumulatorDistance3, accumulatorDistance4, accumulatorDistance5, accumulatorTag = d.Distance0, d.Distance1, int(d.Distance2), int(d.Distance3), d.Distance4, int(d.Distance5), d.Tag
 				} else {
-					result = true
+					left0 := d.Distance0
+					left1 := d.Distance1
+					left2 := int(d.Distance2)
+					left3 := int(d.Distance3)
+					left4 := d.Distance4
+					if left0 >= accumulatorDistance0 && (left0 != accumulatorDistance0 || left1 >= accumulatorDistance1 && (left1 != accumulatorDistance1 || left2 >= accumulatorDistance2 && (left2 != accumulatorDistance2 || left3 >= accumulatorDistance3 && (left3 != accumulatorDistance3 || left4 >= accumulatorDistance4 && (left4 != accumulatorDistance4 || int(d.Distance5) > accumulatorDistance5))))) {
+						accumulatorDistance0, accumulatorDistance1, accumulatorDistance2, accumulatorDistance3, accumulatorDistance4, accumulatorDistance5, accumulatorTag = d.Distance0, d.Distance1, int(d.Distance2), int(d.Distance3), d.Distance4, int(d.Distance5), d.Tag
+					}
 				}
-			} else {
-				result = true
 			}
-		}
-		if result {
-			accumulatorDistance0, accumulatorDistance1, accumulatorDistance2, accumulatorDistance3, accumulatorDistance4, accumulatorDistance5, accumulatorTag = d.Distance0, d.Distance1, int(d.Distance2), int(d.Distance3), d.Distance4, int(d.Distance5), d.Tag
 		}
 	}
 	return distances.Distance{Distance0: accumulatorDistance0, Distance1: accumulatorDistance1, Distance2: int32(accumulatorDistance2), Distance3: int32(accumulatorDistance3), Distance4: accumulatorDistance4, Distance5: int32(accumulatorDistance5), Tag: accumulatorTag}

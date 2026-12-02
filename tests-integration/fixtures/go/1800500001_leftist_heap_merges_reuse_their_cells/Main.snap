@@ -95,44 +95,36 @@ func mergeNodeOrMergeTupleIntIntNodeReusing2(step int, i int, tuple tuple.Tuple,
 			left0 := tuple.First
 			left1 := tuple.Second
 			right0 := y.First
-			var result bool
-			if left0 < right0 {
-				result = true
-			} else if left0 == right0 {
-				result = left1 <= y.Second
-			} else {
-				result = false
-			}
-			if result {
+			if left0 < right0 || left0 == right0 && left1 <= y.Second {
 				b := merge(heap2, heap3)
-				var result2 int
+				var result int
 				if heap == sharedHeapLeaf {
+					result = 0
+				} else {
+					result = heap.Node0
+				}
+				var result2 int
+				if b == sharedHeapLeaf {
 					result2 = 0
 				} else {
-					result2 = heap.Node0
+					result2 = b.Node0
 				}
-				var result3 int
-				if b == sharedHeapLeaf {
-					result3 = 0
-				} else {
-					result3 = b.Node0
-				}
-				if result2 >= result3 {
-					var result4 int
+				if result >= result2 {
+					var result3 int
 					if b == sharedHeapLeaf {
-						result4 = 0
+						result3 = 0
 					} else {
-						result4 = b.Node0
+						result3 = b.Node0
 					}
-					return Node(result4+1, tuple, heap, b)
+					return Node(result3+1, tuple, heap, b)
 				}
-				var result5 int
+				var result4 int
 				if heap == sharedHeapLeaf {
-					result5 = 0
+					result4 = 0
 				} else {
-					result5 = heap.Node0
+					result4 = heap.Node0
 				}
-				return Node(result5+1, tuple, b, heap)
+				return Node(result4+1, tuple, b, heap)
 			}
 			step, heap, heap2, heap3 = shared.MergeNode2Step, heap3, heap, heap2
 		default: // shared.MergeNode2Step
@@ -146,46 +138,38 @@ func mergeNodeOrMergeTupleIntIntNodeReusing2(step int, i int, tuple tuple.Tuple,
 			left0 := x.First
 			right0 := tuple.First
 			right1 := tuple.Second
-			var result bool
-			if left0 < right0 {
-				result = true
-			} else if left0 == right0 {
-				result = x.Second <= right1
-			} else {
-				result = false
-			}
-			if result {
+			if left0 < right0 || left0 == right0 && x.Second <= right1 {
 				b := mergeNode2(right, i, tuple, heap2, heap3)
-				var result2 int
+				var result int
 				if left == sharedHeapLeaf {
+					result = 0
+				} else {
+					result = left.Node0
+				}
+				var result2 int
+				if b == sharedHeapLeaf {
 					result2 = 0
 				} else {
-					result2 = left.Node0
+					result2 = b.Node0
 				}
-				var result3 int
-				if b == sharedHeapLeaf {
-					result3 = 0
-				} else {
-					result3 = b.Node0
-				}
-				if result2 >= result3 {
-					var result4 int
+				if result >= result2 {
+					var result3 int
 					if b == sharedHeapLeaf {
-						result4 = 0
+						result3 = 0
 					} else {
-						result4 = b.Node0
+						result3 = b.Node0
 					}
-					heap.Node0 = result4 + 1
+					heap.Node0 = result3 + 1
 					heap.Node3 = b
 					return heap
 				}
-				var result5 int
+				var result4 int
 				if left == sharedHeapLeaf {
-					result5 = 0
+					result4 = 0
 				} else {
-					result5 = left.Node0
+					result4 = left.Node0
 				}
-				heap.Node0 = result5 + 1
+				heap.Node0 = result4 + 1
 				heap.Node2 = b
 				heap.Node3 = left
 				return heap
@@ -214,46 +198,38 @@ func merge(heap *Heap, heap2 *Heap) *Heap {
 		y := heap2.Node1
 		left0 := x.First
 		right0 := y.First
-		var result bool
-		if left0 < right0 {
-			result = true
-		} else if left0 == right0 {
-			result = x.Second <= y.Second
-		} else {
-			result = false
-		}
-		if result {
+		if left0 < right0 || left0 == right0 && x.Second <= y.Second {
 			b := merge(right, heap2)
-			var result2 int
+			var result int
 			if left == sharedHeapLeaf {
+				result = 0
+			} else {
+				result = left.Node0
+			}
+			var result2 int
+			if b == sharedHeapLeaf {
 				result2 = 0
 			} else {
-				result2 = left.Node0
+				result2 = b.Node0
 			}
-			var result3 int
-			if b == sharedHeapLeaf {
-				result3 = 0
-			} else {
-				result3 = b.Node0
-			}
-			if result2 >= result3 {
-				var result4 int
+			if result >= result2 {
+				var result3 int
 				if b == sharedHeapLeaf {
-					result4 = 0
+					result3 = 0
 				} else {
-					result4 = b.Node0
+					result3 = b.Node0
 				}
-				heap.Node0 = result4 + 1
+				heap.Node0 = result3 + 1
 				heap.Node3 = b
 				return heap
 			}
-			var result5 int
+			var result4 int
 			if left == sharedHeapLeaf {
-				result5 = 0
+				result4 = 0
 			} else {
-				result5 = left.Node0
+				result4 = left.Node0
 			}
-			heap.Node0 = result5 + 1
+			heap.Node0 = result4 + 1
 			heap.Node2 = b
 			heap.Node3 = left
 			return heap

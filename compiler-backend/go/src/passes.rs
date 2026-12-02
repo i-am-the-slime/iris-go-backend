@@ -157,6 +157,8 @@ passes! {
     /// Adds what a Church numeral that functions build from a count applies an added amount to
     /// its argument as the count times the amount, without the closures.
     CountNumeralIterations = "count-numeral-iterations", Optional, Persistent;
+    /// Builds the values a function makes from constants alone once, as top-level values.
+    LiftClosedValues = "lift-closed-values", Optional, Persistent;
     /// Merges monomorphic functions with identical bodies.
     MergeFunctions = "merge-functions", Optional, Persistent;
     /// Streams a list a known producer builds into the one consumer that reads it, unbuilt.

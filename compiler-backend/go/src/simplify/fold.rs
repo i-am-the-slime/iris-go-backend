@@ -8,12 +8,13 @@ use std::cmp::Ordering;
 
 use super::Simplifier;
 use crate::foreign::{self, Comparison, Foreign, Operator};
+use crate::monomorphic::traversal::for_each_child_mut;
 use crate::monomorphic::{
     Alternative, Expression, ExpressionKind, Guarded, Literal, Pattern, PatternKind,
 };
 use crate::monotype::{Monotype, MonotypeId};
 use crate::primitives::{Int64Operation, Int64Value};
-use crate::purity::is_discardable;
+use crate::purity::{is_cheap, is_discardable};
 
 impl Simplifier<'_> {
     /// An operator application, folded when its operands are literals and
@@ -695,5 +696,64 @@ mod tests {
         assert_eq!(show_number(f64::INFINITY), "Infinity");
         assert_eq!(show_number(f64::NEG_INFINITY), "-Infinity");
         assert_eq!(show_number(f64::NAN), "NaN");
+    }
+}
+
+impl Simplifier<'_> {
+    pub(super) fn write_boolean_choices_as_conditions(&mut self, expression: &mut Expression) {
+        for_each_child_mut(expression, &mut |child| {
+            self.write_boolean_choices_as_conditions(child)
+        });
+        let ExpressionKind::If { then, otherwise, .. } = &expression.kind else { return };
+        if !is_condition(then)
+            || !is_condition(otherwise)
+            || *self.monotypes.get(expression.monotype) != Monotype::Boolean
+        {
+            return;
+        }
+        let monotype = expression.monotype;
+        let kind = std::mem::replace(&mut expression.kind, ExpressionKind::Unit);
+        let ExpressionKind::If { condition, then, otherwise } = kind else {
+            unreachable!("invariant violated: the expression was just matched as an if")
+        };
+        let (condition, then, otherwise) = (*condition, *then, *otherwise);
+        *expression = match (boolean(&then), boolean(&otherwise)) {
+            (Some(_), Some(_)) => self.plain_choice(condition, then, otherwise, monotype),
+            (_, Some(false)) => self.binary(Operator::BooleanAnd, condition, then, monotype),
+            (_, Some(true)) => {
+                let unless = self.not(condition, monotype);
+                self.binary(Operator::BooleanOr, unless, then, monotype)
+            }
+            (Some(false), _) => {
+                let unless = self.not(condition, monotype);
+                self.binary(Operator::BooleanAnd, unless, otherwise, monotype)
+            }
+            (Some(true), _) => self.binary(Operator::BooleanOr, condition, otherwise, monotype),
+            (None, None) if is_cheap(&condition) => {
+                let unless = self.not(condition.clone(), monotype);
+                let chosen = self.binary(Operator::BooleanAnd, condition, then, monotype);
+                let rejected = self.binary(Operator::BooleanAnd, unless, otherwise, monotype);
+                self.binary(Operator::BooleanOr, chosen, rejected, monotype)
+            }
+            (None, None) => {
+                let kind = ExpressionKind::If {
+                    condition: Box::new(condition),
+                    then: Box::new(then),
+                    otherwise: Box::new(otherwise),
+                };
+                Expression::new(kind, monotype)
+            }
+        };
+    }
+}
+
+fn is_condition(expression: &Expression) -> bool {
+    match &expression.kind {
+        ExpressionKind::Literal(_) | ExpressionKind::Local(_) => true,
+        ExpressionKind::Access { record, .. } => is_condition(record),
+        ExpressionKind::Foreign { foreign: Foreign::Operator(_), arguments } => {
+            arguments.iter().all(is_condition)
+        }
+        _ => false,
     }
 }

@@ -264,6 +264,7 @@ impl Simplification<'_> {
         let fold_trees_unbuilt = self.plan.enabled(PassId::FoldTreesUnbuilt);
         let fold_list_pipelines = self.plan.enabled(PassId::FoldListPipelines);
         let count_numeral_iterations = self.plan.enabled(PassId::CountNumeralIterations);
+        let lift_closed_values = self.plan.enabled(PassId::LiftClosedValues);
         let settings = simplify::Settings {
             coverage: self.coverage,
             writes: self.writes,
@@ -271,6 +272,7 @@ impl Simplification<'_> {
             fold_trees_unbuilt,
             fold_list_pipelines,
             count_numeral_iterations,
+            lift_closed_values,
         };
         let program = self.plan.transform(PassId::Simplify, program, |program| {
             simplify::simplify(

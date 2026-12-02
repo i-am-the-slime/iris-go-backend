@@ -41,6 +41,7 @@ mod arity_raising;
 mod branch_consumers;
 mod call_patterns;
 mod choice;
+mod closed_values;
 mod coerced;
 mod constants;
 mod continuations;
@@ -99,6 +100,7 @@ pub struct Settings {
     pub fold_trees_unbuilt: bool,
     pub fold_list_pipelines: bool,
     pub count_numeral_iterations: bool,
+    pub lift_closed_values: bool,
 }
 
 pub fn simplify(
@@ -118,6 +120,7 @@ pub fn simplify(
         fold_trees_unbuilt,
         fold_list_pipelines,
         count_numeral_iterations,
+        lift_closed_values,
     } = settings;
     let Program { functions, entry } = program;
     let entry_file = functions[entry.0 as usize].origin;
@@ -206,6 +209,7 @@ pub fn simplify(
         simplifier.sequence_folds(&mut current.body);
         simplifier.settle_records(&mut current.body);
         simplifier.sink_lets(&mut current.body);
+        simplifier.write_boolean_choices_as_conditions(&mut current.body);
         simplifier.share_repeated_calls(&mut current.body);
         if writes.in_place() {
             thaw::thaw_fresh_arrays_in_place(&mut current.body, simplifier.monotypes);
@@ -240,6 +244,9 @@ pub fn simplify(
         simplifier.monotypes,
         &mut next_local,
     );
+    if lift_closed_values {
+        closed_values::lift_closed_values(&mut functions, simplifier.monotypes);
+    }
     lazy_fusion::force_deferred_values_where_forced(&mut functions);
     arity_raising::take_answered_lambdas_parameter(
         &mut functions,

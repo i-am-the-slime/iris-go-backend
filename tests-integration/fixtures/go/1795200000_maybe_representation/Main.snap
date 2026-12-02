@@ -391,10 +391,7 @@ func mainJoin(left0 Shape, right0 Shape) bool {
 		return int(left0.Field0) == int(right0.Field0)
 	}
 	if left0.Tag == ShapeSquare && right0.Tag == ShapeSquare {
-		if int(left0.Field0) == int(right0.Field0) {
-			return int(left0.Field1) == int(right0.Field1)
-		}
-		return false
+		return int(left0.Field0) == int(right0.Field0) && int(left0.Field1) == int(right0.Field1)
 	}
 	return false
 }
