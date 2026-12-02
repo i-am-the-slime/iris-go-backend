@@ -210,7 +210,13 @@ where
         // A copy reads the map in place; a write in place, the entries it had before.
         let in_place_of_ordered = read_in_order
             && matches!(operation, HashMapOperation::Retained | HashMapOperation::Overwritten);
+        let in_place_of_open_addressed =
+            in_place_of_ordered && self.is_open_addressed(arguments[1].monotype);
+        let in_place_of_ordered = in_place_of_ordered && !in_place_of_open_addressed;
         let iterable = match in_place_of_ordered {
+            false if in_place_of_open_addressed => {
+                super::ordered_map_operations::method(table, "EachFromLast", vec![])
+            }
             true => {
                 let keys = self.temporary("keys");
                 let values = match value.as_str() {
