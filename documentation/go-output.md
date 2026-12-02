@@ -6,6 +6,20 @@ digits of a float or an `Int` result that doesn't fit in 32 bits, Go does the na
 instead. This guide lists those differences, and the programs the Go backend refuses to compile.
 A difference that isn't listed here is a bug.
 
+The deal is: googoo wants to be fast. When copying a JavaScript accident would cost speed on every
+`+` or every loop, Go doesn't copy it, and the difference gets written down here. The ones you're
+most likely to run into:
+
+- [`Int` has 64 bits](#int-is-gos-int), so anything that overflows 32 bits, hashes and random
+  number generators in particular, gives other numbers.
+- [`Number` results can differ in their last digits](#multiply-then-add): fused multiply-adds,
+  sums over vectors and Go's `math` functions round differently. `show` itself prints a given
+  `Number` exactly as JavaScript does.
+- [A crash exits with status 2](#uncaught-exceptions), not 1.
+
+Strings are _not_ on that list: they count and index by UTF-16 code units, just like in JavaScript
+(see [What stays the same](#what-stays-the-same)).
+
 To see what the Go for your PureScript looks like, read
 [What your PureScript becomes in Go](go/index.md).
 
@@ -123,8 +137,18 @@ They make the Go a bit noisier to read. `googoo go --no-line-directives out` lea
 ## What stays the same
 
 - `Number` is a 64-bit float, and `show` formats it exactly as JavaScript does.
-- `String` operations count, index and compare by UTF-16 code units. A string can hold a lone
-  surrogate, and joining the two halves of a surrogate pair gives back the original character.
+- `String` operations count, index and compare by UTF-16 code units, even though a Go string is
+  UTF-8 underneath. A string can hold a lone surrogate, and joining the two halves of a surrogate
+  pair gives back the original character. Both backends print the same for all of these:
+
+  | Expression | Both |
+  |---|---|
+  | `Data.String.length "héllo 😀"` (code points) | `7` |
+  | `Data.String.CodeUnits.length "héllo 😀"` | `8` |
+  | `CodeUnits.indexOf (Pattern "😀") "héllo 😀"` | `Just 6` |
+  | `CodeUnits.take 7 "héllo 😀"` | `"héllo \uD83D"`, half an emoji |
+  | `CodeUnits.take 7 s <> CodeUnits.drop 7 s` | `"héllo 😀"` again |
+  | `CodeUnits.toCharArray "😀"` | two `Char`s, one per surrogate |
 - `Data.String.Regex` follows JavaScript `RegExp` semantics, including the `g`, `i`, `m`, `s`, `u`
   and `y` flags and `lastIndex`.
 - `String.replace` and `replaceAll` expand `$$`, `$&`, `` $` `` and `$'` in the `Replacement`, as
@@ -202,10 +226,8 @@ More to know:
   `foldl (\h c -> h * 31 + toCharCode c) 0`, FNV's `* 16777619`, djb2's `* 33`, an LCG like
   `n * 1103515245 + 12345`, or xorshift32 with `shl 13`, `zshr 17` and `shl 5` all keep more bits in
   Go, so their values, and anything chosen by them, differ from JavaScript's. `Math.imul`-style code
-  that ends in `.|. 0` doesn't cut back to 32 bits either. To get JavaScript's numbers on both
-  backends, keep the value in 32 bits yourself: `(x `shl` 32) `shr` 32` is the low 32 bits with
-  their sign, as JavaScript sees them, and `(x `shl` 32) `zshr` 32` the same bits unsigned. In
-  JavaScript both are `x` itself, since it takes the shift count mod 32. Registry packages that do
+  that ends in `.|. 0` doesn't cut back to 32 bits either. See
+  [Getting JavaScript's 32-bit numbers](#getting-javascripts-32-bit-numbers) below. Registry packages that do
   such arithmetic include unordered-collections (`hash`; a `HashMap` still lists its entries in
   JavaScript's order, because it only uses the low 32 bits of a hash), grain (class names), midi
   (32-bit lengths read with `shl 24`), open-memoize and yoga-protobuf.
@@ -213,17 +235,76 @@ More to know:
   `2147483648`, where JavaScript reports a type mismatch, and `writeJSON` writes every digit of a
   large `Int`. JavaScript can't read back an integer past 2^53 exactly.
 - **Arrays.** An array's length is an `int` too, so it can hold as many elements as Go allows.
+- **Literals past 32 bits compile.** `4294967296 :: Int` is fine on Go. The JavaScript backend
+  rejects it with `IntOutOfRange`, so a program that has to build for both keeps its literals
+  within 32 bits.
 
 Go `int64` from the `int64` package is unchanged: it's 64 bits everywhere.
+
+#### Getting JavaScript's 32-bit numbers
+
+Here's xorshift32, written the obvious way:
+
+```purescript
+xorshift :: Int -> Int
+xorshift x0 = do
+  let x1 = x0 `xor` (x0 `shl` 13)
+  let x2 = x1 `xor` (x1 `zshr` 17)
+  x2 `xor` (x2 `shl` 5)
+```
+
+`xorshift 123456789` is `-1579999415` in JavaScript and `32455710383945` in Go. Cutting the result
+down to 32 bits at the very end isn't enough, because `zshr 17` already pulled the extra high bits
+down into the low ones. Cut after every step instead, with `low32`:
+
+```purescript
+low32 :: Int -> Int
+low32 x = (x `shl` 32) `shr` 32
+
+xorshift32 :: Int -> Int
+xorshift32 x0 = do
+  let x1 = low32 (x0 `xor` (x0 `shl` 13))
+  let x2 = low32 (x1 `xor` (x1 `zshr` 17))
+  low32 (x2 `xor` (x2 `shl` 5))
+```
+
+Now it's `-1579999415` on both. `low32` is the low 32 bits with their sign, as JavaScript sees them
+(`(x `shl` 32) `zshr` 32` gives the same bits unsigned). In JavaScript it's `x` itself, since
+JavaScript takes the shift count mod 32. The same works for `+`, `-`, the bit operations, and
+multiplying by a small number, like djb2's `low32 (h * 33 + c)`.
+
+It does _not_ work for a multiplication whose exact product is bigger than 2^53. JavaScript's `*`
+on `Int` multiplies two floats and then wraps, and a float that big has already lost its lowest
+bits. Go keeps them all, so `low32` gives you the real low 32 bits, which is what `Math.imul` gives
+in JavaScript, not what PureScript's `*` gives:
+
+| Expression | JavaScript | Go |
+|---|---|---|
+| `low32 (123456789 * 987654321)` | `-67153024` | `-67153019` (same as `Math.imul`) |
+| FNV-1a over `1 .. 10000`, `low32` after every step | `-1466389820` | `450656821` (same as `Math.imul`) |
+
+That FNV is `foldl (\h i -> low32 ((h `xor` i) * 16777619)) (-2128831035) (1 .. 10000)`. The
+JavaScript number there is arguably the wrong one, but if you need it on Go, you'll have to split
+the multiplication into 16-bit halves yourself.
 
 ### Multiply, then add
 
 Go may compute `a * b + c` as one fused multiply-add, which rounds once where JavaScript rounds the
 product and then the sum. The fused result is the more precise one, but a `Number` can differ from
 JavaScript's in its last digits. Where a computation cancels to almost nothing, only rounding noise
-is left, and the noise differs: summing `x / 10.0 * 3.0 - 0.3 * x` for `x` from 1 to 10 gives
-`4.440892098500626e-16` in JavaScript and `9.992007221626409e-16` in Go, both for an exact 0.
-Whether Go fuses depends on the CPU it compiles for: it does on arm64, and on amd64 only with
+is left, and the noise differs:
+
+```purescript
+tenths :: Array Number
+tenths = Array.range 1 10 <#> \i -> toNumber i / 10.0
+
+Array.foldl (+) 0.0 (Array.mapWithIndex (\i x -> x * 10.0 - toNumber (i + 1)) tenths)
+-- Go:         2.7755575615628914e-16
+-- JavaScript: 0.0
+```
+
+On paper that's an exact 0. JavaScript rounds `0.1 * 10.0` to `1.0` before subtracting, Go keeps the
+tiny error of `0.1` and subtracts in one go. Whether Go fuses depends on the CPU it compiles for: it does on arm64, and on amd64 only with
 `GOAMD64=v3` or later.
 
 ### Sums over vectors
@@ -241,10 +322,16 @@ recognises, whether you write `sum`, `foldl (+) 0.0` or your own `foldWith (\a b
 different last digit depending on which pair you add first:
 
 ```purescript
-Array.foldl (+) 0.0 (Array.range 0 4095 <#> \i -> toNumber (i `mod` 1000) * 0.5 * 1.19)
--- Go:         1191523.2
+prices :: Array Number
+prices = Array.range 0 4095 <#> \i -> toNumber (i `mod` 1000) * 0.5 * 1.19
+
+Array.foldl (+) 0.0 prices
+-- Go:         1191523.2000000002
 -- JavaScript: 1191523.1999999997
 ```
+
+If the `map` sits right inside the fold instead, Go fuses the two into one plain loop, and that one
+adds in JavaScript's order.
 
 Like fused multiply-adds and Go's `math` functions, this is a difference in rounding only: `Number`
 results aren't promised to be bit-identical to JavaScript's, so compare them with a tolerance. Maps
@@ -259,7 +346,7 @@ JavaScript's order.
 `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`, `log` and `pow` from `Data.Number`
 use Go's `math` package. ECMAScript leaves their last bit to the engine, and V8 and JavaScriptCore
 already disagree with each other, so a result can differ from JavaScript's in the last digit:
-`7.892418775380858` where JavaScript prints `7.892418775380859`. The special cases ECMAScript
+`pow 1.1 21.7` is `7.910815721054466` on Go, where Bun and Node print `7.910815721054467`. The special cases ECMAScript
 defines (`NaN`, infinities, `-0`, `pow` with a `NaN` exponent or a base of ±1) are the same. A
 program that needs one engine's exact digits can bring its own implementation through a foreign
 import.
@@ -363,7 +450,8 @@ and `evaluate` keeps Go from computing it after `timed` is done.
 Pure code gives the same answer every time, so the Go backend computes it once where it can: two
 calls of the same function on the same arguments become one, and `Array.concat [ mempty, errors ]`
 is `errors` itself. You can only tell with `unsafeRefEq`, which then answers `true` where
-JavaScript built two arrays and answers `false`.
+JavaScript built two arrays and answers `false`. The same goes for empty arrays:
+`unsafeRefEq ([] :: Array Int) []` is `true` on Go, because Go has only one empty array.
 
 ### Deep recursion
 
