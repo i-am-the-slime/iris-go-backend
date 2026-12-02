@@ -275,6 +275,8 @@ passes! {
     TestBoundsUnsigned = "test-bounds-unsigned", Optional, Persistent;
     /// Makes room once for what a loop counting to a bound appends and writes it eight a round.
     FillCountedAppends = "fill-counted-appends", Optional, Persistent;
+    /// Makes room once for what a counted loop appends at every step among its other work.
+    ReserveCountedAppends = "reserve-counted-appends", Optional, Persistent;
     /// Writes an element a loop appends by index into room the slice doubles.
     WriteAppendsByIndex = "write-appends-by-index", Optional, Persistent;
     /// Stops a loop that only fills a `Maybe` while it is `Nothing` at the first element that does.

@@ -51,6 +51,9 @@ func initializeMain_() shared.MainResult {
 			at += 1
 		}
 	} else {
+		if 0 < count && count < 16777216 {
+			seen = slices.Grow(seen, count)
+		}
 		for index := range count {
 			i := bound + index*step
 			if len(seen) == cap(seen) {
@@ -75,6 +78,9 @@ func initializeMain_() shared.MainResult {
 	accumulator += steps + step2*triangle
 	step3, count3 := array.RangeSteps(bound, 1)
 	accumulator2 := []byte(nil)
+	if 0 < count3 && count3 < 16777216 {
+		accumulator2 = slices.Grow(accumulator2, count3)
+	}
 	for index := range count3 {
 		x := bound + index*step3
 		accumulator2 = strconv.AppendInt(accumulator2, int64(x), 10)

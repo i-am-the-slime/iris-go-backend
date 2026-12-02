@@ -14,8 +14,8 @@ use super::{
     diverging, divisions, filled_objects, first_found, forwarders, fresh, fused_loops, groups,
     guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
     lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
-    returned_justs, reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams,
-    string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
+    reserved_appends, returned_justs, reuse, scalars, scratch_keys, shorthands, singletons, stacks,
+    streams, string_walks, text, unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -407,10 +407,13 @@ where
         let filled = plan.run(PassId::FillCountedAppends, declarations, |declarations| {
             counted_appends::fill_counted_appends(declarations, &structs)
         });
+        let reserved = plan.run(PassId::ReserveCountedAppends, declarations, |declarations| {
+            reserved_appends::reserve_counted_appends(declarations, &structs)
+        });
         let appended = plan.run(PassId::WriteAppendsByIndex, declarations, |declarations| {
             appends::write_appends_in_loops_by_index(declarations)
         });
-        if appended == Some(true) || filled == Some(true) {
+        if [appended, filled, reserved].contains(&Some(true)) {
             self.imports.insert(GoPackage::Slices.path().into());
         }
         plan.run(PassId::StopAtFirstFound, declarations, first_found::stop_at_first_found);

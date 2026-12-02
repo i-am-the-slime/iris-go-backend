@@ -38,6 +38,7 @@ import (
 
 func main() {
 	array := []int{}
+	array = slices.Grow(array, 4)
 	for i := 1; i < 5; i++ {
 		if len(array) == cap(array) {
 			array = slices.Grow(array, len(array)+16)

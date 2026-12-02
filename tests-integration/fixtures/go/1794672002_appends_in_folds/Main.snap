@@ -40,6 +40,7 @@ var main_ = initializeMain_()
 
 func initializeMain_() either.MainResult {
 	accumulator := make([]int, 0, 5)
+	accumulator = slices.Grow(accumulator, 5)
 	for x := 1; x < 6; x++ {
 		if len(accumulator) == cap(accumulator) {
 			accumulator = slices.Grow(accumulator, len(accumulator)+16)
@@ -49,6 +50,7 @@ func initializeMain_() either.MainResult {
 	}
 	accumulator2 := []int{1}
 	accumulator2 = slices.Grow(slices.Clip(accumulator2), 5)
+	accumulator2 = slices.Grow(accumulator2, 5)
 	for x := 1; x < 6; x++ {
 		if len(accumulator2) == cap(accumulator2) {
 			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
