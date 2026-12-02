@@ -50,10 +50,11 @@ func Compare(left Tuple, right Tuple) ordering.Ordering {
 	left1 := left.Second
 	right0 := right.First
 	right1 := right.Second
-	if prim.CompareString(left0, right0) < 0 {
+	compared := prim.CompareString(left0, right0)
+	if compared < 0 {
 		return ordering.OrderingLT
 	}
-	if left0 == right0 {
+	if compared == 0 {
 		if left1 < right1 {
 			return ordering.OrderingLT
 		}

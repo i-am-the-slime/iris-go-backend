@@ -111,6 +111,7 @@ mod sorting;
 mod stacks;
 mod standard;
 mod streams;
+mod string_comparisons;
 mod string_walks;
 mod strings;
 mod text;

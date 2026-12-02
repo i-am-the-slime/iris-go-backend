@@ -1,0 +1,28 @@
+"name" -> item 0
+"names" -> plural
+"nam" -> missing
+"name of the item, long enough to share a prefix A" -> first long
+"name of the item, long enough to share a prefix B" -> second long
+"name of the item, long enough to share a prefix C" -> missing
+"" -> empty key
+"｡" -> halfwidth stop
+"😀" -> astral
+"nested" -> object of 1
+"zzz" -> missing
+"name" -> item 1
+"names" -> plural
+"nam" -> missing
+"name of the item, long enough to share a prefix A" -> first long
+"name of the item, long enough to share a prefix B" -> second long
+"name of the item, long enough to share a prefix C" -> missing
+"" -> empty key
+"｡" -> halfwidth stop
+"😀" -> astral
+"nested" -> object of 1
+"zzz" -> missing
+inner 0
+inner 1
+inner 2
+inner 3
+["","name","name of the item, long enough to share a prefix A","name of the item, long enough to share a prefix B","name of the item, long enough to share a prefix C","nested","zzz","😀","｡"]
+new ｡, new 😀

@@ -102,10 +102,11 @@ func InsertGo(k string, v int, value *Map) *Map {
 	mv := value.Node3
 	ml := value.Node4
 	mr := value.Node5
-	if prim.CompareString(k, mk) < 0 {
+	compared := prim.CompareString(k, mk)
+	if compared < 0 {
 		return UnsafeBalancedNode(mk, mv, InsertGo(k, v, ml), mr)
 	}
-	if k == mk {
+	if compared == 0 {
 		return Node(value.Node0, value.Node1, k, v, ml, mr)
 	}
 	return UnsafeBalancedNode(mk, mv, ml, InsertGo(k, v, mr))
@@ -120,11 +121,12 @@ func LookupGo(k string, value *Map) maybe.Int {
 		mv := value.Node3
 		ml := value.Node4
 		mr := value.Node5
-		if prim.CompareString(k, mk) < 0 {
+		compared := prim.CompareString(k, mk)
+		if compared < 0 {
 			value = ml
 			continue
 		}
-		if k == mk {
+		if compared == 0 {
 			return maybe.JustInt(mv)
 		}
 		value = mr

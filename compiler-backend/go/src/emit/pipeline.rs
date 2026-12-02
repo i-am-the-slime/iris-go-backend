@@ -15,8 +15,8 @@ use super::{
     guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
     lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
     reserved_appends, returned_justs, reuse, scalars, scratch_keys, shorthands, singletons, stacks,
-    streams, string_walks, text, unpacked, unreferenced, updates, upsert, vector, wide_parameters,
-    wrappers,
+    streams, string_comparisons, string_walks, text, unpacked, unreferenced, updates, upsert,
+    vector, wide_parameters, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -379,6 +379,7 @@ where
         run(PassId::TestInEachBranch, &|d| branch_tests::test_in_each_branch(d));
         run(PassId::LookUpAndWriteOnce, &|d| upsert::look_up_and_write_once(d, &global));
         run(PassId::ProbeOnce, &|d| probes::probe_once(d, &global));
+        run(PassId::CompareStringsOnce, &|d| string_comparisons::compare_strings_once(d, &global));
         run(PassId::CountInsteadOfListingIndices, &|d| {
             index_arrays::count_instead_of_listing_indices(d)
         });

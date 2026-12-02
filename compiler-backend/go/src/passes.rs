@@ -261,6 +261,8 @@ passes! {
     LookUpAndWriteOnce = "look-up-and-write-once", Optional, Persistent;
     /// Hashes once for a Go map's membership test and the read of the entry it found.
     ProbeOnce = "probe-once", Optional, Persistent;
+    /// Compares two Strings once for a choice among less, equal and greater.
+    CompareStringsOnce = "compare-strings-once", Optional, Persistent;
     /// Turns an array of an array's own indices that only a loop reads into its counter.
     CountInsteadOfListingIndices = "count-instead-of-listing-indices", Optional, Persistent;
     /// Builds a concatenated key that is only looked up in a scratch buffer.
