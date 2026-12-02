@@ -168,13 +168,8 @@ where
         let table = self.value(&arguments[1], out)?;
         let table = self.named(table, out);
         // A map of values may make a set of Ints of a Go map, or a Go map of one.
-        let is_ordered = |emitter: &Self, monotype: MonotypeId| {
-            matches!(emitter.monotypes.get(monotype), Monotype::OrderedMap(..))
-                || emitter.is_int_set(monotype)
-                || emitter.is_open_addressed(monotype)
-        };
-        let ordered = is_ordered(self, monotype);
-        let read_in_order = is_ordered(self, arguments[1].monotype);
+        let ordered = self.is_method_map(monotype);
+        let read_in_order = self.is_method_map(arguments[1].monotype);
         let target = match operation {
             HashMapOperation::Filtered | HashMapOperation::Mapped => {
                 let made = match ordered {
@@ -212,7 +207,10 @@ where
             && matches!(operation, HashMapOperation::Retained | HashMapOperation::Overwritten);
         let in_place_of_open_addressed =
             in_place_of_ordered && self.is_open_addressed(arguments[1].monotype);
-        let in_place_of_ordered = in_place_of_ordered && !in_place_of_open_addressed;
+        // A map of slots walks its own entries while the loop deletes or overwrites them.
+        let in_place_of_ordered = in_place_of_ordered
+            && !in_place_of_open_addressed
+            && !self.is_dense(arguments[1].monotype);
         let iterable = match in_place_of_ordered {
             false if in_place_of_open_addressed => {
                 super::ordered_map_operations::method(table, "EachFromLast", vec![])

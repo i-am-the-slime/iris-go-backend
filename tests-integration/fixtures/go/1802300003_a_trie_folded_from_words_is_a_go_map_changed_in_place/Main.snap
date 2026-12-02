@@ -6,20 +6,21 @@ package main
 
 import (
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strings"
 )
 
 type Trie struct {
-	Children map[rune]Trie
+	Children *intmap.Map[rune, Trie]
 	Passing  int
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	trie := insertWord("abc", insertWord("ab", insertWord("bc", insertWord("b", Trie{Passing: 0, Children: make(map[rune]Trie)}))))
+	trie := insertWord("abc", insertWord("ab", insertWord("bc", insertWord("b", Trie{Passing: 0, Children: intmap.New[rune, Trie]()}))))
 	return []int{scoreAlong("abc", trie), scoreAlong("ab", trie), scoreAlong("bc", trie), scoreAlong("b", trie)}
 }
 
@@ -32,15 +33,15 @@ func insertWord(word string, trie Trie) Trie {
 		updated := trie
 		key := prim.CharAt(0, word)
 		table := trie.Children
-		a, found := table[key]
+		a, found := table.Lookup(key)
 		var child Trie
 		if found {
 			child = a
 		} else {
-			child = Trie{Passing: 0, Children: make(map[rune]Trie)}
+			child = Trie{Passing: 0, Children: intmap.New[rune, Trie]()}
 		}
 		child.Passing += 1
-		table[key] = insertWordAt(fieldTail, 0, child)
+		table.Insert(key, insertWordAt(fieldTail, 0, child))
 		updated.Children = table
 		return updated
 	}
@@ -56,15 +57,15 @@ func insertWordAt(word string, wordAt int, trie Trie) Trie {
 		updated := trie
 		key := rune(word[wordAt])
 		table := trie.Children
-		a, found := table[key]
+		a, found := table.Lookup(key)
 		var child Trie
 		if found {
 			child = a
 		} else {
-			child = Trie{Passing: 0, Children: make(map[rune]Trie)}
+			child = Trie{Passing: 0, Children: intmap.New[rune, Trie]()}
 		}
 		child.Passing += 1
-		table[key] = insertWordAt(word, wordAt+1, child)
+		table.Insert(key, insertWordAt(word, wordAt+1, child))
 		updated.Children = table
 		return updated
 	}
@@ -75,7 +76,7 @@ func scoreAlong(word string, trie Trie) int {
 	case "":
 		return 0
 	default:
-		child, found := trie.Children[prim.CharAt(0, word)]
+		child, found := trie.Children.Lookup(prim.CharAt(0, word))
 		if found {
 			passing := child.Passing
 			return passing + scoreAlongAt(prim.CodeUnitDrop(1, word), 0, child)
@@ -92,7 +93,7 @@ func scoreAlongAt(word string, wordAt int, trie Trie) int {
 		if word[wordAt] >= 128 {
 			return scoreAlong(word[wordAt:], trie)
 		}
-		child, found := trie.Children[rune(word[wordAt])]
+		child, found := trie.Children.Lookup(rune(word[wordAt]))
 		if found {
 			passing := child.Passing
 			return passing + scoreAlongAt(word, wordAt+1, child)

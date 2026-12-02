@@ -188,11 +188,14 @@ where
         arities: Arities,
     ) -> Emitter<'p, 'm, 'q, Q> {
         let lazy_constants = recursive_constants(program, monotypes);
+        let mut context = Context::new(queries);
+        let enumerations = crate::maps::key_enumerations(monotypes, &mut context);
         Emitter {
             program,
             foreign_packages,
             monotypes,
-            context: Context::new(queries),
+            context,
+            enumerations,
             imports: BTreeSet::new(),
             function_names: vec![],
             global_names: FxHashSet::default(),
@@ -416,6 +419,9 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// The functions that hash the keys of open-addressed maps, by key type.
     key_hashes: FxHashMap<MonotypeId, String>,
     map_keys: Option<FxHashSet<DataType>>,
+    /// The types of plain constructors that key native maps, whose maps are slots by tag
+    /// ([`crate::maps::is_dense`]).
+    enumerations: FxHashSet<DataType>,
     /// The module each declaration belongs to, where it has one of its own:
     /// a function's is its origin, a data type's the module defining it.
     homes: FxHashMap<String, FileId>,

@@ -1,0 +1,13 @@
+bucket -5: 43 seen 989
+bucket 0: 44 seen 993
+bucket 17: 43 seen 979
+bucket 18: 0 never
+bucket 40: 0 never
+pruned: [(Tuple -4 44),(Tuple -3 43),(Tuple -2 44),(Tuple -1 43),(Tuple 0 44),(Tuple 1 43),(Tuple 2 44),(Tuple 4 43),(Tuple 5 44),(Tuple 6 43),(Tuple 7 44),(Tuple 8 43),(Tuple 9 44),(Tuple 10 43),(Tuple 11 43),(Tuple 12 44),(Tuple 13 43),(Tuple 14 44),(Tuple 15 43),(Tuple 16 44)]
+size: 20, has 3: false, has 4: true
+weighted: 5348
+spread: [(Tuple -3000 -6000),(Tuple 0 0),(Tuple 1 2),(Tuple 2 4),(Tuple 3 6),(Tuple 4 8),(Tuple 5 10),(Tuple 6 12),(Tuple 7 14),(Tuple 4000 8000),(Tuple 1000000000 2000000000)]
+spread keys: [-3000,0,1,2,3,4,5,6,7,4000,1000000000]
+filled: 2004 entries, 1999 holds (Just 3998), -1 holds Nothing
+filled sum: 2004004000
+letters: [(Tuple 'a' "!!"),(Tuple 'm' "!"),(Tuple 'q' "!"),(Tuple 'z' "!")]

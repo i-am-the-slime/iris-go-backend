@@ -35,6 +35,7 @@ import (
 	"fixture/Data/Tuple"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 )
@@ -44,18 +45,16 @@ var main_ = initializeMain_()
 func initializeMain_() int {
 	table := new(shared.OrderedMap[int, struct{}])
 	table.Insert(0, struct{}{})
-	accumulator := make(map[int]int)
+	accumulator := intmap.New[int, int]()
 	for task := 1; task < 6; task++ {
 		tuple2 := tuple.Tuple{First: int32(task), Second: 1}
-		m := accumulator
-		m[int(tuple2.First)] = int(tuple2.Second)
-		accumulator = m
+		accumulator.Insert(int(tuple2.First), int(tuple2.Second))
 	}
 	return len(mainLoopState(table, accumulator, []int{}))
 }
 
 func release(state shared.Waiting, dependent int) shared.Waiting {
-	value, found := state.WaitingOn[dependent]
+	value, found := state.WaitingOn.Lookup(dependent)
 	var entry maybe.Int
 	if found {
 		entry = maybe.JustInt(value)
@@ -64,7 +63,7 @@ func release(state shared.Waiting, dependent int) shared.Waiting {
 	}
 	if found && entry.Just == 1 {
 		updated := state
-		delete(state.WaitingOn, dependent)
+		state.WaitingOn.Delete(dependent)
 		updated.WaitingOn = state.WaitingOn
 		state.Ready.Insert(dependent, struct{}{})
 		updated.Ready = state.Ready
@@ -72,7 +71,7 @@ func release(state shared.Waiting, dependent int) shared.Waiting {
 	}
 	if found {
 		updated := state
-		state.WaitingOn[dependent] = entry.Just - 1
+		state.WaitingOn.Insert(dependent, entry.Just-1)
 		updated.WaitingOn = state.WaitingOn
 		return updated
 	}
@@ -115,7 +114,7 @@ func mainLoop(state shared.Waiting, produced []int) []int {
 	}
 }
 
-func mainLoopState(ready *shared.OrderedMap[int, struct{}], waitingOn map[int]int, produced []int) []int {
+func mainLoopState(ready *shared.OrderedMap[int, struct{}], waitingOn *intmap.Map[int, int], produced []int) []int {
 	key, value, found := ready.Min()
 	var entryFound bool
 	var entryValue shared.KeyValue
@@ -148,6 +147,8 @@ func main() {
 
 // shared/shared.go
 package shared
+
+import "github.com/i-am-the-slime/iris-go/intmap"
 
 // OrderedMap is a Data.Map that one owner holds along its whole life, as a B-tree that its writes
 // change in place. A node holds up to 15 entries in ascending order of their keys, every node but
@@ -921,7 +922,7 @@ func (m *OrderedMap[K, V]) holesEach() int {
 
 type Waiting struct {
 	Ready     *OrderedMap[int, struct{}]
-	WaitingOn map[int]int
+	WaitingOn *intmap.Map[int, int]
 }
 
 type KeyValue struct {

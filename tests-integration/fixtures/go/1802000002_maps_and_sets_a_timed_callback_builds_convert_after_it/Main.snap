@@ -7,6 +7,7 @@ package internal
 import (
 	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/oamap"
 	"math/bits"
 )
@@ -49,55 +50,6 @@ type EntriesOfArrayInt struct {
 	Values []int
 }
 
-func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	lowest, highest := keys[0], keys[0]
-	for _, key := range keys {
-		lowest = min(lowest, key)
-		highest = max(highest, key)
-	}
-	base := uint64(int64(lowest))
-	span := uint64(int64(highest)) - base
-	spareKeys := make([]K, count)
-	spareValues := make([]V, count)
-	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-		var starts [256]int
-		for _, key := range keys {
-			starts[byte((uint64(int64(key))-base)>>shift)]++
-		}
-		total := 0
-		for digit := range starts {
-			starts[digit], total = total, total+starts[digit]
-		}
-		for index, key := range keys {
-			digit := byte((uint64(int64(key)) - base) >> shift)
-			at := starts[digit]
-			spareKeys[at], spareValues[at] = key, values[index]
-			starts[digit] = at + 1
-		}
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	return keys, values
-}
-
 type EntriesOfArrayTupleIntInt struct {
 	Keys   []tuple.TupleInt
 	Values []int
@@ -126,11 +78,11 @@ func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *all
 	return cells.New(MapInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
-func TreeFromTable(table map[int]int) *MapInt {
+func TreeFromTable(table *intmap.Map[int, int]) *MapInt {
 	var entries EntriesOfArrayInt
 	var keys []int
 	var values []int
-	keys2, values2 := SortedIntegerEntries(table)
+	keys2, values2 := table.Entries()
 	entries = EntriesOfArrayInt{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
@@ -379,6 +331,7 @@ import (
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
 	mainffi "fixture/Main_ffi"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/intset"
 	"github.com/i-am-the-slime/iris-go/oamap"
 	"slices"
@@ -386,18 +339,18 @@ import (
 
 func main() {
 	ints := mainffi.Timed(func(_ struct{}) *internal.MapInt {
-		table := make(map[int]int)
-		table[17] = 17
-		table[3] = 3
-		table[11] = 11
-		table[3] = 3
-		table[29] = 29
-		table[0] = 0
-		table[8] = 8
-		table[17] = 17
-		table[22] = 22
-		table[5] = 5
-		table[14] = 14
+		table := intmap.New[int, int]()
+		table.Insert(17, 17)
+		table.Insert(3, 3)
+		table.Insert(11, 11)
+		table.Insert(3, 3)
+		table.Insert(29, 29)
+		table.Insert(0, 0)
+		table.Insert(8, 8)
+		table.Insert(17, 17)
+		table.Insert(22, 22)
+		table.Insert(5, 5)
+		table.Insert(14, 14)
 		return internal.TreeFromTable(table)
 	})
 	var result int

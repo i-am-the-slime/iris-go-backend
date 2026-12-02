@@ -6,6 +6,7 @@ package internal
 
 import (
 	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"math/bits"
 )
 
@@ -30,55 +31,6 @@ type Entries struct {
 	Values []int
 }
 
-func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	lowest, highest := keys[0], keys[0]
-	for _, key := range keys {
-		lowest = min(lowest, key)
-		highest = max(highest, key)
-	}
-	base := uint64(int64(lowest))
-	span := uint64(int64(highest)) - base
-	spareKeys := make([]K, count)
-	spareValues := make([]V, count)
-	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-		var starts [256]int
-		for _, key := range keys {
-			starts[byte((uint64(int64(key))-base)>>shift)]++
-		}
-		total := 0
-		for digit := range starts {
-			starts[digit], total = total, total+starts[digit]
-		}
-		for index, key := range keys {
-			digit := byte((uint64(int64(key)) - base) >> shift)
-			at := starts[digit]
-			spareKeys[at], spareValues[at] = key, values[index]
-			starts[digit] = at + 1
-		}
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	return keys, values
-}
-
 func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
 	var cells alloc.Cells[Map]
 	return TreeFromKeysChunked(keys, values, low, high, &cells)
@@ -97,18 +49,18 @@ func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *all
 	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
-func TreeFromTable(table map[int]int) *Map {
+func TreeFromTable(table *intmap.Map[int, int]) *Map {
 	var entries Entries
 	var keys []int
 	var values []int
-	keys2, values2 := SortedIntegerEntries(table)
+	keys2, values2 := table.Entries()
 	entries = Entries{Keys: keys2, Values: values2}
 	keys = entries.Keys
 	values = entries.Values
 	return TreeFromKeys(keys, values, 0, len(keys))
 }
 
-func TableFromTreeInto(node *Map, table2 map[int]int) map[int]int {
+func TableFromTreeInto(node *Map, table2 *intmap.Map[int, int]) *intmap.Map[int, int] {
 	for {
 		if node == SharedMapLeaf {
 			return table2
@@ -118,19 +70,13 @@ func TableFromTreeInto(node *Map, table2 map[int]int) map[int]int {
 		left := node.Node4
 		right := node.Node5
 		table := TableFromTreeInto(left, table2)
-		table[key] = value
+		table.Insert(key, value)
 		node, table2 = right, table
 	}
 }
 
-func TableFromTree(tree *Map) map[int]int {
-	var result int
-	if tree == SharedMapLeaf {
-		result = 0
-	} else {
-		result = tree.Node1
-	}
-	return TableFromTreeInto(tree, make(map[int]int, result))
+func TableFromTree(tree *Map) *intmap.Map[int, int] {
+	return TableFromTreeInto(tree, intmap.New[int, int]())
 }
 
 // main.go
@@ -140,38 +86,39 @@ import (
 	"fixture/Data/Map/Internal"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/prim"
 )
 
 var main_ = initializeMain_()
 
 func initializeMain_() int {
-	accumulator := shared.Looped{Tally: shared.Tally{Total: 0, ByKey: make(map[int]int)}, Repeats: 0}
+	accumulator := shared.Looped{Tally: shared.Tally{Total: 0, ByKey: intmap.New[int, int]()}, Repeats: 0}
 	for value := 1; value < 201; value++ {
 		key := value % 30
 		scrutinee := countFrom([]int{key, key + 1}, 0, 0, accumulator.Tally)
 		accumulator = shared.Looped{Tally: scrutinee.Second, Repeats: accumulator.Repeats + scrutinee.First}
 	}
-	scrutinee2 := countFrom([]int{1, 2, 3}, 0, 0, shared.Tally{Total: 0, ByKey: make(map[int]int)})
+	scrutinee2 := countFrom([]int{1, 2, 3}, 0, 0, shared.Tally{Total: 0, ByKey: intmap.New[int, int]()})
 	start := scrutinee2.Second
 	record := internal.Tally{ByKey: internal.TreeFromTable(start.ByKey), Total: start.Total}
 	scrutinee3 := countFrom([]int{1}, 0, 0, shared.Tally{ByKey: internal.TableFromTree(record.ByKey), Total: record.Total})
 	scrutinee4 := countFrom([]int{1, 2}, 0, 0, start)
 	twice := scrutinee3.First*10 + scrutinee4.First
-	return accumulator.Repeats + len(accumulator.Tally.ByKey) + twice
+	return accumulator.Repeats + accumulator.Tally.ByKey.Len() + twice
 }
 
 func countFrom(keys []int, position int, seen int, tally shared.Tally) shared.FirstSecond {
 	for {
 		if position < len(keys) {
 			field := keys[position]
-			before, found := tally.ByKey[field]
+			before, found := tally.ByKey.Lookup(field)
 			if !found {
 				before = 0
 			}
 			updated := tally
 			updated.Total = tally.Total + 1
-			tally.ByKey[field] = before + 1
+			tally.ByKey.Insert(field, before+1)
 			updated.ByKey = tally.ByKey
 			position, seen, tally = position+1, seen+before, updated
 			continue
@@ -187,8 +134,10 @@ func main() {
 // shared/shared.go
 package shared
 
+import "github.com/i-am-the-slime/iris-go/intmap"
+
 type Tally struct {
-	ByKey map[int]int
+	ByKey *intmap.Map[int, int]
 	Total int
 }
 

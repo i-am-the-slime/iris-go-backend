@@ -7,6 +7,7 @@ package main
 import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/prim"
 )
 
@@ -18,21 +19,21 @@ func initializeMain_() int {
 		value := 1 + index
 		mapped[index] = prim.IntModPositive(value, 50)
 	}
-	accumulator := shared.State{Clock: 0, ByKey: make(map[int]int)}
+	accumulator := shared.State{Clock: 0, ByKey: intmap.New[int, int]()}
 	for _, element := range mapped {
 		accumulator = tick(accumulator, element)
 	}
-	accumulator2 := shared.State{Clock: 0, ByKey: make(map[int]int)}
+	accumulator2 := shared.State{Clock: 0, ByKey: intmap.New[int, int]()}
 	for _, element := range mapped {
 		accumulator2 = step(accumulator2, element)
 	}
-	return accumulator.Clock + len(accumulator.ByKey) + len(accumulator2.ByKey)
+	return accumulator.Clock + accumulator.ByKey.Len() + accumulator2.ByKey.Len()
 }
 
 func tick(state shared.State, key int) shared.State {
 	updated := state
 	updated.Clock = state.Clock + 1
-	state.ByKey[key] = state.Clock
+	state.ByKey.Insert(key, state.Clock)
 	updated.ByKey = state.ByKey
 	return updated
 }
@@ -40,17 +41,17 @@ func tick(state shared.State, key int) shared.State {
 func step(state shared.State, key int) shared.State {
 	if key%3 == 0 {
 		updated := state
-		delete(state.ByKey, key-1)
+		state.ByKey.Delete(key - 1)
 		updated.ByKey = state.ByKey
 		updated2 := updated
 		updated2.Clock = updated.Clock + 1
-		updated.ByKey[key] = updated.Clock
+		updated.ByKey.Insert(key, updated.Clock)
 		updated2.ByKey = updated.ByKey
 		return updated2
 	}
 	updated3 := state
 	updated3.Clock = state.Clock + 1
-	state.ByKey[key] = state.Clock
+	state.ByKey.Insert(key, state.Clock)
 	updated3.ByKey = state.ByKey
 	return updated3
 }
@@ -62,7 +63,9 @@ func main() {
 // shared/shared.go
 package shared
 
+import "github.com/i-am-the-slime/iris-go/intmap"
+
 type State struct {
-	ByKey map[int]int
+	ByKey *intmap.Map[int, int]
 	Clock int
 }

@@ -166,7 +166,7 @@ where
                 let key = self.value(&arguments[0], out)?;
                 let table = self.value(&arguments[1], out)?;
                 let held = arguments[1].monotype;
-                let entry = match self.is_int_set(held) || self.is_open_addressed(held) {
+                let entry = match self.is_method_map(held) {
                     true => {
                         let lookup = self.lookup_method(arguments);
                         super::ordered_map_operations::method(table, lookup, vec![key])

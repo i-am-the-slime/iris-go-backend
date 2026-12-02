@@ -1117,7 +1117,66 @@ pub fn is_int_set(monotypes: &Monotypes, monotype: MonotypeId) -> bool {
 /// holds: an open-addressed table that hashes its keys more cheaply than Go's map, keeps its
 /// entries together for walks in no order, and sorts them once for walks in order. Its
 /// operations are those of a map kept in order.
-pub fn is_open_addressed(monotypes: &Monotypes, monotype: MonotypeId) -> bool {
+pub fn is_open_addressed(
+    monotypes: &Monotypes,
+    monotype: MonotypeId,
+    enumerations: &FxHashSet<DataType>,
+) -> bool {
     let Monotype::HashMap(key, _) = *monotypes.get(monotype) else { return false };
-    matches!(monotypes.get(key), Monotype::String | Monotype::Data(_) | Monotype::Record(_))
+    match monotypes.get(key) {
+        Monotype::Data(data) => !enumerations.contains(data),
+        Monotype::String | Monotype::Record(_) => true,
+        _ => false,
+    }
 }
+
+/// Whether a native map type is one of Int keys other than a set, of Chars, or of the
+/// constructors of a type of plain constructors (`enumerations`), which iris-go's `intmap.Map`
+/// holds: a slice of values indexed by key where the keys lie close together, as a Go program
+/// keeps an array per small number, walked in order of the keys without a sort. A type of plain
+/// constructors that derives its order orders them as they are declared, which are its tags.
+/// Its operations are those of a map kept in order.
+pub fn is_dense(
+    monotypes: &Monotypes,
+    monotype: MonotypeId,
+    enumerations: &FxHashSet<DataType>,
+) -> bool {
+    let Monotype::HashMap(key, value) = *monotypes.get(monotype) else { return false };
+    match monotypes.get(key) {
+        Monotype::Int => !matches!(monotypes.get(value), Monotype::Unit),
+        Monotype::Char => true,
+        Monotype::Data(data) => enumerations.contains(data),
+        _ => false,
+    }
+}
+
+/// The types of plain constructors among the keys of the program's native maps: those whose
+/// constructors have no fields, at most as many as a tag holds.
+pub fn key_enumerations<Q>(
+    monotypes: &mut Monotypes,
+    context: &mut Context<'_, Q>,
+) -> FxHashSet<DataType>
+where
+    Q: checking::ExternalQueries,
+{
+    let keys = monotypes.ids().filter_map(|id| match monotypes.get(id) {
+        Monotype::HashMap(key, _) => match monotypes.get(*key) {
+            Monotype::Data(data) => Some(data.clone()),
+            _ => None,
+        },
+        _ => None,
+    });
+    let keys: Vec<DataType> = keys.collect();
+    let mut enumerations = FxHashSet::default();
+    for data in keys {
+        let Ok(constructors) = monotypes.constructors(context, &data) else { continue };
+        let plain = constructors.iter().all(|constructor| constructor.fields.is_empty());
+        if plain && !constructors.is_empty() && constructors.len() <= ENUMERATION_LIMIT {
+            enumerations.insert(data);
+        }
+    }
+    enumerations
+}
+
+/// The most constructors of a type whose maps are slots, which every such map makes room for.
+const ENUMERATION_LIMIT: usize = 1024;

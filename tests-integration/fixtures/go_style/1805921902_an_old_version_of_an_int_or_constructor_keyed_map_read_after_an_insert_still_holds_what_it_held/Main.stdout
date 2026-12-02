@@ -1,0 +1,17 @@
+base: [(Tuple 0 0),(Tuple 1 1),(Tuple 2 4),(Tuple 3 9),(Tuple 4 16),(Tuple 5 25),(Tuple 6 36),(Tuple 7 49),(Tuple 8 64),(Tuple 9 81)]
+changed: [(Tuple 0 0),(Tuple 1 1),(Tuple 2 4),(Tuple 3 9),(Tuple 4 0),(Tuple 5 25),(Tuple 6 36),(Tuple 8 64),(Tuple 9 81)]
+grown: 10 (Just 1) Nothing
+version: [(Tuple 1 1)]
+version: [(Tuple 1 1),(Tuple 2 2)]
+version: [(Tuple 1 1),(Tuple 2 2),(Tuple 3 3)]
+version: [(Tuple 1 1),(Tuple 2 2),(Tuple 3 3),(Tuple 4 4)]
+version: [(Tuple 0 5),(Tuple 1 1),(Tuple 2 2),(Tuple 3 3),(Tuple 4 4)]
+version: [(Tuple 0 5),(Tuple 1 7),(Tuple 2 2),(Tuple 3 3),(Tuple 4 4)]
+phases: [(Tuple queued 3),(Tuple running 1)]
+advanced: [(Tuple queued 3),(Tuple running 1),(Tuple done 1)]
+tally: [(Tuple queued 13),(Tuple running 1)]
+tally: [(Tuple queued 13),(Tuple running 1),(Tuple done 1)]
+phases again: [(Tuple queued 3),(Tuple running 1)]
+built 3: (Just 9), left 3: (Just -3), right 3: Nothing
+sizes: [51,51,51]
+counted: [(Tuple queued 20),(Tuple done 10)], bumped: [(Tuple queued 20),(Tuple running 5),(Tuple done 10)]

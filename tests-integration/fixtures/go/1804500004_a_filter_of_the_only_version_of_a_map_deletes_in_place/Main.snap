@@ -13,8 +13,8 @@ package main
 
 import (
 	"fixture/Data/Semiring"
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strings"
@@ -23,45 +23,43 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	accumulator := make(map[int]int)
+	accumulator := intmap.New[int, int]()
 	for element := 1; element < 1001; element++ {
 		accumulator = step(accumulator, element)
 	}
 	accumulator2 := 0
-	_, values := shared.SortedIntegerEntries(accumulator)
-	for _, value := range values {
+	for _, value := range accumulator.All() {
 		accumulator2 = semiring.Add(accumulator2, value)
 	}
 	accumulator3 := 0
-	copied := make(map[int]int, len(accumulator))
-	for key, value := range accumulator {
+	copied := intmap.New[int, int]()
+	for key, value := range accumulator.All() {
 		if value > 500 {
-			copied[key] = value
+			copied.Insert(key, value)
 		}
 	}
-	_, values2 := shared.SortedIntegerEntries(copied)
-	for _, value := range values2 {
+	for _, value := range copied.All() {
 		accumulator3 = semiring.Add(accumulator3, value)
 	}
-	return []int{accumulator2, len(accumulator), accumulator3}
+	return []int{accumulator2, accumulator.Len(), accumulator3}
 }
 
-func step(table map[int]int, index int) map[int]int {
+func step(table *intmap.Map[int, int], index int) *intmap.Map[int, int] {
 	if index%100 == 0 {
-		for key, value := range table {
+		for key, value := range table.All() {
 			if value%3 == 0 {
-				delete(table, key)
+				table.Delete(key)
 			}
 		}
 		return table
 	}
 	if index%70 == 0 {
-		for key, value := range table {
-			table[key] = value + 1
+		for key, value := range table.All() {
+			table.Insert(key, value+1)
 		}
 		return table
 	}
-	table[index*37%101] = index
+	table.Insert(index*37%101, index)
 	return table
 }
 
@@ -75,56 +73,4 @@ func main() {
 		texts[len(texts)-1] = prim.ShowInt(element)
 	}
 	console.Print("[" + strings.Join(texts, " ") + "]")
-}
-
-// shared/shared.go
-package shared
-
-func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
-	count := len(table)
-	keys := make([]K, 0, count)
-	values := make([]V, 0, count)
-	for key, value := range table {
-		keys = append(keys, key)
-		values = append(values, value)
-	}
-	if count <= 32 {
-		for index := 1; index < count; index++ {
-			key, value := keys[index], values[index]
-			at := index
-			for ; at > 0 && keys[at-1] > key; at-- {
-				keys[at], values[at] = keys[at-1], values[at-1]
-			}
-			keys[at], values[at] = key, value
-		}
-		return keys, values
-	}
-	lowest, highest := keys[0], keys[0]
-	for _, key := range keys {
-		lowest = min(lowest, key)
-		highest = max(highest, key)
-	}
-	base := uint64(int64(lowest))
-	span := uint64(int64(highest)) - base
-	spareKeys := make([]K, count)
-	spareValues := make([]V, count)
-	for shift := 0; shift < 64 && span>>shift != 0; shift += 8 {
-		var starts [256]int
-		for _, key := range keys {
-			starts[byte((uint64(int64(key))-base)>>shift)]++
-		}
-		total := 0
-		for digit := range starts {
-			starts[digit], total = total, total+starts[digit]
-		}
-		for index, key := range keys {
-			digit := byte((uint64(int64(key)) - base) >> shift)
-			at := starts[digit]
-			spareKeys[at], spareValues[at] = key, values[index]
-			starts[digit] = at + 1
-		}
-		keys, spareKeys = spareKeys, keys
-		values, spareValues = spareValues, values
-	}
-	return keys, values
 }

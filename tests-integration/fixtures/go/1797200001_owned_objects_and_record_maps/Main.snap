@@ -18,29 +18,29 @@ package main
 
 import (
 	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"github.com/i-am-the-slime/iris-go/oamap"
 )
 
 func main() {
 	words := []string{"a", "b", "a"}
 	numbers := []int{3, 1, 3, 2}
-	accumulator := shared.Window{Start: 0, Seen: make(map[int]int)}
+	accumulator := shared.Window{Start: 0, Seen: intmap.New[int, int]()}
 	for _, x := range numbers {
-		window := accumulator
-		at, found := window.Seen[x]
+		at, found := accumulator.Seen.Lookup(x)
 		var start int
 		if found {
-			x2 := window.Start
+			x2 := accumulator.Start
 			if x2 < at {
 				start = at
 			} else {
 				start = x2
 			}
 		} else {
-			start = window.Start
+			start = accumulator.Start
 		}
-		window.Seen[x] = start + 1
-		accumulator = shared.Window{Start: start, Seen: window.Seen}
+		accumulator.Seen.Insert(x, start+1)
+		accumulator = shared.Window{Start: start, Seen: accumulator.Seen}
 	}
 	accumulator2 := oamap.NewStrings[int](len(words))
 	for _, word := range words {
@@ -55,18 +55,20 @@ func main() {
 			accumulator2.Insert(word, result)
 		}
 	}
-	output := &shared.Ref[int]{Value: accumulator2.Len() + accumulator.Start + len(accumulator.Seen)}
+	output := &shared.Ref[int]{Value: accumulator2.Len() + accumulator.Start + accumulator.Seen.Len()}
 	output.Value = 0
 }
 
 // shared/shared.go
 package shared
 
+import "github.com/i-am-the-slime/iris-go/intmap"
+
 type Ref[T any] struct {
 	Value T
 }
 
 type Window struct {
-	Seen  map[int]int
+	Seen  *intmap.Map[int, int]
 	Start int
 }

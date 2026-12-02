@@ -24,18 +24,19 @@ import (
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
+	"github.com/i-am-the-slime/iris-go/intmap"
 	"strconv"
 )
 
 func main() {
 	original := shared.Name{Name: "first"}
-	table := make(map[int]boxes.Box)
-	table[1] = direct.ForeignRecord([]string{"name"}, []any{original.Name})
-	table[2] = int(42)
+	table := intmap.New[int, boxes.Box]()
+	table.Insert(1, direct.ForeignRecord([]string{"name"}, []any{original.Name}))
+	table.Insert(2, int(42))
 	original2 := shared.Name{Name: "boxed"}
 	cell := direct.ForeignRecord([]string{"name"}, []any{original2.Name})
 	journal.Log((shared.Name{Name: direct.ForeignField(cell, "name").(string)}).Name)
-	a, found := table[1]
+	a, found := table.Lookup(1)
 	var result string
 	if found {
 		result = (shared.Name{Name: direct.ForeignField(a, "name").(string)}).Name
@@ -43,7 +44,7 @@ func main() {
 		result = "missing"
 	}
 	journal.Log(result)
-	x, found2 := table[2]
+	x, found2 := table.Lookup(2)
 	var result2 int
 	if found2 {
 		result2 = foreignvalue.Int(x)

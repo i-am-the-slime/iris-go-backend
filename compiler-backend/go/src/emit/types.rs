@@ -47,6 +47,9 @@ where
             Monotype::HashMap(key, value) if self.is_open_addressed(monotype) => {
                 self.open_addressed_type(key, value)?
             }
+            Monotype::HashMap(key, value) if self.is_dense(monotype) => {
+                self.dense_type(key, value)?
+            }
             Monotype::HashMap(key, value) => {
                 GoType::Map(Box::new(self.go_type(key)?), Box::new(self.go_type(value)?))
             }

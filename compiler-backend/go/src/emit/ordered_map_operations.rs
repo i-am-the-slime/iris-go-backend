@@ -55,7 +55,48 @@ where
     /// Whether a native map type is an open-addressed map of String or product keys
     /// ([`crate::maps::is_open_addressed`]).
     pub(super) fn is_open_addressed(&self, monotype: MonotypeId) -> bool {
-        crate::maps::is_open_addressed(self.monotypes, monotype)
+        crate::maps::is_open_addressed(self.monotypes, monotype, &self.enumerations)
+    }
+
+    /// Whether a native map type is slots of values by Int, Char or tag
+    /// ([`crate::maps::is_dense`]).
+    pub(super) fn is_dense(&self, monotype: MonotypeId) -> bool {
+        crate::maps::is_dense(self.monotypes, monotype, &self.enumerations)
+    }
+
+    /// Whether a native map type is held by an iris-go map whose operations are methods, as a
+    /// map kept in order's are, rather than by a Go map.
+    pub(super) fn is_method_map(&self, monotype: MonotypeId) -> bool {
+        matches!(self.monotypes.get(monotype), Monotype::OrderedMap(..))
+            || self.is_int_set(monotype)
+            || self.is_open_addressed(monotype)
+            || self.is_dense(monotype)
+    }
+
+    /// `*intmap.Map[K, V]`.
+    pub(super) fn dense_type(&mut self, key: MonotypeId, value: MonotypeId) -> GoResult<GoType> {
+        self.import(GoPackage::IntMap);
+        let arguments = vec![self.go_type(key)?, self.go_type(value)?];
+        let map = GoType::Generic { name: "intmap.Map".into(), arguments };
+        Ok(GoType::Pointer(Box::new(map)))
+    }
+
+    /// An empty map of slots: `intmap.New[K, V]()`, or of a slot per constructor of a type of
+    /// plain constructors, `intmap.NewSpanning[K, V](n)`.
+    fn new_dense(&mut self, monotype: MonotypeId) -> GoResult<GoExpression> {
+        let Monotype::HashMap(key, value) = *self.monotypes.get(monotype) else {
+            unreachable!("invariant violated: a map of slots of no Go map type")
+        };
+        let arguments = vec![self.go_type(key)?, self.go_type(value)?];
+        let constructors = match self.monotypes.get(key).clone() {
+            Monotype::Data(data) => Some(self.data_layout(&data)?.constructors.len()),
+            _ => None,
+        };
+        let name = if constructors.is_some() { "NewSpanning" } else { "New" };
+        let function = Box::new(self.qualified(GoPackage::IntMap, name));
+        let made = GoExpression::Instantiation { function, arguments };
+        let span = constructors.map(|count| GoExpression::Integer(count as i64));
+        Ok(call(made, span.into_iter().collect()))
     }
 
     /// `*oamap.Map[K, V]`.
@@ -147,9 +188,7 @@ where
             | HashMapOperation::FoldedRight { .. }
             | HashMapOperation::FoldedAnyOrder => arguments[2].monotype,
         };
-        matches!(self.monotypes.get(map), Monotype::OrderedMap(..))
-            || self.is_int_set(map)
-            || self.is_open_addressed(map)
+        self.is_method_map(map)
     }
 
     /// The method that looks a key up, of the key and the map: `Take` where the value is
@@ -296,6 +335,16 @@ where
                 let other = self.value(&arguments[1], out)?;
                 method(table, "Intersection", vec![other])
             }
+            HashMapOperation::Add if self.is_dense(arguments[2].monotype) => {
+                // `intmap.Add(table, key, value)`: a store into a slot the key has.
+                let key = self.value(&arguments[0], out)?;
+                let value = self.value(&arguments[1], out)?;
+                let table = self.value(&arguments[2], out)?;
+                let table = self.hoist_table(table, out);
+                let add = self.qualified(GoPackage::IntMap, "Add");
+                out.push(GoStatement::Expression(call(add, vec![table.clone(), key, value])));
+                table
+            }
             HashMapOperation::Add if self.is_open_addressed(arguments[2].monotype) => {
                 // `*table.Entry(key) += value`: one search, from zero for a new key.
                 let key = self.value(&arguments[0], out)?;
@@ -393,8 +442,7 @@ where
         }
         let table_type = arguments[table_position].monotype;
         let hashed = matches!(self.monotypes.get(table_type), Monotype::HashMap(..))
-            && !self.is_int_set(table_type)
-            && !self.is_open_addressed(table_type);
+            && !self.is_method_map(table_type);
         let anywhere = self.is_open_addressed(table_type);
         let table = self.value(&arguments[table_position], out)?;
         // An array the step only appends to grows in place, from room for every entry when
@@ -534,6 +582,9 @@ where
 
     /// `new(orderedMap[K, V])`, an empty map of the type.
     pub(super) fn new_ordered_map(&mut self, monotype: MonotypeId) -> GoResult<GoExpression> {
+        if self.is_dense(monotype) {
+            return self.new_dense(monotype);
+        }
         if self.is_open_addressed(monotype) {
             return self.new_open_addressed(monotype, GoExpression::Integer(0));
         }
