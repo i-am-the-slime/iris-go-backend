@@ -259,6 +259,8 @@ passes! {
     CountInsteadOfListingIndices = "count-instead-of-listing-indices", Optional, Persistent;
     /// Builds a concatenated key that is only looked up in a scratch buffer.
     BuildLookedUpKeysInScratch = "build-looked-up-keys-in-scratch", Optional, Persistent;
+    /// Builds a string a loop carries and appends to in a byte buffer.
+    BuildCarriedStringsInBuffers = "build-carried-strings-in-buffers", Optional, Persistent;
     /// Calls the Go functions that foreign forwarders forward to directly.
     CallForwarded = "call-forwarded", Optional, Persistent;
     /// Drops definitions left without a reference; required, as Go rejects an unused local.

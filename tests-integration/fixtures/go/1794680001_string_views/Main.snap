@@ -171,7 +171,7 @@ func unsafeCharAtLoopViewsTheText(text string, i int, reversed string) string {
 		if i < 0 {
 			return string(reversedBytes)
 		}
-		reversedBytes = prim.AppendString(reversedBytes, prim.CharSingleton(textUnits.UnsafeCharAt(i)))
+		reversedBytes = prim.AppendRune(reversedBytes, textUnits.UnsafeCharAt(i))
 		i -= 1
 	}
 }

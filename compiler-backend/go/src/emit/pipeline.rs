@@ -9,13 +9,13 @@ use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, balanced,
-    balanced_emission, branch_tests, builders, carried_maybes, cells, chunks, code_point_sums,
-    code_points, composites, conditions, counted_appends, counted_loops, diverging, divisions,
-    filled_objects, first_found, forwarders, fresh, fused_loops, groups, guards, hash_maps,
-    headers, in_place, index_arrays, inlining, intervals, joins, known, lanes, lengths, lines,
-    maybe, merging, narrow_fields, prefix_counts, probes, ranges, references, reuse, scalars,
-    scratch_keys, shorthands, singletons, stacks, streams, string_walks, text, unpacked,
-    unreferenced, updates, upsert, vector, wrappers,
+    balanced_emission, branch_tests, buffers, builders, carried_maybes, cells, chunks,
+    code_point_sums, code_points, composites, conditions, counted_appends, counted_loops,
+    diverging, divisions, filled_objects, first_found, forwarders, fresh, fused_loops, groups,
+    guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
+    lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
+    reuse, scalars, scratch_keys, shorthands, singletons, stacks, streams, string_walks, text,
+    unpacked, unreferenced, updates, upsert, vector, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -381,6 +381,13 @@ where
         run(PassId::BuildLookedUpKeysInScratch, &|d| {
             scratch_keys::build_looked_up_keys_in_scratch(d, &global)
         });
+        let buffered =
+            plan.run(PassId::BuildCarriedStringsInBuffers, declarations, |declarations| {
+                buffers::build_carried_strings_in_buffers(declarations, &global)
+            });
+        if buffered == Some(true) {
+            self.imports.insert(GoPackage::Prim.path().into());
+        }
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::CallForwarded, &|d| forwarders.call_forwarded(d));
         run(PassId::DropUnreferencedDefinitions, &|d| {

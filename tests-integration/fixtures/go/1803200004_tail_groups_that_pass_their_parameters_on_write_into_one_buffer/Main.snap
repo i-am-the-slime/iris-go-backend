@@ -45,18 +45,29 @@ func initializeMain_() []string {
 }
 
 func evenStepsOrOddSteps(step int, count int, steps string) string {
+	buffer := []byte(steps)
 	for {
 		switch step {
 		case shared.EvenStepsStep:
 			if count <= 0 {
-				return steps
+				return prim.BufferString(buffer)
 			}
-			step, count, steps = shared.OddStepsStep, count-1, steps+"e"
+			step, count = shared.OddStepsStep, count-1
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = 'e'
 		default: // shared.OddStepsStep
 			if count <= 0 {
-				return steps
+				return prim.BufferString(buffer)
 			}
-			step, count, steps = shared.EvenStepsStep, count-1, steps+"o"
+			step, count = shared.EvenStepsStep, count-1
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+16)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = 'o'
 		}
 	}
 }

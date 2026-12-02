@@ -170,12 +170,14 @@ func tally(array []int) shared.Tally {
 	accumulatorCount := 0
 	accumulatorTotal := 0
 	accumulatorSeen := false
+	buffer := []byte(accumulatorLabel)
 	for _, n := range array {
 		accumulatorCount += 1
 		accumulatorTotal += n
-		accumulatorLabel += strconv.Itoa(n)
+		buffer = append(buffer, strconv.Itoa(n)...)
 		accumulatorSeen = accumulatorSeen || n > 2
 	}
+	accumulatorLabel = prim.BufferString(buffer)
 	return shared.Tally{Label: accumulatorLabel, Count: accumulatorCount, Total: accumulatorTotal, Seen: accumulatorSeen}
 }
 

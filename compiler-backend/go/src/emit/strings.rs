@@ -45,25 +45,43 @@ where
         buffer: GoExpression,
         suffix: GoExpression,
     ) -> GoExpression {
-        if let GoExpression::String(text) = &suffix
-            && let [byte] = text.as_bytes()
-            && byte.is_ascii()
+        let appended = appended_to_buffer(buffer, suffix);
+        if matches!(&appended, GoExpression::Call { function, .. } if function.name_in(GoPackage::Prim).is_some())
         {
-            let byte = GoExpression::Rune(char::from(*byte));
-            return builtin_call(GoBuiltin::Append, vec![buffer, byte]);
+            self.import(GoPackage::Prim);
         }
-        if has_whole_ends(&suffix) {
-            let spread = GoExpression::Spread(Box::new(suffix));
-            return builtin_call(GoBuiltin::Append, vec![buffer, spread]);
-        }
-        let append = GoFunction { package: GoPackage::Prim, name: "AppendString" };
-        call(self.go_function(append), vec![buffer, suffix])
+        appended
     }
+}
+
+/// `suffix` appended to a byte buffer: a byte or a string with whole ends by Go's `append`, a
+/// character by `prim.AppendRune` and any other string by `prim.AppendString`, which join a lone
+/// trailing surrogate to a leading one the buffer ends in.
+pub(super) fn appended_to_buffer(buffer: GoExpression, suffix: GoExpression) -> GoExpression {
+    if let GoExpression::String(text) = &suffix
+        && let [byte] = text.as_bytes()
+        && byte.is_ascii()
+    {
+        let byte = GoExpression::Rune(char::from(*byte));
+        return builtin_call(GoBuiltin::Append, vec![buffer, byte]);
+    }
+    if has_whole_ends(&suffix) {
+        let spread = GoExpression::Spread(Box::new(suffix));
+        return builtin_call(GoBuiltin::Append, vec![buffer, spread]);
+    }
+    if let GoExpression::Call { function, arguments } = suffix.unattributed()
+        && function.is_qualified(GoPackage::Prim, "CharSingleton")
+        && let [character] = arguments.as_slice()
+    {
+        let append = GoExpression::qualified(GoPackage::Prim, "AppendRune");
+        return call(append, vec![buffer, character.clone()]);
+    }
+    call(GoExpression::qualified(GoPackage::Prim, "AppendString"), vec![buffer, suffix])
 }
 
 /// The operands of an append chain: a string `+` is one already emitted, and so are calls to
 /// `prim.Append` and `prim.Concat`.
-fn flatten(expression: GoExpression, operands: &mut Vec<GoExpression>) {
+pub(super) fn flatten(expression: GoExpression, operands: &mut Vec<GoExpression>) {
     match expression {
         GoExpression::Binary { operator: GoBinaryOperator::Add, left, right } => {
             flatten(*left, operands);
@@ -98,7 +116,7 @@ fn is_prim_append(function: &GoExpression) -> bool {
 /// A string that begins and ends with whole code points: a non-empty constant of valid UTF-8, or
 /// what a go-support function returns that never returns an empty string and always begins and
 /// ends in ASCII (digits, signs, quotes and brackets).
-fn has_whole_ends(expression: &GoExpression) -> bool {
+pub(super) fn has_whole_ends(expression: &GoExpression) -> bool {
     match expression {
         GoExpression::String(text) => !text.is_empty(),
         GoExpression::Call { function, .. } => {
