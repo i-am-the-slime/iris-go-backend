@@ -194,6 +194,15 @@ impl Analysis<'_, '_, '_> {
                     Some("IntDiv") => self.quotient(&arguments[0], &arguments[1], state, blank),
                     _ => None,
                 },
+                // A Char is a UTF-16 code unit.
+                _ if arguments.len() == 1
+                    && function.name_in(GoPackage::Prim) == Some("ToCharCode") =>
+                {
+                    let temporary = self.temporary(state, kind);
+                    state.add(ZERO, temporary, 0);
+                    state.add(temporary, ZERO, 0xFFFF);
+                    Some(Value::of(temporary))
+                }
                 _ => None,
             },
             GoExpression::Binary {
