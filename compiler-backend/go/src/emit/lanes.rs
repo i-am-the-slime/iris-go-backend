@@ -36,6 +36,11 @@
 //!     …
 //! }
 //! ```
+//!
+//! Over a range, an element `first + index*step` is a value that starts at `first` and moves on
+//! eight steps a round, which each lane reads plus its own number of steps. A range's step is one
+//! or minus one, so the rounds are written once for each, and a lane adds a constant, as gopurs's
+//! emitRangeLanes32 does (see iris-go's THIRD_PARTY_NOTICES).
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -121,6 +126,8 @@ struct Sum {
     source: Source,
     lets: Vec<(String, GoExpression)>,
     step: GoExpression,
+    /// The step `array.RangeSteps` gives the range a count walks: one or minus one.
+    unit_step: Option<String>,
 }
 
 /// What a summing loop walks: the elements of an array, or the indices below the count that
@@ -257,6 +264,7 @@ impl Sum {
             source,
             lets,
             step: step.clone(),
+            unit_step: range_step(before, iterated),
         };
         sum.reads_only_its_round().then_some(sum)
     }
@@ -275,6 +283,85 @@ impl Sum {
     fn in_lanes(&self, names: &mut FxHashSet<String>) -> Vec<GoStatement> {
         let sums: Vec<String> =
             (0..LANES).map(|_| fresh(&format!("{}Lane", self.accumulator), names)).collect();
+        let named = |name: &str| GoExpression::Identifier(name.to_string());
+        let strides = self.strides(names);
+        let mut statements: Vec<GoStatement> = vec![];
+        let rounds = match self.unit_step_of(&strides) {
+            Some(step) => {
+                let up: Vec<Stride> = strides.iter().map(|stride| stride.by_unit(1)).collect();
+                let down: Vec<Stride> = strides.iter().map(|stride| stride.by_unit(-1)).collect();
+                statements.extend(up.iter().flat_map(Stride::starts));
+                let ascending =
+                    binary(GoBinaryOperator::Equal, named(step), GoExpression::Integer(1));
+                let (before_up, up) = self.rounds(&sums, &up, names);
+                let (before_down, down) = self.rounds(&sums, &down, names);
+                statements.extend(before_up.into_iter().chain(before_down));
+                GoStatement::If { condition: ascending, then: vec![up], otherwise: vec![down] }
+            }
+            None => {
+                statements.extend(strides.iter().flat_map(Stride::starts));
+                let (before, looped) = self.rounds(&sums, &strides, names);
+                statements.extend(before);
+                looped
+            }
+        };
+        let zeros = sums.iter().map(|_| GoExpression::Integer(0)).collect();
+        let total = sums
+            .iter()
+            .map(|sum| named(sum))
+            .reduce(|left, right| binary(GoBinaryOperator::Add, left, right))
+            .expect("lanes");
+        let tail_index = self.index.clone().unwrap_or_else(|| fresh("index", names));
+        let tail_element = match &self.source {
+            Source::Array { array, .. } => Some(GoExpression::Index {
+                value: Box::new(named(array)),
+                index: Box::new(named(&tail_index)),
+            }),
+            Source::Sorted(sorted) => Some(sorted.read.clone()),
+            Source::Count(_) => None,
+        };
+        let tail = self.step_into(
+            &self.accumulator,
+            tail_element,
+            named(&tail_index),
+            None,
+            FxHashMap::default(),
+            names,
+        );
+        let whole_rounds = shifted(
+            GoBinaryOperator::ShiftLeft,
+            shifted(GoBinaryOperator::ShiftRight, self.source.count()),
+        );
+        statements.extend([
+            GoStatement::Define { names: sums.clone(), values: zeros },
+            rounds,
+            added(&self.accumulator, total),
+            GoStatement::Counting {
+                variable: tail_index,
+                start: whole_rounds,
+                end: self.source.count(),
+                body: tail,
+            },
+        ]);
+        statements
+    }
+
+    /// The step every stride walks by, when it is a range's step, one or minus one: the rounds
+    /// are then written once for each, each lane adding its constant offset.
+    fn unit_step_of<'s>(&'s self, strides: &[Stride]) -> Option<&'s str> {
+        let unit = self.unit_step.as_deref()?;
+        let by_unit = |stride: &Stride| matches!(&stride.step, GoExpression::Identifier(step) if step == unit);
+        (!strides.is_empty() && strides.iter().all(by_unit)).then_some(unit)
+    }
+
+    /// The loop over the whole rounds of eight elements, each lane adding into its own sum, and
+    /// what it reads that is defined before it.
+    fn rounds(
+        &self,
+        sums: &[String],
+        strides: &[Stride],
+        names: &mut FxHashSet<String>,
+    ) -> (Vec<GoStatement>, GoStatement) {
         let round = fresh("round", names);
         let base = fresh("base", names);
         let named = |name: &str| GoExpression::Identifier(name.to_string());
@@ -340,6 +427,7 @@ impl Sum {
             Source::Count(_) => None,
         };
         for (lane, sum) in sums.iter().enumerate() {
+            let walked = strides.iter().map(|stride| stride.at(lane as i64)).collect();
             let lane = GoExpression::Integer(lane as i64);
             let at = match &lane_order {
                 Some(reversed) => {
@@ -352,33 +440,24 @@ impl Sum {
                 index: Box::new(at),
             });
             let index = binary(GoBinaryOperator::BitwiseOr, named(&base), lane);
-            body.extend(self.step_into(sum, element, index, Some(&base), names));
+            body.extend(self.step_into(sum, element, index, Some(&base), walked, names));
         }
-        let rounds = shifted(GoBinaryOperator::ShiftRight, self.source.count());
-        let zeros = sums.iter().map(|_| GoExpression::Integer(0)).collect();
-        let total = sums
-            .iter()
-            .map(|sum| named(sum))
-            .reduce(|left, right| binary(GoBinaryOperator::Add, left, right))
-            .expect("lanes");
-        let tail_index = self.index.clone().unwrap_or_else(|| fresh("index", names));
-        let tail_element = match &self.source {
-            Source::Array { array, .. } => Some(GoExpression::Index {
-                value: Box::new(named(array)),
-                index: Box::new(named(&tail_index)),
-            }),
-            Source::Sorted(sorted) => Some(sorted.read.clone()),
-            Source::Count(_) => None,
+        body.extend(strides.iter().map(Stride::onwards));
+        let round = match reads(&body[1..], &base) {
+            true => Some(round),
+            false => {
+                body.remove(0);
+                None
+            }
         };
-        let tail = self.step_into(&self.accumulator, tail_element, named(&tail_index), None, names);
-        let whole_rounds = shifted(GoBinaryOperator::ShiftLeft, rounds.clone());
+        let rounds = shifted(GoBinaryOperator::ShiftRight, self.source.count());
         let in_rounds = |body| GoStatement::Range {
-            index: Some(round.clone()),
+            index: round.clone(),
             element: "_".into(),
             iterable: rounds.clone(),
             body,
         };
-        let loop_ = match parity_read_by(&body) {
+        let looped = match parity_read_by(&body) {
             Some(offset) => GoStatement::If {
                 condition: binary(
                     GoBinaryOperator::Equal,
@@ -390,19 +469,30 @@ impl Sum {
             },
             None => in_rounds(body),
         };
-        before_rounds
-            .into_iter()
-            .chain([
-                GoStatement::Define { names: sums.clone(), values: zeros },
-                loop_,
-                added(&self.accumulator, total),
-                GoStatement::Counting {
-                    variable: tail_index,
-                    start: whole_rounds,
-                    end: self.source.count(),
-                    body: tail,
-                },
-            ])
+        (before_rounds, looped)
+    }
+
+    /// The lets that walk a range's elements, `first + index*step`, each as a value that
+    /// starts at `first` and moves on by eight steps a round, so that a lane reads its element
+    /// as that value plus a multiple of the step worked out once before the loop, and no lane
+    /// multiplies.
+    fn strides(&self, names: &mut FxHashSet<String>) -> Vec<Stride> {
+        let (Source::Count(_), Some(index)) = (&self.source, &self.index) else { return vec![] };
+        self.lets
+            .iter()
+            .filter_map(|(name, value)| {
+                let (first, step) = walked_by(value, index)?;
+                let at = fresh("at", names);
+                let offsets = match &step {
+                    GoExpression::Integer(step) => {
+                        (1..=LANES).map(|lane| GoExpression::Integer(lane * step)).collect()
+                    }
+                    _ => (1..=LANES)
+                        .map(|_| GoExpression::Identifier(fresh("offset", names)))
+                        .collect(),
+                };
+                Some(Stride { name: name.clone(), first, step, at, offsets })
+            })
             .collect()
     }
 
@@ -413,6 +503,7 @@ impl Sum {
         element: Option<GoExpression>,
         index: GoExpression,
         base: Option<&str>,
+        walked: FxHashMap<String, GoExpression>,
         names: &mut FxHashSet<String>,
     ) -> Vec<GoStatement> {
         let lane_of = |value: GoExpression| match base {
@@ -432,6 +523,10 @@ impl Sum {
         }
         let mut statements = vec![];
         for (name, value) in &self.lets {
+            if let Some(element) = walked.get(name) {
+                replacements.insert(name.clone(), element.clone());
+                continue;
+            }
             let value = lane_of(replaced(value, &replacements));
             if is_offset(&value) {
                 replacements.insert(name.clone(), value);
@@ -445,6 +540,133 @@ impl Sum {
         statements.push(added(sum, lane_of(replaced(&self.step, &replacements))));
         statements
     }
+}
+
+/// A let `name := first + index*step` of a summing loop over a range, walked in lanes: `at`
+/// starts at `first`, lane `k` reads `at + offsets[k-1]`, and a round moves `at` on by
+/// `offsets[7]`, eight steps.
+#[derive(Clone)]
+struct Stride {
+    name: String,
+    first: GoExpression,
+    step: GoExpression,
+    at: String,
+    /// One to eight steps: constants for a constant step, otherwise locals defined before the
+    /// loop.
+    offsets: Vec<GoExpression>,
+}
+
+impl Stride {
+    fn at(&self, lane: i64) -> (String, GoExpression) {
+        let at = GoExpression::Identifier(self.at.clone());
+        let element = match lane {
+            0 => at,
+            lane => moved(at, self.offsets[lane as usize - 1].clone()),
+        };
+        (self.name.clone(), element)
+    }
+
+    fn starts(&self) -> Vec<GoStatement> {
+        let mut starts = vec![GoStatement::Define {
+            names: vec![self.at.clone()],
+            values: vec![self.first.clone()],
+        }];
+        let locals: Vec<String> = self
+            .offsets
+            .iter()
+            .filter_map(|offset| match offset {
+                GoExpression::Identifier(local) => Some(local.clone()),
+                _ => None,
+            })
+            .collect();
+        if !locals.is_empty() {
+            let multiples = (1..=LANES)
+                .map(|steps| {
+                    binary(
+                        GoBinaryOperator::Multiply,
+                        GoExpression::Integer(steps),
+                        self.step.clone(),
+                    )
+                })
+                .collect();
+            starts.push(GoStatement::Define { names: locals, values: multiples });
+        }
+        starts
+    }
+
+    /// The stride walking by a step known to be `unit`, one or minus one: its offsets the
+    /// constants they then are.
+    fn by_unit(&self, unit: i64) -> Stride {
+        let offsets = (1..=LANES).map(|steps| GoExpression::Integer(steps * unit)).collect();
+        Stride { offsets, ..self.clone() }
+    }
+
+    fn onwards(&self) -> GoStatement {
+        let at = GoExpression::Identifier(self.at.clone());
+        let onwards = moved(at.clone(), self.offsets[LANES as usize - 1].clone());
+        GoStatement::Assign { targets: vec![at], values: vec![onwards] }
+    }
+}
+
+/// `at + offset`, or `at - n` for a constant offset `-n`.
+fn moved(at: GoExpression, offset: GoExpression) -> GoExpression {
+    match offset {
+        GoExpression::Integer(offset) if offset < 0 => {
+            binary(GoBinaryOperator::Subtract, at, GoExpression::Integer(-offset))
+        }
+        offset => binary(GoBinaryOperator::Add, at, offset),
+    }
+}
+
+/// The `first` and `step` of `first + index*step` (in either order of either operation), for a
+/// `first` and a `step` that are locals or constants, which a loop over a range leaves as they
+/// are.
+fn walked_by(value: &GoExpression, index: &str) -> Option<(GoExpression, GoExpression)> {
+    let GoExpression::Binary { operator: GoBinaryOperator::Add, left, right } = value else {
+        return None;
+    };
+    let steps_of = |side: &GoExpression| {
+        let GoExpression::Binary { operator: GoBinaryOperator::Multiply, left, right } = side
+        else {
+            return None;
+        };
+        let is_index =
+            |side: &GoExpression| matches!(side, GoExpression::Identifier(name) if name == index);
+        match (is_index(left), is_index(right)) {
+            (true, false) => Some((**right).clone()),
+            (false, true) => Some((**left).clone()),
+            _ => None,
+        }
+    };
+    let (first, step) = match (steps_of(right), steps_of(left)) {
+        (Some(step), _) => ((**left).clone(), step),
+        (None, Some(step)) => ((**right).clone(), step),
+        (None, None) => return None,
+    };
+    let unchanging = |part: &GoExpression| match part {
+        GoExpression::Integer(_) => true,
+        GoExpression::Identifier(name) => name != index,
+        _ => false,
+    };
+    (unchanging(&first) && unchanging(&step)).then_some((first, step))
+}
+
+/// The step that `array.RangeSteps` gives the range whose count is `count`, defined before the
+/// loop: one counting up, minus one counting down.
+fn range_step(before: &[GoStatement], count: &str) -> Option<String> {
+    before.iter().find_map(|statement| {
+        let GoStatement::Define { names, values } = statement else { return None };
+        match (names.as_slice(), values.as_slice()) {
+            ([step, counted], [GoExpression::Call { function, .. }])
+                if counted == count
+                    && step != "_"
+                    && function.is_qualified(GoPackage::Array, "RangeSteps") =>
+            {
+                Some(step.clone())
+            }
+            _ => None,
+        }
+    })
 }
 
 /// Whether `count` is the count that `array.RangeSteps` gives a fused `range` before the loop:
@@ -725,4 +947,15 @@ fn parity_of_lane(value: &GoExpression) -> Option<(&str, i64)> {
         | (GoExpression::Integer(lane), GoExpression::Identifier(offset)) => Some((offset, *lane)),
         _ => None,
     }
+}
+
+/// Whether any of the statements reads the local `name`.
+fn reads(statements: &[GoStatement], name: &str) -> bool {
+    let mut found = false;
+    for statement in statements {
+        go_traversal::each_expression_in_statement(&mut statement.clone(), |expression| {
+            found |= matches!(expression, GoExpression::Identifier(named) if named == name);
+        });
+    }
+    found
 }
