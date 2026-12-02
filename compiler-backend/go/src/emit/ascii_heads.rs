@@ -76,12 +76,12 @@ impl Function<'_> {
             GoStatement::Define { names, values } => match (names.as_slice(), values.as_slice()) {
                 ([name], [value]) => {
                     let head = Head::of(value, &self.written_by_literals)
-                        .filter(|head| head.text != *name)?;
+                        .filter(|head| head.text.root != *name)?;
                     Some(head.statements(name).to_vec())
                 }
                 ([after, before], [value]) => {
                     let split = Split::of(value, &self.written_by_literals)
-                        .filter(|split| split.text != *after && split.text != *before)?;
+                        .filter(|split| split.text.root != *after && split.text.root != *before)?;
                     Some(split.statements(after, before))
                 }
                 _ => None,
@@ -109,7 +109,7 @@ impl Function<'_> {
 
     fn replace_heads(&mut self, value: &mut GoExpression, heads: &mut Vec<(String, Head)>) {
         if let Some(head) = Head::of(value, &self.written_by_literals) {
-            let name = self.fresh(format!("{}{}", head.text, head.kind.suffix()));
+            let name = self.fresh(format!("{}{}", head.text.label(), head.kind.suffix()));
             *value = GoExpression::Identifier(name.clone());
             heads.push((name, head));
             return;
@@ -188,7 +188,7 @@ impl HeadKind {
 struct Head {
     kind: HeadKind,
     count: i64,
-    text: String,
+    text: Text,
     asked: GoExpression,
 }
 
@@ -201,7 +201,7 @@ impl Head {
     }
 
     fn statements(self, name: &str) -> [GoStatement; 2] {
-        let text = || Box::new(identifier_expression(&self.text));
+        let text = || Box::new(self.text.expression());
         let count = || Box::new(GoExpression::Integer(self.count));
         let (type_, read) = match self.kind {
             HeadKind::CodeUnit => (
@@ -238,7 +238,7 @@ impl Head {
 
 struct Split {
     count: i64,
-    text: String,
+    text: Text,
     asked: GoExpression,
 }
 
@@ -251,7 +251,7 @@ impl Split {
     }
 
     fn statements(self, after: &str, before: &str) -> Vec<GoStatement> {
-        let text = || Box::new(identifier_expression(&self.text));
+        let text = || Box::new(self.text.expression());
         let count = || Some(Box::new(GoExpression::Integer(self.count)));
         let targets = || vec![identifier_expression(after), identifier_expression(before)];
         let split = vec![
@@ -281,7 +281,7 @@ impl Split {
 struct LiteralPosition<'v> {
     function: &'v GoExpression,
     count: i64,
-    text: String,
+    text: Text,
 }
 
 fn literal_position_call<'v>(
@@ -292,30 +292,65 @@ fn literal_position_call<'v>(
     if !matches!(**function, GoExpression::Qualified { .. }) {
         return None;
     }
-    let [GoExpression::Integer(count), GoExpression::Identifier(text)] = arguments.as_slice()
-    else {
-        return None;
-    };
-    (!written_by_literals.contains(text)).then(|| LiteralPosition {
+    let [GoExpression::Integer(count), text] = arguments.as_slice() else { return None };
+    let text = Text::of(text)?;
+    (!written_by_literals.contains(&text.root)).then_some(LiteralPosition {
         function,
         count: *count,
-        text: text.clone(),
+        text,
     })
 }
 
-fn ascii_through(text: &str, last: i64) -> GoExpression {
+fn ascii_through(text: &Text, last: i64) -> GoExpression {
     let byte = |at| GoExpression::Index {
-        value: Box::new(identifier_expression(text)),
+        value: Box::new(text.expression()),
         index: Box::new(GoExpression::Integer(at)),
     };
     let bytes = match last {
         0 => byte(0),
         last => binary(GoBinaryOperator::BitwiseOr, byte(0), byte(last)),
     };
-    let length = builtin_call(GoBuiltin::Len, vec![identifier_expression(text)]);
+    let length = builtin_call(GoBuiltin::Len, vec![text.expression()]);
     binary(
         GoBinaryOperator::LogicalAnd,
         binary(GoBinaryOperator::GreaterThan, length, GoExpression::Integer(last)),
         binary(GoBinaryOperator::LessThan, bytes, GoExpression::Integer(0x80)),
     )
+}
+
+/// The string a head is read from: a local, or a field of one, which reads the same each time.
+struct Text {
+    root: String,
+    field: Option<String>,
+}
+
+impl Text {
+    fn of(value: &GoExpression) -> Option<Text> {
+        match value {
+            GoExpression::Identifier(root) => Some(Text { root: root.clone(), field: None }),
+            GoExpression::Field { value, name } => match value.as_ref() {
+                GoExpression::Identifier(root) => {
+                    Some(Text { root: root.clone(), field: Some(name.clone()) })
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn expression(&self) -> GoExpression {
+        let root = identifier_expression(&self.root);
+        match &self.field {
+            None => root,
+            Some(name) => GoExpression::Field { value: Box::new(root), name: name.clone() },
+        }
+    }
+
+    /// The text's name, which the locals read from it are named after.
+    fn label(&self) -> String {
+        match &self.field {
+            None => self.root.clone(),
+            Some(name) => format!("{}{name}", self.root),
+        }
+    }
 }

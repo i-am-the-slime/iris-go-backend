@@ -1,0 +1,12 @@
+GET "a/b" 3
+GET "/x" 2
+GET "" 0
+GET "" 0
+GET "�rest" 5
+GET "b" 1
+GET "/b" "/"
+GET "x" "é"
+GET "" ""
+GET "" "x"
+GET "rest" "�"
+GET "" "a"
