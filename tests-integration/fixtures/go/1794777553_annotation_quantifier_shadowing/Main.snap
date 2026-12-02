@@ -43,7 +43,6 @@ func initializeMain_() []string {
 }
 
 func mainGoFolded(source int, state []string) []string {
-	state = slices.Clip(state)
 	for {
 		if source < 2 {
 			if len(state) == cap(state) {
@@ -59,7 +58,6 @@ func mainGoFolded(source int, state []string) []string {
 }
 
 func mainGoFolded2(source int, state []string) []string {
-	state = slices.Clip(state)
 	for {
 		if source < 1 {
 			if len(state) == cap(state) {

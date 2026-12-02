@@ -93,7 +93,6 @@ func initializeMain_() []string {
 }
 
 func reifiedEach(n int, done []string) []string {
-	done = slices.Clip(done)
 	for {
 		if n > 3 {
 			return done

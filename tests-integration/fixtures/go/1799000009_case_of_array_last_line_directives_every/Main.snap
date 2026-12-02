@@ -6,7 +6,6 @@ package main
 
 import (
 	journal "fixture/Journal_ffi"
-	"slices"
 	"strconv"
 )
 
@@ -33,8 +32,6 @@ func main() {
 
 //line Main.purs:21:3
 func mainCountdown(n int, total int, kept []int) []int {
-//line Main.purs:21:3
-	kept = slices.Clip(kept)
 //line Main.purs:21:3
 	for {
 //line Main.purs:22:7

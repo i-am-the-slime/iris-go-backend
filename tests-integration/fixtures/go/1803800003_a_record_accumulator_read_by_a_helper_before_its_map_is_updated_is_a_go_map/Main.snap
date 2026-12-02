@@ -454,7 +454,6 @@ func mainEntriesOf(balances *internal.Map) []tuple.Tuple {
 }
 
 func mainEntriesOfLoop(state *internal.MapIter, produced []tuple.Tuple) []tuple.Tuple {
-	produced = slices.Clip(produced)
 	for {
 		scrutinee := mainEntriesOfLoopGo(state)
 		switch scrutinee.Tag {

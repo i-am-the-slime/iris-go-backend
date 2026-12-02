@@ -326,7 +326,8 @@ where
                 else {
                     continue;
                 };
-                if nodes.is_empty() {
+                let unique = nodes.iter().all(|node| self.ownership.writes_in_place(node));
+                if nodes.is_empty() || unique {
                     continue;
                 }
                 let nodes = nodes.into_iter().map(std::ptr::from_ref).collect();

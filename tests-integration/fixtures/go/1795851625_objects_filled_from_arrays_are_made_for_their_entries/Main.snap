@@ -232,7 +232,6 @@ func main() {
 }
 
 func mainLoop(xs []tuple.Tuple, len_ int, state int, produced []tuple.Tuple) []tuple.Tuple {
-	produced = slices.Clip(produced)
 	for {
 		if state < len_ {
 			if len(produced) == cap(produced) {

@@ -1160,7 +1160,6 @@ func ReadImplJoin(f func(shared.Empty) maybe.IdLabelNameNoteTags, err foreign.No
 }
 
 func ReadImplLoop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tuple) []foreign.Tuple {
-	produced = slices.Clip(produced)
 	for {
 		if state < len_ {
 			if len(produced) == cap(produced) {

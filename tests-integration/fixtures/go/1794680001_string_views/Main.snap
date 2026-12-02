@@ -97,7 +97,6 @@ import (
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/prim"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -211,7 +210,6 @@ func lastIndexOfLoopViewsTheText(text string, offset int, count int) int {
 }
 
 func slicesInALoopViewTheText(text string, i int, pieces []string) []string {
-	pieces = slices.Clip(pieces)
 	textUnits := prim.UTF16(text)
 	textASCII := textUnits.ASCII()
 	for {
@@ -322,7 +320,6 @@ func literalIndexesAloneWalkTheText(text string, count int) int {
 }
 
 func closureInTheLoopReadsTheView(text string, i int, found []maybe.Char) []maybe.Char {
-	found = slices.Clip(found)
 	textUnits := prim.UTF16(text)
 	textASCII := textUnits.ASCII()
 	for {

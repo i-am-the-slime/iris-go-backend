@@ -254,7 +254,6 @@ func initializeMain_() []tuple.Read {
 }
 
 func mainLoop(state *internal.MapIter, produced []tuple.Tuple) []tuple.Tuple {
-	produced = slices.Clip(produced)
 	for {
 		scrutinee := mainLoopGo(state)
 		switch scrutinee.Tag {

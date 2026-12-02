@@ -71,7 +71,6 @@ func initializeJoined() string {
 }
 
 func mainGo(n int, accumulated []string) []string {
-	accumulated = slices.Clip(accumulated)
 	for {
 		if n <= 0 {
 			return accumulated
@@ -86,7 +85,6 @@ func mainGo(n int, accumulated []string) []string {
 }
 
 func mainGo2(n int, accumulated []int) []int {
-	accumulated = slices.Clip(accumulated)
 	for {
 		if n <= 0 {
 			return accumulated

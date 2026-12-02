@@ -80,7 +80,6 @@ func release(state shared.Waiting, dependent int) shared.Waiting {
 }
 
 func mainLoop(state shared.Waiting, produced []int) []int {
-	produced = slices.Clip(produced)
 	for {
 		key, value, found := state.Ready.Min()
 		var entryFound bool

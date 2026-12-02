@@ -65,7 +65,6 @@ func inserted(key int, value *Tree) *Tree {
 }
 
 func mainGo(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
-	checkpoints = slices.Clip(checkpoints)
 	for {
 		if remaining <= 0 {
 			return Tuple{First: tree, Second: checkpoints}

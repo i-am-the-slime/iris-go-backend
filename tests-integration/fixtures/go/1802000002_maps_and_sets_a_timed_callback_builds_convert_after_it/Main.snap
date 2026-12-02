@@ -660,7 +660,6 @@ func main() {
 }
 
 func mainLoop(state *internal.MapIterInt, produced []tuple.TupleInt) []tuple.TupleInt {
-	produced = slices.Clip(produced)
 	for {
 		scrutinee := mainLoopGo(state)
 		switch scrutinee.Tag {
@@ -698,7 +697,6 @@ func mainLoopGo(value *internal.MapIterInt) internal.MaybeTupleTupleIntIntMapIte
 }
 
 func mainLoop2(state *internal.MapIterTupleIntInt, produced []tuple.TupleTupleIntInt) []tuple.TupleTupleIntInt {
-	produced = slices.Clip(produced)
 	for {
 		scrutinee := mainLoopGo2(state)
 		switch scrutinee.Tag {
@@ -736,7 +734,6 @@ func mainLoopGo2(value *internal.MapIterTupleIntInt) internal.MaybeTupleTupleTup
 }
 
 func mainLoop3(state *internal.MapIterString, produced []tuple.TupleString) []tuple.TupleString {
-	produced = slices.Clip(produced)
 	for {
 		scrutinee := mainLoopGo3(state)
 		switch scrutinee.Tag {

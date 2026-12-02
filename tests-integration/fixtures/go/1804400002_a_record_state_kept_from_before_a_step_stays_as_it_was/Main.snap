@@ -83,7 +83,6 @@ func mainGo(index int, walker shared.Walker) shared.Walker {
 }
 
 func mainGo2(index int, walker shared.Walker, lines []string) []string {
-	lines = slices.Clip(lines)
 	for {
 		if index >= 0 && index < 3 {
 			distance := []int{2, -1, 4}[index]

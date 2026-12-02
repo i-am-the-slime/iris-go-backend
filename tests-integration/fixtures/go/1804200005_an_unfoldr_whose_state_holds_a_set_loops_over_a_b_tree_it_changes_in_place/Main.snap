@@ -22,7 +22,6 @@ func initializeMain_() int {
 }
 
 func mainLoopState(time int, waiting *shared.OrderedMap[int, struct{}], produced []int) []int {
-	produced = slices.Clip(produced)
 	for {
 		key, value, found := waiting.Min()
 		var entryFound bool

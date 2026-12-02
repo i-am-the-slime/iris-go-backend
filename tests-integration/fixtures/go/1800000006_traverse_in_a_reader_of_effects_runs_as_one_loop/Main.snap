@@ -156,7 +156,6 @@ func mainCounting(seen *shared.Ref[int], number int, context struct{}) (int, eit
 }
 
 func mainFrom(index int, field0 []int) ([]int, either.StringFailure) {
-	field0 = slices.Clip(field0)
 	for {
 		if index < 5 {
 			if len(field0) == cap(field0) {

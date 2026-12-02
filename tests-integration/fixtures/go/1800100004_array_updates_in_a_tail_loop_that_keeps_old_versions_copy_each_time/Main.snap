@@ -67,7 +67,6 @@ func initializeMain_() []string {
 }
 
 func versions(position int, values []int, history [][]int) [][]int {
-	history = slices.Clip(history)
 	for {
 		if position >= len(values) {
 			return append(history, values)
