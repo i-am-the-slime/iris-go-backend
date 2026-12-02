@@ -310,7 +310,12 @@ where
             chunks::allocate_linked_cells_in_chunks(declarations, &mut names, &taken)
         });
         let workers = plan.run(PassId::AllocateBuiltCellsInChunks, declarations, |declarations| {
-            builders::allocate_built_cells_in_chunks(declarations, &mut names, &taken)
+            builders::allocate_built_cells_in_chunks(
+                declarations,
+                &self.type_declarations,
+                &mut names,
+                &taken,
+            )
         });
         let inserted = balanced_emission::allocate_inserted_nodes_in_chunks(
             declarations,

@@ -31,12 +31,19 @@
 //! whose result the function might drop calls the wrapper, with a chunk of its
 //! own.
 //!
+//! A function whose cells point only at memory of the same call
+//! ([`super::self_contained`]) may take a tree and rebuild it, as a rewrite
+//! pass does. It takes every cell it builds from the chunk and passes the
+//! chunk to every call of itself, even one whose result it drops: what a
+//! chunk then keeps alive is never more than what one call allocated.
+//!
 //! The chunk belongs to one call of the wrapper, so goroutines never share
 //! it. Chunked cells are ordinary pointers, so reuse may overwrite them in
 //! place exactly as it overwrites cells allocated one by one.
 
 use rustc_hash::FxHashSet;
 
+use super::self_contained::{Module, builds_self_contained_cells};
 use crate::go_traversal::{self, Walk};
 use crate::naming::numbered;
 use crate::syntax::{DeclarationNames, GoDeclaration, GoExpression, GoStatement, GoType};
@@ -52,14 +59,16 @@ pub struct Worker {
 /// workers. `taken` tells which names a new declaration must not take.
 pub fn allocate_built_cells_in_chunks(
     declarations: &mut Vec<GoDeclaration>,
+    type_declarations: &[GoDeclaration],
     names: &mut Vec<DeclarationNames>,
     taken: &dyn Fn(&str) -> bool,
 ) -> Vec<Worker> {
+    let module = Module::of(declarations, type_declarations);
     let mut workers = vec![];
     let mut added = FxHashSet::default();
     let mut index = 0;
     while index < declarations.len() {
-        let Some(builder) = Builder::of(&declarations[index]) else {
+        let Some(builder) = Builder::of(&declarations[index], &module) else {
             index += 1;
             continue;
         };
@@ -99,22 +108,39 @@ pub fn allocate_built_cells_in_chunks(
 struct Builder {
     name: String,
     cell: String,
+    /// Whether its cells point only at memory of the same call, so that every
+    /// cell it builds and every call of itself use the chunk.
+    self_contained: bool,
 }
 
 impl Builder {
-    fn of(declaration: &GoDeclaration) -> Option<Builder> {
+    fn of(declaration: &GoDeclaration, module: &Module) -> Option<Builder> {
         let GoDeclaration::Function { name, parameters, result, body } = declaration else {
             return None;
         };
         let Some(GoType::Pointer(cell)) = result else { return None };
         let GoType::Named(cell) = cell.as_ref() else { return None };
+        let mut builder = Builder { name: name.clone(), cell: cell.clone(), self_contained: true };
+        let mut found = Found::default();
+        builder.anywhere(body, &mut found);
+        if found.cells && found.calls && builds_self_contained_cells(module, name, parameters, body)
+        {
+            return Some(builder);
+        }
+        builder.self_contained = false;
         if parameters.iter().any(|(_, type_)| might_hold_cells(type_)) {
             return None;
         }
-        let builder = Builder { name: name.clone(), cell: cell.clone() };
         let mut found = Found::default();
         builder.returns(body, &mut found);
         (found.cells && found.calls).then_some(builder)
+    }
+
+    /// What the whole body builds, outside function literals.
+    fn anywhere(&self, body: &[GoStatement], found: &mut Found) {
+        let mut body = body.to_vec();
+        let mut finder = Finder { builder: self, found };
+        finder.block(&mut body);
     }
 
     fn chunk_type(&self) -> GoType {
@@ -246,6 +272,28 @@ fn wrapper_body(
     ]
 }
 
+/// Finds what a body builds anywhere outside function literals.
+struct Finder<'a> {
+    builder: &'a Builder,
+    found: &'a mut Found,
+}
+
+impl Walk for Finder<'_> {
+    fn expression(&mut self, value: &mut GoExpression) {
+        match value {
+            GoExpression::Function { .. } => return,
+            GoExpression::Call { function, .. } if self.builder.calls_itself(function) => {
+                self.found.calls = true
+            }
+            GoExpression::Address(composite) if self.builder.cell_fields(composite).is_some() => {
+                self.found.cells = true
+            }
+            _ => {}
+        }
+        go_traversal::expression(self, value)
+    }
+}
+
 /// Rewrites a builder's body into its worker's.
 struct Chunked<'a> {
     builder: &'a Builder,
@@ -256,15 +304,19 @@ struct Chunked<'a> {
 impl Walk for Chunked<'_> {
     fn statement(&mut self, statement: &mut GoStatement) {
         match statement {
-            GoStatement::Return(Some(value)) => self.built(value),
+            GoStatement::Return(Some(value)) if !self.builder.self_contained => self.built(value),
             statement => go_traversal::statement(self, statement),
         }
     }
 
     /// A function literal's `return`s are its own.
     fn expression(&mut self, value: &mut GoExpression) {
-        if !matches!(value, GoExpression::Function { .. }) {
-            go_traversal::expression(self, value)
+        if matches!(value, GoExpression::Function { .. }) {
+            return;
+        }
+        go_traversal::expression(self, value);
+        if self.builder.self_contained {
+            self.take_from_chunk(value)
         }
     }
 }
@@ -277,8 +329,7 @@ impl Chunked<'_> {
             GoExpression::Attributed { value, .. } => self.built(value),
             GoExpression::Call { function, arguments } if self.builder.calls_itself(function) => {
                 arguments.iter_mut().for_each(|argument| self.expression(argument));
-                **function = GoExpression::Identifier(self.worker.into());
-                arguments.push(GoExpression::Identifier(self.chunk.into()));
+                self.pass_chunk(function, arguments);
             }
             GoExpression::Address(composite) if self.builder.cell_fields(composite).is_some() => {
                 let GoExpression::Composite { fields, .. } = composite.as_mut() else {
@@ -286,13 +337,37 @@ impl Chunked<'_> {
                 };
                 fields.iter_mut().for_each(|(_, field)| self.built(field));
                 let cell = std::mem::replace(composite.as_mut(), GoExpression::Integer(0));
-                let new = GoExpression::Field {
-                    value: Box::new(GoExpression::Identifier(self.chunk.into())),
-                    name: "New".into(),
-                };
-                *value = GoExpression::Call { function: Box::new(new), arguments: vec![cell] };
+                *value = self.new_cell(cell);
             }
             value => self.expression(value),
         }
+    }
+
+    /// A self-contained builder's call of itself or cell, its children already chunked.
+    fn take_from_chunk(&mut self, value: &mut GoExpression) {
+        match value {
+            GoExpression::Call { function, arguments } if self.builder.calls_itself(function) => {
+                self.pass_chunk(function, arguments)
+            }
+            GoExpression::Address(composite) if self.builder.cell_fields(composite).is_some() => {
+                let cell = std::mem::replace(composite.as_mut(), GoExpression::Integer(0));
+                *value = self.new_cell(cell);
+            }
+            _ => {}
+        }
+    }
+
+    fn pass_chunk(&self, function: &mut GoExpression, arguments: &mut Vec<GoExpression>) {
+        *function = GoExpression::Identifier(self.worker.into());
+        arguments.push(GoExpression::Identifier(self.chunk.into()));
+    }
+
+    /// `cells.New(cell)`.
+    fn new_cell(&self, cell: GoExpression) -> GoExpression {
+        let new = GoExpression::Field {
+            value: Box::new(GoExpression::Identifier(self.chunk.into())),
+            name: "New".into(),
+        };
+        GoExpression::Call { function: Box::new(new), arguments: vec![cell] }
     }
 }

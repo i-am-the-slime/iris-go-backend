@@ -102,6 +102,7 @@ mod replacements;
 mod reuse;
 mod scalars;
 mod scratch_keys;
+mod self_contained;
 mod shorthands;
 mod singletons;
 mod sorting;
