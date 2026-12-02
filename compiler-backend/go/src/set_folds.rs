@@ -27,11 +27,12 @@
 use smol_str::SmolStr;
 
 use crate::context::Context;
+use crate::foreign::Foreign;
 use crate::modules::Modules;
 use crate::monomorphic::traversal::visit;
 use crate::monomorphic::{
-    Alternative, Binding, Expression, ExpressionKind, Function, FunctionSpelling, Guarded, Local,
-    Pattern, PatternKind, Program,
+    Alternative, Binding, Expression, ExpressionKind, Function, FunctionSpelling, Guarded, Literal,
+    Local, Pattern, PatternKind, Program,
 };
 use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes};
 
@@ -74,7 +75,71 @@ pub fn walk_set_folds<Q>(
     }
 }
 
-fn file_of(modules: &Modules, name: &str) -> Option<files::FileId> {
+pub fn walk_map_unfolds<Q>(
+    program: &mut Program,
+    monotypes: &mut Monotypes,
+    modules: &Modules,
+    context: &mut Context<'_, Q>,
+    next_local: &mut u32,
+) where
+    Q: checking::ExternalQueries,
+{
+    let Some(map_file) = file_of(modules, MAP_MODULE) else { return };
+    for index in 0..program.functions.len() {
+        let function = &program.functions[index];
+        let spelling = monotypes.function_spellings.get(&function.name);
+        let is_to_unfoldable = matches!(spelling, Some(FunctionSpelling::Specialized { name, .. })
+            if name == "toUnfoldable");
+        if function.origin != Some(map_file) || !is_to_unfoldable {
+            continue;
+        }
+        let Some(entries) = Entries::of(function, map_file, monotypes, context) else { continue };
+        let tree = entries.tree;
+        let mut walks = Walks { tree, monotypes, next_local, position: function.position };
+        let walk = walks.appended_entries(function, &entries.pair);
+        program.functions[index].body = walk;
+    }
+}
+
+struct Entries {
+    tree: Tree,
+    pair: Pair,
+}
+
+struct Pair {
+    array: MonotypeId,
+    element: MonotypeId,
+    tuple: DataType,
+}
+
+impl Entries {
+    fn of<Q>(
+        function: &Function,
+        map_file: files::FileId,
+        monotypes: &mut Monotypes,
+        context: &mut Context<'_, Q>,
+    ) -> Option<Entries>
+    where
+        Q: checking::ExternalQueries,
+    {
+        let (map, array) = match function.parameters.as_slice() {
+            [map] => (map.monotype, function.result),
+            [] => monotypes.function_parts(function.result)?,
+            _ => return None,
+        };
+        let tree = Tree::of_map(map, map_file, monotypes, context)?;
+        let &Monotype::Array(element) = monotypes.get(array) else { return None };
+        let Monotype::Data(tuple) = monotypes.get(element).clone() else { return None };
+        let constructors = monotypes.constructors(context, &tuple).ok()?;
+        let [constructor] = &constructors[..] else { return None };
+        let fits = constructor.name == "Tuple"
+            && constructor.fields[..] == [tree.key(), tree.value()];
+        fits.then_some(Entries { tree, pair: Pair { array, element, tuple } })
+    }
+}
+
+fn file_of(
+modules: &Modules, name: &str) -> Option<files::FileId> {
     let module = modules.indices().find(|&module| modules.name(module) == name)?;
     Some(modules.file(module))
 }
@@ -124,6 +189,18 @@ impl Tree {
         Q: checking::ExternalQueries,
     {
         let (map, _) = monotypes.function_parts(function.result)?;
+        Tree::of_map(map, map_file, monotypes, context)
+    }
+
+    fn of_map<Q>(
+        map: MonotypeId,
+        map_file: files::FileId,
+        monotypes: &mut Monotypes,
+        context: &mut Context<'_, Q>,
+    ) -> Option<Tree>
+    where
+        Q: checking::ExternalQueries,
+    {
         let Monotype::Data(data) = monotypes.get(map).clone() else { return None };
         let named_map = context.type_name(data.file_id, data.item).is_ok_and(|name| name == "Map");
         if data.file_id != map_file || !named_map {
@@ -142,6 +219,10 @@ impl Tree {
 
     fn key(&self) -> MonotypeId {
         self.fields[2]
+    }
+
+    fn value(&self) -> MonotypeId {
+        self.fields[3]
     }
 }
 
@@ -211,6 +292,7 @@ struct Walks<'m> {
 /// The locals a `Node` alternative binds: its key and its two subtrees.
 struct Node {
     key: Local,
+    value: Option<Local>,
     left: Local,
     right: Local,
 }
@@ -272,6 +354,74 @@ impl Walks<'_> {
         self.walking(walk, vec![tree], case, set, start, function.result)
     }
 
+    fn appended_entries(&mut self, function: &Function, pair: &Pair) -> Expression {
+        let array = pair.array;
+        let walk = self.walk_local(&[array, self.tree.map], array);
+        let accumulator = self.local("acc", array);
+        let tree = self.local("tree", self.tree.map);
+        let mut node = self.node();
+        let value = self.local("v", self.tree.value());
+        node.value = Some(value.clone());
+        let left = self.call(&walk, vec![accumulator.expression(), node.left.expression()], array);
+        let arguments = vec![node.key.expression(), value.expression()];
+        let data = pair.tuple.clone();
+        let entry = ExpressionKind::Construct { data, constructor: 0, arguments };
+        let entry = self.located(entry, pair.element);
+        let snoc = ExpressionKind::Foreign { foreign: &Foreign::Snoc, arguments: vec![left, entry] };
+        let appended = self.located(snoc, array);
+        let onward = self.call(&walk, vec![appended, node.right.expression()], array);
+        let case = self.case(&tree, accumulator.expression(), &node, onward, array);
+        let walker = ExpressionKind::Lambda {
+            parameters: vec![accumulator, tree],
+            body: Box::new(case),
+        };
+        let walker = self.located(walker, walk.monotype);
+        let map = match function.parameters.as_slice() {
+            [map] => map.clone(),
+            _ => self.local("m", self.tree.map),
+        };
+        let size = self.size(map.expression());
+        let room = ExpressionKind::Foreign { foreign: &Foreign::ArrayWithRoom, arguments: vec![size] };
+        let room = self.located(room, array);
+        let start = self.call(&walk, vec![room, map.expression()], array);
+        let bindings = vec![Binding { local: walk, value: walker }];
+        let body = self.located(ExpressionKind::Let { bindings, body: Box::new(start) }, array);
+        match function.parameters.is_empty() {
+            true => {
+                let lambda = ExpressionKind::Lambda { parameters: vec![map], body: Box::new(body) };
+                self.located(lambda, function.result)
+            }
+            false => body,
+        }
+    }
+
+    fn size(&mut self, tree: Expression) -> Expression {
+        let size_type = self.tree.fields[1];
+        let size = self.local("size", size_type);
+        let fields = self.tree.fields.iter().enumerate().map(|(index, &monotype)| {
+            let kind = match index {
+                1 => PatternKind::Variable(size.clone()),
+                _ => PatternKind::Wildcard,
+            };
+            Pattern { kind, monotype }
+        });
+        let kind = PatternKind::Constructor {
+            data: self.tree.data.clone(),
+            constructor: self.tree.node,
+            arguments: fields.collect(),
+        };
+        let node = Pattern { kind, monotype: self.tree.map };
+        let leaf = Pattern { kind: PatternKind::Wildcard, monotype: self.tree.map };
+        let zero = self.located(ExpressionKind::Literal(Literal::Int(0)), size_type);
+        let alternative = |pattern, body| Alternative {
+            patterns: vec![pattern],
+            body: Guarded::Unconditional(body),
+            position: self.position,
+        };
+        let alternatives = vec![alternative(node, size.expression()), alternative(leaf, zero)];
+        self.located(ExpressionKind::Case { scrutinees: vec![tree], alternatives }, size_type)
+    }
+
     /// `\set -> let go = \parameters -> case in start`.
     fn walking(
         &mut self,
@@ -315,7 +465,7 @@ impl Walks<'_> {
             wildcard(fields[0]),
             wildcard(fields[1]),
             variable(&node.key),
-            wildcard(fields[3]),
+            node.value.as_ref().map_or_else(|| wildcard(fields[3]), variable),
             variable(&node.left),
             variable(&node.right),
         ];
@@ -334,7 +484,7 @@ impl Walks<'_> {
         let key = self.local("k", self.tree.key());
         let left = self.local("l", self.tree.map);
         let right = self.local("r", self.tree.map);
-        Node { key, left, right }
+        Node { key, value: None, left, right }
     }
 
     /// The local the walk is bound to, a function of the given parameters.

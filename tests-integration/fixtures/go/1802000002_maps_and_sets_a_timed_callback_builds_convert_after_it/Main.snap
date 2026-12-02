@@ -5,7 +5,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 package internal
 
 import (
-	"fixture/Data/Maybe"
 	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/oamap"
@@ -23,23 +22,6 @@ type MapInt struct {
 
 var SharedMapIntLeaf = &MapInt{}
 
-type MapIterInt struct {
-	IterEmit2 *MapIterInt
-	IterNode0 *MapInt
-	IterNode1 *MapIterInt
-	IterEmit0 int
-	IterEmit1 int
-	Tag       uint8
-}
-
-const (
-	MapIterIntIterLeaf = iota
-	MapIterIntIterEmit
-	MapIterIntIterNode
-)
-
-var SharedMapIterIntIterLeaf = &MapIterInt{Tag: MapIterIntIterLeaf}
-
 type MapTupleIntInt struct {
 	Node4 *MapTupleIntInt
 	Node5 *MapTupleIntInt
@@ -51,23 +33,6 @@ type MapTupleIntInt struct {
 
 var SharedMapTupleIntIntLeaf = &MapTupleIntInt{}
 
-type MapIterTupleIntInt struct {
-	IterEmit2 *MapIterTupleIntInt
-	IterNode0 *MapTupleIntInt
-	IterNode1 *MapIterTupleIntInt
-	IterEmit0 tuple.TupleInt
-	IterEmit1 int
-	Tag       uint8
-}
-
-const (
-	MapIterTupleIntIntIterLeaf = iota
-	MapIterTupleIntIntIterEmit
-	MapIterTupleIntIntIterNode
-)
-
-var SharedMapIterTupleIntIntIterLeaf = &MapIterTupleIntInt{Tag: MapIterTupleIntIntIterLeaf}
-
 type MapString struct {
 	Node2 string
 	Node4 *MapString
@@ -78,71 +43,6 @@ type MapString struct {
 }
 
 var SharedMapStringLeaf = &MapString{}
-
-type MapIterString struct {
-	IterEmit0 string
-	IterEmit2 *MapIterString
-	IterNode0 *MapString
-	IterNode1 *MapIterString
-	IterEmit1 int
-	Tag       uint8
-}
-
-const (
-	MapIterStringIterLeaf = iota
-	MapIterStringIterEmit
-	MapIterStringIterNode
-)
-
-var SharedMapIterStringIterLeaf = &MapIterString{Tag: MapIterStringIterLeaf}
-
-type TupleTupleIntInt struct {
-	Second *MapIterInt
-	First  tuple.TupleInt
-}
-
-type MaybeTupleTupleIntIntMapIterIntInt struct {
-	Just TupleTupleIntInt
-	Tag  uint8
-}
-
-var NoTupleTupleIntIntMapIterIntInt = MaybeTupleTupleIntIntMapIterIntInt{Tag: maybe.TagNothing}
-
-func JustTupleTupleIntIntMapIterIntInt(just TupleTupleIntInt) MaybeTupleTupleIntIntMapIterIntInt {
-	return MaybeTupleTupleIntIntMapIterIntInt{Tag: maybe.TagJust, Just: just}
-}
-
-type TupleTupleTupleIntIntInt struct {
-	Second *MapIterTupleIntInt
-	First  tuple.TupleTupleIntInt
-}
-
-type MaybeTupleTupleTupleIntIntIntMapIterTupleIntIntInt struct {
-	Just TupleTupleTupleIntIntInt
-	Tag  uint8
-}
-
-var NoTupleTupleTupleIntIntIntMapIterTupleIntIntInt = MaybeTupleTupleTupleIntIntIntMapIterTupleIntIntInt{Tag: maybe.TagNothing}
-
-func JustTupleTupleTupleIntIntIntMapIterTupleIntIntInt(just TupleTupleTupleIntIntInt) MaybeTupleTupleTupleIntIntIntMapIterTupleIntIntInt {
-	return MaybeTupleTupleTupleIntIntIntMapIterTupleIntIntInt{Tag: maybe.TagJust, Just: just}
-}
-
-type TupleTupleStringInt struct {
-	First  tuple.TupleString
-	Second *MapIterString
-}
-
-type MaybeTupleTupleStringIntMapIterStringInt struct {
-	Just TupleTupleStringInt
-	Tag  uint8
-}
-
-var NoTupleTupleStringIntMapIterStringInt = MaybeTupleTupleStringIntMapIterStringInt{Tag: maybe.TagNothing}
-
-func JustTupleTupleStringIntMapIterStringInt(just TupleTupleStringInt) MaybeTupleTupleStringIntMapIterStringInt {
-	return MaybeTupleTupleStringIntMapIterStringInt{Tag: maybe.TagJust, Just: just}
-}
 
 type EntriesOfArrayInt struct {
 	Keys   []int
@@ -206,78 +106,6 @@ type EntriesOfArrayTupleIntInt struct {
 type EntriesOfArrayString struct {
 	Keys   []string
 	Values []int
-}
-
-func IterNodeMapIterInt(iterNode0 *MapInt, iterNode1 *MapIterInt) *MapIterInt {
-	return &MapIterInt{Tag: MapIterIntIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
-}
-
-func IterNodeMapIterTupleIntInt(iterNode0 *MapTupleIntInt, iterNode1 *MapIterTupleIntInt) *MapIterTupleIntInt {
-	return &MapIterTupleIntInt{Tag: MapIterTupleIntIntIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
-}
-
-func IterNodeMapIterString(iterNode0 *MapString, iterNode1 *MapIterString) *MapIterString {
-	return &MapIterString{Tag: MapIterStringIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
-}
-
-var IterMapLInt func(*MapIterInt, *MapInt) *MapIterInt = IterMapLGoInt
-
-var IterMapLTupleIntInt func(*MapIterTupleIntInt, *MapTupleIntInt) *MapIterTupleIntInt = IterMapLGoTupleIntInt
-
-var IterMapLString func(*MapIterString, *MapString) *MapIterString = IterMapLGoString
-
-func IterMapLGoInt(iter *MapIterInt, value *MapInt) *MapIterInt {
-	var mapIterIntIntCells alloc.Cells[MapIterInt]
-	for {
-		if value == SharedMapIntLeaf {
-			return iter
-		}
-		k := value.Node2
-		v := value.Node3
-		l := value.Node4
-		r := value.Node5
-		if r == SharedMapIntLeaf {
-			iter, value = mapIterIntIntCells.New(MapIterInt{Tag: MapIterIntIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: iter}), l
-			continue
-		}
-		iter, value = mapIterIntIntCells.New(MapIterInt{Tag: MapIterIntIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: mapIterIntIntCells.New(MapIterInt{Tag: MapIterIntIterNode, IterNode0: r, IterNode1: iter})}), l
-	}
-}
-
-func IterMapLGoTupleIntInt(iter *MapIterTupleIntInt, value *MapTupleIntInt) *MapIterTupleIntInt {
-	var mapIterTupleIntIntIntCells alloc.Cells[MapIterTupleIntInt]
-	for {
-		if value == SharedMapTupleIntIntLeaf {
-			return iter
-		}
-		k := value.Node2
-		v := value.Node3
-		l := value.Node4
-		r := value.Node5
-		if r == SharedMapTupleIntIntLeaf {
-			iter, value = mapIterTupleIntIntIntCells.New(MapIterTupleIntInt{Tag: MapIterTupleIntIntIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: iter}), l
-			continue
-		}
-		iter, value = mapIterTupleIntIntIntCells.New(MapIterTupleIntInt{Tag: MapIterTupleIntIntIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: mapIterTupleIntIntIntCells.New(MapIterTupleIntInt{Tag: MapIterTupleIntIntIterNode, IterNode0: r, IterNode1: iter})}), l
-	}
-}
-
-func IterMapLGoString(iter *MapIterString, value *MapString) *MapIterString {
-	var mapIterStringIntCells alloc.Cells[MapIterString]
-	for {
-		if value == SharedMapStringLeaf {
-			return iter
-		}
-		k := value.Node2
-		v := value.Node3
-		l := value.Node4
-		r := value.Node5
-		if r == SharedMapStringLeaf {
-			iter, value = mapIterStringIntCells.New(MapIterString{Tag: MapIterStringIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: iter}), l
-			continue
-		}
-		iter, value = mapIterStringIntCells.New(MapIterString{Tag: MapIterStringIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: mapIterStringIntCells.New(MapIterString{Tag: MapIterStringIterNode, IterNode0: r, IterNode1: iter})}), l
-	}
 }
 
 func TreeFromKeys(keys []int, values []int, low int, high int) *MapInt {
@@ -366,13 +194,6 @@ func TreeFromTable3(table *oamap.Map[string, int]) *MapString {
 	values = entries.Values
 	return TreeFromKeys3(keys, values, 0, len(keys))
 }
-
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
 
 // Data/Show/show.go
 package show
@@ -555,7 +376,6 @@ package main
 
 import (
 	"fixture/Data/Map/Internal"
-	"fixture/Data/Maybe"
 	"fixture/Data/Show"
 	"fixture/Data/Tuple"
 	mainffi "fixture/Main_ffi"
@@ -565,7 +385,7 @@ import (
 )
 
 func main() {
-	ints := mainffi.Timed(func(_ struct{}) map[int]int {
+	ints := mainffi.Timed(func(_ struct{}) *internal.MapInt {
 		table := make(map[int]int)
 		table[17] = 17
 		table[3] = 3
@@ -578,10 +398,16 @@ func main() {
 		table[22] = 22
 		table[5] = 5
 		table[14] = 14
-		return table
+		return internal.TreeFromTable(table)
 	})
-	mainffi.Log(tuple.ArrayTupleIntInt(mainLoop(internal.IterNodeMapIterInt(internal.TreeFromTable(ints), internal.SharedMapIterIntIterLeaf), []tuple.TupleInt{})))
-	pairs := mainffi.Timed(func(_ struct{}) *oamap.Map[tuple.TupleInt, int] {
+	var result int
+	if ints != internal.SharedMapIntLeaf {
+		result = ints.Node1
+	} else {
+		result = 0
+	}
+	mainffi.Log(tuple.ArrayTupleIntInt(mainGo(make([]tuple.TupleInt, 0, result), ints)))
+	pairs := mainffi.Timed(func(_ struct{}) *internal.MapTupleIntInt {
 		table := oamap.NewProducts[tuple.TupleInt, int](tuple.HashKeys, tuple.CompareKeys, nil, []func(tuple.TupleInt) int64{func(key tuple.TupleInt) int64 {
 			return int64(key.First)
 		}, func(key tuple.TupleInt) int64 {
@@ -598,10 +424,16 @@ func main() {
 		table.Insert(tuple.TupleInt{First: 1, Second: 7}, 22)
 		table.Insert(tuple.TupleInt{First: 2, Second: 1}, 5)
 		table.Insert(tuple.TupleInt{First: 2, Second: 4}, 14)
-		return table
+		return internal.TreeFromTable2(table)
 	})
-	mainffi.Log(tuple.ArrayTupleTupleIntIntInt(mainLoop2(internal.IterNodeMapIterTupleIntInt(internal.TreeFromTable2(pairs), internal.SharedMapIterTupleIntIntIterLeaf), []tuple.TupleTupleIntInt{})))
-	words := mainffi.Timed(func(_ struct{}) *oamap.Map[string, int] {
+	var result2 int
+	if pairs != internal.SharedMapTupleIntIntLeaf {
+		result2 = pairs.Node1
+	} else {
+		result2 = 0
+	}
+	mainffi.Log(tuple.ArrayTupleTupleIntIntInt(mainGo2(make([]tuple.TupleTupleIntInt, 0, result2), pairs)))
+	words := mainffi.Timed(func(_ struct{}) *internal.MapString {
 		table := oamap.NewStrings[int](0)
 		table.Insert("pear", 1)
 		table.Insert("apple", 1)
@@ -610,9 +442,15 @@ func main() {
 		table.Insert("kiwi", 1)
 		table.Insert("banana", 1)
 		table.Insert("fig", 1)
-		return table
+		return internal.TreeFromTable3(table)
 	})
-	mainffi.Log(tuple.ArrayTupleStringInt(mainLoop3(internal.IterNodeMapIterString(internal.TreeFromTable3(words), internal.SharedMapIterStringIterLeaf), []tuple.TupleString{})))
+	var result3 int
+	if words != internal.SharedMapStringLeaf {
+		result3 = words.Node1
+	} else {
+		result3 = 0
+	}
+	mainffi.Log(tuple.ArrayTupleStringInt(mainGo3(make([]tuple.TupleString, 0, result3), words)))
 	intSet := mainffi.Timed(func(_ struct{}) *intset.Set {
 		table := new(intset.Set)
 		table.Insert(17, struct{}{})
@@ -659,113 +497,41 @@ func main() {
 	mainffi.Log(show.ArrayString(accumulator2))
 }
 
-func mainLoop(state *internal.MapIterInt, produced []tuple.TupleInt) []tuple.TupleInt {
+func mainGo(acc []tuple.TupleInt, tree *internal.MapInt) []tuple.TupleInt {
 	for {
-		scrutinee := mainLoopGo(state)
-		switch scrutinee.Tag {
-		case maybe.TagJust:
-			if len(produced) == cap(produced) {
-				produced = slices.Grow(produced, len(produced)+16)
-			}
-			produced = produced[:len(produced)+1]
-			produced[len(produced)-1] = scrutinee.Just.First
-			state = scrutinee.Just.Second
-			continue
-		default: // maybe.TagNothing
-			return produced
+		if tree == internal.SharedMapIntLeaf {
+			return acc
 		}
+		k := tree.Node2
+		v := tree.Node3
+		l := tree.Node4
+		r := tree.Node5
+		acc, tree = append(mainGo(acc, l), tuple.TupleInt{First: k, Second: v}), r
 	}
 }
 
-func mainLoopGo(value *internal.MapIterInt) internal.MaybeTupleTupleIntIntMapIterIntInt {
+func mainGo2(acc []tuple.TupleTupleIntInt, tree *internal.MapTupleIntInt) []tuple.TupleTupleIntInt {
 	for {
-		switch value.Tag {
-		case internal.MapIterIntIterLeaf:
-			return internal.NoTupleTupleIntIntMapIterIntInt
-		case internal.MapIterIntIterEmit:
-			k := value.IterEmit0
-			v := value.IterEmit1
-			iter := value.IterEmit2
-			return internal.JustTupleTupleIntIntMapIterIntInt(internal.TupleTupleIntInt{First: tuple.TupleInt{First: k, Second: v}, Second: iter})
-		default: // internal.MapIterIntIterNode
-			m := value.IterNode0
-			iter := value.IterNode1
-			value = internal.IterMapLInt(iter, m)
-			continue
+		if tree == internal.SharedMapTupleIntIntLeaf {
+			return acc
 		}
+		k := tree.Node2
+		v := tree.Node3
+		l := tree.Node4
+		r := tree.Node5
+		acc, tree = append(mainGo2(acc, l), tuple.TupleTupleIntInt{First: k, Second: v}), r
 	}
 }
 
-func mainLoop2(state *internal.MapIterTupleIntInt, produced []tuple.TupleTupleIntInt) []tuple.TupleTupleIntInt {
+func mainGo3(acc []tuple.TupleString, tree *internal.MapString) []tuple.TupleString {
 	for {
-		scrutinee := mainLoopGo2(state)
-		switch scrutinee.Tag {
-		case maybe.TagJust:
-			if len(produced) == cap(produced) {
-				produced = slices.Grow(produced, len(produced)+16)
-			}
-			produced = produced[:len(produced)+1]
-			produced[len(produced)-1] = scrutinee.Just.First
-			state = scrutinee.Just.Second
-			continue
-		default: // maybe.TagNothing
-			return produced
+		if tree == internal.SharedMapStringLeaf {
+			return acc
 		}
-	}
-}
-
-func mainLoopGo2(value *internal.MapIterTupleIntInt) internal.MaybeTupleTupleTupleIntIntIntMapIterTupleIntIntInt {
-	for {
-		switch value.Tag {
-		case internal.MapIterTupleIntIntIterLeaf:
-			return internal.NoTupleTupleTupleIntIntIntMapIterTupleIntIntInt
-		case internal.MapIterTupleIntIntIterEmit:
-			k := value.IterEmit0
-			v := value.IterEmit1
-			iter := value.IterEmit2
-			return internal.JustTupleTupleTupleIntIntIntMapIterTupleIntIntInt(internal.TupleTupleTupleIntIntInt{First: tuple.TupleTupleIntInt{First: k, Second: v}, Second: iter})
-		default: // internal.MapIterTupleIntIntIterNode
-			m := value.IterNode0
-			iter := value.IterNode1
-			value = internal.IterMapLTupleIntInt(iter, m)
-			continue
-		}
-	}
-}
-
-func mainLoop3(state *internal.MapIterString, produced []tuple.TupleString) []tuple.TupleString {
-	for {
-		scrutinee := mainLoopGo3(state)
-		switch scrutinee.Tag {
-		case maybe.TagJust:
-			if len(produced) == cap(produced) {
-				produced = slices.Grow(produced, len(produced)+16)
-			}
-			produced = produced[:len(produced)+1]
-			produced[len(produced)-1] = scrutinee.Just.First
-			state = scrutinee.Just.Second
-			continue
-		default: // maybe.TagNothing
-			return produced
-		}
-	}
-}
-
-func mainLoopGo3(value *internal.MapIterString) internal.MaybeTupleTupleStringIntMapIterStringInt {
-	for {
-		switch value.Tag {
-		case internal.MapIterStringIterLeaf:
-			return internal.NoTupleTupleStringIntMapIterStringInt
-		case internal.MapIterStringIterEmit:
-			k := value.IterEmit0
-			v := value.IterEmit1
-			iter := value.IterEmit2
-			return internal.JustTupleTupleStringIntMapIterStringInt(internal.TupleTupleStringInt{First: tuple.TupleString{First: k, Second: v}, Second: iter})
-		default: // internal.MapIterStringIterNode
-			m := value.IterNode0
-			iter := value.IterNode1
-			value = internal.IterMapLString(iter, m)
-			continue
-		}
+		k := tree.Node2
+		v := tree.Node3
+		l := tree.Node4
+		r := tree.Node5
+		acc, tree = append(mainGo3(acc, l), tuple.TupleString{First: k, Second: v}), r
 	}
 }

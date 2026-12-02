@@ -6,7 +6,6 @@ package internal
 
 import (
 	"fixture/Data/Maybe"
-	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"math/bits"
 )
@@ -21,39 +20,6 @@ type Map struct {
 }
 
 var SharedMapLeaf = &Map{}
-
-type MapIter struct {
-	IterEmit2 *MapIter
-	IterNode0 *Map
-	IterNode1 *MapIter
-	IterEmit0 int
-	IterEmit1 int
-	Tag       uint8
-}
-
-const (
-	MapIterIterLeaf = iota
-	MapIterIterEmit
-	MapIterIterNode
-)
-
-var SharedMapIterIterLeaf = &MapIter{Tag: MapIterIterLeaf}
-
-type Tuple struct {
-	Second *MapIter
-	First  tuple.Tuple
-}
-
-type MaybeTupleTupleIntIntMapIterIntInt struct {
-	Just Tuple
-	Tag  uint8
-}
-
-var NoTupleTupleIntIntMapIterIntInt = MaybeTupleTupleIntIntMapIterIntInt{Tag: maybe.TagNothing}
-
-func JustTupleTupleIntIntMapIterIntInt(just Tuple) MaybeTupleTupleIntIntMapIterIntInt {
-	return MaybeTupleTupleIntIntMapIterIntInt{Tag: maybe.TagJust, Just: just}
-}
 
 type Entries struct {
 	Keys   []int
@@ -107,10 +73,6 @@ func SortedIntegerEntries[K ~int | ~int32, V any](table map[K]V) ([]K, []V) {
 		values, spareValues = spareValues, values
 	}
 	return keys, values
-}
-
-func IterNode(iterNode0 *Map, iterNode1 *MapIter) *MapIter {
-	return &MapIter{Tag: MapIterIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
 }
 
 func Node(node0 int, node1 int, node2 int, node3 int, node4 *Map, node5 *Map) *Map {
@@ -172,8 +134,6 @@ func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
 	result := max(h1, h2)
 	return Node(1+result, 1+s1+r.Node1, k, v, l, r)
 }
-
-var IterMapL func(*MapIter, *Map) *MapIter = IterMapLGo
 
 func LookupGo(k int, value *Map) maybe.Int {
 	for {
@@ -240,24 +200,6 @@ func UnsafeBalancedNodeRotateRight(k int, v int, lk int, lv int, ll *Map, lr *Ma
 		}
 	}
 	return UnsafeNode(lk, lv, ll, UnsafeNode(k, v, lr, r))
-}
-
-func IterMapLGo(iter *MapIter, value *Map) *MapIter {
-	var mapIterIntIntCells alloc.Cells[MapIter]
-	for {
-		if value == SharedMapLeaf {
-			return iter
-		}
-		k := value.Node2
-		v := value.Node3
-		l := value.Node4
-		r := value.Node5
-		if r == SharedMapLeaf {
-			iter, value = mapIterIntIntCells.New(MapIter{Tag: MapIterIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: iter}), l
-			continue
-		}
-		iter, value = mapIterIntIntCells.New(MapIter{Tag: MapIterIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: mapIterIntIntCells.New(MapIter{Tag: MapIterIterNode, IterNode0: r, IterNode1: iter})}), l
-	}
 }
 
 func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
@@ -359,7 +301,6 @@ import (
 	mainffi "fixture/Main_ffi"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"maps"
-	"slices"
 	"strconv"
 )
 
@@ -417,7 +358,7 @@ func main() {
 		result4 = "Nothing"
 	}
 	mainffi.Log(result2 + " " + result3 + " " + result4)
-	trimmed := mainffi.Twice(func(_ struct{}) map[int]int {
+	trimmed := mainffi.Twice(func(_ struct{}) *internal.Map {
 		accumulator2 := maps.Clone(table3)
 		for key := 1; key < 7; key++ {
 			if key < 4 || key == 5 {
@@ -426,12 +367,18 @@ func main() {
 				accumulator2 = kept
 			}
 		}
-		return accumulator2
+		return internal.TreeFromTable(accumulator2)
 	})
-	mainffi.Log(tuple.ArrayTupleIntInt(mainLoop(internal.IterNode(internal.TreeFromTable(trimmed), internal.SharedMapIterIterLeaf), []tuple.Tuple{})))
+	var result5 int
+	if trimmed != internal.SharedMapLeaf {
+		result5 = trimmed.Node1
+	} else {
+		result5 = 0
+	}
+	mainffi.Log(tuple.ArrayTupleIntInt(mainGo(make([]tuple.Tuple, 0, result5), trimmed)))
 	mainffi.Log(strconv.Itoa(len(table3)))
 	mainffi.Log("-- a map a callback builds comes back in order")
-	built := mainffi.Twice(func(_ struct{}) map[int]int {
+	built := mainffi.Twice(func(_ struct{}) *internal.Map {
 		accumulator2 := make(map[int]int)
 		for key := 1; key < 24; key++ {
 			counts := accumulator2
@@ -439,9 +386,15 @@ func main() {
 			counts[key2] += 1
 			accumulator2 = counts
 		}
-		return accumulator2
+		return internal.TreeFromTable(accumulator2)
 	})
-	mainffi.Log(tuple.ArrayTupleIntInt(mainLoop(internal.IterNode(internal.TreeFromTable(built), internal.SharedMapIterIterLeaf), []tuple.Tuple{})))
+	var result6 int
+	if built != internal.SharedMapLeaf {
+		result6 = built.Node1
+	} else {
+		result6 = 0
+	}
+	mainffi.Log(tuple.ArrayTupleIntInt(mainGo(make([]tuple.Tuple, 0, result6), built)))
 	mainffi.Log("-- a function that reads a map an insert changes afterwards reads the map it closed over")
 	table := make(map[int]int)
 	table[1] = 10
@@ -449,23 +402,23 @@ func main() {
 	before := internal.TreeFromTable(table)
 	read := strconv.Itoa(internal.Size(before))
 	scrutinee := internal.LookupGo(3, before)
-	var result5 string
+	var result7 string
 	switch scrutinee.Tag {
 	case maybe.TagJust:
-		result5 = "(Just " + strconv.Itoa(scrutinee.Just) + ")"
+		result7 = "(Just " + strconv.Itoa(scrutinee.Just) + ")"
 	default: // maybe.TagNothing
-		result5 = "Nothing"
+		result7 = "Nothing"
 	}
-	read2 := result5 + " "
+	read2 := result7 + " "
 	scrutinee2 := internal.LookupGo(3, internal.InsertGo(3, 30, before))
-	var result6 string
+	var result8 string
 	switch scrutinee2.Tag {
 	case maybe.TagJust:
-		result6 = "(Just " + strconv.Itoa(scrutinee2.Just) + ")"
+		result8 = "(Just " + strconv.Itoa(scrutinee2.Just) + ")"
 	default: // maybe.TagNothing
-		result6 = "Nothing"
+		result8 = "Nothing"
 	}
-	mainffi.Log(prim.Concat(read2, result6, " ", read))
+	mainffi.Log(prim.Concat(read2, result8, " ", read))
 	mainffi.Log("-- sums count from zero, other combinations from the first value")
 	accumulator3 := make(map[int]int)
 	for key := 1; key < 8; key++ {
@@ -474,7 +427,14 @@ func main() {
 		sums[key2] += key
 		accumulator3 = sums
 	}
-	mainffi.Log(tuple.ArrayTupleIntInt(mainLoop(internal.IterNode(internal.TreeFromTable(accumulator3), internal.SharedMapIterIterLeaf), []tuple.Tuple{})))
+	summed := internal.TreeFromTable(accumulator3)
+	var result9 int
+	if summed != internal.SharedMapLeaf {
+		result9 = summed.Node1
+	} else {
+		result9 = 0
+	}
+	mainffi.Log(tuple.ArrayTupleIntInt(mainGo(make([]tuple.Tuple, 0, result9), summed)))
 	accumulator4 := make(map[int]int)
 	for key := 1; key < 8; key++ {
 		sums := accumulator4
@@ -490,42 +450,25 @@ func main() {
 		sums[key2] = result
 		accumulator4 = sums
 	}
-	mainffi.Log(tuple.ArrayTupleIntInt(mainLoop(internal.IterNode(internal.TreeFromTable(accumulator4), internal.SharedMapIterIterLeaf), []tuple.Tuple{})))
-}
-
-func mainLoop(state *internal.MapIter, produced []tuple.Tuple) []tuple.Tuple {
-	for {
-		scrutinee := mainLoopGo(state)
-		switch scrutinee.Tag {
-		case maybe.TagJust:
-			if len(produced) == cap(produced) {
-				produced = slices.Grow(produced, len(produced)+16)
-			}
-			produced = produced[:len(produced)+1]
-			produced[len(produced)-1] = scrutinee.Just.First
-			state = scrutinee.Just.Second
-			continue
-		default: // maybe.TagNothing
-			return produced
-		}
+	shifted := internal.TreeFromTable(accumulator4)
+	var result10 int
+	if shifted != internal.SharedMapLeaf {
+		result10 = shifted.Node1
+	} else {
+		result10 = 0
 	}
+	mainffi.Log(tuple.ArrayTupleIntInt(mainGo(make([]tuple.Tuple, 0, result10), shifted)))
 }
 
-func mainLoopGo(value *internal.MapIter) internal.MaybeTupleTupleIntIntMapIterIntInt {
+func mainGo(acc []tuple.Tuple, tree *internal.Map) []tuple.Tuple {
 	for {
-		switch value.Tag {
-		case internal.MapIterIterLeaf:
-			return internal.NoTupleTupleIntIntMapIterIntInt
-		case internal.MapIterIterEmit:
-			k := value.IterEmit0
-			v := value.IterEmit1
-			iter := value.IterEmit2
-			return internal.JustTupleTupleIntIntMapIterIntInt(internal.Tuple{First: tuple.Tuple{First: k, Second: v}, Second: iter})
-		default: // internal.MapIterIterNode
-			m := value.IterNode0
-			iter := value.IterNode1
-			value = internal.IterMapL(iter, m)
-			continue
+		if tree == internal.SharedMapLeaf {
+			return acc
 		}
+		k := tree.Node2
+		v := tree.Node3
+		l := tree.Node4
+		r := tree.Node5
+		acc, tree = append(mainGo(acc, l), tuple.Tuple{First: k, Second: v}), r
 	}
 }

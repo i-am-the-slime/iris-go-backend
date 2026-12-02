@@ -5,8 +5,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 package internal
 
 import (
-	"fixture/Data/Maybe"
-	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/oamap"
 	"math/bits"
@@ -34,51 +32,12 @@ type MapInt struct {
 
 var SharedMapIntLeaf = &MapInt{}
 
-type MapIter struct {
-	IterEmit0 string
-	IterEmit2 *MapIter
-	IterNode0 *MapInt
-	IterNode1 *MapIter
-	IterEmit1 int
-	Tag       uint8
-}
-
-const (
-	MapIterIterLeaf = iota
-	MapIterIterEmit
-	MapIterIterNode
-)
-
-var SharedMapIterIterLeaf = &MapIter{Tag: MapIterIterLeaf}
-
-type Tuple struct {
-	First  tuple.Tuple
-	Second *MapIter
-}
-
-type MaybeTupleTupleStringIntMapIterStringInt struct {
-	Just Tuple
-	Tag  uint8
-}
-
-var NoTupleTupleStringIntMapIterStringInt = MaybeTupleTupleStringIntMapIterStringInt{Tag: maybe.TagNothing}
-
-func JustTupleTupleStringIntMapIterStringInt(just Tuple) MaybeTupleTupleStringIntMapIterStringInt {
-	return MaybeTupleTupleStringIntMapIterStringInt{Tag: maybe.TagJust, Just: just}
-}
-
 type Entries struct {
 	Keys   []string
 	Values []int
 }
 
-func IterNode(iterNode0 *MapInt, iterNode1 *MapIter) *MapIter {
-	return &MapIter{Tag: MapIterIterNode, IterNode0: iterNode0, IterNode1: iterNode1}
-}
-
 var Void func(*MapInt) *MapUnit = VoidGo
-
-var IterMapL func(*MapIter, *MapInt) *MapIter = IterMapLGo
 
 func VoidGo(value *MapInt) *MapUnit {
 	var cells alloc.Cells[MapUnit]
@@ -90,24 +49,6 @@ func VoidMapStringIntGoChunked(value *MapInt, cells *alloc.Cells[MapUnit]) *MapU
 		return SharedMapUnitLeaf
 	}
 	return cells.New(MapUnit{Node0: value.Node0, Node1: value.Node1, Node2: value.Node2, Node3: struct{}{}, Node4: VoidMapStringIntGoChunked(value.Node4, cells), Node5: VoidMapStringIntGoChunked(value.Node5, cells)})
-}
-
-func IterMapLGo(iter *MapIter, value *MapInt) *MapIter {
-	var mapIterStringIntCells alloc.Cells[MapIter]
-	for {
-		if value == SharedMapIntLeaf {
-			return iter
-		}
-		k := value.Node2
-		v := value.Node3
-		l := value.Node4
-		r := value.Node5
-		if r == SharedMapIntLeaf {
-			iter, value = mapIterStringIntCells.New(MapIter{Tag: MapIterIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: iter}), l
-			continue
-		}
-		iter, value = mapIterStringIntCells.New(MapIter{Tag: MapIterIterEmit, IterEmit0: k, IterEmit1: v, IterEmit2: mapIterStringIntCells.New(MapIter{Tag: MapIterIterNode, IterNode0: r, IterNode1: iter})}), l
-	}
 }
 
 func TreeFromKeys(keys []string, values []int, low int, high int) *MapInt {
@@ -138,13 +79,6 @@ func TreeFromTable(table *oamap.Map[string, int]) *MapInt {
 	values = entries.Values
 	return TreeFromKeys(keys, values, 0, len(keys))
 }
-
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
 
 // Data/Set/set.go
 package set
@@ -190,13 +124,11 @@ package main
 
 import (
 	"fixture/Data/Map/Internal"
-	"fixture/Data/Maybe"
 	"fixture/Data/Set"
 	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
-	"slices"
 	"strconv"
 )
 
@@ -236,6 +168,12 @@ func initializeMain_() []tuple.Read {
 	} else {
 		result = counts.Node1
 	}
+	var result2 int
+	if counts != internal.SharedMapIntLeaf {
+		result2 = counts.Node1
+	} else {
+		result2 = 0
+	}
 	argument2 := direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
 		return func(x *direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
 			return func(members *internal.MapUnit) *direct.ConsList[string] {
@@ -244,49 +182,31 @@ func initializeMain_() []tuple.Read {
 		}
 	}, internal.Void(none))
 	b2 := mainGoFolded2(none, 0)
-	var result2 int
+	var result3 int
 	if none == internal.SharedMapIntLeaf {
-		result2 = 0
+		result3 = 0
 	} else {
-		result2 = none.Node1
+		result3 = none.Node1
 	}
-	return []tuple.Read{{Keys: argument, Total: b, Size: result, Entries: mainLoop(internal.IterNode(counts, internal.SharedMapIterIterLeaf), []tuple.Tuple{})}, {Keys: argument2, Total: b2, Size: result2, Entries: mainLoop(internal.IterNode(none, internal.SharedMapIterIterLeaf), []tuple.Tuple{})}}
+	var result4 int
+	if none != internal.SharedMapIntLeaf {
+		result4 = none.Node1
+	} else {
+		result4 = 0
+	}
+	return []tuple.Read{{Keys: argument, Total: b, Size: result, Entries: mainGo(make([]tuple.Tuple, 0, result2), counts)}, {Keys: argument2, Total: b2, Size: result3, Entries: mainGo(make([]tuple.Tuple, 0, result4), none)}}
 }
 
-func mainLoop(state *internal.MapIter, produced []tuple.Tuple) []tuple.Tuple {
+func mainGo(acc []tuple.Tuple, tree *internal.MapInt) []tuple.Tuple {
 	for {
-		scrutinee := mainLoopGo(state)
-		switch scrutinee.Tag {
-		case maybe.TagJust:
-			if len(produced) == cap(produced) {
-				produced = slices.Grow(produced, len(produced)+16)
-			}
-			produced = produced[:len(produced)+1]
-			produced[len(produced)-1] = scrutinee.Just.First
-			state = scrutinee.Just.Second
-			continue
-		default: // maybe.TagNothing
-			return produced
+		if tree == internal.SharedMapIntLeaf {
+			return acc
 		}
-	}
-}
-
-func mainLoopGo(value *internal.MapIter) internal.MaybeTupleTupleStringIntMapIterStringInt {
-	for {
-		switch value.Tag {
-		case internal.MapIterIterLeaf:
-			return internal.NoTupleTupleStringIntMapIterStringInt
-		case internal.MapIterIterEmit:
-			k := value.IterEmit0
-			v := value.IterEmit1
-			iter := value.IterEmit2
-			return internal.JustTupleTupleStringIntMapIterStringInt(internal.Tuple{First: tuple.Tuple{First: k, Second: v}, Second: iter})
-		default: // internal.MapIterIterNode
-			m := value.IterNode0
-			iter := value.IterNode1
-			value = internal.IterMapL(iter, m)
-			continue
-		}
+		k := tree.Node2
+		v := tree.Node3
+		l := tree.Node4
+		r := tree.Node5
+		acc, tree = append(mainGo(acc, l), tuple.Tuple{First: k, Second: v}), r
 	}
 }
 

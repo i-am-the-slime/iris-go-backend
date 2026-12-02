@@ -1,0 +1,7 @@
+[]
+[(Tuple 1 "one")]
+[(Tuple "0" 17),(Tuple "1" 14),(Tuple "10" 21),(Tuple "11" 18),(Tuple "12" 15),(Tuple "13" 29),(Tuple "14" 26),(Tuple "15" 23),(Tuple "16" 20),(Tuple "2" 28),(Tuple "3" 25),(Tuple "4" 22),(Tuple "5" 19),(Tuple "6" 16),(Tuple "7" 30),(Tuple "8" 27),(Tuple "9" 24)]
+17 17
+[(Tuple "8" 27),(Tuple "9" 24),(Tuple "zz" 0)] 17
+(Just (Tuple 7 5))
+[(Tuple 0 [(Tuple "job18" 18),(Tuple "job27" 27),(Tuple "job36" 36),(Tuple "job9" 9)]),(Tuple 1 [(Tuple "job13" 13),(Tuple "job22" 22),(Tuple "job31" 31),(Tuple "job4" 4),(Tuple "job40" 40)]),(Tuple 2 [(Tuple "job17" 17),(Tuple "job26" 26),(Tuple "job35" 35),(Tuple "job8" 8)]),(Tuple 3 [(Tuple "job12" 12),(Tuple "job21" 21),(Tuple "job3" 3),(Tuple "job30" 30),(Tuple "job39" 39)]),(Tuple 4 [(Tuple "job16" 16),(Tuple "job25" 25),(Tuple "job34" 34),(Tuple "job7" 7)]),(Tuple 5 [(Tuple "job11" 11),(Tuple "job2" 2),(Tuple "job20" 20),(Tuple "job29" 29),(Tuple "job38" 38)]),(Tuple 6 [(Tuple "job15" 15),(Tuple "job24" 24),(Tuple "job33" 33),(Tuple "job6" 6)]),(Tuple 7 [(Tuple "job1" 1),(Tuple "job10" 10),(Tuple "job19" 19),(Tuple "job28" 28),(Tuple "job37" 37)]),(Tuple 8 [(Tuple "job14" 14),(Tuple "job23" 23),(Tuple "job32" 32),(Tuple "job5" 5)])]

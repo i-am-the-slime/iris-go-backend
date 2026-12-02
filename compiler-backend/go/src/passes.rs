@@ -138,6 +138,8 @@ passes! {
     HashMaps = "hash-maps", Optional, InPlace;
     /// Folds a set by walking its map's tree in order instead of consing its keys into a list.
     SetFolds = "set-folds", Optional, Persistent;
+    /// Turns a `Map` into an `Array` of its entries by walking its tree instead of unfolding it.
+    MapUnfolds = "map-unfolds", Optional, InPlace;
     /// Turns self-recursive tail calls into loops.
     TailLoops = "tail-loops", Optional, Persistent;
     /// Turns an `unfoldr` whose state holds a `Data.Map` into a loop that appends each step.
