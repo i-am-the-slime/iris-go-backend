@@ -26,8 +26,7 @@ func insertionSort(array *[]int) {
 	array2 := *array
 	size := len(array2)
 	for i := 1; i < size; i++ {
-		var current int
-		current = array2[i]
+		current := array2[i]
 		var j int = i - 1
 	insertionSortShiftDown:
 		for {
@@ -35,8 +34,7 @@ func insertionSort(array *[]int) {
 				array2[0] = current
 				break insertionSortShiftDown
 			}
-			var previous int
-			previous = array2[j]
+			previous := array2[j]
 			if previous > current {
 				index := j + 1
 				array2[index] = previous

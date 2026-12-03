@@ -219,7 +219,13 @@ func foldLanes(xs []float64, initial float64) float64 {
 		x7 := archsimd.LoadFloat64x2(xsChunk[7*step : 8*step])
 		acc7 = acc7.Add(x7)
 	}
-	acc0 = acc0.Add(acc1).Add(acc2.Add(acc3)).Add(acc4.Add(acc5).Add(acc6.Add(acc7)))
+	acc0 = acc0.Add(acc1)
+	acc2 = acc2.Add(acc3)
+	acc4 = acc4.Add(acc5)
+	acc6 = acc6.Add(acc7)
+	acc0 = acc0.Add(acc2)
+	acc4 = acc4.Add(acc6)
+	acc0 = acc0.Add(acc4)
 	var lanes [2]float64
 	acc0.Store(lanes[:])
 	accumulator := initial
@@ -304,7 +310,13 @@ func foldLanes(xs []float64, initial float64) float64 {
 		x7 := simd.LoadFloat64s(xsChunk[7*step : 8*step])
 		acc7 = acc7.Add(x7)
 	}
-	acc0 = acc0.Add(acc1).Add(acc2.Add(acc3)).Add(acc4.Add(acc5).Add(acc6.Add(acc7)))
+	acc0 = acc0.Add(acc1)
+	acc2 = acc2.Add(acc3)
+	acc4 = acc4.Add(acc5)
+	acc6 = acc6.Add(acc7)
+	acc0 = acc0.Add(acc2)
+	acc4 = acc4.Add(acc6)
+	acc0 = acc0.Add(acc4)
 	var lanes [8]float64
 	acc0.Store(lanes[:])
 	accumulator := initial

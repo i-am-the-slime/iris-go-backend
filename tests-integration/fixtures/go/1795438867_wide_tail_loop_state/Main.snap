@@ -131,8 +131,7 @@ func stepR(commands []int, i int, a int, b int, c int, d int, s string, t string
 			text = show.AppendShowArrayInt(text, state.ys)
 			return []string{show.ArrayInt([]int{state.a, state.b, state.c, state.d, state.e, state.f, state.g, state.k, state.h, state.w}), state.sǂ + "|" + state.t + "|" + state.u + "|" + state.p + "|" + state.q, maybe.ArrayMaybeInt([]maybe.Int{state.m, state.n}), string(text), strconv.Itoa(state.count) + string(labelBytes), strconv.FormatBool(state.flag)}
 		}
-		var result int
-		result = commands[i]
+		result := commands[i]
 		intMod := prim.IntModPositive(result, 12)
 		switch intMod {
 		case 0:

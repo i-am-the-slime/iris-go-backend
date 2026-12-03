@@ -68,11 +68,11 @@ func main() {
 	var result string
 //line Main.purs:52:18
 	if counter > 2 {
-//line Main.purs:18:17
+//line Main.purs:52:33
 		result = "hearts"
-//line Main.purs:19:17
+//line Main.purs:52:45
 	} else {
-//line Main.purs:19:17
+//line Main.purs:52:45
 		result = "spades"
 //line Main.purs:52:18
 	}
@@ -121,9 +121,7 @@ func main() {
 //line Main.purs:59:3
 	}
 //line Main.purs:59:3
-	_, count2 := array.RangeSteps(1, counter+40)
-//line Main.purs:59:3
-	if /*line Main.purs:58:13*/ accumulator /*line Main.purs:59:3*/ != 1892.0 || count2 != 43 {
+	if /*line Main.purs:58:13*/ accumulator /*line Main.purs:59:3*/ != 1892.0 || count != 43 {
 //line Main.purs:60:5
 		effectexception.Throw("the total is wrong")
 //line Main.purs:59:3
@@ -144,13 +142,13 @@ func main() {
 	}
 //line Main.purs:42:5
 	if counter > 100 {
-//line Main.purs:70:7
-		effectexception.Throw( /*line Main.purs:42:20*/ "too big" /*line Main.purs:70:7*/)
-//line Main.purs:70:7
+//line Main.purs:42:15
+		effectexception.Throw("too big")
+//line Main.purs:42:15
 		return
 //line Main.purs:42:5
 	}
-//line Main.purs:72:7
+//line Main.purs:43:17
 	counter += 1
 //line Main.purs:46:1
 }

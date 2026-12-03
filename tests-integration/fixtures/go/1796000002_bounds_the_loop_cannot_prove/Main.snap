@@ -37,66 +37,17 @@ func onePastTheEnd(array *[]int) {
 func oneBeforeTheStart(array *[]int) {
 	array2 := *array
 	size := len(array2)
-	i := 0
-	stop := min(size, len(array2))
-	if i >= 0 && i < stop {
-		span := array2[i:stop]
-		for round := range len(span) >> 2 {
-			chunk := span[round<<2:round<<2+4]
-			i2 := i - 1
-			within := i2 >= 0
-			var previous int
-			if within {
-				previous = array2[i2]
-			} else {
-				previous = 0
-			}
-			element := chunk[0]
-			chunk[0] = element + previous
-			i3 := i
-			within2 := i3 >= 0
-			var previous2 int
-			if within2 {
-				previous2 = array2[i3]
-			} else {
-				previous2 = 0
-			}
-			element2 := chunk[1]
-			chunk[1] = element2 + previous2
-			i4 := i + 1
-			within3 := i4 >= 0
-			var previous3 int
-			if within3 {
-				previous3 = array2[i4]
-			} else {
-				previous3 = 0
-			}
-			element3 := chunk[2]
-			chunk[2] = element3 + previous3
-			i5 := i + 2
-			within4 := i5 >= 0
-			var previous4 int
-			if within4 {
-				previous4 = array2[i5]
-			} else {
-				previous4 = 0
-			}
-			element4 := chunk[3]
-			chunk[3] = element4 + previous4
-			i += 4
-		}
-	}
-	for i2 := i; i2 < size; i2++ {
-		i3 := i2 - 1
-		within := i3 >= 0
+	for i := 0; i < size; i++ {
+		i2 := i - 1
+		within := i2 >= 0
 		var previous int
 		if within {
-			previous = array2[i3]
+			previous = array2[i2]
 		} else {
 			previous = 0
 		}
-		element := array2[i2]
-		array2[i2] = element + previous
+		element := array2[i]
+		array2[i] = element + previous
 	}
 }
 

@@ -56,8 +56,7 @@ func growWhilePeeking(array *[]int) {
 	size := len(arrayElements)
 	end := size * 2
 	for i := 0; i < end; i++ {
-		var i2 int
-		i2 = arrayElements[i]
+		i2 := arrayElements[i]
 		if len(arrayElements) == cap(arrayElements) {
 			arrayElements = slices.Grow(arrayElements, len(arrayElements)+16)
 		}

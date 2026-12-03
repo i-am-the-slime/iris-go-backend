@@ -79,23 +79,21 @@ func BlackHeight(value *Tree) int {
 	var result bool
 	switch color {
 	case ColorRed:
-		result2 := l != SharedTreeLeaf && l.Node0 == ColorRed
-		result3 := r != SharedTreeLeaf && r.Node0 == ColorRed
-		result = result2 || result3
+		result = l != SharedTreeLeaf && l.Node0 == ColorRed || r != SharedTreeLeaf && r.Node0 == ColorRed
 	default: // ColorBlack
 		result = false
 	}
 	if left < 0 || (left != BlackHeight(r) || result) {
 		return -1
 	}
-	var result4 int
+	var result2 int
 	switch color {
 	case ColorRed:
-		result4 = 0
+		result2 = 0
 	default: // ColorBlack
-		result4 = 1
+		result2 = 1
 	}
-	return left + result4
+	return left + result2
 }
 
 func Ordered(low int, high int, value *Tree) bool {
@@ -720,22 +718,15 @@ func mainGo(tree *redblack.Tree, kept *redblack_types.ListTree, inspected int, n
 		var next *redblack.Tree
 		if member(key, tree) {
 			next = tree
-		} else {
-		matched:
-			switch {
-			default:
-				if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-					scrutinee := redblack.Ins(key, true, tree)
-					if scrutinee != redblack.SharedTreeLeaf {
-						next = redblack.Node(redblack.ColorBlack, scrutinee.Node1, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4)
-					} else {
-						next = redblack.SharedTreeLeaf
-					}
-					break matched
-				}
-				next = redblack.Ins(key, true, tree)
-				break matched
+		} else if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+			scrutinee := redblack.Ins(key, true, tree)
+			if scrutinee != redblack.SharedTreeLeaf {
+				next = redblack.Node(redblack.ColorBlack, scrutinee.Node1, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4)
+			} else {
+				next = redblack.SharedTreeLeaf
 			}
+		} else {
+			next = redblack.Ins(key, true, tree)
 		}
 		var result *redblack_types.ListTree
 		if n%9 == 0 {
@@ -776,24 +767,17 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, inspected
 	var next *redblack.Tree
 	if member(key, tree) {
 		next = tree
-	} else {
-	matched:
-		switch {
-		default:
-			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-				scrutinee := redblack.InsReusing(key, true, tree)
-				if scrutinee != redblack.SharedTreeLeaf {
-					scrutinee.Node0 = redblack.ColorBlack
-					scrutinee.Unique = 3
-					next = scrutinee
-				} else {
-					next = redblack.SharedTreeLeaf
-				}
-				break matched
-			}
-			next = redblack.InsReusing(key, true, tree)
-			break matched
+	} else if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+		scrutinee := redblack.InsReusing(key, true, tree)
+		if scrutinee != redblack.SharedTreeLeaf {
+			scrutinee.Node0 = redblack.ColorBlack
+			scrutinee.Unique = 3
+			next = scrutinee
+		} else {
+			next = redblack.SharedTreeLeaf
 		}
+	} else {
+		next = redblack.InsReusing(key, true, tree)
 	}
 	var result *redblack_types.ListTree
 	if n%9 == 0 {
@@ -807,7 +791,7 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, inspected
 	} else {
 		result2 = 0
 	}
-	return mainGoReusingChecked(next, result, inspected+result2, n-1, !(n%9 == 0) && !(n%3 == 0))
+	return mainGoReusingChecked(next, result, inspected+result2, n-1, n%9 != 0 && n%3 != 0)
 }
 
 func mainGoReusingChecked(tree *redblack.Tree, kept *redblack_types.ListTree, inspected int, n int, treeOwned bool) redblack_types.MainGoResult {
@@ -818,26 +802,19 @@ func mainGoReusingChecked(tree *redblack.Tree, kept *redblack_types.ListTree, in
 	var next *redblack.Tree
 	if member(key, tree) {
 		next = tree
-	} else {
-	matched:
-		switch {
-		default:
-			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-				scrutinee := redblack.InsChecked(key, true, tree, treeOwned)
-				if scrutinee != redblack.SharedTreeLeaf {
-					lOwned := scrutinee.Unique&1 != 0
-					rOwned := scrutinee.Unique&2 != 0
-					scrutinee.Node0 = redblack.ColorBlack
-					scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
-					next = scrutinee
-				} else {
-					next = redblack.SharedTreeLeaf
-				}
-				break matched
-			}
-			next = redblack.InsChecked(key, true, tree, treeOwned)
-			break matched
+	} else if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+		scrutinee := redblack.InsChecked(key, true, tree, treeOwned)
+		if scrutinee != redblack.SharedTreeLeaf {
+			lOwned := scrutinee.Unique&1 != 0
+			rOwned := scrutinee.Unique&2 != 0
+			scrutinee.Node0 = redblack.ColorBlack
+			scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
+			next = scrutinee
+		} else {
+			next = redblack.SharedTreeLeaf
 		}
+	} else {
+		next = redblack.InsChecked(key, true, tree, treeOwned)
 	}
 	var result *redblack_types.ListTree
 	if n%9 == 0 {

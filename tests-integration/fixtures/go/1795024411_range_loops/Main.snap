@@ -76,13 +76,12 @@ func initializeMain_() shared.MainResult {
 		triangle = steps * ((steps - 1) >> 1)
 	}
 	accumulator += steps + step2*triangle
-	step3, count3 := array.RangeSteps(bound, 1)
 	accumulator2 := []byte(nil)
-	if 0 < count3 && count3 < 16777216 {
-		accumulator2 = slices.Grow(accumulator2, count3)
+	if 0 < count && count < 16777216 {
+		accumulator2 = slices.Grow(accumulator2, count)
 	}
-	for index := range count3 {
-		x := bound + index*step3
+	for index := range count {
+		x := bound + index*step
 		accumulator2 = strconv.AppendInt(accumulator2, int64(x), 10)
 		if len(accumulator2) == cap(accumulator2) {
 			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
@@ -91,14 +90,12 @@ func initializeMain_() shared.MainResult {
 		accumulator2[len(accumulator2)-1] = ','
 	}
 	built := prim.BufferString(accumulator2)
-	_, count4 := array.RangeSteps(1, bound)
-	step4, count5 := array.RangeSteps(1, bound)
-	mapped := make([]int, count5)
-	for slot := range count5 {
-		x := 1 + slot*step4
+	mapped := make([]int, count2)
+	for slot := range count2 {
+		x := 1 + slot*step2
 		mapped[slot] = slot * x
 	}
-	return shared.MainResult{Visited: seen, Summed: accumulator, Listed: built, Counted: count4, Indexed: mapped, Descending: descending}
+	return shared.MainResult{Visited: seen, Summed: accumulator, Listed: built, Counted: count2, Indexed: mapped, Descending: descending}
 }
 
 var descending = initializeDescending()

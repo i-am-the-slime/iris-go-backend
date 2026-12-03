@@ -214,7 +214,13 @@ func foldLanes(xs []int64, initial int64) int64 {
 		x7 := archsimd.LoadInt64x2(xsChunk[7*step : 8*step])
 		acc7 = acc7.Add(x7)
 	}
-	acc0 = acc0.Add(acc1).Add(acc2.Add(acc3)).Add(acc4.Add(acc5).Add(acc6.Add(acc7)))
+	acc0 = acc0.Add(acc1)
+	acc2 = acc2.Add(acc3)
+	acc4 = acc4.Add(acc5)
+	acc6 = acc6.Add(acc7)
+	acc0 = acc0.Add(acc2)
+	acc4 = acc4.Add(acc6)
+	acc0 = acc0.Add(acc4)
 	var lanes [2]int64
 	acc0.Store(lanes[:])
 	accumulator := initial
@@ -252,7 +258,13 @@ func foldLanes2(xs []int64, initial int64) int64 {
 		x7 := archsimd.LoadInt64x2(xsChunk[7*step : 8*step])
 		acc7 = acc7.IfElse(acc7.GreaterEqual(x7), x7)
 	}
-	acc0 = acc7.IfElse(acc6.Less(acc7), acc6).IfElse(acc5.IfElse(acc4.Less(acc5), acc4).Less(acc7.IfElse(acc6.Less(acc7), acc6)), acc5.IfElse(acc4.Less(acc5), acc4)).IfElse(acc3.IfElse(acc2.Less(acc3), acc2).IfElse(acc1.IfElse(acc0.Less(acc1), acc0).Less(acc3.IfElse(acc2.Less(acc3), acc2)), acc1.IfElse(acc0.Less(acc1), acc0)).Less(acc7.IfElse(acc6.Less(acc7), acc6).IfElse(acc5.IfElse(acc4.Less(acc5), acc4).Less(acc7.IfElse(acc6.Less(acc7), acc6)), acc5.IfElse(acc4.Less(acc5), acc4))), acc3.IfElse(acc2.Less(acc3), acc2).IfElse(acc1.IfElse(acc0.Less(acc1), acc0).Less(acc3.IfElse(acc2.Less(acc3), acc2)), acc1.IfElse(acc0.Less(acc1), acc0)))
+	acc0 = acc1.IfElse(acc0.Less(acc1), acc0)
+	acc2 = acc3.IfElse(acc2.Less(acc3), acc2)
+	acc4 = acc5.IfElse(acc4.Less(acc5), acc4)
+	acc6 = acc7.IfElse(acc6.Less(acc7), acc6)
+	acc0 = acc2.IfElse(acc0.Less(acc2), acc0)
+	acc4 = acc6.IfElse(acc4.Less(acc6), acc4)
+	acc0 = acc4.IfElse(acc0.Less(acc4), acc0)
 	var lanes [2]int64
 	acc0.Store(lanes[:])
 	accumulator := initial
@@ -344,7 +356,13 @@ func foldLanes(xs []int64, initial int64) int64 {
 		x7 := simd.LoadInt64s(xsChunk[7*step : 8*step])
 		acc7 = acc7.Add(x7)
 	}
-	acc0 = acc0.Add(acc1).Add(acc2.Add(acc3)).Add(acc4.Add(acc5).Add(acc6.Add(acc7)))
+	acc0 = acc0.Add(acc1)
+	acc2 = acc2.Add(acc3)
+	acc4 = acc4.Add(acc5)
+	acc6 = acc6.Add(acc7)
+	acc0 = acc0.Add(acc2)
+	acc4 = acc4.Add(acc6)
+	acc0 = acc0.Add(acc4)
 	var lanes [8]int64
 	acc0.Store(lanes[:])
 	accumulator := initial
@@ -382,7 +400,13 @@ func foldLanes2(xs []int64, initial int64) int64 {
 		x7 := simd.LoadInt64s(xsChunk[7*step : 8*step])
 		acc7 = acc7.IfElse(acc7.GreaterEqual(x7), x7)
 	}
-	acc0 = acc7.IfElse(acc6.Less(acc7), acc6).IfElse(acc5.IfElse(acc4.Less(acc5), acc4).Less(acc7.IfElse(acc6.Less(acc7), acc6)), acc5.IfElse(acc4.Less(acc5), acc4)).IfElse(acc3.IfElse(acc2.Less(acc3), acc2).IfElse(acc1.IfElse(acc0.Less(acc1), acc0).Less(acc3.IfElse(acc2.Less(acc3), acc2)), acc1.IfElse(acc0.Less(acc1), acc0)).Less(acc7.IfElse(acc6.Less(acc7), acc6).IfElse(acc5.IfElse(acc4.Less(acc5), acc4).Less(acc7.IfElse(acc6.Less(acc7), acc6)), acc5.IfElse(acc4.Less(acc5), acc4))), acc3.IfElse(acc2.Less(acc3), acc2).IfElse(acc1.IfElse(acc0.Less(acc1), acc0).Less(acc3.IfElse(acc2.Less(acc3), acc2)), acc1.IfElse(acc0.Less(acc1), acc0)))
+	acc0 = acc1.IfElse(acc0.Less(acc1), acc0)
+	acc2 = acc3.IfElse(acc2.Less(acc3), acc2)
+	acc4 = acc5.IfElse(acc4.Less(acc5), acc4)
+	acc6 = acc7.IfElse(acc6.Less(acc7), acc6)
+	acc0 = acc2.IfElse(acc0.Less(acc2), acc0)
+	acc4 = acc6.IfElse(acc4.Less(acc6), acc4)
+	acc0 = acc4.IfElse(acc0.Less(acc4), acc0)
 	var lanes [8]int64
 	acc0.Store(lanes[:])
 	accumulator := initial

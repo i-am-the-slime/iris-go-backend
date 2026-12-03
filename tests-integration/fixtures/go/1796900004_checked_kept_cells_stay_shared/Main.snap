@@ -638,20 +638,15 @@ func mainGo(tree *redblack.Tree, trail *redblack_types.List, total int, n int) i
 			return total + redblack.Checksum(tree)
 		}
 		var next *redblack.Tree
-	matched:
-		switch {
-		default:
-			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-				scrutinee := redblack.Ins(n, true, tree)
-				if scrutinee != redblack.SharedTreeLeaf {
-					next = redblack.Node(redblack.ColorBlack, scrutinee.Node1, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4)
-				} else {
-					next = redblack.SharedTreeLeaf
-				}
-				break matched
+		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+			scrutinee := redblack.Ins(n, true, tree)
+			if scrutinee != redblack.SharedTreeLeaf {
+				next = redblack.Node(redblack.ColorBlack, scrutinee.Node1, int(scrutinee.Node2), scrutinee.Node3, scrutinee.Node4)
+			} else {
+				next = redblack.SharedTreeLeaf
 			}
+		} else {
 			next = redblack.Ins(n, true, tree)
-			break matched
 		}
 		var result *redblack_types.List
 		if n&3 == 0 {
@@ -680,24 +675,19 @@ func mainGoChecked(tree *redblack.Tree, trail *redblack_types.List, total int, n
 			return total + redblack.Checksum(tree)
 		}
 		var next *redblack.Tree
-	matched:
-		switch {
-		default:
-			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-				scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
-				if scrutinee != redblack.SharedTreeLeaf {
-					lOwned := scrutinee.Unique&1 != 0
-					rOwned := scrutinee.Unique&2 != 0
-					scrutinee.Node0 = redblack.ColorBlack
-					scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
-					next = scrutinee
-				} else {
-					next = redblack.SharedTreeLeaf
-				}
-				break matched
+		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+			scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
+			if scrutinee != redblack.SharedTreeLeaf {
+				lOwned := scrutinee.Unique&1 != 0
+				rOwned := scrutinee.Unique&2 != 0
+				scrutinee.Node0 = redblack.ColorBlack
+				scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
+				next = scrutinee
+			} else {
+				next = redblack.SharedTreeLeaf
 			}
+		} else {
 			next = redblack.InsChecked(n, true, tree, treeOwned)
-			break matched
 		}
 		var result *redblack_types.List
 		if n&3 == 0 {
@@ -711,7 +701,7 @@ func mainGoChecked(tree *redblack.Tree, trail *redblack_types.List, total int, n
 		} else {
 			result2 = total
 		}
-		tree, trail, total, n, treeOwned = next, result, result2, n-1, !(n&3 == 0) && !(n == 7)
+		tree, trail, total, n, treeOwned = next, result, result2, n-1, n&3 != 0 && n != 7
 	}
 }
 
@@ -721,24 +711,19 @@ func mainGoChecked2(tree *redblack.Tree, trail *redblack_types.List, later func(
 			return shared.Closure{Later: later, Total: redblack.Checksum(tree)}
 		}
 		var next *redblack.Tree
-	matched:
-		switch {
-		default:
-			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-				scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
-				if scrutinee != redblack.SharedTreeLeaf {
-					lOwned := scrutinee.Unique&1 != 0
-					rOwned := scrutinee.Unique&2 != 0
-					scrutinee.Node0 = redblack.ColorBlack
-					scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
-					next = scrutinee
-				} else {
-					next = redblack.SharedTreeLeaf
-				}
-				break matched
+		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+			scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
+			if scrutinee != redblack.SharedTreeLeaf {
+				lOwned := scrutinee.Unique&1 != 0
+				rOwned := scrutinee.Unique&2 != 0
+				scrutinee.Node0 = redblack.ColorBlack
+				scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
+				next = scrutinee
+			} else {
+				next = redblack.SharedTreeLeaf
 			}
+		} else {
 			next = redblack.InsChecked(n, true, tree, treeOwned)
-			break matched
 		}
 		var result *redblack_types.List
 		if n&3 == 0 {
@@ -754,7 +739,7 @@ func mainGoChecked2(tree *redblack.Tree, trail *redblack_types.List, later func(
 		} else {
 			result2 = later
 		}
-		tree, trail, later, n, treeOwned = next, result, result2, n-1, !(n&3 == 0) && !(n == 7)
+		tree, trail, later, n, treeOwned = next, result, result2, n-1, n&3 != 0 && n != 7
 	}
 }
 
@@ -766,24 +751,19 @@ func mainGoChecked3(tree *redblack.Tree, trail *redblack_types.List, record redb
 			return updated
 		}
 		var next *redblack.Tree
-	matched:
-		switch {
-		default:
-			if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-				scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
-				if scrutinee != redblack.SharedTreeLeaf {
-					lOwned := scrutinee.Unique&1 != 0
-					rOwned := scrutinee.Unique&2 != 0
-					scrutinee.Node0 = redblack.ColorBlack
-					scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
-					next = scrutinee
-				} else {
-					next = redblack.SharedTreeLeaf
-				}
-				break matched
+		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+			scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
+			if scrutinee != redblack.SharedTreeLeaf {
+				lOwned := scrutinee.Unique&1 != 0
+				rOwned := scrutinee.Unique&2 != 0
+				scrutinee.Node0 = redblack.ColorBlack
+				scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
+				next = scrutinee
+			} else {
+				next = redblack.SharedTreeLeaf
 			}
+		} else {
 			next = redblack.InsChecked(n, true, tree, treeOwned)
-			break matched
 		}
 		var result *redblack_types.List
 		if n&3 == 0 {
@@ -799,7 +779,7 @@ func mainGoChecked3(tree *redblack.Tree, trail *redblack_types.List, record redb
 		} else {
 			result2 = record
 		}
-		tree, trail, record, n, treeOwned = next, result, result2, n-1, !(n&3 == 0) && !(n == 7)
+		tree, trail, record, n, treeOwned = next, result, result2, n-1, n&3 != 0 && n != 7
 	}
 }
 
@@ -810,22 +790,17 @@ func mainGoReusing(tree *redblack.Tree, trail *redblack_types.List, record redbl
 		return updated
 	}
 	var next *redblack.Tree
-matched:
-	switch {
-	default:
-		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-			scrutinee := redblack.InsReusing(n, true, tree)
-			if scrutinee != redblack.SharedTreeLeaf {
-				scrutinee.Node0 = redblack.ColorBlack
-				scrutinee.Unique = 3
-				next = scrutinee
-			} else {
-				next = redblack.SharedTreeLeaf
-			}
-			break matched
+	if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+		scrutinee := redblack.InsReusing(n, true, tree)
+		if scrutinee != redblack.SharedTreeLeaf {
+			scrutinee.Node0 = redblack.ColorBlack
+			scrutinee.Unique = 3
+			next = scrutinee
+		} else {
+			next = redblack.SharedTreeLeaf
 		}
+	} else {
 		next = redblack.InsReusing(n, true, tree)
-		break matched
 	}
 	var result *redblack_types.List
 	if n&3 == 0 {
@@ -841,7 +816,7 @@ matched:
 	} else {
 		result2 = record
 	}
-	return mainGoChecked3(next, result, result2, n-1, !(n&3 == 0) && !(n == 7))
+	return mainGoChecked3(next, result, result2, n-1, n&3 != 0 && n != 7)
 }
 
 func mainGoReusing2(tree *redblack.Tree, trail *redblack_types.List, later func(struct{}) int, n int) shared.Closure {
@@ -849,22 +824,17 @@ func mainGoReusing2(tree *redblack.Tree, trail *redblack_types.List, later func(
 		return shared.Closure{Later: later, Total: redblack.Checksum(tree)}
 	}
 	var next *redblack.Tree
-matched:
-	switch {
-	default:
-		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-			scrutinee := redblack.InsReusing(n, true, tree)
-			if scrutinee != redblack.SharedTreeLeaf {
-				scrutinee.Node0 = redblack.ColorBlack
-				scrutinee.Unique = 3
-				next = scrutinee
-			} else {
-				next = redblack.SharedTreeLeaf
-			}
-			break matched
+	if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+		scrutinee := redblack.InsReusing(n, true, tree)
+		if scrutinee != redblack.SharedTreeLeaf {
+			scrutinee.Node0 = redblack.ColorBlack
+			scrutinee.Unique = 3
+			next = scrutinee
+		} else {
+			next = redblack.SharedTreeLeaf
 		}
+	} else {
 		next = redblack.InsReusing(n, true, tree)
-		break matched
 	}
 	var result *redblack_types.List
 	if n&3 == 0 {
@@ -880,7 +850,7 @@ matched:
 	} else {
 		result2 = later
 	}
-	return mainGoChecked2(next, result, result2, n-1, !(n&3 == 0) && !(n == 7))
+	return mainGoChecked2(next, result, result2, n-1, n&3 != 0 && n != 7)
 }
 
 func mainGoReusing3(tree *redblack.Tree, trail *redblack_types.List, total int, n int) int {
@@ -888,22 +858,17 @@ func mainGoReusing3(tree *redblack.Tree, trail *redblack_types.List, total int, 
 		return total + redblack.Checksum(tree)
 	}
 	var next *redblack.Tree
-matched:
-	switch {
-	default:
-		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
-			scrutinee := redblack.InsReusing(n, true, tree)
-			if scrutinee != redblack.SharedTreeLeaf {
-				scrutinee.Node0 = redblack.ColorBlack
-				scrutinee.Unique = 3
-				next = scrutinee
-			} else {
-				next = redblack.SharedTreeLeaf
-			}
-			break matched
+	if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+		scrutinee := redblack.InsReusing(n, true, tree)
+		if scrutinee != redblack.SharedTreeLeaf {
+			scrutinee.Node0 = redblack.ColorBlack
+			scrutinee.Unique = 3
+			next = scrutinee
+		} else {
+			next = redblack.SharedTreeLeaf
 		}
+	} else {
 		next = redblack.InsReusing(n, true, tree)
-		break matched
 	}
 	var result *redblack_types.List
 	if n&3 == 0 {
@@ -917,7 +882,7 @@ matched:
 	} else {
 		result2 = total
 	}
-	return mainGoChecked(next, result, result2, n-1, !(n&3 == 0) && !(n == 7))
+	return mainGoChecked(next, result, result2, n-1, n&3 != 0 && n != 7)
 }
 
 func main() {

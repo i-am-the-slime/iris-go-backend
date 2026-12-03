@@ -94,26 +94,21 @@ func initializeMain_() []string {
 	var edge float64
 	edge = 0.0
 	*array2 = append(*array2, 9.0)
-	var number float64
-	number = (*array2)[0]
+	number := (*array2)[0]
 	*array2 = append(*array2, 10.0)
 	i2 := len(*array2)
 	i3 := i2 - 1
-	var number2 float64
-	number2 = (*array2)[i3]
+	number2 := (*array2)[i3]
 	frozen := shared.Copied(*array2)
 	return array.Append([]string{show.ArrayNumber(frozen), prim.ShowNumber(edge), prim.ShowNumber(number + number2)}, array.Append(pull, array.Append(countBefore, sortEach)))
 }
 
 func smooth(array []float64, i int) {
 	i2 := i - 1
-	var left float64
-	left = array[i2]
-	var here float64
-	here = array[i]
+	left := array[i2]
+	here := array[i]
 	i3 := i + 1
-	var right float64
-	right = array[i3]
+	right := array[i3]
 	average := (left + here + right) / 3.0
 	i4 := i - 1
 	element := array[i4]
@@ -153,16 +148,11 @@ func initializePull() []string {
 		for i := 0; i < 3; i++ {
 			for j := 0; j < 3; j++ {
 				if i != j {
-					var number float64
-					number = array2[j]
-					var number2 float64
-					number2 = array2[i]
-					var number3 float64
-					number3 = array3[j]
-					var number4 float64
-					number4 = array3[i]
-					var number5 float64
-					number5 = array6[j]
+					number := array2[j]
+					number2 := array2[i]
+					number3 := array3[j]
+					number4 := array3[i]
+					number5 := array6[j]
 					element := array4[i]
 					array4[i] = element + (number-number2)*number5*0.125
 					element2 := array5[i]
@@ -182,48 +172,38 @@ func initializePull() []string {
 				chunk2 := span2[round<<2:round<<2+4]
 				chunk3 := span3[round<<2:round<<2+4]
 				chunk4 := span4[round<<2:round<<2+4]
-				var number float64
-				number = chunk[0]
+				number := chunk[0]
 				element := chunk2[0]
 				chunk2[0] = element + 0.5*number
-				var number2 float64
-				number2 = chunk3[0]
+				number2 := chunk3[0]
 				element2 := chunk4[0]
 				chunk4[0] = element2 + 0.5*number2
-				var number3 float64
-				number3 = chunk[1]
+				number3 := chunk[1]
 				element3 := chunk2[1]
 				chunk2[1] = element3 + 0.5*number3
-				var number4 float64
-				number4 = chunk3[1]
+				number4 := chunk3[1]
 				element4 := chunk4[1]
 				chunk4[1] = element4 + 0.5*number4
-				var number5 float64
-				number5 = chunk[2]
+				number5 := chunk[2]
 				element5 := chunk2[2]
 				chunk2[2] = element5 + 0.5*number5
-				var number6 float64
-				number6 = chunk3[2]
+				number6 := chunk3[2]
 				element6 := chunk4[2]
 				chunk4[2] = element6 + 0.5*number6
-				var number7 float64
-				number7 = chunk[3]
+				number7 := chunk[3]
 				element7 := chunk2[3]
 				chunk2[3] = element7 + 0.5*number7
-				var number8 float64
-				number8 = chunk3[3]
+				number8 := chunk3[3]
 				element8 := chunk4[3]
 				chunk4[3] = element8 + 0.5*number8
 				i2 += 4
 			}
 		}
 		for i := i2; i < 3; i++ {
-			var number float64
-			number = array4[i]
+			number := array4[i]
 			element := array2[i]
 			array2[i] = element + 0.5*number
-			var number2 float64
-			number2 = array5[i]
+			number2 := array5[i]
 			element2 := array3[i]
 			array3[i] = element2 + 0.5*number2
 		}
@@ -240,10 +220,8 @@ func initializeCountBefore() []string {
 	counts := *array.Thaw([]int{0, 0, 0})
 	for i := 0; i < 3; i++ {
 		for j := 0; j < 3; j++ {
-			var s string
-			s = words[i]
-			var s2 string
-			s2 = words[j]
+			s := words[i]
+			s2 := words[j]
 			if prim.CompareString(s2, s) < 0 {
 				element := counts[i]
 				counts[i] = element + 1
