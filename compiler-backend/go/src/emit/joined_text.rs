@@ -175,7 +175,7 @@ where
         let demand = Demand { positions: indexed, ..Demand::FORWARD };
         let pipeline = self.pipeline(source, demand, need, out)?;
         let separated = !matches!(separator, GoExpression::String(text) if text.is_empty());
-        let counted = separated && pipeline.keeps_positions();
+        let counted = separated && pipeline.has_positions();
         let flag = (separated && !counted).then(|| self.temporary("separated"));
         if let Some(flag) = &flag {
             let names = vec![flag.clone()];

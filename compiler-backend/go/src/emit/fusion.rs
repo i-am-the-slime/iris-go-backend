@@ -282,6 +282,18 @@ impl<'e> Pipeline<'e> {
         self.stages.iter().all(|stage| stage.kind.keeps_positions())
     }
 
+    /// Whether the loop can hand its consumer each element's position without counting the
+    /// elements itself: the parts of `xs <> ys` or `concat xss` each start again from zero
+    /// unless a counter carries the position across them, and an object's entries have none.
+    pub(super) fn has_positions(&self) -> bool {
+        let source_has_positions = match self.source {
+            Source::Parts(_) => self.counter.is_some(),
+            Source::Entries { .. } => false,
+            _ => true,
+        };
+        source_has_positions && self.keeps_positions()
+    }
+
     /// The number of elements, when no stage changes it.
     pub(super) fn known_length(&self) -> Option<GoExpression> {
         if !self.keeps_positions() {
