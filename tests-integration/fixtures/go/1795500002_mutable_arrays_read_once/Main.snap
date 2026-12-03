@@ -170,7 +170,54 @@ func initializePull() []string {
 				}
 			}
 		}
-		for i := 0; i < 3; i++ {
+		i2 := 0
+		stop := min(3, len(array4), len(array2), len(array5), len(array3))
+		if i2 >= 0 && i2 < stop {
+			span := array4[i2:stop]
+			span2 := array2[i2:stop]
+			span3 := array5[i2:stop]
+			span4 := array3[i2:stop]
+			for round := range len(span) >> 2 {
+				chunk := span[round<<2:round<<2+4]
+				chunk2 := span2[round<<2:round<<2+4]
+				chunk3 := span3[round<<2:round<<2+4]
+				chunk4 := span4[round<<2:round<<2+4]
+				var number float64
+				number = chunk[0]
+				element := chunk2[0]
+				chunk2[0] = element + 0.5*number
+				var number2 float64
+				number2 = chunk3[0]
+				element2 := chunk4[0]
+				chunk4[0] = element2 + 0.5*number2
+				var number3 float64
+				number3 = chunk[1]
+				element3 := chunk2[1]
+				chunk2[1] = element3 + 0.5*number3
+				var number4 float64
+				number4 = chunk3[1]
+				element4 := chunk4[1]
+				chunk4[1] = element4 + 0.5*number4
+				var number5 float64
+				number5 = chunk[2]
+				element5 := chunk2[2]
+				chunk2[2] = element5 + 0.5*number5
+				var number6 float64
+				number6 = chunk3[2]
+				element6 := chunk4[2]
+				chunk4[2] = element6 + 0.5*number6
+				var number7 float64
+				number7 = chunk[3]
+				element7 := chunk2[3]
+				chunk2[3] = element7 + 0.5*number7
+				var number8 float64
+				number8 = chunk3[3]
+				element8 := chunk4[3]
+				chunk4[3] = element8 + 0.5*number8
+				i2 += 4
+			}
+		}
+		for i := i2; i < 3; i++ {
 			var number float64
 			number = array4[i]
 			element := array2[i]

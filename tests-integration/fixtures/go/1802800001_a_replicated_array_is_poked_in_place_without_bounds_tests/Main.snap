@@ -15,7 +15,20 @@ func main_(count int) shared.MainResult {
 
 func squares(count int) []int {
 	cells := *array.ThawOwned(make([]int, max(count, 0)))
-	for position := 0; position < count; position++ {
+	position2 := 0
+	stop := min(count, len(cells))
+	if position2 >= 0 && position2 < stop {
+		span := cells[position2:stop]
+		for round := range len(span) >> 2 {
+			chunk := span[round<<2:round<<2+4]
+			chunk[0] = position2 * position2
+			chunk[1] = (position2 + 1) * (position2 + 1)
+			chunk[2] = (position2 + 2) * (position2 + 2)
+			chunk[3] = (position2 + 3) * (position2 + 3)
+			position2 += 4
+		}
+	}
+	for position := position2; position < count; position++ {
 		cells[position] = position * position
 	}
 	return shared.Frozen(cells)

@@ -9,8 +9,8 @@ use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, balanced,
-    balanced_emission, branch_tests, buffers, builders, carried_maybes, cells, chunks,
-    code_point_sums, code_points, composites, conditions, counted_appends, counted_loops,
+    balanced_emission, branch_tests, buffers, builders, carried_maybes, cells, chunked_walks,
+    chunks, code_point_sums, code_points, composites, conditions, counted_appends, counted_loops,
     diverging, divisions, filled_objects, first_found, forwarders, fresh, fused_loops, groups,
     guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
     lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
@@ -426,6 +426,9 @@ where
             self.imports.insert(GoPackage::Slices.path().into());
         }
         plan.run(PassId::StopAtFirstFound, declarations, first_found::stop_at_first_found);
+        plan.run(PassId::WalkIndicesInChunks, declarations, |declarations| {
+            chunked_walks::walk_indices_in_chunks(declarations, &structs)
+        });
         plan.run(PassId::AddInLanes, declarations, |declarations| {
             lanes::add_in_lanes(declarations, &self.array_ranges)
         });

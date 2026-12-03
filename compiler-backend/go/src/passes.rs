@@ -289,6 +289,8 @@ passes! {
     WriteAppendsByIndex = "write-appends-by-index", Optional, Persistent;
     /// Stops a loop that only fills a `Maybe` while it is `Nothing` at the first element that does.
     StopAtFirstFound = "stop-at-first-found", Optional, Persistent;
+    /// Steps an index through a slice four elements a round where each step is small and plain.
+    WalkIndicesInChunks = "walk-indices-in-chunks", Optional, Persistent;
     /// Adds up an Int over an array eight elements a round into eight sums.
     AddInLanes = "add-in-lanes", Optional, Persistent;
     /// Calls a constructor's function where a composite literal of its fields builds it.

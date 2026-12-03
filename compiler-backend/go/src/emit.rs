@@ -23,6 +23,7 @@ mod carried_apart;
 mod carried_maybes;
 mod cases;
 mod cells;
+mod chunked_walks;
 mod chunks;
 mod code_point_sums;
 mod code_points;
