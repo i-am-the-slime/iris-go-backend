@@ -320,20 +320,22 @@ struct Function<'a> {
 }
 
 impl Walk for Function<'_> {
-    /// The loops in a block, outside function literals, outermost first.
+    /// The loops in a block, outside function literals, outermost first. A labeled block that
+    /// runs once is no loop: viewing a string there costs a walk that no repeated index repays.
     fn block(&mut self, body: &mut Vec<GoStatement>) {
         let mut at = 0;
         while at < body.len() {
             let changed = match &body[at] {
                 GoStatement::Loop(_)
-                | GoStatement::LabeledLoop { .. }
+                | GoStatement::LabeledLoop { once: false, .. }
                 | GoStatement::Range { .. }
                 | GoStatement::Counting { .. }
                 | GoStatement::CountingDown { .. } => self.changed(&mut body[at]),
                 _ => FxHashSet::default(),
             };
             let lengths = match &mut body[at] {
-                GoStatement::Loop(looped) | GoStatement::LabeledLoop { body: looped, .. } => {
+                GoStatement::Loop(looped)
+                | GoStatement::LabeledLoop { body: looped, once: false, .. } => {
                     let mut hoisted = self.views(looped, &changed);
                     let changed = self.changed(&mut body[at]);
                     let looped = match &mut body[at] {
