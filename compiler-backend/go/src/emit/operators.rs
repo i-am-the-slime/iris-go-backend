@@ -89,7 +89,10 @@ where
                 Operator::IntComplement => unary(GoUnaryOperator::Complement, &mut values),
                 Operator::IntPopulationCount => match int_constant(&values[0]) {
                     Some(value) => GoExpression::Integer(i64::from(value.count_ones())),
-                    None => self.ones_count(values.remove(0)),
+                    None => match below_lowest_set_bit(&values[0]) {
+                        Some(word) => self.trailing_zeros(word),
+                        None => self.ones_count(values.remove(0)),
+                    },
                 },
                 _ => unreachable!(),
             };
@@ -290,4 +293,55 @@ where
         };
         call(ones, vec![unsigned])
     }
+
+    /// `bits.TrailingZeros(uint(word))`: how many zeros end the Int's two's complement bits.
+    fn trailing_zeros(&mut self, word: GoExpression) -> GoExpression {
+        let zeros = self.qualified(GoPackage::MathBits, "TrailingZeros");
+        let unsigned =
+            GoExpression::Conversion { type_: GoType::Named("uint".into()), value: Box::new(word) };
+        call(zeros, vec![unsigned])
+    }
+}
+
+/// The word whose trailing zeros `value` sets, when it is `(word & -word) - 1` or
+/// `^word & (word - 1)`: the ones below the lowest set bit, all of them when the word is zero.
+/// Counting them counts the word's trailing zeros, at zero too, so a population count of
+/// either is one `bits.TrailingZeros`. The word is a variable, so naming it once is the same.
+fn below_lowest_set_bit(value: &GoExpression) -> Option<GoExpression> {
+    let GoExpression::Binary { operator, left, right } = value else { return None };
+    let word = match operator {
+        GoBinaryOperator::Subtract if int_constant(right) == Some(1) => lowest_set_bit(left)?,
+        GoBinaryOperator::BitwiseAnd => one_less_than_complement(left, right)
+            .or_else(|| one_less_than_complement(right, left))?,
+        _ => return None,
+    };
+    matches!(word, GoExpression::Identifier(_)).then(|| word.clone())
+}
+
+/// The word of `word & -word`, either way round.
+fn lowest_set_bit(value: &GoExpression) -> Option<&GoExpression> {
+    let GoExpression::Binary { operator: GoBinaryOperator::BitwiseAnd, left, right } = value else {
+        return None;
+    };
+    let negation_of = |negated: &GoExpression, word: &GoExpression| matches!(negated, GoExpression::Unary { operator: GoUnaryOperator::Negate, operand } if **operand == *word);
+    if negation_of(right, left) {
+        Some(left)
+    } else if negation_of(left, right) {
+        Some(right)
+    } else {
+        None
+    }
+}
+
+/// The word of `^word & (word - 1)`, given its two sides.
+fn one_less_than_complement<'e>(
+    complemented: &'e GoExpression,
+    one_less: &GoExpression,
+) -> Option<&'e GoExpression> {
+    let GoExpression::Unary { operator: GoUnaryOperator::Complement, operand: word } = complemented
+    else {
+        return None;
+    };
+    let is_one_less = matches!(one_less, GoExpression::Binary { operator: GoBinaryOperator::Subtract, left, right } if **left == **word && int_constant(right) == Some(1));
+    is_one_less.then_some(word.as_ref())
 }
