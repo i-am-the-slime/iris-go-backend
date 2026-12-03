@@ -2367,6 +2367,41 @@ impl<'p> Webs<'p> {
         }
     }
 
+    /// The program's function and the arguments it is applied to, where a foreign that runs its
+    /// callbacks on the spot is handed a partial application of it, as `foldl (answer
+    /// dictionary) summary queries` is.
+    fn applied_callback(
+        &self,
+        call: &Expression,
+        argument: &'p Expression,
+    ) -> Option<(FunctionId, &'p [Expression])> {
+        let ExpressionKind::Apply { function, arguments } = &argument.kind else { return None };
+        let ExpressionKind::Function(id) = function.kind else { return None };
+        let parameters = &self.program.function(id).parameters;
+        let partial = !arguments.is_empty() && arguments.len() < parameters.len();
+        let fits = arguments
+            .iter()
+            .zip(parameters)
+            .all(|(given, parameter)| given.monotype == parameter.monotype);
+        (partial && fits && !self.operations.contains_key(&id) && runs_callbacks(call))
+            .then_some((id, arguments.as_slice()))
+    }
+
+    /// A partial application that a foreign calls with the parameters it has yet to be given:
+    /// its arguments reach the function's first parameters on every call, as a fold's step's
+    /// do ([`Webs::captured`]), and the foreign gives the others and takes the answer as trees.
+    fn partly_applied(&mut self, function: FunctionId, applied: &'p [Expression]) {
+        let callee = self.program.function(function);
+        self.captured(applied, &callee.parameters);
+        let given = &callee.parameters[applied.len()..];
+        self.bound_trees(given, Reason::UnknownCode, "a parameter a foreign's callback is given");
+        if self.holds_maps(callee.result) {
+            let slots = self.result(function);
+            let why = self.because(Reason::UnknownCode, None, None, "answered to a foreign");
+            self.force_trees(&slots, &why);
+        }
+    }
+
     /// The maps that folds' steps close over and that are converted to trees: the step runs on
     /// every turn, and would convert the map on each.
     fn converted_captures(&mut self, settled: &Settled) -> Vec<(Node, Why)> {
@@ -2725,6 +2760,18 @@ impl<'p> Webs<'p> {
                     unreachable!("invariant violated: an object operation that is none")
                 };
                 self.object_operation_node(operation, arguments);
+            }
+            ExpressionKind::Foreign { arguments, .. }
+                if arguments
+                    .iter()
+                    .any(|argument| self.applied_callback(expression, argument).is_some()) =>
+            {
+                for argument in arguments {
+                    match self.applied_callback(expression, argument) {
+                        Some((function, applied)) => self.partly_applied(function, applied),
+                        None => self.expression(argument),
+                    }
+                }
             }
             ExpressionKind::Lambda { parameters, .. } => {
                 self.bound_trees(parameters, Reason::UnknownCode, "a parameter of a closure");
@@ -3821,13 +3868,18 @@ fn handed_back(
 
 /// Whether the call is an array iteration, or a sort, that runs a callback on the spot.
 fn runs_callback_now(call: &Expression, callback: &Expression) -> bool {
+    runs_callbacks(call) && matches!(callback.kind, ExpressionKind::Lambda { .. })
+}
+
+/// Whether the call is of a foreign that runs the callbacks it is given while it runs, and keeps
+/// none of them: an iteration over an array, or a sort.
+fn runs_callbacks(call: &Expression) -> bool {
     let ExpressionKind::Foreign { foreign, .. } = &call.kind else { return false };
     let iterates = match foreign {
         Foreign::Call { boundary, .. } => boundary.iteration.is_some(),
         _ => false,
     };
-    let sorts = foreign.calls(crate::foreign::ARRAY_SORT_BY);
-    (iterates || sorts) && matches!(callback.kind, ExpressionKind::Lambda { .. })
+    iterates || foreign.calls(crate::foreign::ARRAY_SORT_BY)
 }
 
 /// Whether the call runs a callback on the spot: as [`runs_callback_now`], or a map operation
