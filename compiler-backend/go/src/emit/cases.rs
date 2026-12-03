@@ -1,5 +1,6 @@
 //! Pattern matching: cases compiled to `if` chains and `switch` statements.
 
+use super::conditions::negated;
 use super::maybe::{constructor_field, maybe_boolean_test};
 use super::{
     DataKind, DataLayout, Emitter, Exit, GuardChain, Mode, Sink, binary, breaks_to, builtin_call,
@@ -8,7 +9,7 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::monomorphic::{
-    Alternative, Expression, Guard, Guarded, Literal, Local, Pattern, PatternKind,
+    Alternative, Expression, ExpressionKind, Guard, Guarded, Literal, Local, Pattern, PatternKind,
 };
 use crate::monotype::Monotype;
 use crate::naming::is_vague;
@@ -154,6 +155,47 @@ where
         }
         out.extend(statements);
         Ok(())
+    }
+
+    /// A case on locals that only answers `true` or `false`, as the condition it amounts to:
+    /// `isRed tree` is `tree != leaf && tree.Node0 == ColorRed`, not a variable an `if` chain
+    /// sets. The tests keep their order, each read only where those before it failed.
+    pub(super) fn case_condition(
+        &mut self,
+        scrutinees: &[Expression],
+        alternatives: &[Alternative],
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<Option<GoExpression>> {
+        let answers: Option<Vec<bool>> = alternatives.iter().map(boolean_answer).collect();
+        let Some(answers) = answers else { return Ok(None) };
+        if !scrutinees.iter().all(|scrutinee| matches!(scrutinee.kind, ExpressionKind::Local(_))) {
+            return Ok(None);
+        }
+        let mut paths = vec![];
+        for scrutinee in scrutinees {
+            paths.push(self.value(scrutinee, out)?);
+        }
+        let mut tested = vec![];
+        for (alternative, answer) in alternatives.iter().zip(answers) {
+            let (tests, _) = self.alternative_tests(&paths, &alternative.patterns)?;
+            if !never_matches(&tests) {
+                tested.push((conjunction(tests), answer));
+            }
+        }
+        let mut from_last = tested.into_iter().rev();
+        let Some((_, last)) = from_last.next() else { return Ok(None) };
+        let condition = from_last.fold(GoExpression::Boolean(last), |rest, (test, answer)| {
+            let Some(test) = test else { return GoExpression::Boolean(answer) };
+            match (answer, rest) {
+                (true, GoExpression::Boolean(false)) => test,
+                (true, GoExpression::Boolean(true)) => GoExpression::Boolean(true),
+                (true, rest) => binary(GoBinaryOperator::LogicalOr, test, rest),
+                (false, GoExpression::Boolean(false)) => GoExpression::Boolean(false),
+                (false, GoExpression::Boolean(true)) => negated(&test),
+                (false, rest) => binary(GoBinaryOperator::LogicalAnd, negated(&test), rest),
+            }
+        });
+        Ok(Some(condition))
     }
 
     pub(super) fn exit_with(
@@ -560,4 +602,13 @@ fn is_tested_first_and_once(alternatives: &[Alternative]) -> bool {
         _ => false,
     };
     after && rest.all(|pattern| matches!(pattern, PatternKind::Wildcard))
+}
+
+/// The `true` or `false` an alternative answers without a guard, if that is all it does.
+fn boolean_answer(alternative: &Alternative) -> Option<bool> {
+    let Guarded::Unconditional(body) = &alternative.body else { return None };
+    match body.kind {
+        ExpressionKind::Literal(Literal::Boolean(answer)) => Some(answer),
+        _ => None,
+    }
 }

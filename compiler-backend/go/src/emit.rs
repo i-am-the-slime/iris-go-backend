@@ -1725,6 +1725,11 @@ where
                     self.sink(expression, Mode::Value, Sink::Discard, out)?;
                     return Ok(unit_value());
                 }
+                if let ExpressionKind::Case { scrutinees, alternatives } = &expression.kind
+                    && let Some(condition) = self.case_condition(scrutinees, alternatives, out)?
+                {
+                    return Ok(condition);
+                }
                 let name = self.temporary("result");
                 self.sink(expression, Mode::Value, Sink::Define(name.clone()), out)?;
                 identifier_expression(&name)
