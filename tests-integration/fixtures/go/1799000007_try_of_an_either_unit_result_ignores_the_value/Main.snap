@@ -129,7 +129,8 @@ func send(n int, r int) (struct{}, FailureFailure) {
 
 func appendShowArrayEitherFailureInt(buffer []byte, array []EitherInt) []byte {
 	buffer = append(buffer, '[')
-	for index, element := range array {
+	for index := range array {
+		element := &array[index]
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
 				buffer = slices.Grow(buffer, len(buffer)+16)
@@ -137,7 +138,7 @@ func appendShowArrayEitherFailureInt(buffer []byte, array []EitherInt) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = appendShowEitherFailureInt(buffer, element.Right, EitherIntFailure(element))
+		buffer = appendShowEitherFailureInt(buffer, element.Right, EitherIntFailure(*element))
 	}
 	buffer = append(buffer, ']')
 	return buffer

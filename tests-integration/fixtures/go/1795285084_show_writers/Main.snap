@@ -443,7 +443,8 @@ func appendShowArrayColour(buffer []byte, array []*Colour) []byte {
 
 func appendShowArrayShape(buffer []byte, array []Shape) []byte {
 	buffer = append(buffer, '[')
-	for index, element := range array {
+	for index := range array {
+		element := &array[index]
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
 				buffer = slices.Grow(buffer, len(buffer)+16)
@@ -451,7 +452,7 @@ func appendShowArrayShape(buffer []byte, array []Shape) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = appendShowShape(buffer, element)
+		buffer = appendShowShape(buffer, *element)
 	}
 	buffer = append(buffer, ']')
 	return buffer

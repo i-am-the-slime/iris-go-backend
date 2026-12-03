@@ -136,8 +136,9 @@ func initializeMain_() tuple.MainResult {
 		owned2 = book(owned2, &element)
 	}
 	accumulator := shared.Audit{Current: shared.Book{Balances: hashmap.NativeEmpty[string, int](), Refused: 0}, Refusals: []hashmap.Native[string, int]{}}
-	for _, element := range mapped {
-		auditInPlace(&accumulator, &element)
+	for elementIndex := range mapped {
+		element := &mapped[elementIndex]
+		auditInPlace(&accumulator, element)
 	}
 	mapped2 := make([][]tuple.Tuple, len(accumulator.Refusals))
 	for index, element := range accumulator.Refusals {

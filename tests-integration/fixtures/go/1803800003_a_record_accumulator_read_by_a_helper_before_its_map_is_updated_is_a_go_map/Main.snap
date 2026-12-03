@@ -319,8 +319,9 @@ func initializeMain_() tuple.MainResult {
 		accumulator2 = book(accumulator2, &element)
 	}
 	accumulator3 := internal.Audit{Current: internal.Book{Balances: internal.Empty, Refused: 0}, Refusals: []*internal.Map{}}
-	for _, element := range mapped {
-		auditInPlace(&accumulator3, &element)
+	for elementIndex := range mapped {
+		element := &mapped[elementIndex]
+		auditInPlace(&accumulator3, element)
 	}
 	mapped2 := make([][]tuple.Tuple, len(accumulator3.Refusals))
 	for index, element := range accumulator3.Refusals {

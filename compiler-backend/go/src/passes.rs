@@ -217,6 +217,8 @@ passes! {
     ReadElementsInPlace = "read-elements-in-place", Optional, Persistent;
     /// Passes a wide struct a function only reads by pointer.
     PassWideStructsByPointer = "pass-wide-structs-by-pointer", Optional, Persistent;
+    /// Points at a range loop's wide struct element in place instead of copying it.
+    PointAtWideElements = "point-at-wide-elements", Optional, Persistent;
     /// Tests a packed `Maybe`'s tag by the test it was packed from.
     TestPackedTags = "test-packed-tags", Optional, Persistent;
     /// Reads a mutable array through one load of its slice.

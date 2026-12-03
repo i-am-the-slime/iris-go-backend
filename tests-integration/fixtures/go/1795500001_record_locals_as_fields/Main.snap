@@ -13,7 +13,8 @@ import (
 
 func AppendShowArrayTally(buffer []byte, array []shared.Tally) []byte {
 	buffer = append(buffer, '[')
-	for index, element := range array {
+	for index := range array {
+		element := &array[index]
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
 				buffer = slices.Grow(buffer, len(buffer)+16)
@@ -21,7 +22,7 @@ func AppendShowArrayTally(buffer []byte, array []shared.Tally) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = AppendShowRecordCountLabelSeenTotalConsIntConsStringConsBooleanConsIntNil(buffer, element)
+		buffer = AppendShowRecordCountLabelSeenTotalConsIntConsStringConsBooleanConsIntNil(buffer, *element)
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -42,7 +43,8 @@ func AppendShowRecordCountLabelSeenTotalConsIntConsStringConsBooleanConsIntNil(b
 
 func AppendShowArrayBody(buffer []byte, array []shared.Body) []byte {
 	buffer = append(buffer, '[')
-	for index, element := range array {
+	for index := range array {
+		element := &array[index]
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
 				buffer = slices.Grow(buffer, len(buffer)+16)
@@ -50,7 +52,7 @@ func AppendShowArrayBody(buffer []byte, array []shared.Body) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = AppendShowRecordMassVxVyXYConsNumberConsNumberConsNumberConsNumberConsNumberNil(buffer, element)
+		buffer = AppendShowRecordMassVxVyXYConsNumberConsNumberConsNumberConsNumberConsNumberNil(buffer, *element)
 	}
 	buffer = append(buffer, ']')
 	return buffer

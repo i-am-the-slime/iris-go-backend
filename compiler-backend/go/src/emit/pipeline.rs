@@ -432,12 +432,16 @@ where
         plan.run(PassId::AddInLanes, declarations, |declarations| {
             lanes::add_in_lanes(declarations, &self.array_ranges)
         });
-        plan.run(PassId::PassWideStructsByPointer, declarations, |declarations| {
+        let read_only = plan.run(PassId::PassWideStructsByPointer, declarations, |declarations| {
             wide_parameters::pass_wide_structs_by_pointer(
                 declarations,
                 &mut self.type_declarations,
                 &structs,
             )
+        });
+        plan.run(PassId::PointAtWideElements, declarations, |declarations| {
+            let read_only = read_only.unwrap_or_default();
+            ranges::point_at_wide_elements(declarations, &structs, &read_only)
         });
         // Last, so that every pass before reads the constructions' fields in their literals.
         plan.run(PassId::CallConstructorFunctions, declarations, |declarations| {

@@ -47,16 +47,19 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	mapped := make([]string, len(problems))
-	for index, element := range problems {
-		mapped[index] = byLabel(element)
+	for index := range problems {
+		element := &problems[index]
+		mapped[index] = byLabel(*element)
 	}
 	mapped2 := make([]string, len(problems))
-	for index, element := range problems {
-		mapped2[index] = byRecord(element)
+	for index := range problems {
+		element := &problems[index]
+		mapped2[index] = byRecord(*element)
 	}
 	mapped3 := make([]string, len(problems))
-	for index, element := range problems {
-		mapped3[index] = someLabels(element)
+	for index := range problems {
+		element := &problems[index]
+		mapped3[index] = someLabels(*element)
 	}
 	return array.Append(mapped, array.Append(mapped2, append(mapped3, "context1")))
 }

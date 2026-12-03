@@ -23,13 +23,16 @@ use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOpe
 /// all arguments fit in nine.
 const WIDE: usize = 8;
 
+/// The parameters a function takes by pointer and only reads through, by function and position.
+pub(super) type ReadOnlyPointers = FxHashSet<(String, usize)>;
+
 /// The support functions, as a type's converters, are declared apart and not rewritten: what they
-/// call keeps its parameters.
+/// call keeps its parameters. Gives back the parameters it passes by pointer.
 pub(super) fn pass_wide_structs_by_pointer(
     declarations: &mut [GoDeclaration],
     support: &mut [GoDeclaration],
     structs: &Structs,
-) {
+) -> ReadOnlyPointers {
     let mut chosen = candidates(declarations, structs);
     let not_only_called = functions_not_only_called(declarations);
     let called_by_support = functions_mentioned(support);
@@ -53,11 +56,12 @@ pub(super) fn pass_wide_structs_by_pointer(
         }
     }
     if chosen.is_empty() {
-        return;
+        return ReadOnlyPointers::default();
     }
     for declaration in declarations.iter_mut() {
         rewrite(declaration, &chosen);
     }
+    chosen.into_iter().map(|candidate| (candidate.function, candidate.position)).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +103,7 @@ fn candidates(declarations: &[GoDeclaration], structs: &Structs) -> Vec<Candidat
 }
 
 /// Roughly how many machine words a value of the type takes.
-fn words(type_: &GoType, structs: &Structs, depth: usize) -> usize {
+pub(super) fn words(type_: &GoType, structs: &Structs, depth: usize) -> usize {
     match type_ {
         GoType::EmptyStruct => 0,
         GoType::String | GoType::Any | GoType::Erased(_) => 2,

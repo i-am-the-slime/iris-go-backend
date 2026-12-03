@@ -130,16 +130,19 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	mapped := make([]string, len(shapes))
-	for index, element := range shapes {
-		mapped[index] = labelOf(element)
+	for index := range shapes {
+		element := &shapes[index]
+		mapped[index] = labelOf(*element)
 	}
 	mapped2 := make([]int, len(shapes))
-	for index, element := range shapes {
-		mapped2[index] = labelLength(element)
+	for index := range shapes {
+		element := &shapes[index]
+		mapped2[index] = labelLength(*element)
 	}
 	mapped3 := make([]string, len(shapes))
-	for index, x := range shapes {
-		scrutinee := roundTrip(x)
+	for index := range shapes {
+		x := &shapes[index]
+		scrutinee := roundTrip(*x)
 		var result string
 		switch scrutinee.Tag {
 		case variant.CaptionCircleSquareCaption:
@@ -152,8 +155,9 @@ func initializeMain_() []string {
 		mapped3[index] = result
 	}
 	mapped4 := make([]string, len(shapes))
-	for index, x := range shapes {
-		mapped4[index] = labelOf(roundTrip(roundTrip(x)))
+	for index := range shapes {
+		x := &shapes[index]
+		mapped4[index] = labelOf(roundTrip(roundTrip(*x)))
 	}
 	return []string{show.ArrayString(mapped), show.ArrayInt(mapped2), show.ArrayString(mapped3), show.ArrayString(mapped4), "only"}
 }
