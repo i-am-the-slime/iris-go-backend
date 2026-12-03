@@ -4,4 +4,4 @@ source: tests-e2e/tests/package_manager/go.rs
 status: 0
 --- stdout
 --- stderr
-go: wrote 1 Go file to server
+go: wrote 2 Go files to server

@@ -204,6 +204,50 @@ func Greet() int {
     assert_eq!(built, unchanged, "an unchanged program is not built again");
 }
 
+#[test]
+fn run_go_programs_collect_garbage_from_a_32_mb_heap_unless_gogc_or_the_opt_out_is_set() {
+    let workspace = greeting_workspace(
+        r#"package ffi
+
+import (
+	"fmt"
+	"runtime/debug"
+)
+
+func Greet() int {
+	fmt.Println("GOGC", debug.SetGCPercent(100))
+	return 0
+}
+"#,
+    );
+
+    let output = workspace.command(&["run", "--go", "--quiet"]);
+    insta::assert_snapshot!(workspace.report(&output), @"
+    status: 0
+    --- stdout
+    GOGC 800
+    --- stderr
+    ");
+
+    workspace.set_env("GOOGOO_HEAP_FLOOR", "off");
+    let output = workspace.command(&["run", "--go", "--quiet"]);
+    insta::assert_snapshot!(workspace.report(&output), @"
+    status: 0
+    --- stdout
+    GOGC 100
+    --- stderr
+    ");
+
+    workspace.set_env("GOGC", "150");
+    let output = workspace.command(&["run", "--go", "--quiet"]);
+    insta::assert_snapshot!(workspace.report(&output), @"
+    status: 0
+    --- stdout
+    GOGC 150
+    --- stderr
+    ");
+}
+
 #[cfg(unix)]
 #[test]
 fn run_go_copies_the_files_foreign_go_embeds_into_the_program() {

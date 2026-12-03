@@ -96,7 +96,7 @@ pub fn run(config: GoConfig) -> Result<(), String> {
         &module_path,
     );
     let backend_work = go::Work::so_far().since(backend_started);
-    let program = match program {
+    let mut program = match program {
         Ok(program) => program,
         // The checker's own diagnostics say what is wrong and where.
         Err(go::GoError::SourceErrors { files, module_names }) => {
@@ -108,6 +108,7 @@ pub fn run(config: GoConfig) -> Result<(), String> {
     for note in &program.notes {
         eprintln!("go: note: {note}");
     }
+    program.files.push(heap_floor());
     let files = program.files.len();
     remove_stale_kernel_files(&config.destination, &program.files)?;
     let go_modules = write_imported_packages(vendored, &program.files)?;
@@ -137,6 +138,13 @@ pub fn run(config: GoConfig) -> Result<(), String> {
         go::Work::so_far().since(work_started)
     );
     Ok(())
+}
+
+/// The file that gives the program the runtime's heap floor, which keeps Go's collector from
+/// running every few megabytes of the short-lived values PureScript makes.
+fn heap_floor() -> (String, String) {
+    let source = format!("package main\n\nimport _ \"{}/heapfloor\"\n", program::RUNTIME_MODULE);
+    ("heap_floor.go".to_string(), source)
 }
 
 /// Writes the Go module as [`run`] does, with the `go.sum` that `go build` needs to build it
