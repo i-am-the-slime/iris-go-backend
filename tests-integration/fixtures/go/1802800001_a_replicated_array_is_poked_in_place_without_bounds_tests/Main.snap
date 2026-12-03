@@ -10,17 +10,15 @@ import (
 )
 
 func main_(count int) shared.MainResult {
+	return shared.MainResult{Squares: squares(count), Thawed: squares(count)}
+}
+
+func squares(count int) []int {
 	cells := *array.ThawOwned(make([]int, max(count, 0)))
 	for position := 0; position < count; position++ {
 		cells[position] = position * position
 	}
-	performed := shared.Frozen(cells)
-	cells2 := *array.ThawOwned(make([]int, max(count, 0)))
-	for position := 0; position < count; position++ {
-		cells2[position] = position * position
-	}
-	performed2 := shared.Frozen(cells2)
-	return shared.MainResult{Squares: performed, Thawed: performed2}
+	return shared.Frozen(cells)
 }
 
 func main() {

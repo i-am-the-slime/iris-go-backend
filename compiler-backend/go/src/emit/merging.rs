@@ -1,7 +1,7 @@
 use rustc_hash::FxHashSet;
 
 use crate::go_traversal::{self, Walk, each_block_in_declaration};
-use crate::syntax::{GoDeclaration, GoExpression, GoStatement};
+use crate::syntax::{GoCase, GoDeclaration, GoExpression, GoStatement};
 
 /// Whether two blocks are the same code apart from the PureScript lines they are attributed to.
 pub(super) fn same_code(left: &[GoStatement], right: &[GoStatement]) -> bool {
@@ -106,4 +106,88 @@ fn leaves(branch: &[GoStatement]) -> bool {
                     | GoStatement::BreakTo(_)
             )
     })
+}
+
+pub(super) fn join_identical_cases(declarations: &mut [GoDeclaration]) {
+    for declaration in declarations {
+        each_block_in_declaration(declaration, |block| {
+            for statement in block.iter_mut() {
+                if let GoStatement::Switch { value: Some(_), cases, .. } = statement {
+                    join_cases_of_same_code(cases);
+                }
+            }
+        });
+    }
+}
+
+fn join_cases_of_same_code(cases: &mut Vec<GoCase>) {
+    if !cases.iter().all(|case| case.values.iter().all(is_constant_case_value)) {
+        return;
+    }
+    let mut joined: Vec<GoCase> = Vec::with_capacity(cases.len());
+    for case in cases.drain(..) {
+        match joined.iter_mut().find(|earlier| same_code_up_to_names(&earlier.body, &case.body)) {
+            Some(earlier) => earlier.values.extend(case.values),
+            None => joined.push(case),
+        }
+    }
+    *cases = joined;
+}
+
+fn is_constant_case_value(value: &GoExpression) -> bool {
+    matches!(
+        value,
+        GoExpression::Integer(_)
+            | GoExpression::String(_)
+            | GoExpression::Rune(_)
+            | GoExpression::Boolean(_)
+            | GoExpression::Qualified { .. }
+    )
+}
+
+fn same_code_up_to_names(left: &[GoStatement], right: &[GoStatement]) -> bool {
+    named_in_order(without_lines(left)) == named_in_order(without_lines(right))
+}
+
+fn named_in_order(mut statements: Vec<GoStatement>) -> Vec<GoStatement> {
+    #[derive(Default)]
+    struct NameInOrder {
+        names: rustc_hash::FxHashMap<String, String>,
+    }
+    impl NameInOrder {
+        fn declare(&mut self, name: &mut String) {
+            let ordered = format!("declared {}", self.names.len());
+            self.names.insert(std::mem::replace(name, ordered.clone()), ordered);
+        }
+
+        fn rename(&self, name: &mut String) {
+            if let Some(ordered) = self.names.get(name) {
+                *name = ordered.clone();
+            }
+        }
+    }
+    impl Walk for NameInOrder {
+        fn statement(&mut self, statement: &mut GoStatement) {
+            go_traversal::statement(self, statement);
+            match statement {
+                GoStatement::Define { names, .. } => {
+                    names.iter_mut().for_each(|name| self.declare(name))
+                }
+                GoStatement::Variable { name, .. } | GoStatement::IfAssert { name, .. } => {
+                    self.declare(name)
+                }
+                GoStatement::BreakTo(label) => self.rename(label),
+                _ => {}
+            }
+        }
+
+        fn expression(&mut self, value: &mut GoExpression) {
+            if let GoExpression::Identifier(name) = value {
+                self.rename(name);
+            }
+            go_traversal::expression(self, value);
+        }
+    }
+    NameInOrder::default().block(&mut statements);
+    statements
 }

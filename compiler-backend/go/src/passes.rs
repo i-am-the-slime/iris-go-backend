@@ -253,6 +253,8 @@ passes! {
     EndBlocksAtDivergence = "end-blocks-at-divergence", Optional, Persistent;
     /// Joins neighbouring `if`s that test the same thing into one.
     JoinRepeatedTests = "join-repeated-tests", Optional, Persistent;
+    /// Joins the cases of a switch that run the same code into one case.
+    JoinIdenticalCases = "join-identical-cases", Optional, Persistent;
     /// Compares `Maybe Char`s whole instead of by tag and value.
     CompareCharsWhole = "compare-chars-whole", Optional, Persistent;
     /// Moves a test into each branch it is followed by.

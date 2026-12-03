@@ -27,7 +27,6 @@ func mainSwapInwardsFixed(array []int, cells *[]int, left int, right int) {
 			left, right = left+1, right-1
 			continue
 		}
-		*cells = cellsElements
 		return
 	}
 }

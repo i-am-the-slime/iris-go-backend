@@ -8,17 +8,6 @@ const TagNothing = 0
 
 const TagJust = 1
 
-type Int struct {
-	Just int
-	Tag  uint8
-}
-
-var NoInt = Int{Tag: TagNothing}
-
-func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
-}
-
 type String struct {
 	Just string
 	Tag  uint8
@@ -29,6 +18,17 @@ func JustString(just string) String {
 }
 
 var NoString = String{Tag: TagNothing}
+
+type Int struct {
+	Just int
+	Tag  uint8
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Just: just}
+}
 
 // main.go
 package main
@@ -46,11 +46,45 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	array2 := *array.Thaw([]int{1, 2, 3})
-	size := len(array2)
+	array2 := array.Thaw([]int{1, 2, 3})
+	size := doubled(*array2)
+	size2 := len(*array2)
+	last := (*array2)[size2-1]
+	(*array2)[size2-1] = last + 1
+	var poked bool
+	poked = false
+	names := *array.Thaw([]string{"a", "b"})
+	var left maybe.String
+	element := names[1]
+	left = maybe.JustString("#" + element)
+	elements := shared.Frozen(*array2)
+	var result int
+	if poked {
+		result = 1
+	} else {
+		result = 0
+	}
+	var result2 bool
+	switch left.Tag {
+	case maybe.TagJust:
+		result2 = left.Just == "#b"
+	default:
+		result2 = false
+	}
+	var result3 int
+	if result2 {
+		result3 = 1
+	} else {
+		result3 = 0
+	}
+	return array.Append(elements, []int{size, result, result3})
+}
+
+func doubled(array []int) int {
+	size := len(array)
 	for i := 0; i < size; i++ {
 		var peeked maybe.Int
-		peeked = maybe.JustInt(array2[i])
+		peeked = maybe.JustInt(array[i])
 		var result int
 		switch peeked.Tag {
 		case maybe.TagNothing:
@@ -58,38 +92,9 @@ func initializeMain_() []int {
 		default: // maybe.TagJust
 			result = peeked.Just
 		}
-		array2[i] = 2 * result
+		array[i] = 2 * result
 	}
-	size2 := len(array2)
-	last := array2[size2-1]
-	array2[size2-1] = last + 1
-	var poked bool
-	poked = false
-	names := *array.Thaw([]string{"a", "b"})
-	var left maybe.String
-	element := names[1]
-	left = maybe.JustString("#" + element)
-	elements := shared.Frozen(array2)
-	var result2 int
-	if poked {
-		result2 = 1
-	} else {
-		result2 = 0
-	}
-	var result3 bool
-	switch left.Tag {
-	case maybe.TagJust:
-		result3 = left.Just == "#b"
-	default:
-		result3 = false
-	}
-	var result4 int
-	if result3 {
-		result4 = 1
-	} else {
-		result4 = 0
-	}
-	return array.Append(elements, []int{size, result2, result4})
+	return size
 }
 
 func main() {

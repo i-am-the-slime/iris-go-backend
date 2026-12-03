@@ -5,45 +5,34 @@ source: tests-integration/src/fixtures/go_backend.rs
 package main
 
 import (
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
 	"os"
 )
 
 func main_() int {
 	total := 0
-	ticks := create()
-	ticks2 := create()
-	previous := ticks2.Subscribe
-	previous(func(n int) {
-		total += n
-	})
-	latest := 0
-	previous(func(n int) {
-		latest = n
-	})
-	ticks.Subscribe(func(n int) {
-		previous2 := latest
-		ticks2.Push(previous2 + n)
-	})
-	ticks.Push(1)
-	ticks.Push(2)
-	return total
-}
-
-func create() shared.Ticks {
 	subscribers := []func(int){}
-	return shared.Ticks{Subscribe: func(k func(int)) func() {
-		s := subscribers
-		subscribers = array.Append(s, []func(int){k})
-		return func() {
+	subscribers2 := []func(int){}
+	subscribers2 = array.Append(subscribers2, []func(int){func(n int) {
+		total += n
+	}})
+	latest := 0
+	subscribers2 = array.Append(subscribers2, []func(int){func(n int) {
+		latest = n
+	}})
+	subscribers = array.Append(subscribers, []func(int){func(n int) {
+		n2 := latest + n
+		for _, f := range subscribers2 {
+			f(n2)
 		}
-	}, Push: func(n int) {
-		array := subscribers
-		for _, f := range array {
-			f(n)
-		}
-	}}
+	}})
+	for _, f := range subscribers {
+		f(1)
+	}
+	for _, f := range subscribers {
+		f(2)
+	}
+	return total
 }
 
 func main() {
@@ -60,11 +49,6 @@ type Ref[T any] struct {
 type StateValueOfIntInt struct {
 	State int
 	Value int
-}
-
-type Ticks struct {
-	Push      func(int)
-	Subscribe func(func(int)) func()
 }
 
 type StateValueOfArrayFnIntEffectArrayFnIntEffect struct {

@@ -9,40 +9,6 @@ import (
 	"strconv"
 )
 
-type Problem struct {
-	Field0 int
-	Tag    uint8
-}
-
-const (
-	ProblemNegative = iota
-	ProblemTooLarge
-)
-
-type Either struct {
-	Left  Problem
-	Right int32
-	Tag   uint8
-}
-
-const (
-	EitherLeft = iota
-	EitherRight
-)
-
-type ProblemFailure struct {
-	Failed bool
-	Left   Problem
-}
-
-func Negative(field0 int) Problem {
-	return Problem{Tag: ProblemNegative, Field0: field0}
-}
-
-func TooLarge(field0 int) Problem {
-	return Problem{Tag: ProblemTooLarge, Field0: field0}
-}
-
 func main() {
 	s := settleRight("run 5", 15)
 	journal.Log(s)
@@ -52,48 +18,11 @@ func main() {
 	journal.Log(s3)
 	s4 := settleRight("run 40", 120)
 	journal.Log(s4)
-	i, err := kept(30)
-	if err.Failed {
-		s5 := settleLeft("kept", err.Left)
-		journal.Log(s5)
-	} else {
-		s5 := settleRight("kept", i)
-		journal.Log(s5)
-	}
-	i2, err := kept(2)
-	var result string
-	if err.Failed {
-		var result2 string
-		switch err.Left.Tag {
-		case ProblemNegative:
-			result2 = "Negative " + strconv.Itoa(err.Left.Field0)
-		default: // ProblemTooLarge
-			result2 = "TooLarge " + strconv.Itoa(err.Left.Field0)
-		}
-		result = "(Left " + result2 + ")"
-	} else {
-		result = "(Right " + strconv.Itoa(i2) + ")"
-	}
-	journal.Log(result)
-}
-
-func kept(n int) (int, ProblemFailure) {
-	if n < 0 {
-		return 0, ProblemFailure{Failed: true, Left: Negative(n)}
-	}
-	if n > 1000 {
-		return 0, ProblemFailure{Failed: true, Left: TooLarge(n)}
-	}
-	field := n * 3
-	journal.Log("checked " + strconv.Itoa(field))
-	n2 := field - 50
-	if n2 < 0 {
-		return 0, ProblemFailure{Failed: true, Left: Negative(n2)}
-	}
-	if n2 > 1000 {
-		return 0, ProblemFailure{Failed: true, Left: TooLarge(n2)}
-	}
-	return field+n2*3, ProblemFailure{}
+	journal.Log("checked 90")
+	s5 := settleRight("kept", 210)
+	journal.Log(s5)
+	journal.Log("checked 6")
+	journal.Log("(Left Negative -44)")
 }
 
 func settleRight(label string, value int) string {
@@ -102,24 +31,6 @@ func settleRight(label string, value int) string {
 	}
 	journal.Log(label + ": " + strconv.Itoa(value))
 	return "ok"
-}
-
-func settleLeft(label string, problem Problem) string {
-	switch problem.Tag {
-	case ProblemNegative:
-		journal.Log(label + ": below zero by " + strconv.Itoa(-problem.Field0))
-		return "negative"
-	default:
-		var result string
-		switch problem.Tag {
-		case ProblemNegative:
-			result = "Negative " + strconv.Itoa(problem.Field0)
-		default: // ProblemTooLarge
-			result = "TooLarge " + strconv.Itoa(problem.Field0)
-		}
-		journal.Log(label + ": " + result)
-		return "failed"
-	}
 }
 
 func settleLeftTooLarge(label string, i int) string {

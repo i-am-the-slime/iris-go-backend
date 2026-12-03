@@ -26,6 +26,7 @@ package main
 import (
 	"fixture/Data/Either"
 	journal "fixture/Journal_ffi"
+	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"strconv"
 )
@@ -51,75 +52,61 @@ const (
 	EitherRight
 )
 
-type Source struct {
-	Name string
-	Pull func(struct{}) (Step, either.StringFailure)
-}
-
 func Emit(emit int) Step {
 	return Step{Tag: StepEmit, Emit: emit}
 }
 
 func main() {
 	next := 0
-	short := taking(4, Source{Name: "counter 10", Pull: func(_ struct{}) (Step, either.StringFailure) {
+	left := &shared.Ref[int]{Value: 4}
+	current := &shared.Ref[func(struct{}) (Step, either.StringFailure)]{Value: func(_ struct{}) (Step, either.StringFailure) {
 		i := next
 		next = i + 1
 		if i == 10 {
 			return Step{}, either.StringFailure{Failed: true, Left: "past 10"}
 		}
 		return Emit(i), either.StringFailure{}
-	}})
-	i2, err := mainGo(short, 0)
+	}}
+	i2, err := mainGo(left, current, 0)
 	var result string
 	if err.Failed {
 		result = "(Left " + prim.ShowString(err.Left) + ")"
 	} else {
 		result = "(Right " + strconv.Itoa(i2) + ")"
 	}
-	journal.Log(short.Name + ": " + result)
+	journal.Log("counter 10 taking 4: " + result)
 	next2 := 0
-	long := taking(10, Source{Name: "counter 3", Pull: func(_ struct{}) (Step, either.StringFailure) {
+	left2 := &shared.Ref[int]{Value: 10}
+	current2 := &shared.Ref[func(struct{}) (Step, either.StringFailure)]{Value: func(_ struct{}) (Step, either.StringFailure) {
 		i := next2
 		next2 = i + 1
 		if i == 3 {
 			return Step{}, either.StringFailure{Failed: true, Left: "past 3"}
 		}
 		return Emit(i), either.StringFailure{}
-	}})
-	i3, err := mainGo(long, 0)
+	}}
+	i3, err := mainGo(left2, current2, 0)
 	var result2 string
 	if err.Failed {
 		result2 = "(Left " + prim.ShowString(err.Left) + ")"
 	} else {
 		result2 = "(Right " + strconv.Itoa(i3) + ")"
 	}
-	journal.Log(long.Name + ": " + result2)
+	journal.Log("counter 3 taking 10: " + result2)
 }
 
-func taking(n int, upstream Source) Source {
-	left := n
-	current := upstream.Pull
-	return Source{Name: upstream.Name + " taking " + strconv.Itoa(n), Pull: func(_ struct{}) (Step, either.StringFailure) {
-		i := left
-		if i <= 0 {
-			return Step{Tag: StepDone}, either.StringFailure{}
-		}
-		step, err := current(struct{}{})
-		if err.Failed {
-			return Step{}, err
-		}
-		left = i - 1
-		return step, either.StringFailure{}
-	}}
-}
-
-func mainGo(short Source, total int) (int, either.StringFailure) {
+func mainGo(left *shared.Ref[int], current *shared.Ref[func(struct{}) (Step, either.StringFailure)], total int) (int, either.StringFailure) {
 	for {
-		step, err := short.Pull(struct{}{})
+		i := left.Value
+		if i <= 0 {
+			return total, either.StringFailure{}
+		}
+		f := current.Value
+		step, err := f(struct{}{})
 		if err.Failed {
 			return 0, err
 		}
+		left.Value = i - 1
 		switch step.Tag {
 		case StepEmit:
 			total += step.Emit

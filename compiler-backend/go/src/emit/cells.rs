@@ -423,13 +423,15 @@ fn keep_in_local(
             }
         });
     }
-    let write_back = GoStatement::Assign {
-        targets: vec![cell.access(parameter)],
-        values: vec![GoExpression::Identifier(local.to_string())],
-    };
-    WriteBack { statement: &write_back, caught }.block(body);
-    if procedure && !terminates(body) {
-        body.push(write_back);
+    if replaced(body, local) {
+        let write_back = GoStatement::Assign {
+            targets: vec![cell.access(parameter)],
+            values: vec![GoExpression::Identifier(local.to_string())],
+        };
+        WriteBack { statement: &write_back, caught }.block(body);
+        if procedure && !terminates(body) {
+            body.push(write_back);
+        }
     }
     let read = GoStatement::Define {
         names: vec![local.to_string()],
@@ -660,4 +662,33 @@ fn unaliased(
         });
     }
     unaliased
+}
+
+fn replaced(body: &mut [GoStatement], local: &str) -> bool {
+    struct Replacements<'a> {
+        local: &'a str,
+        found: bool,
+    }
+    impl Walk for Replacements<'_> {
+        fn statement(&mut self, statement: &mut GoStatement) {
+            if let GoStatement::Assign { targets, .. } = statement
+                && targets.iter().any(|target| is_named(target, self.local))
+            {
+                self.found = true;
+            }
+            go_traversal::statement(self, statement);
+        }
+
+        fn expression(&mut self, value: &mut GoExpression) {
+            if let GoExpression::Address(inner) = value
+                && is_named(inner, self.local)
+            {
+                self.found = true;
+            }
+            go_traversal::expression(self, value);
+        }
+    }
+    let mut replacements = Replacements { local, found: false };
+    body.iter_mut().for_each(|statement| replacements.statement(statement));
+    replacements.found
 }

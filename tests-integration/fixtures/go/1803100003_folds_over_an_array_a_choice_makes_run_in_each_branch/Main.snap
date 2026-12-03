@@ -77,10 +77,14 @@ func main_(number int, skipped bool) shared.MainResult {
 		}
 		result4 = mapped
 	}
+	return shared.MainResult{Back: result, Evens: result3, Squares: result4, Sum: sumUnless(skipped, number)}
+}
+
+func sumUnless(skipped bool, count int) int {
 	total := 0
 	if !skipped {
-		step, count := array.RangeSteps(1, number)
-		steps := count
+		step, count2 := array.RangeSteps(1, count)
+		steps := count2
 		if steps < 0 {
 			steps = 0
 		}
@@ -92,7 +96,7 @@ func main_(number int, skipped bool) shared.MainResult {
 		}
 		total += steps + step*triangle
 	}
-	return shared.MainResult{Back: result, Evens: result3, Squares: result4, Sum: total}
+	return total
 }
 
 func mainF(number int) bool {

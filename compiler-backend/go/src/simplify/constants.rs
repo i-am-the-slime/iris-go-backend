@@ -138,7 +138,7 @@ impl Simplifier<'_> {
 
 /// A value known at compile time: a literal, a function, a constructor, an array or a record of
 /// such values.
-fn is_constant(expression: &Expression) -> bool {
+pub(super) fn is_constant(expression: &Expression) -> bool {
     match &expression.kind {
         ExpressionKind::Literal(_) | ExpressionKind::Unit | ExpressionKind::Function(_) => true,
         ExpressionKind::Foreign { arguments, .. } => arguments.is_empty(),

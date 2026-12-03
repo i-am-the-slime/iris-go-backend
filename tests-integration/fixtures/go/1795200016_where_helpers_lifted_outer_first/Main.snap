@@ -16,33 +16,38 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	result := *array.Thaw([]int{3, 1, 2})
-	size := len(result)
+	result := array.Thaw([]int{3, 1, 2})
+	insertionSort(result)
+	performed := shared.Frozen(*result)
+	return array.Append([]int{901}, performed)
+}
+
+func insertionSort(array *[]int) {
+	array2 := *array
+	size := len(array2)
 	for i := 1; i < size; i++ {
 		var current int
-		current = result[i]
+		current = array2[i]
 		var j int = i - 1
-	mainShiftDown:
+	insertionSortShiftDown:
 		for {
 			if j < 0 {
-				result[0] = current
-				break mainShiftDown
+				array2[0] = current
+				break insertionSortShiftDown
 			}
 			var previous int
-			previous = result[j]
+			previous = array2[j]
 			if previous > current {
 				index := j + 1
-				result[index] = previous
+				array2[index] = previous
 				j -= 1
 				continue
 			}
 			index2 := j + 1
-			result[index2] = current
-			break mainShiftDown
+			array2[index2] = current
+			break insertionSortShiftDown
 		}
 	}
-	performed := shared.Frozen(result)
-	return array.Append([]int{901}, performed)
 }
 
 func main() {

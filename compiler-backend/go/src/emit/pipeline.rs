@@ -372,6 +372,7 @@ where
         run(PassId::EndBlocksAtDivergence, &|d| diverging::end_blocks_at_divergence(d));
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::JoinRepeatedTests, &|d| merging::join_repeated_tests(d));
+        run(PassId::JoinIdenticalCases, &|d| merging::join_identical_cases(d));
         run(PassId::AssignConditions, &|d| {
             conditions::assign_conditions(d, conditions::Arms::Valued)
         });

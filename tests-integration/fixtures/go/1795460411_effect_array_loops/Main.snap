@@ -399,21 +399,7 @@ func folds() {
 
 func large() {
 	journal.Log("large")
-	values := arraypkg.Replicate(1000000, 1)
-	total := 0
-	for _, i := range values {
-		total += i
-	}
-	function := func(_ int) {
-	}
-	for _, effect := range arraypkg.Map(func(i int) func() {
-		return func() {
-			function(i)
-		}
-	}, values) {
-		effect()
-	}
-	journal.Log(strconv.Itoa(total))
+	journal.Log(strconv.Itoa(stSum(arraypkg.Replicate(1000000, 1))))
 	array := arraypkg.Replicate(1000000, 2)
 	collected := make([]int, len(array))
 	for index, i := range array {
@@ -448,6 +434,37 @@ func large() {
 	}
 	wrappedCounter += triangle
 	journal.Log(strconv.Itoa(wrappedCounter))
+}
+
+func stSum(values []int) int {
+	total := 0
+	totalLane, totalLane2, totalLane3, totalLane4, totalLane5, totalLane6, totalLane7, totalLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(values) >> 3 {
+		base := round << 3
+		chunk := values[base:base+8]
+		totalLane += chunk[0]
+		totalLane2 += chunk[1]
+		totalLane3 += chunk[2]
+		totalLane4 += chunk[3]
+		totalLane5 += chunk[4]
+		totalLane6 += chunk[5]
+		totalLane7 += chunk[6]
+		totalLane8 += chunk[7]
+	}
+	total += totalLane + totalLane2 + totalLane3 + totalLane4 + totalLane5 + totalLane6 + totalLane7 + totalLane8
+	for index := len(values) >> 3 << 3; index < len(values); index++ {
+		total += values[index]
+	}
+	function := func(_ int) {
+	}
+	for _, effect := range arraypkg.Map(func(i int) func() {
+		return func() {
+			function(i)
+		}
+	}, values) {
+		effect()
+	}
+	return total
 }
 
 // shared/shared.go

@@ -16,40 +16,56 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	result := *array.Thaw([]int{1, 5, 2, 7, 3})
-	size := len(result)
+	result := array.Thaw([]int{1, 5, 2, 7, 3})
+	popWhilePeeking(result)
+	performed := shared.Frozen(*result)
+	result2 := array.Thaw([]int{1, 2})
+	growWhilePeeking(result2)
+	performed2 := shared.Frozen(*result2)
+	return array.Append(performed, performed2)
+}
+
+func popWhilePeeking(array *[]int) {
+	array2 := *array
+	arrayElements := array2
+	size := len(arrayElements)
 	for i := 0; i < size; i++ {
-		within := i < len(result)
+		within := i < len(arrayElements)
 		var i2 int
 		if within {
-			i2 = result[i]
+			i2 = arrayElements[i]
 		} else {
 			i2 = -1
 		}
 		if i2 > 2 {
-			if len(result) > 0 {
-				result = result[:len(result)-1]
+			if len(arrayElements) > 0 {
+				arrayElements = arrayElements[:len(arrayElements)-1]
 			}
 		}
-		if i < len(result) {
-			result[i] = i2 * 10
+		if i < len(arrayElements) {
+			arrayElements[i] = i2 * 10
 		}
 	}
-	performed := shared.Frozen(result)
-	result2 := *array.Thaw([]int{1, 2})
-	size2 := len(result2)
-	end := size2 * 2
+	array2 = arrayElements
+	*array = array2
+}
+
+func growWhilePeeking(array *[]int) {
+	array2 := *array
+	arrayElements := array2
+	size := len(arrayElements)
+	end := size * 2
 	for i := 0; i < end; i++ {
 		var i2 int
-		i2 = result2[i]
-		if len(result2) == cap(result2) {
-			result2 = slices.Grow(result2, len(result2)+16)
+		i2 = arrayElements[i]
+		if len(arrayElements) == cap(arrayElements) {
+			arrayElements = slices.Grow(arrayElements, len(arrayElements)+16)
 		}
-		result2 = result2[:len(result2)+1]
-		result2[len(result2)-1] = i2 + 1
+		arrayElements = arrayElements[:len(arrayElements)+1]
+		arrayElements[len(arrayElements)-1] = i2 + 1
 	}
-	performed2 := shared.Frozen(result2)
-	return array.Append(performed, performed2)
+	array2 = arrayElements
+	*array = array2
 }
 
 func main() {

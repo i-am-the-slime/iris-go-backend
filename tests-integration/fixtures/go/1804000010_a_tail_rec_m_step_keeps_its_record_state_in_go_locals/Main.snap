@@ -136,7 +136,6 @@ func runLoop(program []Instruction, tape *[]int, machine shared.Machine) shared.
 			machineChecksum, machineCounter, machineExecuted, machineOutputs, machinePointer = machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2
 			continue
 		}
-		*tape = tapeElements
 		return shared.Machine{Checksum: machineChecksum, Counter: machineCounter, Executed: machineExecuted, Outputs: machineOutputs, Pointer: machinePointer}
 	}
 }

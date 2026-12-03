@@ -70,18 +70,7 @@ func main() {
 			aff.DelayDirect(nil, 1.0)
 			return x + 10
 		}, []int{1, 2})
-		i := 12
-		n := arraypkg.SumInts(collected, 0) + arraypkg.SumInts(array2, 0) + i
-		array3 := []func() int{func() int {
-			return n
-		}, func() int {
-			return n + 1
-		}}
-		collected2 := make([]int, len(array3))
-		for index, x := range array3 {
-			value := x()
-			collected2[index] = value
-		}
+		counted(arraypkg.SumInts(collected, 0) + arraypkg.SumInts(array2, 0) + 12)
 		return struct{}{}
 	})
 	_, _, _, _, run := aff.FiberFields(fiber, func(payload exception.Error) either.Either {
@@ -92,4 +81,18 @@ func main() {
 		return value.Handler
 	})
 	run()
+}
+
+func counted(n int) []int {
+	array := []func() int{func() int {
+		return n
+	}, func() int {
+		return n + 1
+	}}
+	collected := make([]int, len(array))
+	for index, x := range array {
+		value := x()
+		collected[index] = value
+	}
+	return collected
 }

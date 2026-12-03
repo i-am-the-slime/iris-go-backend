@@ -10,35 +10,45 @@ import (
 )
 
 func main_(values []int) []int {
-	result := *array.Thaw(values)
-	size := len(result)
+	result := array.Thaw(values)
+	onePastTheEnd(result)
+	performed := shared.Frozen(*result)
+	result2 := array.Thaw(values)
+	oneBeforeTheStart(result2)
+	performed2 := shared.Frozen(*result2)
+	return array.Append(performed, performed2)
+}
+
+func onePastTheEnd(array *[]int) {
+	array2 := *array
+	size := len(array2)
 	end := size + 1
 	for i := 0; i < end; i++ {
 		var i2 int
-		if i < len(result) {
-			i2 = result[i]
-			result[i] = i2 + 1
+		if i < len(array2) {
+			i2 = array2[i]
+			array2[i] = i2 + 1
 		} else {
 			i2 = 0
 		}
 	}
-	performed := shared.Frozen(result)
-	result2 := *array.Thaw(values)
-	size2 := len(result2)
-	for i := 0; i < size2; i++ {
+}
+
+func oneBeforeTheStart(array *[]int) {
+	array2 := *array
+	size := len(array2)
+	for i := 0; i < size; i++ {
 		i2 := i - 1
 		within := i2 >= 0
 		var previous int
 		if within {
-			previous = result2[i2]
+			previous = array2[i2]
 		} else {
 			previous = 0
 		}
-		element := result2[i]
-		result2[i] = element + previous
+		element := array2[i]
+		array2[i] = element + previous
 	}
-	performed2 := shared.Frozen(result2)
-	return array.Append(performed, performed2)
 }
 
 func main() {

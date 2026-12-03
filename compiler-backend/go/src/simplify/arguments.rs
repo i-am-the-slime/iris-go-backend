@@ -12,7 +12,7 @@ use crate::monomorphic::{
 };
 use crate::monotype::MonotypeId;
 use crate::naming::capitalise;
-use crate::purity::{is_within_size, size};
+use crate::purity::{is_trivial, is_within_size, size};
 
 const SPECIALIZATIONS_PER_FUNCTION: usize = 8;
 const SPECIALIZED_SIZE: usize = 800;
@@ -90,8 +90,14 @@ impl Simplifier<'_> {
         let called_function = Callee::Function(callee);
         let parameters = function.parameters.iter().zip(arguments).enumerate();
         let templates = parameters.map(|(index, (parameter, argument))| {
-            let typed = self.monotypes.function_parts(parameter.monotype).is_some()
-                && self.monotypes.same_without_causes(argument.monotype, parameter.monotype);
+            let same_type =
+                self.monotypes.same_without_causes(argument.monotype, parameter.monotype);
+            if same_type && self.is_record_of_known_functions(argument) {
+                let uses = parameter_uses(&function.body, called_function, index, parameter.id);
+                return (uses.occurs && uses.passed_on_unchanged)
+                    .then(|| template(argument, parameter.monotype));
+            }
+            let typed = self.monotypes.function_parts(parameter.monotype).is_some() && same_type;
             let known = typed.then(|| self.known_function(argument)).flatten()?;
             let uses = parameter_uses(&function.body, called_function, index, parameter.id);
             let used = match known {
@@ -112,6 +118,20 @@ impl Simplifier<'_> {
             .sum();
         let specializes = templates.iter().any(Option::is_some) && kept + passed > 0;
         specializes.then_some(templates)
+    }
+
+    fn is_record_of_known_functions(&self, argument: &Expression) -> bool {
+        let record = match &argument.kind {
+            ExpressionKind::Coerce(inner) => inner,
+            _ => argument,
+        };
+        let ExpressionKind::Record(fields) = &record.kind else { return false };
+        let known_function = |value: &Expression| {
+            self.monotypes.function_parts(value.monotype).is_some()
+                && matches!(self.known_function(value), Some(KnownFunction::Defined))
+        };
+        fields.iter().all(|(_, value)| is_trivial(value))
+            && fields.iter().any(|(_, value)| known_function(value))
     }
 
     fn known_function(&self, argument: &Expression) -> Option<KnownFunction> {
@@ -315,9 +335,7 @@ impl Simplifier<'_> {
                 continue;
             }
             for (index, parameter) in parameters.iter().enumerate() {
-                if self.monotypes.function_parts(parameter.monotype).is_none() {
-                    continue;
-                }
+                let takes_function = self.monotypes.function_parts(parameter.monotype).is_some();
                 let mut arguments = vec![];
                 if !local_call_arguments(body, local, index, &mut arguments) || arguments.is_empty()
                 {
@@ -328,16 +346,19 @@ impl Simplifier<'_> {
                     continue;
                 }
                 let specializable = arguments.iter().all(|argument| {
-                    let known = self
-                        .monotypes
-                        .same_without_causes(argument.monotype, parameter.monotype)
+                    let same_type =
+                        self.monotypes.same_without_causes(argument.monotype, parameter.monotype);
+                    let known = (same_type && takes_function)
                         .then(|| self.known_function(argument))
                         .flatten();
-                    let used = match known {
-                        Some(KnownFunction::Defined) => true,
-                        Some(KnownFunction::Built) => uses.only_called,
-                        Some(KnownFunction::Moved) | None => false,
-                    };
+                    let record =
+                        !takes_function && same_type && self.is_record_of_known_functions(argument);
+                    let used = record
+                        || match known {
+                            Some(KnownFunction::Defined) => true,
+                            Some(KnownFunction::Built) => uses.only_called,
+                            Some(KnownFunction::Moved) | None => false,
+                        };
                     used && free_locals(argument).iter().all(|free| !bound.contains_key(free))
                 });
                 if specializable {

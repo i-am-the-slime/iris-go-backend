@@ -380,6 +380,27 @@ impl<'m> Simplifier<'m> {
         (local, body)
     }
 
+    pub(super) fn run_action_copy(&mut self, action: &Expression) -> Option<Expression> {
+        let ExpressionKind::Function(id) = action.kind else { return None };
+        if id == self.entry || self.recursive[id.0 as usize] || self.keeps_calls(id) {
+            return None;
+        }
+        let function = self.functions[id.0 as usize].as_ref()?;
+        let copyable = function.parameters.is_empty()
+            && matches!(self.monotypes.get(function.result), Monotype::Effect(_))
+            && self.sizes[id.0 as usize] <= super::INLINE_SIZE
+            && builds_safely(&function.body)
+            && !crate::purity::can_fail(&function.body)
+            && !super::runs_own_loop(&function.body);
+        if !copyable || self.fuel == 0 {
+            return None;
+        }
+        self.fuel -= 1;
+        let mut body = function.body.clone();
+        self.rename(&mut body, &mut rustc_hash::FxHashMap::default());
+        Some(self.expression(body))
+    }
+
     pub(super) fn effect_bind(
         &mut self,
         action: Expression,

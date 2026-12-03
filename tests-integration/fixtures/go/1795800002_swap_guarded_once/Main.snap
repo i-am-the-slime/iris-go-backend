@@ -42,7 +42,6 @@ func reversed(array *[]int) {
 	if len(array2) > 1 {
 		array2[1] = 0
 	}
-	*array = array2
 }
 
 func main() {

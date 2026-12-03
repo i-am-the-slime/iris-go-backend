@@ -77,6 +77,10 @@ const INLINE_SIZE: usize = 40;
 
 const OWN_FUNCTION_SIZE: usize = 120;
 
+const FEW_CALLS: usize = 4;
+
+const FEW_CALLS_INLINE_SIZE: usize = 64;
+
 /// The size of a function that returns a closure copied to each of its calls.
 const CLOSURE_RESULT_SIZE: usize = 160;
 
@@ -447,6 +451,13 @@ impl<'m> Simplifier<'m> {
             true => CLOSURE_RESULT_SIZE,
             false => INLINE_SIZE,
         };
+        let few_calls = self.uses[id.0 as usize] <= FEW_CALLS
+            && matches!(self.monotypes.get(function.result), Monotype::Effect(_))
+            && !runs_effect_loop(&function.body);
+        let limit = match few_calls {
+            true => limit.max(FEW_CALLS_INLINE_SIZE),
+            false => limit,
+        };
         let small = self.sizes[id.0 as usize] <= limit
             && !can_fail(&function.body)
             && !runs_own_loop(&function.body);
@@ -471,6 +482,36 @@ impl<'m> Simplifier<'m> {
         size > OWN_FUNCTION_SIZE
             && function.parameters.iter().all(|parameter| plain_parameter(parameter.monotype))
             && plain(function.result)
+    }
+
+    fn carries_code(&self, monotype: MonotypeId, depth: usize) -> bool {
+        match self.monotypes.get(monotype) {
+            Monotype::Effect(_) => true,
+            Monotype::Record(fields) if depth > 0 => {
+                let fields = fields.clone();
+                fields.iter().any(|field| self.carries_code(field.monotype, depth - 1))
+            }
+            Monotype::Array(element) if depth > 0 => {
+                let element = *element;
+                self.carries_code(element, depth - 1)
+            }
+            _ => self.builds_functions(monotype, depth),
+        }
+    }
+
+    fn keeps_loop_apart(
+        &self,
+        id: FunctionId,
+        function: &Function,
+        arguments: &[Expression],
+    ) -> bool {
+        let plain = |monotype: MonotypeId| !self.carries_code(monotype, 2);
+        let produced = self.monotypes.effect_result(function.result).unwrap_or(function.result);
+        self.uses[id.0 as usize] == 1
+            && runs_effect_loop(&function.body)
+            && function.parameters.iter().all(|parameter| plain(parameter.monotype))
+            && plain(produced)
+            && !arguments.iter().any(constants::is_constant)
     }
 
     /// A function that only looks a data type's constructor up in a table of text, as `show`
@@ -1076,6 +1117,7 @@ impl<'m> Simplifier<'m> {
             }
             ExpressionKind::EffectBind { action, local, body } => {
                 let action = self.expression(*action);
+                let action = self.run_action_copy(&action).unwrap_or(action);
                 if matches!(action.kind, ExpressionKind::Foreign { foreign, .. } if *foreign == crate::foreign::APPENDER)
                 {
                     self.appenders.insert(local.id);
@@ -1201,7 +1243,8 @@ impl<'m> Simplifier<'m> {
                 // arguments outside the lambda over the missing parameters.
                 let inlined = self.inlinable(id).and_then(|function| {
                     (!function.parameters.is_empty()
-                        && !self.keeps_table_call(id, function, &arguments))
+                        && !self.keeps_table_call(id, function, &arguments)
+                        && !self.keeps_loop_apart(id, function, &arguments))
                     .then(|| (function.parameters.clone(), function.body.clone()))
                 });
                 let inlined = match stored {
@@ -1959,6 +2002,31 @@ fn runs_own_loop(expression: &Expression) -> bool {
             ExpressionKind::EffectEach { body, .. } => holds_body(body),
             _ => false,
         };
+    });
+    loops
+}
+
+fn runs_effect_loop(expression: &Expression) -> bool {
+    let mut loops = false;
+    visit(expression, &mut |node| {
+        loops |= matches!(
+            &node.kind,
+            ExpressionKind::Foreign {
+                foreign: Foreign::Perform { boundary: Boundary { iteration: Some(_), .. }, .. }
+                    | Foreign::EffectFor
+                    | Foreign::EffectForEach
+                    | Foreign::EffectForArray
+                    | Foreign::EffectForArrayWithIndex
+                    | Foreign::EffectForArrayResults
+                    | Foreign::EffectTraverseArray
+                    | Foreign::EffectTraverseArrayWithIndex
+                    | Foreign::EffectTraverseArrayResults
+                    | Foreign::EffectFoldArray
+                    | Foreign::EffectWhile
+                    | Foreign::EffectUntil,
+                ..
+            } | ExpressionKind::EffectEach { .. }
+        );
     });
     loops
 }

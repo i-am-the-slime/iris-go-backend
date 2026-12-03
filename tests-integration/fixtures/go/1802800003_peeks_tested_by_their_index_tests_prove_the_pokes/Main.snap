@@ -29,8 +29,13 @@ import (
 )
 
 func main_(values []int) []int {
-	cells := *array.Thaw(values)
-	size := len(cells)
+	result := array.Thaw(values)
+	size := len(*result)
+	swapPairsUpTo(size, *result)
+	return shared.Frozen(*result)
+}
+
+func swapPairsUpTo(size int, cells []int) {
 	step, count := array.RangeSteps(0, size-2)
 	for index2 := range count {
 		position := index2 * step
@@ -57,7 +62,6 @@ func main_(values []int) []int {
 			}
 		}
 	}
-	return shared.Frozen(cells)
 }
 
 func main() {
