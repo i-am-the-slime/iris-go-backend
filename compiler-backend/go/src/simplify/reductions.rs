@@ -3,7 +3,9 @@ use rustc_hash::FxHashMap;
 use super::Simplifier;
 use super::choice::operation;
 use crate::foreign::{self, Comparison, Foreign, Iteration, Operator};
-use crate::monomorphic::traversal::{for_each_child_mut, mentions_local};
+use crate::monomorphic::traversal::{
+    for_each_binder_mut, for_each_child_mut, mentions_local, visit,
+};
 use crate::monomorphic::{
     Binding, Expression, ExpressionKind, Guarded, Literal, Local, LocalId, PatternKind,
 };
@@ -52,6 +54,96 @@ impl Simplifier<'_> {
     fn maps_identity(&self, arguments: &[Expression]) -> bool {
         let [callback, array] = arguments else { return false };
         matches!(array.kind, ExpressionKind::Array(_)) && self.is_identity(callback)
+    }
+
+    /// The array a map copies element by element, as `map Arg` over the strings `os.Args`
+    /// gives does, a newtype being the value it wraps.
+    pub(super) fn copied_array<'e>(&self, expression: &'e Expression) -> Option<&'e Expression> {
+        let ExpressionKind::Foreign { foreign: Foreign::Call { boundary, .. }, arguments } =
+            &expression.kind
+        else {
+            return None;
+        };
+        let [callback, array] = arguments.as_slice() else { return None };
+        (boundary.iteration == Some(Iteration::Map) && self.is_identity(callback)).then_some(array)
+    }
+
+    /// Leaves out the copies of arrays that nothing but the copy reads: `argv <- args` with
+    /// `args = map Arg <$> argsImpl` is the array `argsImpl` answers. A copy of an array read
+    /// anywhere else stays, as `unsafeRefEq` tells a copy from its source; one read only here
+    /// can be told from nothing. The local the copy was bound to names the array.
+    pub(super) fn erase_copies_of_unshared_arrays(&mut self, body: &mut Expression) {
+        let mut reads: FxHashMap<LocalId, usize> = FxHashMap::default();
+        visit(body, &mut |expression| {
+            if let Some(array) = self.copied_array(expression)
+                && let ExpressionKind::Local(source) = array.kind
+            {
+                reads.insert(source, 0);
+            }
+        });
+        if reads.is_empty() {
+            return;
+        }
+        visit(body, &mut |expression| {
+            if let ExpressionKind::Local(id) = expression.kind
+                && let Some(count) = reads.get_mut(&id)
+            {
+                *count += 1;
+            }
+        });
+        reads.retain(|_, count| *count == 1);
+        if reads.is_empty() {
+            return;
+        }
+        let mut names = FxHashMap::default();
+        self.erase_copies(body, &reads, &mut names);
+        for_each_binder_mut(body, &mut |local| {
+            if let Some(name) = names.get(&local.id)
+                && self.is_made_up(&local.name, local.monotype)
+            {
+                local.name = name.clone();
+            }
+        });
+    }
+
+    fn erase_copies(
+        &mut self,
+        expression: &mut Expression,
+        unshared: &FxHashMap<LocalId, usize>,
+        names: &mut FxHashMap<LocalId, smol_str::SmolStr>,
+    ) {
+        let unshared_source = |simplifier: &Self, value: &Expression| {
+            simplifier.copied_array(value).and_then(|array| match array.kind {
+                ExpressionKind::Local(source) if unshared.contains_key(&source) => Some(source),
+                _ => None,
+            })
+        };
+        match &expression.kind {
+            ExpressionKind::Let { bindings, .. } => {
+                for binding in bindings {
+                    if let Some(source) = unshared_source(self, &binding.value) {
+                        names.insert(source, binding.local.name.clone());
+                    }
+                }
+            }
+            ExpressionKind::EffectBind { action, local, .. } => {
+                if let ExpressionKind::EffectPure(value) = &action.kind
+                    && let Some(source) = unshared_source(self, value)
+                {
+                    names.insert(source, local.name.clone());
+                }
+            }
+            _ => {}
+        }
+        if let Some(array) = self.copied_array(expression)
+            && matches!(array.kind, ExpressionKind::Local(source) if unshared.contains_key(&source))
+        {
+            let array = array.clone();
+            let monotype = expression.monotype;
+            *expression = self.coerce(array, monotype);
+            return;
+        }
+        for_each_child_mut(expression, &mut |child| self.erase_copies(child, unshared, names));
     }
 
     fn is_identity(&self, callback: &Expression) -> bool {

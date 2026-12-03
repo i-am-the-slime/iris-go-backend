@@ -210,6 +210,7 @@ pub fn simplify(
         let mut current = simplifier.functions[index]
             .take()
             .expect("invariant violated: function lost during simplification");
+        simplifier.erase_copies_of_unshared_arrays(&mut current.body);
         simplifier.sequence_folds(&mut current.body);
         simplifier.settle_records(&mut current.body);
         simplifier.sink_lets(&mut current.body);
