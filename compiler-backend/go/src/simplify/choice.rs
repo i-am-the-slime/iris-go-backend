@@ -137,13 +137,15 @@ impl Simplifier<'_> {
         }
         let (joins, alternatives) = self.join_points(alternatives, &placements, monotype);
         let distributed = self.map_choices(scrutinee, monotype, &mut |simplifier, chosen| {
+            // Each copy of the case is written where the choice it continues is.
+            let position = chosen.position;
             let case = ExpressionKind::Case {
                 scrutinees: column.with(chosen),
                 alternatives: alternatives.to_vec(),
             };
             let mut case = Expression::new(case, monotype);
             simplifier.rename(&mut case, &mut FxHashMap::default());
-            simplifier.expression(case)
+            simplifier.expression(case).replacing(position)
         });
         Some(self.let_bindings(joins, distributed))
     }

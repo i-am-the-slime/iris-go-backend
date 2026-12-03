@@ -777,7 +777,10 @@ impl<'m> Simplifier<'m> {
                 ExpressionKind::Case { scrutinees, alternatives }
             }
             ExpressionKind::Fail(message) => ExpressionKind::Fail(message),
-            kind => return chosen(self, Expression::new(kind, expression.monotype)),
+            kind => {
+                let leaf = Expression::new(kind, expression.monotype);
+                return chosen(self, leaf.located(expression.position));
+            }
         };
         Expression::new(kind, monotype)
     }
