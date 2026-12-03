@@ -3,6 +3,8 @@
 //! - an integer chosen as the larger or smaller of two, `var r int; if x < 0 { r = 0 } else
 //!   { r = x }`, is Go's `r := max(x, 0)`; for floats the two disagree on -0;
 //! - a constant compared with a length, `1 < len(xs)`, is `len(xs) > 1`;
+//! - a scalar declared and then given an element or a call's result, `var x int; x = xs[i]`, is
+//!   `x := xs[i]`;
 //! - a Number variable given a constant, `var x float64 = 0.0`, is `x := 0.0`, and an Int
 //!   variable given one, `var n int = 0`, is `n := 0`.
 
@@ -60,6 +62,13 @@ impl Walk for Shorthands {
             }
             position += 1;
         }
+        let mut position = 0;
+        while position + 1 < body.len() {
+            if let Some(defined) = defined_at_once(&body[position], &body[position + 1]) {
+                body.splice(position..position + 2, [defined]);
+            }
+            position += 1;
+        }
         for statement in body.iter_mut() {
             if let GoStatement::Variable { name, type_, value: Some(value) } = statement
                 && match type_ {
@@ -86,6 +95,40 @@ impl Walk for Shorthands {
             std::mem::swap(left, right);
         }
     }
+}
+
+/// `var x int; x = xs[i]` as `x := xs[i]`: a scalar declared and then given a value it reads
+/// from a slice or a call, which has the declared type, as nothing else assigns to a
+/// predeclared type.
+fn defined_at_once(declared: &GoStatement, assigned: &GoStatement) -> Option<GoStatement> {
+    let GoStatement::Variable { name, type_, value: None } = declared else { return None };
+    let GoStatement::Assign { targets, values } = assigned else { return None };
+    let ([GoExpression::Identifier(target)], [value]) = (targets.as_slice(), values.as_slice())
+    else {
+        return None;
+    };
+    let scalar = matches!(type_, GoType::Int | GoType::Float64 | GoType::Bool | GoType::String);
+    // `min` and `max` of constants are an untyped constant, which `:=` would type by default.
+    let typed = match value {
+        GoExpression::Index { .. } => true,
+        GoExpression::Call { function, .. } => {
+            !function.is_builtin(GoBuiltin::Min) && !function.is_builtin(GoBuiltin::Max)
+        }
+        _ => false,
+    };
+    if target != name || !scalar || !typed || reads(value, name) {
+        return None;
+    }
+    Some(GoStatement::Define { names: vec![name.clone()], values: vec![value.clone()] })
+}
+
+fn reads(value: &GoExpression, name: &str) -> bool {
+    let mut found = false;
+    go_traversal::each_expression_in_statement(
+        &mut GoStatement::Expression(value.clone()),
+        |expression| found |= matches!(expression, GoExpression::Identifier(read) if read == name),
+    );
+    found
 }
 
 /// `var r T; if a < b { r = b } else { r = a }` as `r := max(a, b)`, and likewise `min`.
