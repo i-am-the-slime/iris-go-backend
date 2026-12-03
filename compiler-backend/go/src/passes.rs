@@ -251,6 +251,8 @@ passes! {
     AllocateLinkedCellsInChunks = "allocate-linked-cells-in-chunks", Optional, Persistent;
     /// Allocates the cells a recursive function builds into its result in chunks.
     AllocateBuiltCellsInChunks = "allocate-built-cells-in-chunks", Optional, Persistent;
+    /// Allocates the cells of one type that one expression nests together.
+    AllocateNestedCellsTogether = "allocate-nested-cells-together", Optional, Persistent;
     /// Ends each block at its first diverging statement.
     EndBlocksAtDivergence = "end-blocks-at-divergence", Optional, Persistent;
     /// Joins neighbouring `if`s that test the same thing into one.

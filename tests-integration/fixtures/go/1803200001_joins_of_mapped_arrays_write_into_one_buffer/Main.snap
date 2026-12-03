@@ -34,10 +34,6 @@ func Leaf(leaf string) *Tree {
 	return &Tree{Tag: TreeLeaf, Leaf: leaf}
 }
 
-func Branch(branch []*Tree) *Tree {
-	return &Tree{Tag: TreeBranch, Branch: branch}
-}
-
 func Record(record []Tuple) *Tree {
 	return &Tree{Tag: TreeRecord, Record: record}
 }
@@ -88,7 +84,12 @@ func initializeMain_() []string {
 			text2[len(text2)-1] = ')'
 		}
 	}
-	value := Branch([]*Tree{Leaf("a"), Branch([]*Tree{Leaf("b")})})
+	trees := make([]Tree, 4)
+	trees[0] = Tree{Tag: TreeBranch, Branch: []*Tree{&trees[1], &trees[2]}}
+	trees[1] = Tree{Tag: TreeLeaf, Leaf: "a"}
+	trees[2] = Tree{Tag: TreeBranch, Branch: []*Tree{&trees[3]}}
+	trees[3] = Tree{Tag: TreeLeaf, Leaf: "b"}
+	value := &trees[0]
 	text3 := []byte("<")
 	array3 := []string{"x", "y"}
 	for index, element := range array3 {
@@ -106,7 +107,11 @@ func initializeMain_() []string {
 	argument := string(text3)
 	text4 := prim.AppendString(nil, argument)
 	text4 = appendTwice(text4, value)
-	return []string{compactRecord([]Tuple{{First: "name", Second: Leaf("grün")}, {First: "items", Second: Branch([]*Tree{Leaf("α"), Branch([]*Tree{})})}}), indentedBranch(0, []*Tree{Leaf("α"), Record([]Tuple{{First: "x", Second: Leaf("1")}})}), prim.StringJoinWith("; ", []string{"0:zero", "1:eins"}), string(text), prim.StringJoinWith(",", []string{"<0a>", "<1b>"}), string(text2), prim.StringJoinWith("\n", []string{string(text4), prim.Concat("<", prim.StringJoinWith(",", []string{"x", "y"}), ">", "z", "z")})}
+	trees2 := make([]Tree, 3)
+	trees2[0] = Tree{Tag: TreeBranch, Branch: []*Tree{&trees2[1], &trees2[2]}}
+	trees2[1] = Tree{Tag: TreeLeaf, Leaf: "α"}
+	trees2[2] = Tree{Tag: TreeBranch, Branch: []*Tree{}}
+	return []string{compactRecord([]Tuple{{First: "name", Second: Leaf("grün")}, {First: "items", Second: &trees2[0]}}), indentedBranch(0, []*Tree{Leaf("α"), Record([]Tuple{{First: "x", Second: Leaf("1")}})}), prim.StringJoinWith("; ", []string{"0:zero", "1:eins"}), string(text), prim.StringJoinWith(",", []string{"<0a>", "<1b>"}), string(text2), prim.StringJoinWith("\n", []string{string(text4), prim.Concat("<", prim.StringJoinWith(",", []string{"x", "y"}), ">", "z", "z")})}
 }
 
 func twice(value *Tree) string {

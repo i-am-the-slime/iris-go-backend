@@ -9,14 +9,14 @@ use super::packages::{GoSourceFile, Packaging};
 use super::reuse::Reused;
 use super::{
     Emitter, IMPORTED_PACKAGES, aliases, appends, array_parameters, ascii_heads, balanced,
-    balanced_emission, branch_tests, buffers, builders, carried_maybes, cells, chunked_walks,
-    chunks, code_point_sums, code_points, composites, conditions, counted_appends, counted_loops,
-    diverging, divisions, filled_objects, first_found, forwarders, fresh, fused_loops, groups,
-    guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
-    lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
-    reserved_appends, returned_justs, reuse, scalars, scratch_keys, shorthands, singletons,
-    sized_foreign_calls, stacks, streams, string_comparisons, string_walks, text, unpacked,
-    unreferenced, updates, upsert, vector, wide_parameters, wrappers,
+    balanced_emission, blocks, branch_tests, buffers, builders, carried_maybes, cells,
+    chunked_walks, chunks, code_point_sums, code_points, composites, conditions, counted_appends,
+    counted_loops, diverging, divisions, filled_objects, first_found, forwarders, fresh,
+    fused_loops, groups, guards, hash_maps, headers, in_place, index_arrays, inlining, intervals,
+    joins, known, lanes, lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes,
+    ranges, references, reserved_appends, returned_justs, reuse, scalars, scratch_keys, shorthands,
+    singletons, sized_foreign_calls, stacks, streams, string_comparisons, string_walks, text,
+    unpacked, unreferenced, updates, upsert, vector, wide_parameters, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -329,6 +329,9 @@ where
         if chunked == Some(true) || !workers.is_empty() || inserted {
             self.imports.insert(GoPackage::Alloc.path().into());
         }
+        plan.run(PassId::AllocateNestedCellsTogether, declarations, |declarations| {
+            blocks::allocate_nested_cells_together(declarations, &mut names, &taken)
+        });
         self.adopt_workers(workers, lines_aside);
     }
 

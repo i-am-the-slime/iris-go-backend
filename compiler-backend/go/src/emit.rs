@@ -13,6 +13,7 @@ mod array_parameters;
 mod ascii_heads;
 mod balanced;
 pub(super) mod balanced_emission;
+mod blocks;
 mod boxing;
 mod branch_tests;
 mod branches;
