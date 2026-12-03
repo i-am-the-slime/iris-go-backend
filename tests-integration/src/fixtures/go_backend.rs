@@ -82,6 +82,7 @@ fn go_foreign_packages(
     let root = snapshot_path(folder);
     let mut modules = vec![];
     let mut structs = vec![];
+    let mut sized_fields = vec![];
     let mut sources = vec![];
     let mut source_paths = vec![];
     let mut vendored = vec![];
@@ -103,6 +104,9 @@ fn go_foreign_packages(
             let text = std::fs::read_to_string(&foreign_file)?;
             for name in go::foreign_structs(&text) {
                 structs.push((module.clone(), name));
+            }
+            for (struct_name, field, type_) in go::foreign_sized_fields(&text) {
+                sized_fields.push((module.clone(), struct_name, field, type_));
             }
             let (values, types) = go::foreign_declarations(&text);
             source.values.extend(values);
@@ -140,6 +144,7 @@ fn go_foreign_packages(
         module_path,
         modules,
         structs,
+        sized_fields,
         sources,
         source_paths,
         line_directives,

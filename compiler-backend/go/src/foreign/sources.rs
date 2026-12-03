@@ -60,6 +60,48 @@ pub fn foreign_structs(source: &str) -> Vec<String> {
     structs.map(str::to_string).collect()
 }
 
+/// The fields of a foreign file's top-level structs that hold a sized number, `R, G int32` or
+/// `Scale float32`, as `(struct, field, type)`. Where such a struct is a record, the generated
+/// code keeps the record's Ints as `int` and its Numbers as `float64`, and converts them as it
+/// builds and reads the struct.
+pub fn foreign_sized_fields(source: &str) -> Vec<(String, String, String)> {
+    let tokens = code_tokens(source).unwrap_or_default();
+    let mut sized = vec![];
+    for declaration in split_top(&tokens, ";") {
+        let [keyword, name, kind, open, ..] = declaration else { continue };
+        let (Some(struct_name), true) = (name.word(), keyword.is_word("type")) else { continue };
+        if !kind.is_word("struct") || !open.is("{") {
+            continue;
+        }
+        let Some(close) = closing(declaration, 3) else { continue };
+        for field in split_top(&declaration[4..close], ";") {
+            let Some((names, type_)) = sized_field(field) else { continue };
+            for field_name in names.iter().filter_map(Token::word) {
+                sized.push((struct_name.to_string(), field_name.to_string(), type_.to_string()));
+            }
+        }
+    }
+    sized
+}
+
+/// The names and the sized number type of a struct's field line: `R, G` and `int32` of
+/// `R, G int32`, also with a tag after it. A slice, pointer or other type is none.
+fn sized_field<'t, 's>(field: &'t [Token<'s>]) -> Option<(&'t [Token<'s>], &'s str)> {
+    let mut last_name = 0;
+    while field.get(last_name + 1).is_some_and(|token| token.is(",")) {
+        last_name += 2;
+    }
+    let type_ = field.get(last_name + 1)?.word()?;
+    let names = &field[..=last_name];
+    let sized =
+        SIZED_NUMBERS.contains(&type_) && names.iter().step_by(2).all(|name| name.word().is_some());
+    sized.then_some((names, type_))
+}
+
+/// The Go number types that are neither Int's `int` nor Number's `float64`.
+pub(super) const SIZED_NUMBERS: &[&str] =
+    &["int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "float32"];
+
 /// The top-level names a foreign file declares: its functions, variables and constants, which
 /// implement foreign imports, and its types, which represent foreign data. It reads declarations
 /// at the start of a line, and in `var (`, `const (` and `type (` groups.
@@ -380,6 +422,21 @@ mod tests {
     fn a_file_declares_its_top_level_structs() {
         let source = "package ffi\n\ntype Output struct {\n\tStdout string\n}\n\ntype Empty struct{}\n\ntype Mode int\n\ntype Pair[A any] struct{ First A }\n\nfunc f() {\n\ttype local struct{}\n}\n";
         assert_eq!(foreign_structs(source), ["Output", "Empty"]);
+    }
+
+    #[test]
+    fn a_file_declares_the_sized_number_fields_of_its_structs() {
+        let source = "package ffi\n\ntype Color struct{ R, G int32 }\n\ntype Stroke struct {\n\tColor Color\n\tWidth float64\n\tJoin  int32 `json:\"join\"`\n\tScale float32\n}\n\ntype Mode int32\n";
+        let sized = |(struct_name, field, type_): (&str, &str, &str)| {
+            (struct_name.to_string(), field.to_string(), type_.to_string())
+        };
+        let expected = [
+            ("Color", "R", "int32"),
+            ("Color", "G", "int32"),
+            ("Stroke", "Join", "int32"),
+            ("Stroke", "Scale", "float32"),
+        ];
+        assert_eq!(foreign_sized_fields(source), expected.map(sized));
     }
 
     #[test]

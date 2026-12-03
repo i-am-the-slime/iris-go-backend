@@ -80,8 +80,23 @@ where
         crate::naming::go_fields(&labels).swap_remove(position)
     }
 
-    /// The field `label` of a record value.
+    /// The field `label` of a record value, as an `int` or `float64` where a foreign struct holds
+    /// it as a sized number.
     pub(super) fn read_field(
+        &self,
+        value: GoExpression,
+        record: MonotypeId,
+        label: &str,
+    ) -> GoExpression {
+        let place = self.field_place(value, record, label);
+        match self.sized_field(record, label) {
+            Some(sized) => GoExpression::Conversion { type_: sized.held(), value: Box::new(place) },
+            None => place,
+        }
+    }
+
+    /// The field `label` of a record value, as an assignment writes it.
+    pub(super) fn field_place(
         &self,
         value: GoExpression,
         record: MonotypeId,
@@ -91,6 +106,33 @@ where
             return value;
         }
         field(value, &self.record_field_name(record, label))
+    }
+
+    /// A value as the field `label` of a record stores it: converted to the sized number a
+    /// foreign struct holds it as.
+    pub(super) fn stored_field(
+        &self,
+        record: MonotypeId,
+        label: &str,
+        value: GoExpression,
+    ) -> GoExpression {
+        match self.sized_field(record, label) {
+            Some(_) if matches!(value, GoExpression::Integer(_) | GoExpression::Float(_)) => value,
+            Some(sized) => {
+                GoExpression::Conversion { type_: sized.stored(), value: Box::new(value) }
+            }
+            None => value,
+        }
+    }
+
+    /// The sized number type a foreign struct declares for a record's field.
+    fn sized_field(&self, record: MonotypeId, label: &str) -> Option<SizedNumber<'_>> {
+        let (module, struct_name) = self.monotypes.foreign_records.get(&record)?;
+        let go_field = self.record_field_name(record, label);
+        let sized = self.foreign_packages.sized_fields.iter().find(|(owner, name, field, _)| {
+            owner == module && name == struct_name && *field == go_field
+        });
+        sized.map(|(_, _, _, type_)| SizedNumber(type_))
     }
 
     /// A record value of the given fields, in the record's order.
@@ -104,16 +146,31 @@ where
             return Ok(value);
         }
         let type_ = GoType::Named(self.record_name(record)?);
-        let fields = values
-            .into_iter()
-            .map(|(label, value)| (Some(self.record_field_name(record, &label)), value))
-            .collect();
+        let fields = values.into_iter().map(|(label, value)| {
+            (Some(self.record_field_name(record, &label)), self.stored_field(record, &label, value))
+        });
+        let fields = fields.collect();
         Ok(GoExpression::Composite { type_, fields })
     }
 
     /// Whether a function type is a Go function type rather than a cell.
     fn is_plain_function(&mut self, monotype: MonotypeId) -> bool {
         matches!(self.monotypes.get(monotype), Monotype::Function(..))
+    }
+}
+
+/// A sized number type of a foreign struct's field: `int32`, or `float32`.
+struct SizedNumber<'t>(&'t str);
+
+impl SizedNumber<'_> {
+    /// The type the generated code holds the field's value as: Int's `int`, or Number's
+    /// `float64`.
+    fn held(&self) -> GoType {
+        if self.0 == "float32" { GoType::Float64 } else { GoType::Int }
+    }
+
+    fn stored(&self) -> GoType {
+        GoType::Named(self.0.to_string())
     }
 }
 

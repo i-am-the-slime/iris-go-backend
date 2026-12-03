@@ -372,6 +372,7 @@ fn vendor_foreign_packages(
     let mut vendored = vec![];
     let mut modules = vec![];
     let mut structs = vec![];
+    let mut sized_fields = vec![];
     let mut sources = vec![];
     let here = std::env::current_dir().map_err(|error| error.to_string())?;
     let here = dunce::canonicalize(&here).unwrap_or(here);
@@ -398,6 +399,9 @@ fn vendor_foreign_packages(
             let text = fs::read_to_string(&foreign_file).map_err(|error| error.to_string())?;
             for name in go::foreign_structs(&text) {
                 structs.push((module.clone(), name));
+            }
+            for (struct_name, field, type_) in go::foreign_sized_fields(&text) {
+                sized_fields.push((module.clone(), struct_name, field, type_));
             }
             let (values, types) = go::foreign_declarations(&text);
             source.values.extend(values);
@@ -436,6 +440,7 @@ fn vendor_foreign_packages(
         module_path,
         modules,
         structs,
+        sized_fields,
         sources,
         source_paths,
         line_directives,

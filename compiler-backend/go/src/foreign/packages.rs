@@ -17,6 +17,9 @@ pub struct ForeignPackages {
     /// record synonym of its module represents that record, as
     /// [`sources::foreign_structs`](super::sources::foreign_structs) says.
     pub structs: Vec<(String, String)>,
+    /// The fields of those structs that hold a sized number, by module: `(module, struct, field,
+    /// type)`, as [`sources::foreign_sized_fields`](super::sources::foreign_sized_fields) says.
+    pub sized_fields: Vec<(String, String, String, String)>,
     /// What the Go files next to each module's source declare.
     pub sources: Vec<ForeignSource>,
     /// The paths of the project's source files, as messages that point into them show them.

@@ -21,6 +21,11 @@ pub struct Opacity {
 pub struct ForeignSignature {
     pub parameters: Vec<ForeignShape>,
     pub result: ForeignShape,
+    /// The sized number type of each value parameter declared as one, `int32` of
+    /// `milliseconds int32`, which an Int or Number argument is converted to.
+    pub sized_parameters: Vec<Option<String>>,
+    /// The sized number type of the one result, converted back to an Int or Number.
+    pub sized_result: Option<String>,
 }
 
 /// The shape of a type in a foreign signature.
@@ -686,6 +691,7 @@ fn signature_shapes(function: &Function) -> ForeignSignature {
     let type_parameters: FxHashSet<String> = names.collect();
     let entries = split_top(&function.parameters, ",");
     let mut parameters = Vec::with_capacity(entries.len());
+    let mut sized_parameters = Vec::with_capacity(entries.len());
     for (position, entry) in entries.iter().enumerate() {
         let typed = entries[position..].iter().find(|entry| entry.len() > 1);
         let shape = match typed {
@@ -696,8 +702,25 @@ fn signature_shapes(function: &Function) -> ForeignSignature {
             1 if typed.is_none() => ForeignShape::Other,
             _ => shape,
         });
+        let declared = match typed {
+            Some(typed) => &typed[1..],
+            None => &entry[..],
+        };
+        sized_parameters.push(sized_number(declared));
     }
-    ForeignSignature { parameters, result: shape_of(&function.results, &type_parameters) }
+    ForeignSignature {
+        parameters,
+        result: shape_of(&function.results, &type_parameters),
+        sized_parameters,
+        sized_result: sized_number(&function.results),
+    }
+}
+
+/// A type that is one of the Go number types the generated code converts its Ints and Numbers
+/// to and from: `int32`, but not `int` or `[]int32`.
+fn sized_number(tokens: &[Token]) -> Option<String> {
+    let [Token::Word(word)] = tokens else { return None };
+    super::sources::SIZED_NUMBERS.contains(&word.as_str()).then(|| word.clone())
 }
 
 fn shape_of(tokens: &[Token], type_parameters: &FxHashSet<String>) -> ForeignShape {

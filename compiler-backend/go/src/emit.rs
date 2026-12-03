@@ -108,6 +108,7 @@ mod scratch_keys;
 mod self_contained;
 mod shorthands;
 mod singletons;
+mod sized_foreign_calls;
 mod sorting;
 mod stacks;
 mod standard;
@@ -1871,13 +1872,14 @@ where
             match update {
                 RecordUpdate::Leaf { label, value } => {
                     let value = self.field_value(record, label, value, out)?;
+                    let value = self.stored_field(record, label, value);
                     out.push(GoStatement::Assign {
-                        targets: vec![self.read_field(target.clone(), record, label)],
+                        targets: vec![self.field_place(target.clone(), record, label)],
                         values: vec![value],
                     });
                 }
                 RecordUpdate::Branch { label, updates } => {
-                    let nested = self.read_field(target.clone(), record, label);
+                    let nested = self.field_place(target.clone(), record, label);
                     let nested_record = self.record_field_monotype(record, label);
                     self.updates(nested, nested_record, updates, out)?;
                 }

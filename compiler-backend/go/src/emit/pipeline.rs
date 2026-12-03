@@ -14,9 +14,9 @@ use super::{
     diverging, divisions, filled_objects, first_found, forwarders, fresh, fused_loops, groups,
     guards, hash_maps, headers, in_place, index_arrays, inlining, intervals, joins, known, lanes,
     lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes, ranges, references,
-    reserved_appends, returned_justs, reuse, scalars, scratch_keys, shorthands, singletons, stacks,
-    streams, string_comparisons, string_walks, text, unpacked, unreferenced, updates, upsert,
-    vector, wide_parameters, wrappers,
+    reserved_appends, returned_justs, reuse, scalars, scratch_keys, shorthands, singletons,
+    sized_foreign_calls, stacks, streams, string_comparisons, string_walks, text, unpacked,
+    unreferenced, updates, upsert, vector, wide_parameters, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -485,6 +485,7 @@ where
         plan.run(PassId::NarrowIntFields, &mut all, |all| {
             narrow_fields::narrow_int_fields(all, &data_structs, effects, pure_helpers)
         });
+        sized_foreign_calls::convert_sized_foreign_calls(&mut all, self.foreign_packages);
         Ok(all)
     }
 
