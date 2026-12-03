@@ -80,7 +80,7 @@ where
                     Some(value) => GoExpression::Integer(value.wrapping_neg()),
                     None => negated(values.remove(0)),
                 },
-                Operator::BooleanNot => unary(GoUnaryOperator::Not, &mut values),
+                Operator::BooleanNot => super::conditions::negated(&values.remove(0)),
                 Operator::ArrayLength => builtin_call(GoBuiltin::Len, values),
                 Operator::IntToNumber => GoExpression::Conversion {
                     type_: GoType::Float64,
