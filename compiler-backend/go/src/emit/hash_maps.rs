@@ -4045,6 +4045,10 @@ impl Shapes for Ordering<'_> {
         true
     }
 
+    fn consumes_once_per_run(&self) -> bool {
+        true
+    }
+
     fn closures_keep_what_they_read(&self) -> bool {
         true
     }

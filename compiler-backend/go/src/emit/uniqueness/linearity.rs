@@ -34,6 +34,12 @@ pub(crate) trait Shapes {
     fn effects_only_peek(&self) -> bool {
         false
     }
+    /// Whether an effect that consumes a local, however often it runs, consumes it once: each run
+    /// does again what the first did to a local that nothing in the effect changes, as each
+    /// conversion of a map to the tree that it answers again does.
+    fn consumes_once_per_run(&self) -> bool {
+        false
+    }
     /// Whether a call does nothing with a local it is passed that counts as a use.
     fn ignores(&mut self, _call: &Expression, _argument: &Expression) -> bool {
         false
@@ -376,7 +382,8 @@ impl<'f> Counter<'f> {
                 for child in children {
                     paths = paths.then(self.count(shapes, child));
                 }
-                paths.repeated()
+                let loops = matches!(expression.kind, ExpressionKind::EffectEach { .. });
+                if loops || !shapes.consumes_once_per_run() { paths.repeated() } else { paths }
             }
             ExpressionKind::Lambda { .. }
             | ExpressionKind::EffectPure(_)
