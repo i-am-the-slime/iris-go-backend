@@ -42,7 +42,7 @@
 //!   a counting loop. The step's work only defines and assigns locals and elements, without
 //!   loops, jumps, function literals or calls but `len`, `min`, `max` and `math/bits`, and reads
 //!   at least one slice the loop does not change at the index; no function literal reads the
-//!   index.
+//!   index, and no slice the step writes an element of is read at another index.
 //! - **Shape out**: the rounds above, each slice read at the index read in its own chunk; then
 //!   the loop, unchanged but for a counting loop's start.
 //! - **Why not earlier**: the step's work is only straight-line Go once peeks, pokes and their
@@ -54,7 +54,7 @@
 //! - **Pays on**: <altbak STArrayPeekPoke10000, 17%>: one loop test and branch per element is
 //!   most of what a step of a small body costs, and four steps a round share them, with the
 //!   chunk's length dropping the bounds tests.
-//! - **Fires on**: 1806300000, 1795500002, 1796000001, 1796000002, 1802800001.
+//! - **Fires on**: 1806300000, 1795500002, 1796000001, 1802800001.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
@@ -183,7 +183,7 @@ impl Chunks {
         let small = statement_count(step) <= MOST_STATEMENTS;
         let int_index =
             self.types.get(index) == Some(&GoType::Int) && !self.captured.contains(index);
-        if !int_index || !small || !is_plain(step) {
+        if !int_index || !small || !is_plain(step) || carries_through_elements(step, index) {
             return None;
         }
         let changed = changed_names(step);
@@ -748,4 +748,68 @@ fn moved_by(expression: &GoExpression, index: &str) -> Option<i64> {
         GoBinaryOperator::Subtract => Some(-*amount),
         _ => None,
     }
+}
+
+/// Whether the step writes an element of a slice it also reads at another index than the walked
+/// one, as a prefix sum reads the element before the one it writes: each step then waits on the
+/// one before it, so four a round save nothing and the rounds only add work.
+fn carries_through_elements(statements: &[GoStatement], index: &str) -> bool {
+    let written = written_slices(statements);
+    let mut elsewhere = false;
+    for statement in reads_only(statements.to_vec()).iter_mut() {
+        go_traversal::each_expression_in_statement(statement, |expression| {
+            if let GoExpression::Index { value: slice, index: at } = expression
+                && let Some(slice) = identifier(slice)
+                && written.contains(&slice)
+                && identifier(at).as_deref() != Some(index)
+            {
+                elsewhere = true;
+            }
+        });
+    }
+    elsewhere
+}
+
+/// The statements with each element they assign left as the index it is assigned at: what is
+/// left reads elements, never writes them.
+fn reads_only(statements: Vec<GoStatement>) -> Vec<GoStatement> {
+    let at_index = |target: GoExpression| match target {
+        GoExpression::Index { index, .. } => *index,
+        target => target,
+    };
+    statements
+        .into_iter()
+        .map(|statement| match statement {
+            GoStatement::Assign { targets, values } => {
+                GoStatement::Assign { targets: targets.into_iter().map(at_index).collect(), values }
+            }
+            GoStatement::If { condition, then, otherwise } => GoStatement::If {
+                condition,
+                then: reads_only(then),
+                otherwise: reads_only(otherwise),
+            },
+            statement => statement,
+        })
+        .collect()
+}
+
+/// The slices whose elements the statements assign.
+fn written_slices(statements: &[GoStatement]) -> FxHashSet<String> {
+    let mut written = FxHashSet::default();
+    for statement in statements {
+        match statement {
+            GoStatement::Assign { targets, .. } => {
+                written.extend(targets.iter().filter_map(|target| match target {
+                    GoExpression::Index { value, .. } => identifier(value),
+                    _ => None,
+                }));
+            }
+            GoStatement::If { then, otherwise, .. } => {
+                written.extend(written_slices(then));
+                written.extend(written_slices(otherwise));
+            }
+            _ => {}
+        }
+    }
+    written
 }
