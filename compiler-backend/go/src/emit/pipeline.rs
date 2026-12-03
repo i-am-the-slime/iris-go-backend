@@ -14,9 +14,9 @@ use super::{
     counted_loops, diverging, divisions, filled_objects, first_found, forwarders, fresh,
     fused_loops, groups, guards, hash_maps, headers, in_place, index_arrays, inlining, intervals,
     joins, known, lanes, lengths, lines, maybe, merging, narrow_fields, prefix_counts, probes,
-    ranges, references, reserved_appends, returned_justs, reuse, scalars, scratch_keys, shorthands,
-    singletons, sized_foreign_calls, stacks, streams, string_comparisons, string_walks, text,
-    unpacked, unreferenced, updates, upsert, vector, wide_parameters, wrappers,
+    range_steps, ranges, references, reserved_appends, returned_justs, reuse, scalars,
+    scratch_keys, shorthands, singletons, sized_foreign_calls, stacks, streams, string_comparisons,
+    string_walks, text, unpacked, unreferenced, updates, upsert, vector, wide_parameters, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -434,6 +434,9 @@ where
         });
         plan.run(PassId::AddInLanes, declarations, |declarations| {
             lanes::add_in_lanes(declarations, &self.array_ranges)
+        });
+        plan.run(PassId::CountRangesOnce, declarations, |declarations| {
+            range_steps::count_ranges_once(declarations)
         });
         let read_only = plan.run(PassId::PassWideStructsByPointer, declarations, |declarations| {
             wide_parameters::pass_wide_structs_by_pointer(

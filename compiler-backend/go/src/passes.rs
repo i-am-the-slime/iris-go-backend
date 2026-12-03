@@ -297,6 +297,8 @@ passes! {
     WalkIndicesInChunks = "walk-indices-in-chunks", Optional, Persistent;
     /// Adds up an Int over an array eight elements a round into eight sums.
     AddInLanes = "add-in-lanes", Optional, Persistent;
+    /// Works out a range's step and count once, before a loop rather than in every round.
+    CountRangesOnce = "count-ranges-once", Optional, Persistent;
     /// Calls a constructor's function where a composite literal of its fields builds it.
     CallConstructorFunctions = "call-constructor-functions", Optional, Persistent;
     /// Puts the directives set-lines-aside took out back; required, or the lines are lost.
