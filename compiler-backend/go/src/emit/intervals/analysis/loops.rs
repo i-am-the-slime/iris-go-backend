@@ -140,6 +140,7 @@ impl Analysis<'_, '_, '_> {
         }
         match self.typing(iterable) {
             Some(Typing::Typed(kind)) => (Some(kind), self.value(iterable, state)),
+            Some(Typing::Untyped) => (Some(Kind::Int), self.value(iterable, state)),
             _ => (None, None),
         }
     }

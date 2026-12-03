@@ -162,12 +162,12 @@ func appendIndentedMarginGo(buffer []byte, p int) []byte {
 	if !(p <= 0) {
 		if p == 1 {
 			buffer = append(buffer, "  "...)
-		} else if p%2 == 0 {
-			x_ := indentedMarginGo(p / 2)
+		} else if p&1 == 0 {
+			x_ := indentedMarginGo(p >> 1)
 			buffer = prim.AppendString(buffer, x_)
 			buffer = prim.AppendString(buffer, x_)
 		} else {
-			x_ := indentedMarginGo(p / 2)
+			x_ := indentedMarginGo(p >> 1)
 			buffer = prim.AppendString(buffer, x_)
 			buffer = prim.AppendString(buffer, x_)
 			buffer = append(buffer, "  "...)

@@ -279,7 +279,7 @@ func main() {
 	bumped := mainffi.Twice(func(_ struct{}) *intmap.Map[int, int] {
 		accumulator2 := table2.Clone()
 		for n := 0; n < 3; n++ {
-			key := n/2 + 1
+			key := n>>1 + 1
 			intmap.Add(accumulator2, key, 1)
 		}
 		return accumulator2

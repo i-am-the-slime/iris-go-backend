@@ -74,8 +74,8 @@ func readSide(n int) (int, either.IntFailure, either.StringFailure) {
 		if n < 0 {
 			return 0, either.IntFailure{}, either.StringFailure{Failed: true, Left: "negative"}
 		}
-		if n%2 == 0 {
-			return 0, either.IntFailure{Failed: true, Left: n / 2}, either.StringFailure{}
+		if n&1 == 0 {
+			return 0, either.IntFailure{Failed: true, Left: n >> 1}, either.StringFailure{}
 		}
 		return n, either.IntFailure{}, either.StringFailure{}
 	}

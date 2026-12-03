@@ -47,13 +47,19 @@ impl Analysis<'_, '_, '_> {
                 && arguments.len() == 2
                 && self.natural_division(&arguments[0], &arguments[1], state)
             {
-                let operator = if name == "IntMod" {
-                    GoBinaryOperator::Remainder
-                } else {
-                    GoBinaryOperator::Divide
-                };
                 let mut arguments = std::mem::take(arguments);
-                let right = Box::new(arguments.pop().expect("a divisor"));
+                let (operator, divisor) = match (name, arguments.pop().expect("a divisor")) {
+                    ("IntMod", GoExpression::Integer(power)) if power.count_ones() == 1 => {
+                        (GoBinaryOperator::BitwiseAnd, GoExpression::Integer(power - 1))
+                    }
+                    ("IntDiv", GoExpression::Integer(power)) if power.count_ones() == 1 => (
+                        GoBinaryOperator::ShiftRight,
+                        GoExpression::Integer(i64::from(power.trailing_zeros())),
+                    ),
+                    ("IntMod", divisor) => (GoBinaryOperator::Remainder, divisor),
+                    (_, divisor) => (GoBinaryOperator::Divide, divisor),
+                };
+                let right = Box::new(divisor);
                 let left = Box::new(arguments.pop().expect("a dividend"));
                 *value = GoExpression::Binary { operator, left, right };
             }

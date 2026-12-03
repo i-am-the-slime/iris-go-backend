@@ -91,7 +91,7 @@ func initializeIntervals() []shared.Interval {
 	mapped := make([]shared.Interval, 12)
 	for index := range 12 {
 		n := 1 + index
-		mapped[index] = shared.Interval{Start: prim.IntModPositive(n*7, 5), End: n, Name: strconv.Itoa(n * 3 & 3)}
+		mapped[index] = shared.Interval{Start: n * 7 % 5, End: n, Name: strconv.Itoa(n * 3 & 3)}
 	}
 	return mapped
 }

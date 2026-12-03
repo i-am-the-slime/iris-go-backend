@@ -638,7 +638,7 @@ func mainGo(tree *redblack.Tree, trail *redblack_types.List, total int, n int) i
 			break matched
 		}
 		var result *redblack_types.List
-		if n%4 == 0 {
+		if n&3 == 0 {
 			result = redblack_types.Cons(next, trail)
 		} else {
 			result = trail
@@ -684,7 +684,7 @@ func mainGoChecked(tree *redblack.Tree, trail *redblack_types.List, total int, n
 			break matched
 		}
 		var result *redblack_types.List
-		if n%4 == 0 {
+		if n&3 == 0 {
 			result = redblack_types.Cons(next, trail)
 		} else {
 			result = trail
@@ -695,7 +695,7 @@ func mainGoChecked(tree *redblack.Tree, trail *redblack_types.List, total int, n
 		} else {
 			result2 = total
 		}
-		tree, trail, total, n, treeOwned = next, result, result2, n-1, !(n%4 == 0) && !(n == 7)
+		tree, trail, total, n, treeOwned = next, result, result2, n-1, !(n&3 == 0) && !(n == 7)
 	}
 }
 
@@ -725,7 +725,7 @@ func mainGoChecked2(tree *redblack.Tree, trail *redblack_types.List, later func(
 			break matched
 		}
 		var result *redblack_types.List
-		if n%4 == 0 {
+		if n&3 == 0 {
 			result = redblack_types.Cons(next, trail)
 		} else {
 			result = trail
@@ -738,7 +738,7 @@ func mainGoChecked2(tree *redblack.Tree, trail *redblack_types.List, later func(
 		} else {
 			result2 = later
 		}
-		tree, trail, later, n, treeOwned = next, result, result2, n-1, !(n%4 == 0) && !(n == 7)
+		tree, trail, later, n, treeOwned = next, result, result2, n-1, !(n&3 == 0) && !(n == 7)
 	}
 }
 
@@ -770,7 +770,7 @@ func mainGoChecked3(tree *redblack.Tree, trail *redblack_types.List, record redb
 			break matched
 		}
 		var result *redblack_types.List
-		if n%4 == 0 {
+		if n&3 == 0 {
 			result = redblack_types.Cons(next, trail)
 		} else {
 			result = trail
@@ -783,7 +783,7 @@ func mainGoChecked3(tree *redblack.Tree, trail *redblack_types.List, record redb
 		} else {
 			result2 = record
 		}
-		tree, trail, record, n, treeOwned = next, result, result2, n-1, !(n%4 == 0) && !(n == 7)
+		tree, trail, record, n, treeOwned = next, result, result2, n-1, !(n&3 == 0) && !(n == 7)
 	}
 }
 
@@ -812,7 +812,7 @@ matched:
 		break matched
 	}
 	var result *redblack_types.List
-	if n%4 == 0 {
+	if n&3 == 0 {
 		result = redblack_types.Cons(next, trail)
 	} else {
 		result = trail
@@ -825,7 +825,7 @@ matched:
 	} else {
 		result2 = record
 	}
-	return mainGoChecked3(next, result, result2, n-1, !(n%4 == 0) && !(n == 7))
+	return mainGoChecked3(next, result, result2, n-1, !(n&3 == 0) && !(n == 7))
 }
 
 func mainGoReusing2(tree *redblack.Tree, trail *redblack_types.List, later func(struct{}) int, n int) shared.Closure {
@@ -851,7 +851,7 @@ matched:
 		break matched
 	}
 	var result *redblack_types.List
-	if n%4 == 0 {
+	if n&3 == 0 {
 		result = redblack_types.Cons(next, trail)
 	} else {
 		result = trail
@@ -864,7 +864,7 @@ matched:
 	} else {
 		result2 = later
 	}
-	return mainGoChecked2(next, result, result2, n-1, !(n%4 == 0) && !(n == 7))
+	return mainGoChecked2(next, result, result2, n-1, !(n&3 == 0) && !(n == 7))
 }
 
 func mainGoReusing3(tree *redblack.Tree, trail *redblack_types.List, total int, n int) int {
@@ -890,7 +890,7 @@ matched:
 		break matched
 	}
 	var result *redblack_types.List
-	if n%4 == 0 {
+	if n&3 == 0 {
 		result = redblack_types.Cons(next, trail)
 	} else {
 		result = trail
@@ -901,7 +901,7 @@ matched:
 	} else {
 		result2 = total
 	}
-	return mainGoChecked(next, result, result2, n-1, !(n%4 == 0) && !(n == 7))
+	return mainGoChecked(next, result, result2, n-1, !(n&3 == 0) && !(n == 7))
 }
 
 func main() {

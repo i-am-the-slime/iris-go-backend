@@ -18,20 +18,35 @@ func main_(values []int) []int {
 func reversed(array *[]int) {
 	array2 := *array
 	size := len(array2)
-	end := size / 2
+	end := size >> 1
 	for i := 0; i < end; i++ {
 		j := size - 1 - i
 		var i2 int
 		var i3 int
-		if j >= 0 {
+		if uint(i) < uint(len(array2)) && uint(j) < uint(len(array2)) {
 			i2 = array2[i]
 			i3 = array2[j]
 			array2[i] = i3
 			array2[j] = i2
 		} else {
-			i2 = array2[i]
-			i3 = 0
-			array2[i] = i3
+			within := uint(i) < uint(len(array2))
+			if within {
+				i2 = array2[i]
+			} else {
+				i2 = 0
+			}
+			within2 := uint(j) < uint(len(array2))
+			if within2 {
+				i3 = array2[j]
+			} else {
+				i3 = 0
+			}
+			if uint(i) < uint(len(array2)) {
+				array2[i] = i3
+			}
+			if uint(j) < uint(len(array2)) {
+				array2[j] = i2
+			}
 		}
 	}
 	var i4 int

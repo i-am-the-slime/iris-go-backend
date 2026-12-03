@@ -638,7 +638,7 @@ func mainGoChecked(tree *redblack.Tree, kept *redblack_types.ListTree, n int, tr
 			return redblack_types.Cons(tree, kept)
 		}
 		var key int
-		if n%2 == 0 {
+		if n&1 == 0 {
 			key = n
 		} else {
 			key = 100000 - n
@@ -665,12 +665,12 @@ func mainGoChecked(tree *redblack.Tree, kept *redblack_types.ListTree, n int, tr
 			break matched
 		}
 		var result *redblack_types.ListTree
-		if n%8 == 0 {
+		if n&7 == 0 {
 			result = redblack_types.Cons(next, kept)
 		} else {
 			result = kept
 		}
-		tree, kept, n, treeOwned = next, result, n-1, !(n%8 == 0)
+		tree, kept, n, treeOwned = next, result, n-1, !(n&7 == 0)
 	}
 }
 
@@ -679,7 +679,7 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, n int) *r
 		return redblack_types.Cons(tree, kept)
 	}
 	var key int
-	if n%2 == 0 {
+	if n&1 == 0 {
 		key = n
 	} else {
 		key = 100000 - n
@@ -704,12 +704,12 @@ matched:
 		break matched
 	}
 	var result *redblack_types.ListTree
-	if n%8 == 0 {
+	if n&7 == 0 {
 		result = redblack_types.Cons(next, kept)
 	} else {
 		result = kept
 	}
-	return mainGoChecked(next, result, n-1, !(n%8 == 0))
+	return mainGoChecked(next, result, n-1, !(n&7 == 0))
 }
 
 func mainGoReusing2(tree *redblack.Tree, n int) *redblack.Tree {

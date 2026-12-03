@@ -225,7 +225,6 @@ import (
 	"fixture/Data/Maybe"
 	"fixture/Data/Tuple"
 	"github.com/i-am-the-slime/iris-go/intmap"
-	"github.com/i-am-the-slime/iris-go/prim"
 )
 
 var main_ = initializeMain_()
@@ -234,7 +233,7 @@ func initializeMain_() tuple.MainResult {
 	mapped := make([]int, 1000)
 	for index := range 1000 {
 		square := 1 + index
-		mapped[index] = prim.IntModPositive(square*square, 97)
+		mapped[index] = square * square % 97
 	}
 	accumulator := intmap.New[int, int]()
 	for square := 1; square < 11; square++ {

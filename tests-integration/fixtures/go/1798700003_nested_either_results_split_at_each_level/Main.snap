@@ -161,8 +161,8 @@ func classify(n int) (int, either.IntFailure, either.StringFailure) {
 			n -= 100
 			continue
 		}
-		if n%2 == 0 {
-			return 0, either.IntFailure{Failed: true, Left: n / 2}, either.StringFailure{}
+		if n&1 == 0 {
+			return 0, either.IntFailure{Failed: true, Left: n >> 1}, either.StringFailure{}
 		}
 		return n*3+1, either.IntFailure{}, either.StringFailure{}
 	}

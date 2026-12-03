@@ -51,7 +51,7 @@ func initializeMain_() int {
 	mapped := make([]int, 1000)
 	for index := range 1000 {
 		value := 1 + index
-		mapped[index] = prim.IntModPositive(value, 26)
+		mapped[index] = value % 26
 	}
 	trie2 := array.Foldl(func(trie Trie, i int) Trie {
 		return function(trie)(i)

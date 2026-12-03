@@ -69,7 +69,7 @@ func initializeMain_() int {
 		return int64(key.Row)
 	}}, 0)
 	for k := 1; k < 41; k++ {
-		entry := accumulator4.Entry(shared.ColumnRow{Row: k % 4, Column: k % 5})
+		entry := accumulator4.Entry(shared.ColumnRow{Row: k & 3, Column: k % 5})
 		*entry = *entry + k
 	}
 	for _, value := range accumulator4.All() {

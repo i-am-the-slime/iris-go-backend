@@ -22,7 +22,7 @@ func walkOrHalve(step int, steps int, n int, x float64) int {
 			if n <= 1 {
 				return steps
 			}
-			if n%2 == 0 {
+			if n&1 == 0 {
 				step, steps, x = shared.HalveStep, steps+1, float64(n)
 				continue
 			}

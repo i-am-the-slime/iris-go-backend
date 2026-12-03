@@ -45,7 +45,7 @@ func mainCountdown(n int, total int, kept []int) []int {
 //line Main.purs:25:33
 		var result []int
 //line Main.purs:28:7
-		if n% /*line Main.purs:14:30*/ 2 /*line Main.purs:28:7*/ == 0 {
+		if n&1 == 0 {
 //line Main.purs:28:31
 			result = append(kept, next)
 //line Main.purs:25:33

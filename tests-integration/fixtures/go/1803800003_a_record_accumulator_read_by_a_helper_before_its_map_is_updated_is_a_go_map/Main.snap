@@ -1,6 +1,5 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
-assertion_line: 33
 ---
 // Data/Map/Internal/internal.go
 package internal
@@ -260,7 +259,6 @@ import (
 	"fixture/shared"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/oamap"
-	"github.com/i-am-the-slime/iris-go/prim"
 	"strconv"
 )
 
@@ -268,8 +266,8 @@ type Entry struct {
 	Field0 string
 	Move0  string
 	Move1  string
-	Field1 int
-	Move2  int
+	Field1 int32
+	Move2  int32
 	Tag    uint8
 }
 
@@ -280,15 +278,15 @@ const (
 )
 
 func Pay(field0 string, field1 int) Entry {
-	return Entry{Tag: EntryPay, Field0: field0, Field1: field1}
+	return Entry{Tag: EntryPay, Field0: field0, Field1: int32(field1)}
 }
 
 func Take(field0 string, field1 int) Entry {
-	return Entry{Tag: EntryTake, Field0: field0, Field1: field1}
+	return Entry{Tag: EntryTake, Field0: field0, Field1: int32(field1)}
 }
 
 func Move(move0 string, move1 string, move2 int) Entry {
-	return Entry{Tag: EntryMove, Move0: move0, Move1: move1, Move2: move2}
+	return Entry{Tag: EntryMove, Move0: move0, Move1: move1, Move2: int32(move2)}
 }
 
 var main_ = initializeMain_()
@@ -297,7 +295,7 @@ func initializeMain_() tuple.MainResult {
 	mapped := make([]Entry, 30)
 	for index := range 30 {
 		n := 1 + index
-		intMod := prim.IntModPositive(n, 3)
+		intMod := n % 3
 		var result Entry
 		switch intMod {
 		case 0:
@@ -305,7 +303,7 @@ func initializeMain_() tuple.MainResult {
 		case 1:
 			result = Take("account "+strconv.Itoa((n+1)&3), n*5)
 		default:
-			result = Move("account "+strconv.Itoa(n&3), "account "+strconv.Itoa((n+2)&3), prim.IntModPositive(n, 20))
+			result = Move("account "+strconv.Itoa(n&3), "account "+strconv.Itoa((n+2)&3), n%20)
 		}
 		mapped[index] = result
 	}
@@ -339,13 +337,13 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		if !found {
 			result = 0
 		}
-		state.Balances.Insert(who, result+entry.Field1)
+		state.Balances.Insert(who, result+int(entry.Field1))
 		updated.Balances = state.Balances
 		return updated
 	}
 	if entry.Tag == EntryTake {
 		who := entry.Field0
-		cents := entry.Field1
+		cents := int(entry.Field1)
 		result, found := state.Balances.Lookup(who)
 		if !found {
 			result = 0
@@ -366,7 +364,7 @@ func book(state shared.Book, entry *Entry) shared.Book {
 	}
 	from := entry.Move0
 	to := entry.Move1
-	cents2 := entry.Move2
+	cents2 := int(entry.Move2)
 	result3, found3 := state.Balances.Lookup(from)
 	if !found3 {
 		result3 = 0
@@ -435,7 +433,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Just
 		}
-		if result < entry.Field1 {
+		if result < int(entry.Field1) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -451,7 +449,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Just
 		}
-		if result < entry.Move2 {
+		if result < int(entry.Move2) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -469,7 +467,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Just
 		}
-		updated.Balances = internal.InsertGo(who, result+entry.Field1, current.Balances)
+		updated.Balances = internal.InsertGo(who, result+int(entry.Field1), current.Balances)
 		*audit = internal.Audit{Current: updated, Refusals: refusals}
 		return
 	}
@@ -484,13 +482,13 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Just
 		}
-		updated.Balances = internal.InsertGo(who, result+-entry.Field1, current.Balances)
+		updated.Balances = internal.InsertGo(who, result+-int(entry.Field1), current.Balances)
 		*audit = internal.Audit{Current: updated, Refusals: refusals}
 		return
 	}
 	from := entry.Move0
 	to := entry.Move1
-	cents := entry.Move2
+	cents := int(entry.Move2)
 	updated2 := current
 	scrutinee2 := internal.LookupGo(from, current.Balances)
 	var result2 int
