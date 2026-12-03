@@ -703,6 +703,7 @@ where
     }
 
     fn reaches_itself(&mut self, data: &DataType, through_arrays: bool) -> GoResult<bool> {
+        let past_boxes = !through_arrays && self.is_product(data)?;
         let mut pending: Vec<MonotypeId> = vec![];
         let mut visited: FxHashSet<DataType> = FxHashSet::default();
         let mut unfolded: FxHashSet<DataType> = FxHashSet::default();
@@ -711,8 +712,15 @@ where
         while let Some(monotype) = pending.pop() {
             match self.monotypes.get(monotype).clone() {
                 Monotype::Data(inner) if inner == *data => return Ok(true),
+                // A data type that holds itself with no other data type in between is boxed
+                // whatever holds it, so a way back through it ends at a pointer: the
+                // `CatQueue` of a `CatList`, which holds it again only inside a `List` cell,
+                // can be a value. A type of several constructors stays a cell, whose
+                // nullary constructors are shared and which moves as one pointer.
                 Monotype::Data(inner) => {
-                    if visited.insert(inner.clone()) {
+                    if visited.insert(inner.clone())
+                        && !(past_boxes && self.holds_itself_directly(&inner)?)
+                    {
                         pending.extend(self.constructor_fields(&inner)?);
                     }
                 }
@@ -735,6 +743,46 @@ where
             }
         }
         Ok(false)
+    }
+
+    fn is_product(&mut self, data: &DataType) -> GoResult<bool> {
+        let constructors = self
+            .monotypes
+            .constructors(&mut self.context, data)
+            .map_err(Failure::in_code_generation)?;
+        Ok(constructors.len() == 1)
+    }
+
+    /// Whether the data type holds itself through records, fixed arrays and recursive
+    /// newtypes alone, as a `List` holds its tail: no layout of other types can then hold it
+    /// by value.
+    fn holds_itself_directly(&mut self, data: &DataType) -> GoResult<bool> {
+        if let Some(&holds) = self.directly_self_holding.get(data) {
+            return Ok(holds);
+        }
+        let mut pending: Vec<MonotypeId> = self.constructor_fields(data)?;
+        let mut unfolded: FxHashSet<DataType> = FxHashSet::default();
+        let mut holds = false;
+        while let Some(monotype) = pending.pop() {
+            match self.monotypes.get(monotype).clone() {
+                Monotype::Data(inner) if inner == *data => {
+                    holds = true;
+                    break;
+                }
+                Monotype::Record(fields) => {
+                    pending.extend(fields.iter().map(|field| field.monotype))
+                }
+                Monotype::Recursive(inner) => {
+                    if unfolded.insert(inner.clone()) {
+                        pending.push(self.unfold(&inner)?);
+                    }
+                }
+                Monotype::FixedArray(_, element) => pending.push(element),
+                _ => {}
+            }
+        }
+        self.directly_self_holding.insert(data.clone(), holds);
+        Ok(holds)
     }
 
     pub(super) fn is_cell(&mut self, data: &DataType) -> bool {

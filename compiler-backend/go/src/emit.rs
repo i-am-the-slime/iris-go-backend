@@ -250,6 +250,7 @@ where
             array_shows: FxHashMap::default(),
             pending_array_shows: vec![],
             inline_shapes: FxHashMap::default(),
+            directly_self_holding: FxHashMap::default(),
             copied_by_containers: FxHashSet::default(),
             shared_nullaries: FxHashMap::default(),
             empty_containers: FxHashMap::default(),
@@ -472,6 +473,8 @@ struct Emitter<'p, 'm, 'q, Q> {
     array_shows: FxHashMap<FunctionId, String>,
     pending_array_shows: Vec<FunctionId>,
     inline_shapes: FxHashMap<DataType, Option<layout::Shape>>,
+    /// Whether each data type holds itself with no other data type in between.
+    directly_self_holding: FxHashMap<DataType, bool>,
     /// The data types that a cell or an array copies whenever it is copied;
     /// only these keep the smaller limit on being held by value.
     copied_by_containers: FxHashSet<DataType>,
