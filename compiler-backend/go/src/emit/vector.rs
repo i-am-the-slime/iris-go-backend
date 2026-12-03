@@ -1496,13 +1496,16 @@ impl Kernel {
                     });
                 }
                 out.push_str("\t}\n");
-                let pair = |left: &str, right: &str| combine_vectors(*reduction, left, right);
+                // Pairwise into acc0, one combination a line: acc0 = acc0+acc1, acc2 = acc2+acc3, …
                 let mut sums: Vec<String> =
                     (0..ACCUMULATORS).map(|copy| format!("acc{copy}")).collect();
                 while sums.len() > 1 {
-                    sums = sums.chunks(2).map(|two| pair(&two[0], &two[1])).collect();
+                    for two in sums.chunks(2) {
+                        let combined = combine_vectors(*reduction, &two[0], &two[1]);
+                        let _ = writeln!(out, "\t{} = {combined}", two[0]);
+                    }
+                    sums = sums.chunks(2).map(|two| two[0].clone()).collect();
                 }
-                let _ = writeln!(out, "\tacc0 = {}", sums[0]);
                 let _ = writeln!(out, "\tvar lanes [{}]{scalar}", flavor.widest(self.element));
                 out.push_str("\tacc0.Store(lanes[:])\n");
                 out.push_str("\taccumulator := initial\n");
