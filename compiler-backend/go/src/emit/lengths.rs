@@ -23,7 +23,7 @@ use rustc_hash::FxHashSet;
 use crate::naming::numbered;
 use crate::syntax::{
     DeclarationNames, GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoPackage,
-    GoStatement, Name, statements_names,
+    GoStatement, GoUnaryOperator, Name, statements_names,
 };
 
 use super::views::{carried_unchanged, view_invariant_strings};
@@ -46,6 +46,7 @@ impl Walk for Capped {
         counted_code_points(value);
         ascii_length(value);
         literal_length(value);
+        equal_lengths(value);
         compared_length(value);
         split_before_last(value);
     }
@@ -178,6 +179,38 @@ fn compared_length(value: &mut GoExpression) {
         _ => return,
     };
     cap(length, literal);
+}
+
+/// `prim.CodeUnitLength(a) == prim.CodeUnitLength(b)`, which a parser asks to tell whether a step
+/// consumed any of its input, compares the two as `prim.CodeUnitLengthsEqual`, which needs no
+/// counting when one string is the other cut short.
+fn equal_lengths(value: &mut GoExpression) {
+    let GoExpression::Binary { operator, left, right } = value else { return };
+    if !matches!(operator, GoBinaryOperator::Equal | GoBinaryOperator::NotEqual) {
+        return;
+    }
+    let (Some(left), Some(right)) = (code_unit_length_of(left), code_unit_length_of(right)) else {
+        return;
+    };
+    let compared = GoExpression::Call {
+        function: Box::new(GoExpression::qualified(GoPackage::Prim, "CodeUnitLengthsEqual")),
+        arguments: vec![left, right],
+    };
+    *value = match operator {
+        GoBinaryOperator::Equal => compared,
+        _ => GoExpression::Unary { operator: GoUnaryOperator::Not, operand: Box::new(compared) },
+    };
+}
+
+/// The string `prim.CodeUnitLength(s)` measures.
+fn code_unit_length_of(length: &GoExpression) -> Option<GoExpression> {
+    let GoExpression::Call { function, arguments } = length else { return None };
+    match arguments.as_slice() {
+        [string] if function.is_qualified(GoPackage::Prim, "CodeUnitLength") => {
+            Some(string.clone())
+        }
+        _ => None,
+    }
 }
 
 /// `scrutinee := length(s)` followed, past declarations of the variables the
