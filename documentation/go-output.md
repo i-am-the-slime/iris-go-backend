@@ -88,7 +88,7 @@ follows `--`.
 A Go build of a PureScript program allocates more than handwritten Go does, so the garbage collector
 runs often. Go's defaults favour memory over speed: `GOGC=100` collects whenever the heap has
 doubled, and as early as 4 MB, which for a program that keeps little alive means thousands of
-collections. So your program lets its heap grow to 32 MB before collecting, or to twice what's
+collections. So your program lets its heap grow to 128 MB before collecting, or to twice what's
 alive, whichever is more. On a linter that keeps about 1 MB alive, that halved its CPU time without
 raising its peak memory, and programs that keep more than 16 MB alive collect just like before.
 Setting `GOGC` or `GOMEMLIMIT` gives you Go's own pacing instead, and `GOOGOO_HEAP_FLOOR=off` turns
