@@ -26,7 +26,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
-use super::{MapShape, Readers, map_operation, read_by};
+use super::{MapShape, Readers, map_operation, read_by, runs_callback_while_reading};
 use crate::maps::MapOperation;
 use crate::monomorphic::traversal::{
     collect_binders, for_each_child, for_each_child_mut, free_locals,
@@ -338,10 +338,58 @@ impl EarlyReads<'_> {
     ) -> bool {
         !matches!(expression.kind, ExpressionKind::Local(_) | ExpressionKind::Access { .. })
             && (holds_no_container(self.monotypes, expression.monotype, &mut vec![])
-                || self.copies_into_own_map(expression))
+                || self.copies_into_own_map(expression)
+                || self.only_tests_written(written, expression))
             && !self.writes_for_sure(expression)
             && self.reads_written(written, expression)
             && free_locals(expression).iter().all(|local| !bound.contains(local))
+    }
+
+    /// Whether the expression reads the written maps only inside callbacks that its calls run on
+    /// the spot and that answer values holding no container, as the test of
+    /// `Array.filter (\n -> not (Set.member n.town visited)) neighbours` does: nothing of the
+    /// maps reaches what it answers, which a later write of them cannot change.
+    fn only_tests_written(&self, written: &[Followed], expression: &Expression) -> bool {
+        match &expression.kind {
+            ExpressionKind::Lambda { .. } => false,
+            _ if Followed::of(expression).is_some_and(|followed| written.contains(&followed)) => {
+                false
+            }
+            ExpressionKind::Apply { arguments, .. } | ExpressionKind::Foreign { arguments, .. } => {
+                arguments.iter().all(|argument| match &argument.kind {
+                    ExpressionKind::Lambda { body, .. }
+                        if !mentions_written(written, body)
+                            || (runs_callback_while_reading(
+                                self.operations,
+                                expression,
+                                argument,
+                            ) && holds_no_container(
+                                self.monotypes,
+                                body.monotype,
+                                &mut vec![],
+                            )) =>
+                    {
+                        true
+                    }
+                    _ => self.only_tests_written(written, argument),
+                }) && self.only_tests_written_in_function(written, expression)
+            }
+            _ => {
+                let mut only_tests = true;
+                for_each_child(expression, &mut |child| {
+                    only_tests = only_tests && self.only_tests_written(written, child);
+                });
+                only_tests
+            }
+        }
+    }
+
+    /// Whether the function a call applies, when it is computed, reads none of the written maps.
+    fn only_tests_written_in_function(&self, written: &[Followed], call: &Expression) -> bool {
+        match &call.kind {
+            ExpressionKind::Apply { function, .. } => self.only_tests_written(written, function),
+            _ => true,
+        }
     }
 
     /// Whether the expression is a filter, map, union or intersection, which answers a map of its
@@ -452,4 +500,10 @@ fn holds_no_container(
         }
         _ => false,
     }
+}
+
+/// Whether the expression uses the local of a written map anywhere.
+fn mentions_written(written: &[Followed], expression: &Expression) -> bool {
+    let free = free_locals(expression);
+    written.iter().any(|followed| free.contains(&followed.local))
 }
