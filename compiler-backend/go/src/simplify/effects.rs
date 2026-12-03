@@ -414,6 +414,15 @@ impl<'m> Simplifier<'m> {
         {
             return self.bind_chosen(action, local, body, monotype);
         }
+        // A pure local bound again only names it again: `argv <- args` names the strings `args`
+        // read, even where the bind stays so that the rest is built only when it runs.
+        if let ExpressionKind::EffectPure(value) = &action.kind {
+            let named = self.copied_array(value).unwrap_or(value);
+            if matches!(named.kind, ExpressionKind::Local(_)) {
+                let named = named.clone();
+                self.substituting_alias(&local, &named);
+            }
+        }
         match action.kind {
             ExpressionKind::EffectPure(value)
                 if builds_safely(&body) && !self.defers_work(&local, &body) =>
