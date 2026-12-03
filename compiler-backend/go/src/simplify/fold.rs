@@ -15,6 +15,7 @@ use crate::monomorphic::{
 use crate::monotype::{Monotype, MonotypeId};
 use crate::primitives::{Int64Operation, Int64Value};
 use crate::purity::{is_cheap, is_discardable};
+use crate::syntax::GoPackage;
 
 impl Simplifier<'_> {
     /// An operator application, folded when its operands are literals and
@@ -182,6 +183,9 @@ impl Simplifier<'_> {
                     false => self.not(other, monotype),
                 }
             }
+            Operator::Compare(comparison) if self.same_exact_value(&left, &right) => {
+                boolean_literal(holds_between_equals(comparison), monotype)
+            }
             Operator::Compare(comparison) => {
                 match self.constructor_test(comparison, &left, &right, monotype) {
                     Some(tested) => tested,
@@ -190,6 +194,17 @@ impl Simplifier<'_> {
             }
             _ => operation(operator, vec![left, right], monotype),
         }
+    }
+
+    /// Whether both operands are one pure value of a type that compares every value equal to
+    /// itself, as a parser's `length str == length str'` is once inlining finds that a step which
+    /// failed without consuming gives back the `str` it was handed. A `Number` may be NaN.
+    fn same_exact_value(&self, left: &Expression, right: &Expression) -> bool {
+        let exact = matches!(
+            self.monotypes.get(left.monotype),
+            Monotype::Int | Monotype::Char | Monotype::Boolean | Monotype::String
+        );
+        exact && left == right && (is_discardable(left) || is_string_length(left))
     }
 
     /// A value of an enumeration compared with a constructor, as `enumeration_case` writes
@@ -734,6 +749,30 @@ fn is_condition(expression: &Expression) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether a comparison holds between a value and itself.
+fn holds_between_equals(comparison: Comparison) -> bool {
+    match comparison {
+        Comparison::Equal | Comparison::LessThanOrEqual | Comparison::GreaterThanOrEqual => true,
+        Comparison::NotEqual
+        | Comparison::LessThan
+        | Comparison::GreaterThan
+        | Comparison::GreaterThanOrUnordered
+        | Comparison::GreaterThanOrEqualOrUnordered => false,
+    }
+}
+
+/// Whether the expression counts the UTF-16 code units of a pure value, which cannot fail, so
+/// that a comparison of two such counts may leave both uncounted.
+fn is_string_length(expression: &Expression) -> bool {
+    let ExpressionKind::Foreign { foreign: Foreign::Call { function, .. }, arguments } =
+        &expression.kind
+    else {
+        return false;
+    };
+    let counts = function.package == GoPackage::Prim && function.name == "CodeUnitLength";
+    counts && matches!(arguments.as_slice(), [argument] if is_discardable(argument))
 }
 
 #[cfg(test)]
