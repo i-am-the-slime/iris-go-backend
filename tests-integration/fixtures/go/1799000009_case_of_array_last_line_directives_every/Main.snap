@@ -17,13 +17,13 @@ func main() {
 	xs := mainCountdown(ref, 0, []int{})
 //line Main.purs:14:3
 	index := len(xs) - 1
-//line Main.purs:14:3
+//line Main.purs:15:20
 	if index >= 0 {
 //line Main.purs:15:20
 		journal.Log(strconv.Itoa(xs[index] * 2))
 //line Main.purs:15:20
 		return
-//line Main.purs:14:3
+//line Main.purs:15:20
 	}
 //line Main.purs:16:16
 	journal.Log("empty")

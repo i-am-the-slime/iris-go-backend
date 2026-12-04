@@ -396,7 +396,8 @@ impl<'m> Simplifier<'m> {
             return None;
         }
         self.fuel -= 1;
-        let mut body = function.body.clone();
+        let body = function.body.clone();
+        let mut body = self.inlined_body(id, body);
         self.rename(&mut body, &mut rustc_hash::FxHashMap::default());
         Some(self.expression(body))
     }

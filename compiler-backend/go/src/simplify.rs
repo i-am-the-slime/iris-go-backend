@@ -102,6 +102,9 @@ pub struct Settings {
     pub evaluate_closed_scalars: bool,
     pub fold_list_pipelines: bool,
     pub lift_closed_values: bool,
+    /// With a directive before every statement, the functions whose inlined code names its own
+    /// lines; the code inlined from any other names the line of its call.
+    pub keeping_lines: Option<FxHashSet<FunctionId>>,
 }
 
 pub fn simplify(
@@ -120,6 +123,7 @@ pub fn simplify(
         evaluate_closed_scalars,
         fold_list_pipelines,
         lift_closed_values,
+        keeping_lines,
     } = settings;
     let Program { functions, entry } = program;
     let entry_file = functions[entry.0 as usize].origin;
@@ -166,6 +170,7 @@ pub fn simplify(
         evaluated_constants: FxHashMap::default(),
         stores_built: false,
         source_ranks: SourceRanks { entry: entry_file, home: None },
+        inlined_lines: keeping_lines.map(|keeping| InlinedLines { keeping, ..Default::default() }),
         calls_kept: calls_kept.clone(),
         writes,
         terminating_locals,
@@ -310,6 +315,19 @@ struct Simplifier<'m> {
     /// stored rather than taken apart.
     stores_built: bool,
     source_ranks: SourceRanks,
+    inlined_lines: Option<InlinedLines>,
+}
+
+/// Which lines inlined code names, with a directive before every statement: see
+/// [`crate::helper_lines`].
+#[derive(Default)]
+struct InlinedLines {
+    /// The functions whose inlined code names its own lines.
+    keeping: FxHashSet<FunctionId>,
+    /// Where the choices are written that stay where they are written in place of the
+    /// expression they were simplified from: the one an inlined function that keeps its lines
+    /// starts with, and the alternative a test of a dependency's chooses.
+    choices: FxHashSet<SourcePosition>,
 }
 
 struct SourceRanks {
@@ -721,6 +739,8 @@ impl<'m> Simplifier<'m> {
         monotype: MonotypeId,
         chosen: &mut impl FnMut(&mut Simplifier<'m>, Expression) -> Expression,
     ) -> Expression {
+        // With a directive before every statement, a choice stays where it is written.
+        let position = expression.position.filter(|_| self.inlined_lines.is_some());
         let kind = match expression.kind {
             ExpressionKind::Let { bindings, body } => {
                 let body = self.map_choices(*body, monotype, chosen);
@@ -732,15 +752,28 @@ impl<'m> Simplifier<'m> {
                 if then == otherwise && is_discardable(&condition) {
                     return then;
                 }
+                // A test written nowhere, such as one of a dependency's that only chooses which
+                // alternative of the case runs, is written where the one it chooses is.
+                let position = match (&self.inlined_lines, condition.position) {
+                    (None, _) => None,
+                    (Some(_), None) => self.test_written_where_chosen(then.position).or(position),
+                    (Some(_), Some(_)) => position.or(then.position),
+                };
                 let joined = self.joined_comparisons(&condition, &then, &otherwise, monotype);
                 if let Some(joined) = joined {
-                    return joined;
+                    return joined.located(position);
                 }
                 if shares_branch_with_next(&condition, &then, &otherwise) {
-                    return self.boolean_choice(*condition, then, otherwise, monotype);
+                    return self
+                        .boolean_choice(*condition, then, otherwise, monotype)
+                        .located(position);
                 }
                 let (then, otherwise) = (Box::new(then), Box::new(otherwise));
-                ExpressionKind::If { condition, then, otherwise }
+                return Expression::new(
+                    ExpressionKind::If { condition, then, otherwise },
+                    monotype,
+                )
+                .located(position);
             }
             ExpressionKind::Case { scrutinees, alternatives } => {
                 let alternatives = alternatives.into_iter().map(|alternative| {
@@ -771,7 +804,7 @@ impl<'m> Simplifier<'m> {
                 return chosen(self, leaf.located(expression.position));
             }
         };
-        Expression::new(kind, monotype)
+        Expression::new(kind, monotype).located(position)
     }
 
     /// `(case x of A -> f; B -> g) a` is `case x of A -> f a; B -> g a`, with
@@ -811,8 +844,49 @@ impl<'m> Simplifier<'m> {
         if self.is_action(&simplified) && self.keeps_own_position(&simplified, position, binds) {
             return simplified;
         }
+        if self.stays_where_written(&simplified) {
+            return simplified.located(position);
+        }
         self.locate_action_body(&mut simplified, position);
         simplified.replacing(position)
+    }
+
+    /// The body of the function `id`, about to be inlined where the expression being simplified
+    /// is written: its code names the lines it is written on when the function keeps its lines,
+    /// else that of the call.
+    fn inlined_body(&mut self, id: FunctionId, mut body: Expression) -> Expression {
+        let Some(lines) = &mut self.inlined_lines else { return body };
+        if !lines.keeping.contains(&id) {
+            let origin =
+                self.functions[id.0 as usize].as_ref().and_then(|function| function.origin);
+            if let Some(origin) = origin {
+                crate::helper_lines::forget_positions_in(origin, &mut body);
+            }
+            return body;
+        }
+        lines.choices.extend(body.position);
+        body
+    }
+
+    /// Where a test of a dependency's that only chooses which alternative of a case runs is
+    /// written: where the alternative it chooses is, which stays on the test in place of the
+    /// case it was distributed from.
+    fn test_written_where_chosen(
+        &mut self,
+        chosen: Option<SourcePosition>,
+    ) -> Option<SourcePosition> {
+        let lines = self.inlined_lines.as_mut()?;
+        lines.choices.extend(chosen);
+        chosen
+    }
+
+    /// Whether the choice is one that stays where it is written in place of the expression it was
+    /// simplified from.
+    fn stays_where_written(&self, simplified: &Expression) -> bool {
+        let Some(lines) = &self.inlined_lines else { return false };
+        let chooses =
+            matches!(simplified.kind, ExpressionKind::If { .. } | ExpressionKind::Case { .. });
+        chooses && simplified.position.is_some_and(|position| lines.choices.contains(&position))
     }
 
     fn keeps_own_position(
@@ -870,7 +944,8 @@ impl<'m> Simplifier<'m> {
                     && function.parameters.is_empty()
                     && is_trivial(&function.body)
                 {
-                    let mut body = function.body.clone();
+                    let body = function.body.clone();
+                    let mut body = self.inlined_body(id, body);
                     self.rename(&mut body, &mut FxHashMap::default());
                     return self.expression(body);
                 }
@@ -1197,7 +1272,12 @@ impl<'m> Simplifier<'m> {
         match function.kind {
             ExpressionKind::Apply { function: inner, arguments: mut leading } => {
                 leading.append(&mut arguments);
-                self.apply(*inner, leading, monotype)
+                let applied = self.apply(*inner, leading, monotype);
+                // A partial application given its last arguments runs where it is written.
+                match self.inlined_lines {
+                    Some(_) => applied.located(function.position),
+                    None => applied,
+                }
             }
             ExpressionKind::Lambda { parameters, body } if self.fuel > 0 => {
                 self.fuel -= 1;
@@ -1266,7 +1346,7 @@ impl<'m> Simplifier<'m> {
                     .iter()
                     .map(|parameter| self.rename_binder(parameter, &mut renaming))
                     .collect();
-                let mut body = body;
+                let mut body = self.inlined_body(id, body);
                 self.rename(&mut body, &mut renaming);
                 self.beta(parameters, body, arguments, monotype)
             }

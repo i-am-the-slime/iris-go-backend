@@ -1,0 +1,200 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+import "fixture/shared"
+
+//line maybe.go:6
+func JustSpent(just shared.Spent) *shared.Spent {
+//line maybe.go:8
+	return &just
+//line maybe.go:10
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"slices"
+	"strconv"
+)
+
+//line Main.purs:34:1
+func main() {
+//line Main.purs:35:15
+	recorded := []shared.Spent{{Category: 1, Amount: 3}, {Category: 3, Amount: 4}}
+//line Main.purs:27:42
+	accumulator := 0
+//line Main.purs:27:42
+	for xIndex := range recorded {
+//line Main.purs:27:74
+		if /*line Main.purs:21:69*/ 1 /*line Main.purs:27:74*/ == recorded[xIndex].Category {
+//line Main.purs:27:47
+			value := recorded[xIndex].Amount
+//line Main.purs:27:42
+			accumulator += value
+//line Main.purs:27:74
+		}
+//line Main.purs:27:42
+	}
+//line Main.purs:27:42
+	accumulator2 := 0
+//line Main.purs:27:42
+	for xIndex := range recorded {
+//line Main.purs:27:74
+		if /*line Main.purs:21:72*/ 2 /*line Main.purs:27:74*/ == recorded[xIndex].Category {
+//line Main.purs:27:47
+			value := recorded[xIndex].Amount
+//line Main.purs:27:42
+			accumulator2 += value
+//line Main.purs:27:74
+		}
+//line Main.purs:27:42
+	}
+//line Main.purs:27:42
+	accumulator3 := 0
+//line Main.purs:27:42
+	for xIndex := range recorded {
+//line Main.purs:27:74
+		if /*line Main.purs:21:75*/ 3 /*line Main.purs:27:74*/ == recorded[xIndex].Category {
+//line Main.purs:27:47
+			value := recorded[xIndex].Amount
+//line Main.purs:27:42
+			accumulator3 += value
+//line Main.purs:27:74
+		}
+//line Main.purs:27:42
+	}
+//line Main.purs:21:18
+	array := []shared.Spent{ /*line Main.purs:27:22*/ shared.Spent{Category: 1, Amount: accumulator} /*line Main.purs:21:18*/ /*line Main.purs:27:22*/, shared.Spent{Category: 2, Amount: accumulator2} /*line Main.purs:21:18*/ /*line Main.purs:27:22*/, shared.Spent{Category: 3, Amount: accumulator3} /*line Main.purs:21:18*/}
+//line Main.purs:21:18
+	kept := []shared.Spent{}
+//line Main.purs:21:18
+	for _, x := range array {
+//line Main.purs:21:18
+		if 0 != x.Amount {
+//line Main.purs:21:18
+			if len(kept) == cap(kept) {
+//line Main.purs:21:18
+				kept = slices.Grow(kept, len(kept)+1)
+//line Main.purs:21:18
+			}
+//line Main.purs:21:18
+			kept = kept[:len(kept)+1]
+//line Main.purs:21:18
+			kept[len(kept)-1] = x
+//line Main.purs:21:18
+		}
+//line Main.purs:21:18
+	}
+//line Main.purs:22:12
+	accumulator4 := 0
+//line Main.purs:22:12
+	for valueIndex := range recorded {
+//line Main.purs:22:17
+		value := recorded[valueIndex].Amount
+//line Main.purs:22:12
+		accumulator4 += value
+//line Main.purs:22:12
+	}
+//line Main.purs:23:14
+	var accumulatorFound bool
+//line Main.purs:23:14
+	var accumulatorValue shared.Spent
+//line Main.purs:23:14
+	for _, x := range recorded {
+//line Main.purs:23:14
+		if !accumulatorFound {
+//line Main.purs:23:14
+			accumulatorValue, accumulatorFound = x, true
+//line Main.purs:23:14
+		} else {
+//line Main.purs:23:14
+			var result shared.Spent
+//line Main.purs:23:14
+			if accumulatorValue.Amount > x.Amount {
+//line Main.purs:23:14
+				result = accumulatorValue
+//line Main.purs:23:14
+			} else {
+//line Main.purs:23:14
+				result = x
+//line Main.purs:23:14
+			}
+//line Main.purs:23:14
+			accumulatorValue, accumulatorFound = result, true
+//line Main.purs:23:14
+		}
+//line Main.purs:23:14
+	}
+//line Main.purs:23:14
+	var accumulatorBuilt *shared.Spent
+//line Main.purs:23:14
+	if accumulatorFound {
+//line Main.purs:23:14
+		accumulatorBuilt = maybe.JustSpent(accumulatorValue)
+//line Main.purs:23:14
+	}
+//line Main.purs:30:1
+	scrutinee := shared.Summary{PerCategory: kept, Total: accumulator4, Biggest: accumulatorBuilt, Count: len(recorded)}
+//line Main.purs:31:3
+	var result2 string
+//line Main.purs:31:3
+	if scrutinee.Biggest == nil {
+//line Main.purs:31:72
+		result2 = "-"
+//line Main.purs:31:3
+	} else {
+//line Main.purs:31:3
+		a := *scrutinee.Biggest
+//line Main.purs:31:3
+		result2 = strconv.Itoa(a.Amount)
+//line Main.purs:31:3
+	}
+//line Main.purs:31:3
+	summary := strconv.Itoa(len(scrutinee.PerCategory)) + " " + strconv.Itoa(scrutinee.Total) + " " + result2 + " " + strconv.Itoa(scrutinee.Count)
+//line Main.purs:38:3
+	if summary != "2 7 4 2" {
+//line Main.purs:39:5
+		panic(exception.NewError("the summary is " + summary))
+//line Main.purs:38:3
+	}
+//line Main.purs:34:1
+}
+
+// shared/shared.go
+package shared
+
+//line shared.go:4
+type Spent struct {
+//line shared.go:6
+	Amount   int
+//line shared.go:8
+	Category int
+//line shared.go:10
+}
+
+//line shared.go:13
+type Ref[T any] struct {
+//line shared.go:15
+	Value T
+//line shared.go:17
+}
+
+//line shared.go:20
+type Summary struct {
+//line shared.go:22
+	Biggest     *Spent
+//line shared.go:24
+	PerCategory []Spent
+//line shared.go:26
+	Count       int
+//line shared.go:28
+	Total       int
+//line shared.go:30
+}

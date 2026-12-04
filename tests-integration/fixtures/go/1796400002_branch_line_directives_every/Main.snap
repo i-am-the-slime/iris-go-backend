@@ -64,7 +64,7 @@ func main() {
 		effectexception.Throw("the size is wrong")
 //line Main.purs:50:3
 	}
-//line Main.purs:52:9
+//line Main.purs:18:3
 	var result string
 //line Main.purs:52:18
 	if counter > 2 {
@@ -77,12 +77,12 @@ func main() {
 //line Main.purs:52:18
 	}
 //line Main.purs:52:3
-	if result != "hearts" {
+	if /*line Main.purs:18:3*/ result /*line Main.purs:52:3*/ != "hearts" {
 //line Main.purs:53:5
 		effectexception.Throw("the suit is wrong")
 //line Main.purs:52:3
 	}
-//line Main.purs:54:9
+//line Main.purs:36:3
 	var result2 string
 //line Main.purs:36:6
 	if counter < 0 {
@@ -99,26 +99,26 @@ func main() {
 //line Main.purs:37:11
 	}
 //line Main.purs:54:3
-	if result2 != "positive" {
+	if /*line Main.purs:36:3*/ result2 /*line Main.purs:54:3*/ != "positive" {
 //line Main.purs:55:5
 		effectexception.Throw("the description is wrong")
 //line Main.purs:54:3
 	}
-//line Main.purs:59:3
+//line Main.purs:58:13
 	step, count := array.RangeSteps(1, counter+40)
-//line Main.purs:59:3
+//line Main.purs:58:13
 	accumulator := 0.0
-//line Main.purs:59:3
+//line Main.purs:58:13
 	for index := range count {
-//line Main.purs:59:3
+//line Main.purs:58:13
 		i := 1 + index*step
-//line Main.purs:59:3
+//line Main.purs:56:16
 		price := float64(i)
 //line Main.purs:57:32
 		number := price * 2.0
 //line Main.purs:58:13
 		accumulator += number
-//line Main.purs:59:3
+//line Main.purs:58:13
 	}
 //line Main.purs:59:3
 	if /*line Main.purs:58:13*/ accumulator /*line Main.purs:59:3*/ != 1892.0 || count != 43 {

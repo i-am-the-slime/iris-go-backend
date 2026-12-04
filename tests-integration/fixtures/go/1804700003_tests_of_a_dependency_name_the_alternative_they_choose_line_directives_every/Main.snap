@@ -1,0 +1,217 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+//line maybe.go:4
+const TagNothing = 0
+
+//line maybe.go:7
+const TagJust = 1
+
+//line maybe.go:10
+type Int struct {
+//line maybe.go:12
+	Int int
+//line maybe.go:14
+	Tag uint8
+//line maybe.go:16
+}
+
+//line maybe.go:19
+var NoInt = Int{Tag: TagNothing}
+
+//line maybe.go:22
+func JustInt(just int) Int {
+//line maybe.go:24
+	return Int{Tag: TagJust, Int: just}
+//line maybe.go:26
+}
+
+// Effect/Exception/exception.go
+package effectexception
+
+import "github.com/i-am-the-slime/iris-go/exception"
+
+//line exception.go:6
+func Throw(x string) {
+//line exception.go:8
+	panic(exception.NewError(x))
+//line exception.go:10
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/Effect/Exception"
+	"strconv"
+)
+
+//line Main.purs:11:1
+type Tree struct {
+//line Main.purs:11:20
+	Tree1 *Tree
+//line Main.purs:11:20
+	Tree2 *Tree
+//line Main.purs:11:20
+	Int   int32
+//line Main.purs:11:1
+}
+
+//line Main.purs:11:13
+var sharedTreeLeaf = &Tree{}
+
+//line Main.purs:11:20
+func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
+//line Main.purs:11:20
+	return &Tree{Tree1: tree1, Int: int32(int_), Tree2: tree2}
+//line Main.purs:11:20
+}
+
+//line Main.purs:40:1
+func main() {
+//line Main.purs:41:12
+	start := 3
+//line Main.purs:43:3
+	if size(insertReusing(start, insertReusing(1, insertLeaf(5)))) != 3 {
+//line Main.purs:44:5
+		effectexception.Throw("the tree is wrong")
+//line Main.purs:43:3
+	}
+//line Main.purs:45:19
+	n := start * 10
+//line Main.purs:45:3
+	if !(!( /*line Main.purs:29:6*/ n < 1 /*line Main.purs:45:3*/ || /*line Main.purs:30:11*/ n > 100 /*line Main.purs:45:3*/) && /*line Main.purs:31:8*/ n == 30 /*line Main.purs:45:3*/) {
+//line Main.purs:46:5
+		effectexception.Throw("the validation is wrong")
+//line Main.purs:45:3
+	}
+//line Main.purs:35:8
+	array := []int{1, start}
+//line Main.purs:35:8
+	found := maybe.NoInt
+//line Main.purs:35:8
+	for _, i := range array {
+//line Main.purs:35:8
+		if /*line Main.purs:47:29*/ 3 /*line Main.purs:35:8*/ == i {
+//line Main.purs:35:8
+			found = maybe.JustInt(i)
+//line Main.purs:35:8
+			break
+//line Main.purs:35:8
+		}
+//line Main.purs:35:8
+	}
+//line Main.purs:35:3
+	var result string
+//line Main.purs:35:3
+	switch found.Tag {
+//line Main.purs:36:5
+	case maybe.TagJust:
+//line Main.purs:36:19
+		result = "found " + strconv.Itoa(found.Int)
+//line Main.purs:37:5
+	default: // maybe.TagNothing
+//line Main.purs:37:16
+		result = "missing"
+//line Main.purs:35:3
+	}
+//line Main.purs:47:3
+	if /*line Main.purs:35:3*/ result /*line Main.purs:47:3*/ != "found 3" {
+//line Main.purs:48:5
+		effectexception.Throw("the description is wrong")
+//line Main.purs:47:3
+	}
+//line Main.purs:40:1
+}
+
+//line Main.purs:22:1
+func size(value *Tree) int {
+//line Main.purs:22:1
+	return sizeAccumulated(value, 0)
+//line Main.purs:22:1
+}
+
+//line Main.purs:14:1
+func insertLeaf(new_ int) *Tree {
+//line Main.purs:15:11
+	return Node(sharedTreeLeaf, new_, sharedTreeLeaf)
+//line Main.purs:14:1
+}
+
+//line Main.purs:22:1
+func sizeAccumulated(value *Tree, accumulator int) int {
+//line Main.purs:22:1
+	for {
+//line Main.purs:23:3
+		if value == sharedTreeLeaf {
+//line Main.purs:23:11
+			return accumulator
+//line Main.purs:23:3
+		}
+//line Main.purs:24:3
+		left := value.Tree1
+//line Main.purs:24:3
+		right := value.Tree2
+//line Main.purs:24:24
+		operand := size(left) + 1
+//line Main.purs:24:24
+		value, accumulator = right, accumulator+operand
+//line Main.purs:22:1
+	}
+//line Main.purs:22:1
+}
+
+//line Main.purs:14:1
+func insertReusing(new_ int, value *Tree) *Tree {
+//line Main.purs:15:3
+	if value == sharedTreeLeaf {
+//line Main.purs:15:11
+		return Node(sharedTreeLeaf, new_, sharedTreeLeaf)
+//line Main.purs:15:3
+	}
+//line Main.purs:16:3
+	left := value.Tree1
+//line Main.purs:16:3
+	key := int(value.Int)
+//line Main.purs:16:3
+	right := value.Tree2
+//line Main.purs:17:11
+	if new_ < key {
+//line Main.purs:17:11
+		field := insertReusing(new_, left)
+//line Main.purs:17:11
+		value.Tree1 = field
+//line Main.purs:17:11
+		return value
+//line Main.purs:17:11
+	}
+//line Main.purs:19:11
+	if new_ == key {
+//line Main.purs:19:11
+		value.Int = int32(new_)
+//line Main.purs:19:11
+		return value
+//line Main.purs:19:11
+	}
+//line Main.purs:18:11
+	field2 := insertReusing(new_, right)
+//line Main.purs:18:11
+	value.Tree2 = field2
+//line Main.purs:18:11
+	return value
+//line Main.purs:14:1
+}
+
+// shared/shared.go
+package shared
+
+//line shared.go:4
+type Ref[T any] struct {
+//line shared.go:6
+	Value T
+//line shared.go:8
+}

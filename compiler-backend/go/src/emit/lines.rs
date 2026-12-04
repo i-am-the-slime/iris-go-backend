@@ -597,6 +597,9 @@ fn align(
         }),
     });
     let moved: Vec<Option<&Vec<SourceLine>>> = moved.collect();
+    let locals = locals_of(
+        before.iter().map(|(head, _)| head.as_str()).chain(after.iter().map(String::as_str)),
+    );
     let mut lines = Vec::with_capacity(after.len());
     let mut gap_start = 0;
     let mut at = 0;
@@ -616,33 +619,156 @@ fn align(
             .find(|&index| matched[index].is_some() || moved[index].is_some())
             .unwrap_or(after.len());
         let gap_end = matched[end..].iter().flatten().next().copied().unwrap_or(before.len());
-        let replaced = &before[gap_start..gap_end];
-        // A statement a pass rewrote is mostly still the same kind of statement.
-        let mut cursor = 0;
-        for head in &after[at..end] {
-            let same_kind = |candidate: &usize| kind(&replaced[*candidate].0) == kind(head);
-            let same_names = |candidate: &usize| {
-                defined_names(head)
-                    .is_some_and(|names| defined_names(&replaced[*candidate].0) == Some(names))
-            };
-            let same_kind = (cursor..replaced.len())
-                .find(|candidate| same_kind(candidate) && same_names(candidate))
-                .or_else(|| (cursor..replaced.len()).find(same_kind));
-            let line = match same_kind {
-                Some(candidate) => {
-                    cursor = candidate + 1;
-                    replaced[candidate].1.clone()
-                }
-                None => replaced
-                    .get(cursor.min(replaced.len().saturating_sub(1)))
-                    .map(|(_, lines)| lines.clone())
-                    .unwrap_or_default(),
-            };
-            lines.push(line);
-        }
+        lines.extend(rewritten_lines(&before[gap_start..gap_end], &after[at..end], &locals));
         at = end;
     }
     lines
+}
+
+/// The line for each statement of `after`, which a pass made in place of the statements
+/// `replaced`, in order. A statement a pass only renamed has the shape of the one it was. One a
+/// pass split into several, or made from others, still writes or reads their locals: the most
+/// telling is the one it shares the most locals with, a local fewer of them name counting for
+/// more and one both write for twice as much, then one of the same kind, then the one sharing
+/// the most other names, such as the functions both call. Failing all of these, the next one
+/// of the same kind; and a statement nothing tells apart names the line of the one before it
+/// when that was split, else of the next one.
+fn rewritten_lines(
+    replaced: &[(String, Vec<SourceLine>)],
+    after: &[String],
+    locals: &FxHashSet<&str>,
+) -> Vec<Vec<SourceLine>> {
+    let candidates: Vec<Rewritten> =
+        replaced.iter().map(|(head, _)| Rewritten::of(head, locals)).collect();
+    let mut naming: FxHashMap<&str, usize> = FxHashMap::default();
+    for candidate in &candidates {
+        for name in candidate.locals.iter().chain(&candidate.others) {
+            *naming.entry(name).or_default() += 1;
+        }
+    }
+    let mut last: Option<usize> = None;
+    let mut untold = 0;
+    let mut lines = Vec::with_capacity(after.len());
+    for head in after {
+        let statement = Rewritten::of(head, locals);
+        let next = last.map_or(0, |last| last + 1);
+        let same_kind = |at: &usize| kind(&replaced[*at].0) == kind(head);
+        let same_shape = (next..replaced.len()).find(|&at| candidates[at].shape == statement.shape);
+        // Ties go to the earliest after the last taken, which is taken again only for more.
+        let most_shared = (next..replaced.len())
+            .chain(last)
+            .map(|at| (at, statement.likeness(&candidates[at], &naming, same_kind(&at))))
+            .filter(|(_, likeness)| likeness.0 > 0.0)
+            .fold(None, |best: Option<(usize, Likeness)>, (at, likeness)| match best {
+                Some((_, most)) if most >= likeness => best,
+                _ => Some((at, likeness)),
+            })
+            .map(|(at, _)| at);
+        let taken = match (same_shape, most_shared) {
+            (Some(at), _) => {
+                untold = at + 1;
+                Some(at)
+            }
+            (None, Some(at)) => {
+                untold = at;
+                Some(at)
+            }
+            (None, None) => (next..replaced.len()).find(same_kind).inspect(|at| untold = at + 1),
+        };
+        last = taken.or(last);
+        let line = taken.unwrap_or_else(|| untold.min(replaced.len().saturating_sub(1)));
+        lines.push(replaced.get(line).map(|(_, lines)| lines.clone()).unwrap_or_default());
+    }
+    lines
+}
+
+/// How much a statement shares with one a pass may have made it from: the locals, whether it is
+/// of the same kind, the other names.
+type Likeness = (f64, bool, f64);
+
+/// What tells which statement a pass made a statement from: its [`head`] with the names taken
+/// out, the locals it writes, the ones it writes or reads, and the other names in it.
+struct Rewritten<'a> {
+    shape: String,
+    writes: FxHashSet<&'a str>,
+    locals: FxHashSet<&'a str>,
+    others: FxHashSet<&'a str>,
+}
+
+impl<'a> Rewritten<'a> {
+    fn of(head: &'a str, locals: &FxHashSet<&str>) -> Rewritten<'a> {
+        let shape = head.split('"').step_by(2).collect::<Vec<_>>().join("\"\"");
+        let writes = written_names(head).into_iter().collect();
+        let (local, others) = quoted(head).map(local_name).partition(|name| locals.contains(name));
+        Rewritten { shape, writes, locals: local, others }
+    }
+
+    fn likeness(
+        &self,
+        candidate: &Rewritten,
+        naming: &FxHashMap<&str, usize>,
+        same_kind: bool,
+    ) -> Likeness {
+        let rarity = |name: &&str| 1.0 / naming[name] as f64;
+        let both_write =
+            |name: &&str| self.writes.contains(name) && candidate.writes.contains(name);
+        let shared_locals = self.locals.iter().filter(|name| candidate.locals.contains(*name));
+        let shared_others = self.others.iter().filter(|name| candidate.others.contains(*name));
+        let locals =
+            shared_locals.map(|name| rarity(name) * if both_write(name) { 2.0 } else { 1.0 });
+        (locals.sum(), same_kind, shared_others.map(rarity).sum())
+    }
+}
+
+/// The locals the statements of `heads` define or assign.
+fn locals_of<'a>(heads: impl Iterator<Item = &'a str>) -> FxHashSet<&'a str> {
+    heads.flat_map(written_names).collect()
+}
+
+/// The locals a [`head`] defines or assigns, each as [`local_name`] names it.
+fn written_names(head: &str) -> Vec<&str> {
+    let written: Vec<&str> = match kind(head) {
+        "Define" => section(head, "names: [", "]").map_or(vec![], |names| quoted(names).collect()),
+        "Variable" | "IfAssert" => first_quoted(section(head, "name: ", "")).into_iter().collect(),
+        "Counting" | "CountingDown" => {
+            first_quoted(section(head, "variable: ", "")).into_iter().collect()
+        }
+        "Range" => {
+            section(head, "Range {", ", iterable: ").map_or(vec![], |loop_| quoted(loop_).collect())
+        }
+        "Assign" => section(head, "targets: [", "], values: [").map_or(vec![], assigned),
+        _ => vec![],
+    };
+    written.into_iter().map(local_name).filter(|name| !name.is_empty() && *name != "_").collect()
+}
+
+/// The locals the targets of an assignment write: the identifiers in them that are not called.
+fn assigned(targets: &str) -> Vec<&str> {
+    let pieces = targets.split("Identifier(").collect::<Vec<_>>();
+    let pieces = pieces.windows(2).filter(|pair| !pair[0].ends_with("function: "));
+    pieces.filter_map(|pair| quoted(pair[1]).next()).collect()
+}
+
+/// The text of `head` between the first `from` and the first `to` after it, or its end.
+fn section<'a>(head: &'a str, from: &str, to: &str) -> Option<&'a str> {
+    let (_, rest) = head.split_once(from)?;
+    if to.is_empty() {
+        return Some(rest);
+    }
+    Some(rest.split_once(to)?.0)
+}
+
+fn first_quoted(text: Option<&str>) -> Option<&str> {
+    quoted(text?).next()
+}
+
+fn quoted(text: &str) -> impl Iterator<Item = &str> {
+    text.split('"').skip(1).step_by(2)
+}
+
+/// A local's name, the loop over indices of elements named after them included: `xIndex` is `x`.
+fn local_name(name: &str) -> &str {
+    name.strip_suffix("Index").unwrap_or(name)
 }
 
 /// The statement of `before` that a statement a pass moved out of order was: a loop or a
@@ -771,11 +897,6 @@ fn without_iterable(head: &str) -> String {
 fn defined_value(head: &str) -> Option<&str> {
     let values = head.strip_prefix("Define { names: ")?.split_once(", values: [")?.1;
     values.strip_suffix("] }")
-}
-
-fn defined_names(head: &str) -> Option<&str> {
-    let names = head.strip_prefix("Define { names: ")?;
-    Some(names.split_once(", values: ")?.0)
 }
 
 /// The kind of statement a [`head`] is: `If`, `Assign`, `Define` and so on.

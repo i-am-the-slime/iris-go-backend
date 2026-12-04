@@ -60,13 +60,13 @@ func Rect(number1 float64, number2 float64) Shape {
 func main() {
 //line Main.purs:27:14
 	counter := 4
-//line Main.purs:32:3
+//line Main.purs:30:15
 	step, count := array.RangeSteps(1, counter)
-//line Main.purs:32:3
+//line Main.purs:30:15
 	accumulator := 0.0
-//line Main.purs:32:3
+//line Main.purs:30:15
 	for index2 := range count {
-//line Main.purs:32:3
+//line Main.purs:30:15
 		index := 1 + index2*step
 //line Main.purs:29:50
 		var shape Shape
@@ -80,9 +80,9 @@ func main() {
 			shape = Rect(2.0, 3.0)
 //line Main.purs:29:53
 		}
-//line Main.purs:30:42
+//line Main.purs:16:1
 		var result float64
-//line Main.purs:30:42
+//line Main.purs:16:1
 		switch shape.Tag {
 //line Main.purs:17:3
 		case ShapeCircle:
@@ -94,23 +94,23 @@ func main() {
 		default: // ShapeRect
 //line Main.purs:18:24
 			result = shape.Number1 * shape.Number2
-//line Main.purs:30:42
+//line Main.purs:16:1
 		}
 //line Main.purs:30:36
-		accumulator += result
-//line Main.purs:32:3
+		accumulator += /*line Main.purs:16:1*/ result
+//line Main.purs:30:15
 	}
-//line Main.purs:32:3
+//line Main.purs:31:15
 	accumulator2 := sharedChainEnd
-//line Main.purs:32:3
+//line Main.purs:31:15
 	var chainCells alloc.Cells[Chain]
-//line Main.purs:32:3
+//line Main.purs:31:15
 	for index := range count {
-//line Main.purs:32:3
+//line Main.purs:31:15
 		value := 1 + index*step
 //line Main.purs:31:37
 		accumulator2 = chainCells.New(Chain{Int: value, Chain: accumulator2})
-//line Main.purs:32:3
+//line Main.purs:31:15
 	}
 //line Main.purs:32:3
 	if /*line Main.purs:30:15*/ accumulator /*line Main.purs:32:3*/ < 0.0 || chainSum( /*line Main.purs:31:15*/ accumulator2 /*line Main.purs:32:3*/) != 10 {

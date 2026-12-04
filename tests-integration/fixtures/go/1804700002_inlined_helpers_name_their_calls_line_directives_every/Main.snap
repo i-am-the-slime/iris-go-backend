@@ -1,0 +1,117 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Effect/Exception/exception.go
+package effectexception
+
+import "github.com/i-am-the-slime/iris-go/exception"
+
+//line exception.go:6
+func Throw(x string) {
+//line exception.go:8
+	panic(exception.NewError(x))
+//line exception.go:10
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Effect/Exception"
+	"fixture/shared"
+	"slices"
+	"strconv"
+)
+
+//line Main.purs:38:1
+func main() {
+//line Main.purs:39:12
+	items := []string{}
+//line Main.purs:40:12
+	input := "milk"
+//line Main.purs:34:3
+	if !(input == "") {
+//line Main.purs:34:24
+		items = append(items, input)
+//line Main.purs:34:3
+	}
+//line Main.purs:35:3
+	input = ""
+//line Main.purs:43:3
+	if !slices.Equal(items, []string{"milk"}) {
+//line Main.purs:44:5
+		effectexception.Throw("the item is missing")
+//line Main.purs:43:3
+	}
+//line Main.purs:45:14
+	counter := 3
+//line Main.purs:47:3
+	if counter*2 != 6 {
+//line Main.purs:48:5
+		effectexception.Throw("twice is wrong")
+//line Main.purs:47:3
+	}
+//line Main.purs:50:40
+	text := input + "shop"
+//line Main.purs:24:3
+	var result string
+//line Main.purs:24:3
+	if text == "" {
+//line Main.purs:24:3
+		result = "empty"
+//line Main.purs:24:3
+	} else {
+//line Main.purs:24:3
+		field := shared.Order{Customer: text, Lines: []int{1, 2}}
+//line Main.purs:19:3
+		if field.Customer == "nobody" {
+//line Main.purs:19:32
+			result = "no customer"
+//line Main.purs:20:3
+		} else if len(field.Lines) == 0 {
+//line Main.purs:20:28
+			result = "no lines"
+//line Main.purs:26:3
+		} else {
+//line Main.purs:26:3
+			result = strconv.Itoa(len(field.Lines))
+//line Main.purs:20:3
+		}
+//line Main.purs:24:3
+	}
+//line Main.purs:50:3
+	if /*line Main.purs:24:3*/ result /*line Main.purs:50:3*/ != "2" {
+//line Main.purs:51:5
+		effectexception.Throw("the lines are wrong")
+//line Main.purs:50:3
+	}
+//line Main.purs:38:1
+}
+
+// shared/shared.go
+package shared
+
+//line shared.go:4
+type Ref[T any] struct {
+//line shared.go:6
+	Value T
+//line shared.go:8
+}
+
+//line shared.go:11
+type StateValue struct {
+//line shared.go:13
+	State []string
+//line shared.go:15
+	Value []string
+//line shared.go:17
+}
+
+//line shared.go:20
+type Order struct {
+//line shared.go:22
+	Customer string
+//line shared.go:24
+	Lines    []int
+//line shared.go:26
+}

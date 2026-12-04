@@ -1599,6 +1599,7 @@ where
         expression: &Expression,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<GoExpression> {
+        let start = out.len();
         let line = self.span_line(expression.position)?;
         let enclosing = self.spans.enter(line.clone());
         let enclosing_position = self.enclosing_position;
@@ -1608,6 +1609,7 @@ where
         self.spans.leave(enclosing);
         let value = value?;
         let value = self.bought_value(expression, value, out);
+        lines::attribute_branch(line.as_ref(), start, out);
         if let Some(line) = line {
             self.spans.record(&value, line);
         }

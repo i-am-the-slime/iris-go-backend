@@ -18,23 +18,23 @@ func main() {
 	limit := 3
 //line Main.purs:24:3
 	for i := 0; i < 5; i++ {
-//line Main.purs:24:3
+//line Main.purs:25:5
 		mainF(i, passed, shared.Rule{Name: "positive", Check: func(n int) bool {
 //line Main.purs:15:38
 			return n > 0
-//line Main.purs:24:3
+//line Main.purs:25:5
 		}})
-//line Main.purs:24:3
+//line Main.purs:25:5
 		mainF(i, passed, shared.Rule{Name: "small", Check: func(n int) bool {
 //line Main.purs:16:35
 			return n < limit
-//line Main.purs:24:3
+//line Main.purs:25:5
 		}})
-//line Main.purs:24:3
+//line Main.purs:25:5
 		mainF(i, passed, shared.Rule{Name: "even", Check: func(n int) bool {
 //line Main.purs:17:34
 			return n&1 == 0
-//line Main.purs:24:3
+//line Main.purs:25:5
 		}})
 //line Main.purs:24:3
 	}

@@ -15,6 +15,7 @@ mod error;
 mod foreign;
 mod go_traversal;
 mod graph;
+mod helper_lines;
 mod lift;
 mod maps;
 mod merge;
@@ -143,6 +144,8 @@ pub fn compile_program(
     });
     let mut kept = maps::KeptOperations::new(&program, &hash_operations);
     let tree_operations = maps::tree_operations(&program, &monotypes, &modules);
+    let directives = foreign_packages.line_directives.as_ref();
+    let keeping_lines = helper_lines::functions_keeping_their_lines(&program, directives, queries)?;
     let specialized = Specialized { program, next_local, thunk_parameters };
     let simplification = Simplification {
         plan: &plan,
@@ -151,6 +154,7 @@ pub fn compile_program(
         modules: &modules,
         hash_operations,
         tree_operations,
+        keeping_lines,
     };
     let program = simplification.simplify(specialized, &mut monotypes, &mut kept);
     let functions = program.functions.len();
@@ -210,6 +214,8 @@ struct Simplification<'a> {
     modules: &'a modules::Modules,
     hash_operations: FxHashMap<monomorphic::FunctionId, maps::MapOperation>,
     tree_operations: FxHashSet<monomorphic::FunctionId>,
+    /// The functions whose inlined code names its own lines, when every statement names one.
+    keeping_lines: Option<FxHashSet<monomorphic::FunctionId>>,
 }
 
 impl Simplification<'_> {
@@ -275,6 +281,7 @@ impl Simplification<'_> {
             evaluate_closed_scalars,
             fold_list_pipelines,
             lift_closed_values,
+            keeping_lines: self.keeping_lines.clone(),
         };
         let program = self.plan.transform(PassId::Simplify, program, |program| {
             simplify::simplify(

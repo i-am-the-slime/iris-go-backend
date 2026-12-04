@@ -99,7 +99,7 @@ func main() {
 //line Main.purs:35:14
 	many := count > 1
 //line Main.purs:36:3
-	if /*line Main.purs:34:18*/ (count-1) /*line Main.purs:36:3*/ * /*line Main.purs:21:23*/ 2 /*line Main.purs:36:3*/ != 6 {
+	if /*line Main.purs:34:18*/ (count-1) /*line Main.purs:36:3*/ *2 != 6 {
 //line Main.purs:37:5
 		effectexception.Throw("twice is wrong")
 //line Main.purs:36:3
@@ -111,7 +111,7 @@ func main() {
 //line Main.purs:38:3
 	}
 //line Main.purs:41:3
-	if show.ArrayInt([]int{counter * count * /*line Main.purs:21:23*/ 2 /*line Main.purs:41:3*/, count * count * /*line Main.purs:21:23*/ 2 /*line Main.purs:41:3*/}) != "[24,32]" {
+	if show.ArrayInt([]int{counter * count * 2, count * count * 2}) != "[24,32]" {
 //line Main.purs:42:5
 		effectexception.Throw("the readings are wrong")
 //line Main.purs:41:3
@@ -147,7 +147,7 @@ func main() {
 //line Main.purs:51:3
 	}
 //line Main.purs:53:3
-	counter = count * /*line Main.purs:21:23*/ 2
+	counter = count * 2
 //line Main.purs:30:1
 }
 
