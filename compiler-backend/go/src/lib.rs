@@ -70,6 +70,18 @@ pub fn compile_program(
     foreign_packages: &ForeignPackages,
     module_path: &str,
 ) -> GoResult<GoProgram> {
+    stack::guarded(|| {
+        compile_program_on_stack(queries, entry_module, entry_name, foreign_packages, module_path)
+    })
+}
+
+fn compile_program_on_stack(
+    queries: &impl checking::ExternalQueries,
+    entry_module: &str,
+    entry_name: &str,
+    foreign_packages: &ForeignPackages,
+    module_path: &str,
+) -> GoResult<GoProgram> {
     let settings = passes::Settings::from_environment().map_err(GoError::Settings)?;
     let plan = Plan::new(settings);
     let qualified = format!("{entry_module}.{entry_name}");

@@ -1,5 +1,5 @@
-const RED_ZONE: usize = 1024 * 1024;
-const SEGMENT: usize = 16 * 1024 * 1024;
+const RED_ZONE: usize = 32 * 1024 * 1024;
+const SEGMENT: usize = 256 * 1024 * 1024;
 
 #[inline(always)]
 pub fn guarded<R>(work: impl FnOnce() -> R) -> R {
@@ -92,6 +92,9 @@ psm::psm_stack_manipulation! {
                     let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) } as usize;
                     let length = SEGMENT + 2 * page;
                     let protection = libc::PROT_READ | libc::PROT_WRITE;
+                    #[cfg(target_os = "linux")]
+                    let flags = libc::MAP_PRIVATE | libc::MAP_ANON | libc::MAP_NORESERVE;
+                    #[cfg(not(target_os = "linux"))]
                     let flags = libc::MAP_PRIVATE | libc::MAP_ANON;
                     let mapping =
                         unsafe { libc::mmap(std::ptr::null_mut(), length, protection, flags, -1, 0) };

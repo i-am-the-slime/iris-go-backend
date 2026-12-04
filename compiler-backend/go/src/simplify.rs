@@ -1459,6 +1459,10 @@ impl<'m> Simplifier<'m> {
     }
 
     fn let_bindings(&mut self, bindings: Vec<Binding>, body: Expression) -> Expression {
+        stack::guarded(|| self.let_bindings_on_stack(bindings, body))
+    }
+
+    fn let_bindings_on_stack(&mut self, bindings: Vec<Binding>, body: Expression) -> Expression {
         let mut body = body;
         let mut kept = vec![];
         let recursive = bindings.iter().any(|binding| mentions_any(&binding.value, &bindings));

@@ -372,3 +372,43 @@ fn has_no_children(kind: &ExpressionKind) -> bool {
             | ExpressionKind::Fail(_)
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::hash::{BuildHasher, BuildHasherDefault};
+
+    use rustc_hash::FxHasher;
+
+    use super::visit;
+    use crate::monomorphic::{Expression, ExpressionKind, FunctionId};
+    use crate::monotype::MonotypeId;
+
+    fn nested_calls(depth: usize) -> Expression {
+        let mut expression = Expression::new(ExpressionKind::Unit, MonotypeId::for_tests());
+        for _ in 0..depth {
+            let function =
+                Expression::new(ExpressionKind::Function(FunctionId(0)), expression.monotype);
+            let kind =
+                ExpressionKind::Apply { function: Box::new(function), arguments: vec![expression] };
+            expression = Expression::new(kind, MonotypeId::for_tests());
+        }
+        expression
+    }
+
+    #[test]
+    fn deep_trees_are_walked_cloned_compared_hashed_and_dropped_on_a_small_stack() {
+        let thread = std::thread::Builder::new().stack_size(256 * 1024).spawn(|| {
+            stack::guarded(|| {
+                let expression = nested_calls(100_000);
+                let mut nodes = 0;
+                visit(&expression, &mut |_| nodes += 1);
+                let copy = expression.clone();
+                let hasher = BuildHasherDefault::<FxHasher>::default();
+                let same_hash = hasher.hash_one(&copy) == hasher.hash_one(&expression);
+                (nodes, copy == expression, same_hash)
+            })
+        });
+        let answer = thread.expect("failed to spawn small-stack thread").join().unwrap();
+        assert_eq!(answer, (200_001, true, true));
+    }
+}
