@@ -48,6 +48,7 @@
 //!
 //! With `IRIS_GO_EXPLAIN`, the webs also note why each tree is one ([`explain`]).
 
+use std::cell::OnceCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -238,14 +239,17 @@ fn analyse_hopefully(
     explaining: Option<&Explaining>,
 ) -> (Decided, Hopes) {
     let readers = readers(program, monotypes, operations, shapes, summaries);
-    let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
+    let repetition = OnceCell::new();
+    let mut finder =
+        Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
     finder.find();
     let calls = finder.settle(Hope::Calls).tree;
     finder.could_take = calls.clone();
     let hopes = Hopes { results: finder.settle(Hope::Results).tree, calls };
     let kept_in_order = finder.decide();
     let decided = with_walks_as_trees(kept_in_order, operations, || {
-        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
+        let mut finder =
+            Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
         finder.walks_kept_in_order = false;
         finder.find();
         let calls = finder.settle(Hope::Calls).tree;
@@ -289,10 +293,13 @@ fn analyse(
     explaining: Option<&Explaining>,
 ) -> Decided {
     let readers = readers(program, monotypes, operations, shapes, summaries);
-    let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
+    let repetition = OnceCell::new();
+    let mut finder =
+        Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
     finder.find();
     with_walks_as_trees(finder.decide(), operations, || {
-        let mut finder = Webs::new(program, monotypes, operations, shapes, &readers, explaining);
+        let mut finder =
+            Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
         finder.walks_kept_in_order = false;
         finder.find();
         finder.decide()
@@ -823,7 +830,7 @@ struct Webs<'p> {
     /// their webs are never written ([`Webs::frozen_webs`]) or those copies are made.
     nonlinear: Vec<(Node, Why, Option<Vec<*const Expression>>)>,
     /// What code runs repeatedly, once a hand-over is to be copied ([`Webs::copied_hand_overs`]).
-    repetition: Option<Repetition>,
+    repetition: &'p OnceCell<Repetition>,
     /// The roots of the webs that are never written ([`Webs::frozen_webs`]), once found.
     frozen: FxHashSet<Node>,
     /// The nodes of the maps that folds' steps close over ([`Webs::captured`]), each with why.
@@ -1014,6 +1021,7 @@ impl<'p> Webs<'p> {
         operations: &'p FxHashMap<FunctionId, MapOperation>,
         shapes: &'p FxHashMap<MonotypeId, MapShape>,
         readers: &'p Readers,
+        repetition: &'p OnceCell<Repetition>,
         explaining: Option<&'p Explaining>,
     ) -> Webs<'p> {
         Webs {
@@ -1035,7 +1043,7 @@ impl<'p> Webs<'p> {
             operated: vec![],
             written: vec![],
             nonlinear: vec![],
-            repetition: None,
+            repetition,
             frozen: FxHashSet::default(),
             captured: vec![],
             lookups: vec![],
@@ -1503,10 +1511,8 @@ impl<'p> Webs<'p> {
             return None;
         }
         let local = local.id;
-        if self.repetition.is_none() {
-            self.repetition = Some(Repetition::of(self.program));
-        }
-        let repetition = self.repetition.as_ref()?;
+        let program = self.program;
+        let repetition = self.repetition.get_or_init(|| Repetition::of(program));
         let (layouts, monotypes, shapes) = (&mut self.layouts, self.monotypes, self.shapes);
         let mut holds = |monotype| layouts.layout(monotypes, shapes, monotype).width > 0;
         let mut ignored = FxHashSet::default();
@@ -2914,7 +2920,8 @@ impl<'p> Webs<'p> {
     /// read where something does is kept in order instead, so that the read needs no tree, and
     /// is a tree only if that is not enough.
     fn decide(mut self) -> Decided {
-        let repetition = Repetition::of(self.program);
+        let program = self.program;
+        let repetition = self.repetition.get_or_init(|| Repetition::of(program));
         loop {
             let settled = self.settle(Hope::None);
             let mut forced = vec![];
@@ -2935,7 +2942,7 @@ impl<'p> Webs<'p> {
                 let ordered =
                     is_linear(&mut shapes, linear.local, &linear.path, linear.scope.scope());
                 let frozen = self.frozen.contains(&root)
-                    && converted_once(root, &settled, &repetition, &mut self.parents);
+                    && converted_once(root, &settled, repetition, &mut self.parents);
                 if !ordered && !frozen {
                     forced.push((linear.node, linear.local));
                 }
@@ -2957,9 +2964,9 @@ impl<'p> Webs<'p> {
                     continue;
                 }
                 let mut refused = self.converted_captures(&settled);
-                refused.extend(self.refused_conversions(&settled, &repetition));
+                refused.extend(self.refused_conversions(&settled, repetition));
                 if refused.is_empty() {
-                    refused = self.sorted_again(&settled, &repetition);
+                    refused = self.sorted_again(&settled, repetition);
                 }
                 if refused.is_empty() {
                     return self.decided(settled);
