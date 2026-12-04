@@ -51,8 +51,8 @@ import (
 )
 
 type Op struct {
-	Field0 int32
-	Tag    uint8
+	Int int32
+	Tag uint8
 }
 
 const (
@@ -65,22 +65,22 @@ const (
 )
 
 type MaybeOp struct {
-	Just Op
-	Tag  uint8
+	Op  Op
+	Tag uint8
 }
 
 func JustOp(just Op) MaybeOp {
-	return MaybeOp{Tag: maybe.TagJust, Just: just}
+	return MaybeOp{Tag: maybe.TagJust, Op: just}
 }
 
 var NoOp = MaybeOp{Tag: maybe.TagNothing}
 
-func Push(field0 int) Op {
-	return Op{Tag: OpPush, Field0: int32(field0)}
+func Push(int_ int) Op {
+	return Op{Tag: OpPush, Int: int32(int_)}
 }
 
-func Skip(field0 int) Op {
-	return Op{Tag: OpSkip, Field0: int32(field0)}
+func Skip(int_ int) Op {
+	return Op{Tag: OpSkip, Int: int32(int_)}
 }
 
 var main_ = initializeMain_()
@@ -103,12 +103,12 @@ func mainLoop(machine shared.Machine) shared.Machine {
 		if !within {
 			return machine
 		}
-		if within && element.Just.Tag == OpStop {
+		if within && element.Op.Tag == OpStop {
 			return machine
 		}
 		machine.Counter += 1
 		machine.Steps += 1
-		stepInPlace(element.Just, &machine)
+		stepInPlace(element.Op, &machine)
 	}
 }
 
@@ -119,7 +119,7 @@ func main() {
 func stepInPlace(op Op, machine *shared.Machine) {
 	switch op.Tag {
 	case OpPush:
-		machine.Stack = array.Snoc(machine.Stack, int(op.Field0))
+		machine.Stack = array.Snoc(machine.Stack, int(op.Int))
 	case OpPop:
 		xs := machine.Stack
 		if len(xs) == 0 {
@@ -159,7 +159,7 @@ func stepInPlace(op Op, machine *shared.Machine) {
 			result = 0
 		}
 		if result > 0 {
-			machine.Counter += int(op.Field0)
+			machine.Counter += int(op.Int)
 			return
 		}
 	case OpCount:

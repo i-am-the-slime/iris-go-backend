@@ -9,12 +9,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type ArrayString struct {
-	Just []string
-	Tag  uint8
+	Strings []string
+	Tag     uint8
 }
 
 func JustArrayString(just []string) ArrayString {
-	return ArrayString{Tag: TagJust, Just: just}
+	return ArrayString{Tag: TagJust, Strings: just}
 }
 
 var NoArrayString = ArrayString{Tag: TagNothing}
@@ -75,13 +75,13 @@ func initializeMain_() []string {
 		if carried == nil {
 			carried = make([]string, length)
 		}
-		accumulator.Just = carried
+		accumulator.Strings = carried
 	}
 	var result string
 	switch accumulator.Tag {
 	case maybe.TagJust:
 		text := []byte("(Just ")
-		text = show.AppendShowArrayString(text, accumulator.Just)
+		text = show.AppendShowArrayString(text, accumulator.Strings)
 		text = append(text, ')')
 		result = string(text)
 	default:

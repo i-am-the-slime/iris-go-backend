@@ -10,8 +10,8 @@ import (
 )
 
 type Problem struct {
-	Field0 int
-	Tag    uint8
+	Int int
+	Tag uint8
 }
 
 const (
@@ -20,9 +20,9 @@ const (
 )
 
 type Either struct {
-	Left  Problem
-	Right int32
-	Tag   uint8
+	Problem Problem
+	Int     int32
+	Tag     uint8
 }
 
 const (
@@ -40,12 +40,12 @@ type ProblemFailure struct {
 	Left   Problem
 }
 
-func Negative(field0 int) Problem {
-	return Problem{Tag: ProblemNegative, Field0: field0}
+func Negative(int_ int) Problem {
+	return Problem{Tag: ProblemNegative, Int: int_}
 }
 
-func TooLarge(field0 int) Problem {
-	return Problem{Tag: ProblemTooLarge, Field0: field0}
+func TooLarge(int_ int) Problem {
+	return Problem{Tag: ProblemTooLarge, Int: int_}
 }
 
 func main() {
@@ -75,9 +75,9 @@ func main() {
 				var result2 string
 				switch err2.Left.Tag {
 				case ProblemNegative:
-					result2 = "Negative " + strconv.Itoa(err2.Left.Field0)
+					result2 = "Negative " + strconv.Itoa(err2.Left.Int)
 				default: // ProblemTooLarge
-					result2 = "TooLarge " + strconv.Itoa(err2.Left.Field0)
+					result2 = "TooLarge " + strconv.Itoa(err2.Left.Int)
 				}
 				result = "(Left " + result2 + ")"
 			} else {

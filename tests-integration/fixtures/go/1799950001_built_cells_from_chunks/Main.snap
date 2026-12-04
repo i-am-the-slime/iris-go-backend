@@ -13,15 +13,15 @@ import (
 )
 
 type Tree struct {
-	Node0 *Tree
-	Node2 *Tree
-	Node1 int
+	Tree1 *Tree
+	Tree2 *Tree
+	Int   int
 }
 
 var sharedTreeLeaf = &Tree{}
 
-func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
-	return &Tree{Node0: node0, Node1: node1, Node2: node2}
+func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
+	return &Tree{Tree1: tree1, Int: int_, Tree2: tree2}
 }
 
 var main_ = initializeMain_()
@@ -41,7 +41,7 @@ func fullTreeIsBuiltFromOneChunkChunked(depth int, cells *alloc.Cells[Tree]) *Tr
 	if depth == 0 {
 		return sharedTreeLeaf
 	}
-	return cells.New(Tree{Node0: fullTreeIsBuiltFromOneChunkChunked(depth-1, cells), Node1: depth, Node2: fullTreeIsBuiltFromOneChunkChunked(depth-1, cells)})
+	return cells.New(Tree{Tree1: fullTreeIsBuiltFromOneChunkChunked(depth-1, cells), Int: depth, Tree2: fullTreeIsBuiltFromOneChunkChunked(depth-1, cells)})
 }
 
 func total(value *Tree) int {
@@ -52,9 +52,9 @@ func insertCopiesItsPathCellByCell(value int, value2 *Tree) *Tree {
 	if value2 == sharedTreeLeaf {
 		return Node(sharedTreeLeaf, value, sharedTreeLeaf)
 	}
-	left := value2.Node0
-	key := value2.Node1
-	right := value2.Node2
+	left := value2.Tree1
+	key := value2.Int
+	right := value2.Tree2
 	if value < key {
 		return Node(insertCopiesItsPathCellByCell(value, left), key, right)
 	}
@@ -70,9 +70,9 @@ func totalAccumulated(value *Tree, accumulator int) int {
 		if value == sharedTreeLeaf {
 			return accumulator
 		}
-		left := value.Node0
-		value2 := value.Node1
-		right := value.Node2
+		left := value.Tree1
+		value2 := value.Int
+		right := value.Tree2
 		operand := total(left) + value2
 		value, accumulator = right, accumulator+operand
 	}
@@ -83,8 +83,8 @@ func cellsAccumulated(value *Tree, accumulator int) int {
 		if value == sharedTreeLeaf {
 			return accumulator
 		}
-		left := value.Node0
-		right := value.Node2
+		left := value.Tree1
+		right := value.Tree2
 		operand := cells2(left) + 1
 		value, accumulator = right, accumulator+operand
 	}

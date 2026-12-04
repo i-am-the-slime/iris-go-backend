@@ -7,8 +7,8 @@ package main
 import journal "fixture/Journal_ffi"
 
 type Pair struct {
-	Second string
-	First  int
+	String string
+	Int    int
 }
 
 type AwaitInt struct {
@@ -26,33 +26,33 @@ func convert(value AwaitInt) *Await {
 }
 
 type EmitString struct {
-	Second string
-	First  int
+	String string
+	Int    int
 }
 
 type Emit struct {
-	Second any
-	First  int
+	Emit1 any
+	Int   int
 }
 
 func convert2(value EmitString) *Emit {
-	return &Emit{First: value.First, Second: value.Second}
+	return &Emit{Int: value.Int, Emit1: value.String}
 }
 
 func main() {
 	times := journal.Count()
-	journal.Log(mainGo(Pair{First: times, Second: "apples"})(struct{}{}))
+	journal.Log(mainGo(Pair{Int: times, String: "apples"})(struct{}{}))
 }
 
 func mainGo(pair Pair) func(struct{}) string {
-	times := pair.First
-	name := pair.Second
+	times := pair.Int
+	name := pair.String
 	if times > 0 {
 		scrutinee := convert(AwaitInt{Await: func(value int) int {
 			return value - 1
 		}})
-		scrutinee2 := convert2(EmitString{First: times, Second: name + "!"})
-		pair2 := Pair{First: scrutinee.Await(scrutinee2.First).(int), Second: scrutinee2.Second.(string)}
+		scrutinee2 := convert2(EmitString{Int: times, String: name + "!"})
+		pair2 := Pair{Int: scrutinee.Await(scrutinee2.Int).(int), String: scrutinee2.Emit1.(string)}
 		return func(_ struct{}) string {
 			return mainGo(pair2)(struct{}{})
 		}

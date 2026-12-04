@@ -53,28 +53,28 @@ import (
 )
 
 type DescribedInt struct {
-	Second func(int) string
-	Third  func(int) int
-	First  int
+	Described1 func(int) string
+	Described2 func(int) int
+	Int        int
 }
 
 type DescribedString struct {
-	First  string
-	Second func(string) string
-	Third  func(string) string
+	String     string
+	Described1 func(string) string
+	Described2 func(string) string
 }
 
 type DescribedArrayNumber struct {
-	First  []float64
-	Second func([]float64) string
-	Third  func([]float64) []float64
+	Numbers    []float64
+	Described1 func([]float64) string
+	Described2 func([]float64) []float64
 }
 
 type Exists struct {
-	Int         DescribedInt
-	String      DescribedString
-	ArrayNumber DescribedArrayNumber
-	Tag         uint8
+	DescribedInt     DescribedInt
+	DescribedString  DescribedString
+	DescribedNumbers DescribedArrayNumber
+	Tag              uint8
 }
 
 const (
@@ -83,16 +83,16 @@ const (
 	ExistsArrayNumber
 )
 
-func Int(int_ DescribedInt) Exists {
-	return Exists{Tag: ExistsInt, Int: int_}
+func Int(describedInt DescribedInt) Exists {
+	return Exists{Tag: ExistsInt, DescribedInt: describedInt}
 }
 
-func String(string_ DescribedString) Exists {
-	return Exists{Tag: ExistsString, String: string_}
+func String(describedString DescribedString) Exists {
+	return Exists{Tag: ExistsString, DescribedString: describedString}
 }
 
-func ArrayNumber(arrayNumber DescribedArrayNumber) Exists {
-	return Exists{Tag: ExistsArrayNumber, ArrayNumber: arrayNumber}
+func ArrayNumber(describedNumbers DescribedArrayNumber) Exists {
+	return Exists{Tag: ExistsArrayNumber, DescribedNumbers: describedNumbers}
 }
 
 var main_ = initializeMain_()
@@ -103,37 +103,37 @@ func initializeMain_() []string {
 		var result string
 		switch thing.Tag {
 		case ExistsInt:
-			result = thing.Int.Second(thing.Int.Third(thing.Int.First))
+			result = thing.DescribedInt.Described1(thing.DescribedInt.Described2(thing.DescribedInt.Int))
 		case ExistsString:
-			result = thing.String.Second(thing.String.Third(thing.String.First))
+			result = thing.DescribedString.Described1(thing.DescribedString.Described2(thing.DescribedString.String))
 		default: // ExistsArrayNumber
-			result = thing.ArrayNumber.Second(thing.ArrayNumber.Third(thing.ArrayNumber.First))
+			result = thing.DescribedNumbers.Described1(thing.DescribedNumbers.Described2(thing.DescribedNumbers.Numbers))
 		}
 		var result2 string
 		switch thing.Tag {
 		case ExistsInt:
-			value := thing.Int.First
-			describe := thing.Int.Second
-			result2 = prim.Append(describe(value), describe(thing.Int.Third(value)))
+			value := thing.DescribedInt.Int
+			describe := thing.DescribedInt.Described1
+			result2 = prim.Append(describe(value), describe(thing.DescribedInt.Described2(value)))
 		case ExistsString:
-			value := thing.String.First
-			describe := thing.String.Second
-			result2 = prim.Append(describe(value), describe(thing.String.Third(value)))
+			value := thing.DescribedString.String
+			describe := thing.DescribedString.Described1
+			result2 = prim.Append(describe(value), describe(thing.DescribedString.Described2(value)))
 		default: // ExistsArrayNumber
-			value := thing.ArrayNumber.First
-			describe := thing.ArrayNumber.Second
-			result2 = prim.Append(describe(value), describe(thing.ArrayNumber.Third(value)))
+			value := thing.DescribedNumbers.Numbers
+			describe := thing.DescribedNumbers.Described1
+			result2 = prim.Append(describe(value), describe(thing.DescribedNumbers.Described2(value)))
 		}
 		mapped[index] = prim.Append(result, result2)
 	}
 	return mapped
 }
 
-var things []Exists = []Exists{Int(DescribedInt{First: 1, Second: show.Show, Third: func(value int) int {
+var things []Exists = []Exists{Int(DescribedInt{Int: 1, Described1: show.Show, Described2: func(value int) int {
 	return value + 1
-}}), String(DescribedString{First: "a", Second: category.Identity, Third: func(value string) string {
+}}), String(DescribedString{String: "a", Described1: category.Identity, Described2: func(value string) string {
 	return value + "!"
-}}), ArrayNumber(DescribedArrayNumber{First: []float64{1.5}, Second: show.ArrayNumber, Third: func(array []float64) []float64 {
+}}), ArrayNumber(DescribedArrayNumber{Numbers: []float64{1.5}, Described1: show.ArrayNumber, Described2: func(array []float64) []float64 {
 	return mapLanes(array)
 }})}
 

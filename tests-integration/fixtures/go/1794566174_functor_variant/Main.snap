@@ -12,13 +12,13 @@ import (
 )
 
 type SayInt struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 type Say struct {
-	First  string
-	Second any
+	String string
+	Say1   any
 	Origin any
 }
 
@@ -26,7 +26,7 @@ func convert(value *Say) SayInt {
 	if original, ok := value.Origin.(SayInt); ok {
 		return original
 	}
-	return SayInt{First: value.First, Second: value.Second.(int)}
+	return SayInt{String: value.String, Int: value.Say1.(int)}
 }
 
 type CountInt struct {
@@ -54,7 +54,7 @@ type MapTypeValueOfFnFnValueValueFnSaySaySayInt struct {
 }
 
 func convert3(value SayInt) *Say {
-	return &Say{First: value.First, Second: value.Second, Origin: value}
+	return &Say{String: value.String, Say1: value.Int, Origin: value}
 }
 
 func convert4(value MapTypeValueOfFnFnValueValueFnSaySaySayInt) shared.MapTypeValue {
@@ -100,7 +100,7 @@ func initializeMain_() []string {
 func describe(r shared.MapTypeValue) string {
 	if r.Type == "say" {
 		scrutinee := convert(r.Value.(*Say))
-		return scrutinee.First + " " + strconv.Itoa(scrutinee.Second)
+		return scrutinee.String + " " + strconv.Itoa(scrutinee.Int)
 	}
 	if r.Type == "count" {
 		scrutinee := convert2(r.Value.(*Count))
@@ -112,7 +112,7 @@ func describe(r shared.MapTypeValue) string {
 var say = initializeSay()
 
 func initializeSay() shared.MapTypeValue {
-	return convert4(MapTypeValueOfFnFnValueValueFnSaySaySayInt{Type: "say", Value: SayInt{First: "hello", Second: 4}, Map: func(f func(any) any) func(*Say) *Say {
+	return convert4(MapTypeValueOfFnFnValueValueFnSaySaySayInt{Type: "say", Value: SayInt{String: "hello", Int: 4}, Map: func(f func(any) any) func(*Say) *Say {
 		return func(say *Say) *Say {
 			return mapSay(f, say)
 		}
@@ -132,7 +132,7 @@ func initializeCount() shared.MapTypeValue {
 }
 
 func mapSay(f func(any) any, say *Say) *Say {
-	return &Say{First: say.First, Second: f(say.Second)}
+	return &Say{String: say.String, Say1: f(say.Say1)}
 }
 
 func mapCount(f func(any) any, count *Count) *Count {

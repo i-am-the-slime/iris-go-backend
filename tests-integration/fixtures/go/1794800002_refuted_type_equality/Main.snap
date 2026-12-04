@@ -12,12 +12,12 @@ import (
 type Equal struct{}
 
 type Value struct {
-	Field0       Equal
+	IntValue0    Equal
 	StringValue0 Equal
-	StringValue1 string
-	Pair0        *Value
-	Pair1        *Value
-	Field1       int32
+	String       string
+	ValueString1 *Value
+	ValueString2 *Value
+	Int          int32
 	Tag          uint8
 }
 
@@ -28,8 +28,8 @@ const (
 	ValuePair
 )
 
-func StringValue(stringValue0 Equal, stringValue1 string) *Value {
-	return &Value{Tag: ValueStringValue, StringValue0: stringValue0, StringValue1: stringValue1}
+func StringValue(stringValue0 Equal, string_ string) *Value {
+	return &Value{Tag: ValueStringValue, StringValue0: stringValue0, String: string_}
 }
 
 var main_ = initializeMain_()
@@ -42,9 +42,9 @@ func evaluate(value *Value) string {
 	for {
 		switch value.Tag {
 		case ValueStringValue:
-			return value.StringValue1
+			return value.String
 		default: // ValuePair
-			value = value.Pair0
+			value = value.ValueString1
 			continue
 		}
 	}

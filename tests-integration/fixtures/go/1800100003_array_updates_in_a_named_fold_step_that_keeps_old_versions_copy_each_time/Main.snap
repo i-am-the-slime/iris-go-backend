@@ -51,12 +51,12 @@ package tuple
 import "slices"
 
 type Tuple struct {
-	First  []int
-	Second [][]int
+	Ints      []int
+	IntArrays [][]int
 }
 
 func RememberedInPlace(tuple *Tuple, position int) {
-	current := tuple.First
+	current := tuple.Ints
 	var result []int
 	if position < len(current) {
 		updated := slices.Clone(current)
@@ -65,7 +65,7 @@ func RememberedInPlace(tuple *Tuple, position int) {
 	} else {
 		result = current
 	}
-	*tuple = Tuple{First: result, Second: append(tuple.Second, current)}
+	*tuple = Tuple{Ints: result, IntArrays: append(tuple.IntArrays, current)}
 }
 
 // main.go
@@ -82,14 +82,14 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	shared := []int{0, 0, 0, 0}
-	accumulator := tuple.Tuple{First: shared, Second: [][]int{}}
+	accumulator := tuple.Tuple{Ints: shared, IntArrays: [][]int{}}
 	for element := 0; element < 3; element++ {
 		tuple.RememberedInPlace(&accumulator, element)
 	}
 	text := []byte("(Tuple ")
-	text = show.AppendShowArrayInt(text, accumulator.First)
+	text = show.AppendShowArrayInt(text, accumulator.Ints)
 	text = append(text, ' ')
-	text = show.AppendShowArrayArrayInt(text, accumulator.Second)
+	text = show.AppendShowArrayArrayInt(text, accumulator.IntArrays)
 	text = append(text, ')')
 	return []string{string(text), show.ArrayInt(shared)}
 }

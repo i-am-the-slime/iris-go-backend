@@ -5,13 +5,13 @@ source: tests-integration/src/fixtures/go_backend.rs
 package tuple
 
 type TupleUnit struct {
-	First  struct{}
-	Second int32
+	Unit struct{}
+	Int  int32
 }
 
 type TupleInt struct {
-	First  int
-	Second int32
+	Int1 int
+	Int2 int32
 }
 
 type Interpreter struct {
@@ -76,7 +76,7 @@ var program SceneInt = SceneInt{ForIdentity: func(interpreter shared.Interpreter
 	f := interpreter.Measure("hello")
 	return func(s int) tuple.TupleInt {
 		scrutinee := f(s)
-		return programNext(scrutinee.First).ForStateTIntIdentity(interpreter)(int(scrutinee.Second))
+		return programNext(scrutinee.Int1).ForStateTIntIdentity(interpreter)(int(scrutinee.Int2))
 	}
 }}
 
@@ -91,8 +91,8 @@ func discardNext(run SceneUnit, i int) SceneInt {
 		f := run.ForStateTIntIdentity(interpreter)
 		return func(s int) tuple.TupleInt {
 			scrutinee := f(s)
-			scrutinee2 := interpreter.Emit(i*2, int(scrutinee.Second))
-			return tuple.TupleInt{First: i + 1, Second: scrutinee2.Second}
+			scrutinee2 := interpreter.Emit(i*2, int(scrutinee.Int))
+			return tuple.TupleInt{Int1: i + 1, Int2: scrutinee2.Int}
 		}
 	}}
 }

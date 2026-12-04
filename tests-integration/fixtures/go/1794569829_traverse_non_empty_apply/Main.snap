@@ -9,12 +9,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type ArrayInt struct {
-	Just []int
+	Ints []int
 	Tag  uint8
 }
 
 func JustArrayInt(just []int) ArrayInt {
-	return ArrayInt{Tag: TagJust, Just: just}
+	return ArrayInt{Tag: TagJust, Ints: just}
 }
 
 var NoArrayInt = ArrayInt{Tag: TagNothing}
@@ -33,8 +33,8 @@ var main_ = initializeMain_()
 func initializeMain_() maybe.ArrayInt {
 	array := arraypkg.Slice(1, 3, []int{2, 4, 8})
 	accumulator := maybe.JustArrayInt([]int{1})
-	accumulator.Just = slices.Grow(slices.Clip(accumulator.Just), len(array))
-	carried := accumulator.Just
+	accumulator.Ints = slices.Grow(slices.Clip(accumulator.Ints), len(array))
+	carried := accumulator.Ints
 	for _, element := range array {
 		if element&1 == 0 {
 			if len(carried) == cap(carried) {
@@ -48,7 +48,7 @@ func initializeMain_() maybe.ArrayInt {
 		}
 	}
 	if accumulator.Tag != maybe.TagNothing {
-		accumulator.Just = carried
+		accumulator.Ints = carried
 	}
 	return accumulator
 }

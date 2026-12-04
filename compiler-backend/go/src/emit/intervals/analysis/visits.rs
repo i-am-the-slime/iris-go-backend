@@ -1,3 +1,4 @@
+use crate::naming::slot_key;
 use rustc_hash::FxHashMap;
 
 use super::Analysis;
@@ -31,7 +32,8 @@ impl Analysis<'_, '_, '_> {
         }
         if let GoExpression::Composite { fields, .. } = value {
             for (label, field) in fields.iter() {
-                if label.as_ref().is_some_and(|label| self.program.fields.contains(label)) {
+                if label.as_ref().is_some_and(|label| self.program.fields.contains(slot_key(label)))
+                {
                     let fits = self.fits_in_int32(field, state);
                     self.observe(site_of(field), fits);
                 }

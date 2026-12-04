@@ -12,7 +12,7 @@ import (
 )
 
 type Failure struct {
-	Broken string
+	String string
 	Tag    uint8
 }
 
@@ -23,9 +23,9 @@ const (
 )
 
 type EitherInt struct {
-	Left  Failure
-	Right int
-	Tag   uint8
+	Failure Failure
+	Int     int
+	Tag     uint8
 }
 
 const (
@@ -38,9 +38,9 @@ type Client struct {
 }
 
 type EitherUnit struct {
-	Right struct{}
-	Left  Failure
-	Tag   uint8
+	Unit    struct{}
+	Failure Failure
+	Tag     uint8
 }
 
 const (
@@ -53,16 +53,16 @@ type FailureFailure struct {
 	Left   Failure
 }
 
-func Broken(broken string) Failure {
-	return Failure{Tag: FailureBroken, Broken: broken}
+func Broken(string_ string) Failure {
+	return Failure{Tag: FailureBroken, String: string_}
 }
 
-func Left(left Failure) EitherInt {
-	return EitherInt{Tag: EitherIntLeft, Left: left}
+func Left(failure Failure) EitherInt {
+	return EitherInt{Tag: EitherIntLeft, Failure: failure}
 }
 
-func Right(right int) EitherInt {
-	return EitherInt{Tag: EitherIntRight, Right: right}
+func Right(int_ int) EitherInt {
+	return EitherInt{Tag: EitherIntRight, Int: int_}
 }
 
 func main() {
@@ -90,7 +90,7 @@ func client(offset int) Client {
 			case FailureInterrupted:
 				result = true
 			case FailureBroken:
-				result = field0.Broken == "interrupted"
+				result = field0.String == "interrupted"
 			default: // FailureNoReply
 				result = false
 			}
@@ -138,7 +138,7 @@ func appendShowArrayEitherFailureInt(buffer []byte, array []EitherInt) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = appendShowEitherFailureInt(buffer, element.Right, EitherIntFailure(*element))
+		buffer = appendShowEitherFailureInt(buffer, element.Int, EitherIntFailure(*element))
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -152,7 +152,7 @@ func appendShowEitherFailureInt(buffer []byte, i int, err FailureFailure) []byte
 			buffer = append(buffer, "Interrupted"...)
 		case FailureBroken:
 			buffer = append(buffer, "Broken "...)
-			buffer = prim.AppendShowString(buffer, err.Left.Broken)
+			buffer = prim.AppendShowString(buffer, err.Left.String)
 		default: // FailureNoReply
 			buffer = append(buffer, "NoReply"...)
 		}
@@ -187,7 +187,7 @@ func arrayArrayEitherFailureInt(array [][]EitherInt) string {
 
 func EitherIntFailure(either EitherInt) FailureFailure {
 	if either.Tag == EitherIntLeft {
-		return FailureFailure{Failed: true, Left: either.Left}
+		return FailureFailure{Failed: true, Left: either.Failure}
 	}
 	return FailureFailure{}
 }

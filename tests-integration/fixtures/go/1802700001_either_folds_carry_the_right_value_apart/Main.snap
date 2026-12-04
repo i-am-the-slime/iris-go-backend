@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Field0 int
-	Tag    uint8
+	Int int
+	Tag uint8
 }
 
 const (
@@ -14,12 +14,12 @@ const (
 	EitherRight
 )
 
-func Right(field0 int) Either {
-	return Either{Tag: EitherRight, Field0: field0}
+func Right(int_ int) Either {
+	return Either{Tag: EitherRight, Int: int_}
 }
 
-func Left(field0 int) Either {
-	return Either{Tag: EitherLeft, Field0: field0}
+func Left(int_ int) Either {
+	return Either{Tag: EitherLeft, Int: int_}
 }
 
 // main.go
@@ -35,7 +35,7 @@ func main_() []either.Either {
 	numbers := arraypkg.Range(lowest, 3)
 	array := arraypkg.Slice(1, len(numbers), numbers)
 	accumulator := either.Right(0)
-	carried := accumulator.Field0
+	carried := accumulator.Int
 	for _, a := range array {
 		if a < 0 {
 			accumulator = either.Left(a)
@@ -45,10 +45,10 @@ func main_() []either.Either {
 		}
 	}
 	if accumulator.Tag != either.EitherLeft {
-		accumulator.Field0 = carried
+		accumulator.Int = carried
 	}
 	accumulator2 := either.Right(0)
-	carried2 := accumulator2.Field0
+	carried2 := accumulator2.Int
 	for _, a := range numbers {
 		if a < 0 {
 			accumulator2 = either.Left(a)
@@ -58,7 +58,7 @@ func main_() []either.Either {
 		}
 	}
 	if accumulator2.Tag != either.EitherLeft {
-		accumulator2.Field0 = carried2
+		accumulator2.Int = carried2
 	}
 	return []either.Either{accumulator, accumulator2}
 }

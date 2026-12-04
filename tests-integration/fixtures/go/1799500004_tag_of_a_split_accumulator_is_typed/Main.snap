@@ -29,13 +29,13 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 package distances
 
 type Distance struct {
-	Distance0 int
-	Distance1 int
-	Distance2 int32
-	Distance3 int32
-	Distance4 int
-	Distance5 int32
-	Tag       uint8
+	Int1 int
+	Int2 int
+	Int3 int32
+	Int4 int32
+	Int5 int
+	Int6 int32
+	Tag  uint8
 }
 
 const (
@@ -43,8 +43,8 @@ const (
 	DistanceDistance2
 )
 
-func DistanceDistance(distance0 int, distance1 int, distance2 int, distance3 int, distance4 int, distance5 int) Distance {
-	return Distance{Tag: DistanceDistance2, Distance0: distance0, Distance1: distance1, Distance2: int32(distance2), Distance3: int32(distance3), Distance4: distance4, Distance5: int32(distance5)}
+func DistanceDistance(int1 int, int2 int, int3 int, int4 int, int5 int, int6 int) Distance {
+	return Distance{Tag: DistanceDistance2, Int1: int1, Int2: int2, Int3: int32(int3), Int4: int32(int4), Int5: int5, Int6: int32(int6)}
 }
 
 // main.go
@@ -64,7 +64,7 @@ func main() {
 		result = "None"
 	default: // distances.DistanceDistance2
 		text := []byte("Distance ")
-		text = show.AppendShowArrayInt(text, []int{scrutinee.Distance0, scrutinee.Distance1, int(scrutinee.Distance2), int(scrutinee.Distance3), scrutinee.Distance4, int(scrutinee.Distance5)})
+		text = show.AppendShowArrayInt(text, []int{scrutinee.Int1, scrutinee.Int2, int(scrutinee.Int3), int(scrutinee.Int4), scrutinee.Int5, int(scrutinee.Int6)})
 		result = string(text)
 	}
 	journal.Log(result)
@@ -72,12 +72,12 @@ func main() {
 }
 
 func farthest(array []int) distances.Distance {
-	var accumulatorDistance0 int
-	var accumulatorDistance1 int
-	var accumulatorDistance2 int
-	var accumulatorDistance3 int
-	var accumulatorDistance4 int
-	var accumulatorDistance5 int
+	var accumulatorInt1 int
+	var accumulatorInt2 int
+	var accumulatorInt3 int
+	var accumulatorInt4 int
+	var accumulatorInt5 int
+	var accumulatorInt6 int
 	var accumulatorTag uint8 = distances.DistanceNone
 	for _, n := range array {
 		var d distances.Distance
@@ -89,19 +89,19 @@ func farthest(array []int) distances.Distance {
 		if !(d.Tag == distances.DistanceNone && accumulatorTag == distances.DistanceNone) {
 			if d.Tag != distances.DistanceNone {
 				if accumulatorTag == distances.DistanceNone {
-					accumulatorDistance0, accumulatorDistance1, accumulatorDistance2, accumulatorDistance3, accumulatorDistance4, accumulatorDistance5, accumulatorTag = d.Distance0, d.Distance1, int(d.Distance2), int(d.Distance3), d.Distance4, int(d.Distance5), d.Tag
+					accumulatorInt1, accumulatorInt2, accumulatorInt3, accumulatorInt4, accumulatorInt5, accumulatorInt6, accumulatorTag = d.Int1, d.Int2, int(d.Int3), int(d.Int4), d.Int5, int(d.Int6), d.Tag
 				} else {
-					left0 := d.Distance0
-					left1 := d.Distance1
-					left2 := int(d.Distance2)
-					left3 := int(d.Distance3)
-					left4 := d.Distance4
-					if left0 >= accumulatorDistance0 && (left0 != accumulatorDistance0 || left1 >= accumulatorDistance1 && (left1 != accumulatorDistance1 || left2 >= accumulatorDistance2 && (left2 != accumulatorDistance2 || left3 >= accumulatorDistance3 && (left3 != accumulatorDistance3 || left4 >= accumulatorDistance4 && (left4 != accumulatorDistance4 || int(d.Distance5) > accumulatorDistance5))))) {
-						accumulatorDistance0, accumulatorDistance1, accumulatorDistance2, accumulatorDistance3, accumulatorDistance4, accumulatorDistance5, accumulatorTag = d.Distance0, d.Distance1, int(d.Distance2), int(d.Distance3), d.Distance4, int(d.Distance5), d.Tag
+					left0 := d.Int1
+					left1 := d.Int2
+					left2 := int(d.Int3)
+					left3 := int(d.Int4)
+					left4 := d.Int5
+					if left0 >= accumulatorInt1 && (left0 != accumulatorInt1 || left1 >= accumulatorInt2 && (left1 != accumulatorInt2 || left2 >= accumulatorInt3 && (left2 != accumulatorInt3 || left3 >= accumulatorInt4 && (left3 != accumulatorInt4 || left4 >= accumulatorInt5 && (left4 != accumulatorInt5 || int(d.Int6) > accumulatorInt6))))) {
+						accumulatorInt1, accumulatorInt2, accumulatorInt3, accumulatorInt4, accumulatorInt5, accumulatorInt6, accumulatorTag = d.Int1, d.Int2, int(d.Int3), int(d.Int4), d.Int5, int(d.Int6), d.Tag
 					}
 				}
 			}
 		}
 	}
-	return distances.Distance{Distance0: accumulatorDistance0, Distance1: accumulatorDistance1, Distance2: int32(accumulatorDistance2), Distance3: int32(accumulatorDistance3), Distance4: accumulatorDistance4, Distance5: int32(accumulatorDistance5), Tag: accumulatorTag}
+	return distances.Distance{Int1: accumulatorInt1, Int2: accumulatorInt2, Int3: int32(accumulatorInt3), Int4: int32(accumulatorInt4), Int5: accumulatorInt5, Int6: int32(accumulatorInt6), Tag: accumulatorTag}
 }

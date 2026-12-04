@@ -5,25 +5,25 @@ source: tests-integration/src/fixtures/go_backend.rs
 package tuple
 
 type TupleInt struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
 type Tuple struct {
-	First  any
-	Second any
+	Tuple0 any
+	Tuple1 any
 	Origin any
 }
 
 func Convert(value TupleInt) *Tuple {
-	return &Tuple{First: value.First, Second: value.Second, Origin: value}
+	return &Tuple{Tuple0: value.Int1, Tuple1: value.Int2, Origin: value}
 }
 
 func Convert2(value *Tuple) TupleInt {
 	if original, ok := value.Origin.(TupleInt); ok {
 		return original
 	}
-	return TupleInt{First: value.First.(int), Second: value.Second.(int)}
+	return TupleInt{Int1: value.Tuple0.(int), Int2: value.Tuple1.(int)}
 }
 
 // main.go
@@ -39,10 +39,10 @@ import (
 )
 
 type Sequence struct {
-	Zero *Sequence
-	One0 any
-	One1 *Sequence
-	Tag  uint8
+	Sequence1 *Sequence
+	One0      any
+	Sequence2 *Sequence
+	Tag       uint8
 }
 
 const (
@@ -62,18 +62,18 @@ func initializeMain_() []int {
 		for _, a := range x {
 			switch accumulator.Tag {
 			case SequenceEmpty:
-				accumulator = &Sequence{Tag: SequenceOne, One0: a, One1: &Sequence{Tag: SequenceEmpty}}
+				accumulator = &Sequence{Tag: SequenceOne, One0: a, Sequence2: &Sequence{Tag: SequenceEmpty}}
 			case SequenceZero:
-				accumulator = sequenceCells.New(Sequence{Tag: SequenceOne, One0: a, One1: accumulator.Zero})
+				accumulator = sequenceCells.New(Sequence{Tag: SequenceOne, One0: a, Sequence2: accumulator.Sequence1})
 			default: // SequenceOne
 				original := func(x2 any) func(*Sequence) *Sequence {
 					return func(value *Sequence) *Sequence {
 						return cons(x2, value)
 					}
 				}
-				accumulator = &Sequence{Tag: SequenceZero, Zero: func(coerced tuple.TupleInt) func(*Sequence) *Sequence {
+				accumulator = &Sequence{Tag: SequenceZero, Sequence1: func(coerced tuple.TupleInt) func(*Sequence) *Sequence {
 					return original(tuple.Convert(coerced))
-				}(tuple.TupleInt{First: a, Second: accumulator.One0.(int)})(accumulator.One1)}
+				}(tuple.TupleInt{Int1: a, Int2: accumulator.One0.(int)})(accumulator.Sequence2)}
 			}
 		}
 		var result int
@@ -87,19 +87,19 @@ func initializeMain_() []int {
 					break matched
 				}
 			}
-			if accumulator.Tag == SequenceOne && accumulator.One1.Tag == SequenceOne {
+			if accumulator.Tag == SequenceOne && accumulator.Sequence2.Tag == SequenceOne {
 				guarded := accumulator.One0.(int)
-				guarded2 := tuple.Convert2(accumulator.One1.One0.(*tuple.Tuple))
-				result = guarded + guarded2.First*10 + guarded2.Second
+				guarded2 := tuple.Convert2(accumulator.Sequence2.One0.(*tuple.Tuple))
+				result = guarded + guarded2.Int1*10 + guarded2.Int2
 				break matched
 			}
 			if accumulator.Tag == SequenceOne {
 				result = accumulator.One0.(int)
 				break matched
 			}
-			if accumulator.Tag == SequenceZero && accumulator.Zero.Tag == SequenceOne {
-				guarded := tuple.Convert2(accumulator.Zero.One0.(*tuple.Tuple))
-				result = guarded.First - guarded.Second
+			if accumulator.Tag == SequenceZero && accumulator.Sequence1.Tag == SequenceOne {
+				guarded := tuple.Convert2(accumulator.Sequence1.One0.(*tuple.Tuple))
+				result = guarded.Int1 - guarded.Int2
 				break matched
 			}
 			result = 0
@@ -113,18 +113,18 @@ func initializeMain_() []int {
 func cons(x any, value *Sequence) *Sequence {
 	switch value.Tag {
 	case SequenceEmpty:
-		return &Sequence{Tag: SequenceOne, One0: x, One1: &Sequence{Tag: SequenceEmpty}}
+		return &Sequence{Tag: SequenceOne, One0: x, Sequence2: &Sequence{Tag: SequenceEmpty}}
 	case SequenceZero:
-		return &Sequence{Tag: SequenceOne, One0: x, One1: value.Zero}
+		return &Sequence{Tag: SequenceOne, One0: x, Sequence2: value.Sequence1}
 	default: // SequenceOne
 		original := func(x2 any) func(*Sequence) *Sequence {
 			return func(value2 *Sequence) *Sequence {
 				return cons(x2, value2)
 			}
 		}
-		return &Sequence{Tag: SequenceZero, Zero: func(coerced *tuple.Tuple) func(*Sequence) *Sequence {
+		return &Sequence{Tag: SequenceZero, Sequence1: func(coerced *tuple.Tuple) func(*Sequence) *Sequence {
 			return original(coerced)
-		}(&tuple.Tuple{First: x, Second: value.One0})(value.One1)}
+		}(&tuple.Tuple{Tuple0: x, Tuple1: value.One0})(value.Sequence2)}
 	}
 }
 

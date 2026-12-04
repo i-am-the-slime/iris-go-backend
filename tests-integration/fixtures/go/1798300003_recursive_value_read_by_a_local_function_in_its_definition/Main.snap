@@ -40,7 +40,7 @@ import (
 
 type Step struct {
 	Emit1 func(struct{}) Step
-	Emit0 int
+	Int   int
 	Tag   uint8
 }
 
@@ -49,8 +49,8 @@ const (
 	StepStop
 )
 
-func Emit(emit0 int, emit1 func(struct{}) Step) Step {
-	return Step{Tag: StepEmit, Emit0: emit0, Emit1: emit1}
+func Emit(int_ int, emit1 func(struct{}) Step) Step {
+	return Step{Tag: StepEmit, Int: int_, Emit1: emit1}
 }
 
 func main() {
@@ -60,7 +60,7 @@ func main() {
 	go_ = func(step Step) Step {
 		switch step.Tag {
 		case StepEmit:
-			return Emit(step.Emit0, func(_ struct{}) Step {
+			return Emit(step.Int, func(_ struct{}) Step {
 				return go_(step.Emit1(struct{}{}))
 			})
 		default: // StepStop
@@ -87,5 +87,5 @@ func take(count int, step Step) []int {
 	if step.Tag == StepStop {
 		return []int{}
 	}
-	return append(take(count-1, step.Emit1(struct{}{})), step.Emit0)
+	return append(take(count-1, step.Emit1(struct{}{})), step.Int)
 }

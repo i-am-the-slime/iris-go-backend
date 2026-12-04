@@ -7,9 +7,9 @@ package either
 import "github.com/i-am-the-slime/iris-go/exception"
 
 type EitherString struct {
-	Left  string
-	Right int32
-	Tag   uint8
+	String string
+	Int    int32
+	Tag    uint8
 }
 
 const (
@@ -18,8 +18,8 @@ const (
 )
 
 type EitherError struct {
-	Left  exception.Error
-	Right int32
+	Error exception.Error
+	Int   int32
 	Tag   uint8
 }
 
@@ -33,20 +33,20 @@ type StringFailure struct {
 	Left   string
 }
 
-func LeftEitherError(left exception.Error) EitherError {
-	return EitherError{Tag: EitherErrorLeft, Left: left}
+func LeftEitherError(error_ exception.Error) EitherError {
+	return EitherError{Tag: EitherErrorLeft, Error: error_}
 }
 
-func RightEitherError(right int) EitherError {
-	return EitherError{Tag: EitherErrorRight, Right: int32(right)}
+func RightEitherError(int_ int) EitherError {
+	return EitherError{Tag: EitherErrorRight, Int: int32(int_)}
 }
 
-func RightEitherString(right int) EitherString {
-	return EitherString{Tag: EitherStringRight, Right: int32(right)}
+func RightEitherString(int_ int) EitherString {
+	return EitherString{Tag: EitherStringRight, Int: int32(int_)}
 }
 
-func LeftEitherString(left string) EitherString {
-	return EitherString{Tag: EitherStringLeft, Left: left}
+func LeftEitherString(string_ string) EitherString {
+	return EitherString{Tag: EitherStringLeft, String: string_}
 }
 
 func EitherStringFromResults(value int, err StringFailure) EitherString {
@@ -58,9 +58,9 @@ func EitherStringFromResults(value int, err StringFailure) EitherString {
 
 func EitherStringResults(either EitherString) (int, StringFailure) {
 	if either.Tag == EitherStringLeft {
-		return 0, StringFailure{Failed: true, Left: either.Left}
+		return 0, StringFailure{Failed: true, Left: either.String}
 	}
-	return int(either.Right), StringFailure{}
+	return int(either.Int), StringFailure{}
 }
 
 // main.go
@@ -143,7 +143,7 @@ func main() {
 	case either.EitherErrorLeft:
 		result6 = "(Left " + prim.ShowString("thrown") + ")"
 	default: // either.EitherErrorRight
-		result6 = "(Right " + strconv.Itoa(int(either2.Right)) + ")"
+		result6 = "(Right " + strconv.Itoa(int(either2.Int)) + ")"
 	}
 	journal.Log(result6)
 	either3 := direct.CatchException(func(x exception.Error) either.EitherError {
@@ -157,7 +157,7 @@ func main() {
 	case either.EitherErrorLeft:
 		err3 = either.StringFailure{Failed: true, Left: "thrown"}
 	default: // either.EitherErrorRight
-		i7, err3 = int(either3.Right), either.StringFailure{}
+		i7, err3 = int(either3.Int), either.StringFailure{}
 	}
 	var i8 int
 	var err4 either.StringFailure
@@ -207,9 +207,9 @@ func runAll(start int) (int, either.StringFailure) {
 		var next either.EitherString
 		switch accumulator.Tag {
 		case either.EitherStringLeft:
-			next = either.LeftEitherString(accumulator.Left)
+			next = either.LeftEitherString(accumulator.String)
 		default: // either.EitherStringRight
-			next = either.EitherStringFromResults(a(int(accumulator.Right)))
+			next = either.EitherStringFromResults(a(int(accumulator.Int)))
 		}
 		accumulator = next
 	}

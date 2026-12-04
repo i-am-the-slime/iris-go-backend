@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Left  string
-	Right int
-	Tag   uint8
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -20,12 +20,12 @@ type StringFailure struct {
 	Left   string
 }
 
-func Right(right int) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(int_ int) Either {
+	return Either{Tag: EitherRight, Int: int_}
 }
 
-func Left(left string) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(string_ string) Either {
+	return Either{Tag: EitherLeft, String: string_}
 }
 
 // Data/List/Types/types.go
@@ -39,23 +39,23 @@ import (
 )
 
 type ListEitherStringInt struct {
-	Cons0 dataeither.Either
-	Cons1 *ListEitherStringInt
+	EitherStringInt     dataeither.Either
+	ListEitherStringInt *ListEitherStringInt
 }
 
 var SharedListEitherStringIntNil = &ListEitherStringInt{}
 
 type ListInt struct {
-	Cons1 *ListInt
-	Cons0 int
+	ListInt *ListInt
+	Int     int
 }
 
 var SharedListIntNil = &ListInt{}
 
 type Either struct {
-	Left  string
-	Right *ListInt
-	Tag   uint8
+	String  string
+	ListInt *ListInt
+	Tag     uint8
 }
 
 const (
@@ -69,38 +69,38 @@ type AccInit struct {
 }
 
 type ListString struct {
-	Cons0 string
-	Cons1 *ListString
+	String     string
+	ListString *ListString
 }
 
 var SharedListStringNil = &ListString{}
 
-func ConsListEitherStringInt(cons0 dataeither.Either, cons1 *ListEitherStringInt) *ListEitherStringInt {
-	return &ListEitherStringInt{Cons0: cons0, Cons1: cons1}
+func ConsListEitherStringInt(eitherStringInt dataeither.Either, listEitherStringInt *ListEitherStringInt) *ListEitherStringInt {
+	return &ListEitherStringInt{EitherStringInt: eitherStringInt, ListEitherStringInt: listEitherStringInt}
 }
 
-func Right(right *ListInt) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(listInt *ListInt) Either {
+	return Either{Tag: EitherRight, ListInt: listInt}
 }
 
-func Left(left string) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(string_ string) Either {
+	return Either{Tag: EitherLeft, String: string_}
 }
 
-func ConsListInt(cons0 int, cons1 *ListInt) *ListInt {
-	return &ListInt{Cons0: cons0, Cons1: cons1}
+func ConsListInt(int_ int, listInt *ListInt) *ListInt {
+	return &ListInt{Int: int_, ListInt: listInt}
 }
 
 func Show(either Either) string {
 	switch either.Tag {
 	case EitherLeft:
-		return "(Left " + prim.ShowString(either.Left) + ")"
+		return "(Left " + prim.ShowString(either.String) + ")"
 	default: // EitherRight
 		var result string
-		if either.Right == SharedListIntNil {
+		if either.ListInt == SharedListIntNil {
 			result = "Nil"
 		} else {
-			cell := either.Right
+			cell := either.ListInt
 			head := SharedListStringNil
 			var last *ListString
 			var cells alloc.Cells[ListString]
@@ -108,15 +108,15 @@ func Show(either Either) string {
 				if cell == SharedListIntNil {
 					break
 				}
-				x1 := cell.Cons0
-				next := cells.New(ListString{Cons0: strconv.Itoa(x1), Cons1: SharedListStringNil})
+				x1 := cell.Int
+				next := cells.New(ListString{String: strconv.Itoa(x1), ListString: SharedListStringNil})
 				if last == nil {
 					head = next
 				} else {
-					last.Cons1 = next
+					last.ListString = next
 				}
 				last = next
-				cell = cell.Cons1
+				cell = cell.ListInt
 			}
 			result = "(" + ShowGo(AccInit{Init: true, Acc: ""}, head).Acc + " : Nil)"
 		}
@@ -145,8 +145,8 @@ func ShowGo(b AccInit, value *ListString) AccInit {
 		if value == SharedListStringNil {
 			return b
 		}
-		a := value.Cons0
-		as := value.Cons1
+		a := value.String
+		as := value.ListString
 		var result AccInit
 		if b.Init {
 			result = AccInit{Init: false, Acc: a}
@@ -164,9 +164,9 @@ func SequenceGo(b *ListInt, value *ListInt) *ListInt {
 		if value == SharedListIntNil {
 			return b
 		}
-		a := value.Cons0
-		as := value.Cons1
-		b, value = listIntCells.New(ListInt{Cons0: a, Cons1: b}), as
+		a := value.Int
+		as := value.ListInt
+		b, value = listIntCells.New(ListInt{Int: a, ListInt: b}), as
 	}
 }
 
@@ -175,20 +175,20 @@ func SequenceGo2(acc Either, value *ListEitherStringInt) (*ListInt, dataeither.S
 		if value == SharedListEitherStringIntNil {
 			return EitherResults(acc)
 		}
-		a := value.Cons0
-		as := value.Cons1
+		a := value.EitherStringInt
+		as := value.ListEitherStringInt
 		var result Either
 		switch acc.Tag {
 		case EitherLeft:
-			field0 := acc.Left
+			field0 := acc.String
 			result = Left(field0)
 		default: // EitherRight
-			field0 := acc.Right
+			field0 := acc.ListInt
 			switch a.Tag {
 			case dataeither.EitherLeft:
-				result = Left(a.Left)
+				result = Left(a.String)
 			default: // dataeither.EitherRight
-				result = Right(ConsListInt(a.Right, field0))
+				result = Right(ConsListInt(a.Int, field0))
 			}
 		}
 		acc, value = result, as
@@ -204,9 +204,9 @@ func EitherFromResults(value *ListInt, err dataeither.StringFailure) Either {
 
 func EitherResults(either Either) (*ListInt, dataeither.StringFailure) {
 	if either.Tag == EitherLeft {
-		return nil, dataeither.StringFailure{Failed: true, Left: either.Left}
+		return nil, dataeither.StringFailure{Failed: true, Left: either.String}
 	}
-	return either.Right, dataeither.StringFailure{}
+	return either.ListInt, dataeither.StringFailure{}
 }
 
 // main.go

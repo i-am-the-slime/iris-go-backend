@@ -11,15 +11,15 @@ import (
 )
 
 type Tree struct {
-	Node0 *Tree
-	Node2 *Tree
-	Node1 int
+	Tree1 *Tree
+	Tree2 *Tree
+	Int   int
 }
 
 var sharedTreeLeaf = &Tree{}
 
-func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
-	return &Tree{Node0: node0, Node1: node1, Node2: node2}
+func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
+	return &Tree{Tree1: tree1, Int: int_, Tree2: tree2}
 }
 
 var main_ = initializeMain_()
@@ -36,8 +36,8 @@ func deepest(depth int, value *Tree) int {
 	if value == sharedTreeLeaf {
 		return depth
 	}
-	x := deepest(depth+1, value.Node0)
-	y := deepest(depth+1, value.Node2)
+	x := deepest(depth+1, value.Tree1)
+	y := deepest(depth+1, value.Tree2)
 	if x < y {
 		return y
 	}
@@ -53,8 +53,8 @@ func sizeAccumulated(value *Tree, accumulator int) int {
 		if value == sharedTreeLeaf {
 			return accumulator
 		}
-		left := value.Node0
-		right := value.Node2
+		left := value.Tree1
+		right := value.Tree2
 		operand := size(left) + 1
 		value, accumulator = right, accumulator+operand
 	}
@@ -74,17 +74,17 @@ func insertReusing(key int, value *Tree) *Tree {
 	if value == sharedTreeLeaf {
 		return Node(sharedTreeLeaf, key, sharedTreeLeaf)
 	}
-	left := value.Node0
-	value2 := value.Node1
-	right := value.Node2
+	left := value.Tree1
+	value2 := value.Int
+	right := value.Tree2
 	if key < value2 {
 		field := insertReusing(key, left)
-		value.Node0 = field
+		value.Tree1 = field
 		return value
 	}
 	if key > value2 {
 		field := insertReusing(key, right)
-		value.Node2 = field
+		value.Tree2 = field
 		return value
 	}
 	return value
@@ -92,10 +92,10 @@ func insertReusing(key int, value *Tree) *Tree {
 
 func appendElements(buffer []byte, value *Tree) []byte {
 	if value != sharedTreeLeaf {
-		buffer = appendElements(buffer, value.Node0)
+		buffer = appendElements(buffer, value.Tree1)
 		buffer = append(buffer, ' ')
-		buffer = strconv.AppendInt(buffer, int64(value.Node1), 10)
-		buffer = appendElements(buffer, value.Node2)
+		buffer = strconv.AppendInt(buffer, int64(value.Int), 10)
+		buffer = appendElements(buffer, value.Tree2)
 	}
 	return buffer
 }

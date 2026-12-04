@@ -9,23 +9,23 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
 
 type String struct {
-	Just string
-	Tag  uint8
+	String string
+	Tag    uint8
 }
 
 func JustString(just string) String {
-	return String{Tag: TagJust, Just: just}
+	return String{Tag: TagJust, String: just}
 }
 
 var NoString = String{Tag: TagNothing}
@@ -102,7 +102,7 @@ func main() {
 				bound = slices.Grow(bound, len(bound)+16)
 			}
 			bound = bound[:len(bound)+1]
-			bound[len(bound)-1] = array[xIndex].Just
+			bound[len(bound)-1] = array[xIndex].Int
 		}
 	}
 	journal.Log(show.ArrayInt(bound))
@@ -116,7 +116,7 @@ func main() {
 				bound2 = slices.Grow(bound2, len(bound2)+8)
 			}
 			bound2 = bound2[:len(bound2)+1]
-			bound2[len(bound2)-1] = array2[xIndex].Just
+			bound2[len(bound2)-1] = array2[xIndex].String
 		}
 	}
 	journal.Log(show.ArrayString(bound2))

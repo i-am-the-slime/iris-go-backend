@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package tuple
 
 type Tuple struct {
-	First  int32
-	Second int32
+	Int1 int32
+	Int2 int32
 }
 
 // Partial/Unsafe/unsafe.go
@@ -77,18 +77,18 @@ func initializeMain_() []bool {
 			break
 		}
 	}
-	array5 := []tuple.Tuple{{First: 0, Second: 1}, {First: 1, Second: 2}, {First: 2, Second: 3}, {First: 3, Second: 2}}
+	array5 := []tuple.Tuple{{Int1: 0, Int2: 1}, {Int1: 1, Int2: 2}, {Int1: 2, Int2: 3}, {Int1: 3, Int2: 2}}
 	every4 := true
 	for tupleIndex := range array5 {
-		if !(int(array5[tupleIndex].Second) > int(array5[tupleIndex].First)) {
+		if !(int(array5[tupleIndex].Int2) > int(array5[tupleIndex].Int1)) {
 			every4 = false
 			break
 		}
 	}
-	array6 := []tuple.Tuple{{First: 0, Second: 1}, {First: 1, Second: 2}, {First: 2, Second: 2}, {First: 3, Second: 4}}
+	array6 := []tuple.Tuple{{Int1: 0, Int2: 1}, {Int1: 1, Int2: 2}, {Int1: 2, Int2: 2}, {Int1: 3, Int2: 4}}
 	found4 := false
 	for tupleIndex := range array6 {
-		if int(array6[tupleIndex].Second) == int(array6[tupleIndex].First) {
+		if int(array6[tupleIndex].Int2) == int(array6[tupleIndex].Int1) {
 			found4 = true
 			break
 		}

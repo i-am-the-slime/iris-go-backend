@@ -9,12 +9,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -75,7 +75,7 @@ func doubled(position int, values []int) []int {
 		if within {
 			element = maybe.JustInt(values[position])
 			var result []int
-			value := element.Just * 2
+			value := element.Int * 2
 			updated := values
 			if !copied {
 				updated = slices.Clone(updated)

@@ -24,12 +24,12 @@ const (
 )
 
 type MaybeMonth struct {
-	Tag  uint8
-	Just Month
+	Tag   uint8
+	Month Month
 }
 
 func JustMonth(just Month) MaybeMonth {
-	return MaybeMonth{Tag: maybe.TagJust, Just: just}
+	return MaybeMonth{Tag: maybe.TagJust, Month: just}
 }
 
 var NoMonth = MaybeMonth{Tag: maybe.TagNothing}
@@ -37,7 +37,7 @@ var NoMonth = MaybeMonth{Tag: maybe.TagNothing}
 func FromJust(maybe2 MaybeMonth) Month {
 	switch maybe2.Tag {
 	case maybe.TagJust:
-		return maybe2.Just
+		return maybe2.Month
 	default:
 		panic("Failed pattern match")
 	}
@@ -53,31 +53,31 @@ import (
 )
 
 type Date struct {
-	First  int
-	Third  int
-	Second component.Month
+	Int1  int
+	Int2  int
+	Month component.Month
 }
 
 type MaybeDate struct {
-	Just Date
+	Date Date
 	Tag  uint8
 }
 
 type MaybeMaybeDate struct {
-	Just MaybeDate
-	Tag  uint8
+	MaybeDate MaybeDate
+	Tag       uint8
 }
 
 var NoMaybeDate = MaybeMaybeDate{Tag: maybe.TagNothing}
 
 func JustDate(just Date) MaybeDate {
-	return MaybeDate{Tag: maybe.TagJust, Just: just}
+	return MaybeDate{Tag: maybe.TagJust, Date: just}
 }
 
 var NoDate = MaybeDate{Tag: maybe.TagNothing}
 
 func JustMaybeDate(just MaybeDate) MaybeMaybeDate {
-	return MaybeMaybeDate{Tag: maybe.TagJust, Just: just}
+	return MaybeMaybeDate{Tag: maybe.TagJust, MaybeDate: just}
 }
 
 func CanonicalDate(y int, m component.Month, d int) Date {
@@ -138,7 +138,7 @@ func CanonicalDate(y int, m component.Month, d int) Date {
 		default:
 			result = component.NoMonth
 		}
-		return Date{First: y_, Second: component.FromJust(result), Third: d_}
+		return Date{Int1: y_, Month: component.FromJust(result), Int2: d_}
 	}, y, result2, d)
 }
 
@@ -155,13 +155,13 @@ import (
 )
 
 type DateTime struct {
-	First  date.Date
-	Second time.Time
+	Date date.Date
+	Time time.Time
 }
 
 type MaybeDateTime struct {
-	Just DateTime
-	Tag  uint8
+	DateTime DateTime
+	Tag      uint8
 }
 
 type DateRec struct {
@@ -175,7 +175,7 @@ type DateRec struct {
 }
 
 func JustDateTime(just DateTime) MaybeDateTime {
-	return MaybeDateTime{Tag: maybe.TagJust, Just: just}
+	return MaybeDateTime{Tag: maybe.TagJust, DateTime: just}
 }
 
 var NoDateTime = MaybeDateTime{Tag: maybe.TagNothing}
@@ -184,7 +184,7 @@ func Show(maybe2 MaybeDateTime) string {
 	switch maybe2.Tag {
 	case maybe.TagJust:
 		var result string
-		switch maybe2.Just.First.Second {
+		switch maybe2.DateTime.Date.Month {
 		case component.MonthJanuary:
 			result = "January"
 		case component.MonthFebruary:
@@ -210,17 +210,17 @@ func Show(maybe2 MaybeDateTime) string {
 		default: // component.MonthDecember
 			result = "December"
 		}
-		return "(Just (DateTime (Date (Year " + strconv.Itoa(maybe2.Just.First.First) + ") " + result + " (Day " + strconv.Itoa(maybe2.Just.First.Third) + ")) (Time (Hour " + strconv.Itoa(maybe2.Just.Second.First) + ") (Minute " + strconv.Itoa(maybe2.Just.Second.Second) + ") (Second " + strconv.Itoa(maybe2.Just.Second.Third) + ") (Millisecond " + strconv.Itoa(maybe2.Just.Second.Fourth) + "))))"
+		return "(Just (DateTime (Date (Year " + strconv.Itoa(maybe2.DateTime.Date.Int1) + ") " + result + " (Day " + strconv.Itoa(maybe2.DateTime.Date.Int2) + ")) (Time (Hour " + strconv.Itoa(maybe2.DateTime.Time.Int1) + ") (Minute " + strconv.Itoa(maybe2.DateTime.Time.Int2) + ") (Second " + strconv.Itoa(maybe2.DateTime.Time.Int3) + ") (Millisecond " + strconv.Itoa(maybe2.DateTime.Time.Int4) + "))))"
 	default: // maybe.TagNothing
 		return "Nothing"
 	}
 }
 
 func AdjustDays(d float64, dt DateTime) MaybeDateTime {
-	d2 := dt.First
-	t := dt.Second
+	d2 := dt.Date
+	t := dt.Time
 	var result int
-	switch d2.Second {
+	switch d2.Month {
 	case component.MonthJanuary:
 		result = 1
 	case component.MonthFebruary:
@@ -246,7 +246,7 @@ func AdjustDays(d float64, dt DateTime) MaybeDateTime {
 	default: // component.MonthDecember
 		result = 12
 	}
-	record := DateRec{Year: d2.First, Month: result, Day: d2.Third, Hour: t.First, Minute: t.Second, Second: t.Third, Millisecond: t.Fourth}
+	record := DateRec{Year: d2.Int1, Month: result, Day: d2.Int2, Hour: t.Int1, Minute: t.Int2, Second: t.Int3, Millisecond: t.Int4}
 	day, hour, millisecond, minute, month, second, year, found := datetime.AdjustImpl(d*86400000.0, record.Day, record.Hour, record.Millisecond, record.Minute, record.Month, record.Second, record.Year)
 	if found {
 		var result2 date.MaybeMaybeDate
@@ -284,13 +284,13 @@ func AdjustDays(d float64, dt DateTime) MaybeDateTime {
 		}
 		switch result2.Tag {
 		case maybe.TagJust:
-			switch result2.Just.Tag {
+			switch result2.MaybeDate.Tag {
 			case maybe.TagJust:
 				if hour >= 0 && hour <= 23 {
 					if minute >= 0 && minute <= 59 {
 						if second >= 0 && second <= 59 {
 							if millisecond >= 0 && millisecond <= 999 {
-								return JustDateTime(DateTime{First: result2.Just.Just, Second: time.Time{First: hour, Second: minute, Third: second, Fourth: millisecond}})
+								return JustDateTime(DateTime{Date: result2.MaybeDate.Date, Time: time.Time{Int1: hour, Int2: minute, Int3: second, Int4: millisecond}})
 							}
 							return NoDateTime
 						}
@@ -311,10 +311,10 @@ func AdjustDays(d float64, dt DateTime) MaybeDateTime {
 }
 
 func AdjustHours(d float64, dt DateTime) MaybeDateTime {
-	d2 := dt.First
-	t := dt.Second
+	d2 := dt.Date
+	t := dt.Time
 	var result int
-	switch d2.Second {
+	switch d2.Month {
 	case component.MonthJanuary:
 		result = 1
 	case component.MonthFebruary:
@@ -340,7 +340,7 @@ func AdjustHours(d float64, dt DateTime) MaybeDateTime {
 	default: // component.MonthDecember
 		result = 12
 	}
-	record := DateRec{Year: d2.First, Month: result, Day: d2.Third, Hour: t.First, Minute: t.Second, Second: t.Third, Millisecond: t.Fourth}
+	record := DateRec{Year: d2.Int1, Month: result, Day: d2.Int2, Hour: t.Int1, Minute: t.Int2, Second: t.Int3, Millisecond: t.Int4}
 	day, hour, millisecond, minute, month, second, year, found := datetime.AdjustImpl(d*3600000.0, record.Day, record.Hour, record.Millisecond, record.Minute, record.Month, record.Second, record.Year)
 	if found {
 		var result2 date.MaybeMaybeDate
@@ -378,13 +378,13 @@ func AdjustHours(d float64, dt DateTime) MaybeDateTime {
 		}
 		switch result2.Tag {
 		case maybe.TagJust:
-			switch result2.Just.Tag {
+			switch result2.MaybeDate.Tag {
 			case maybe.TagJust:
 				if hour >= 0 && hour <= 23 {
 					if minute >= 0 && minute <= 59 {
 						if second >= 0 && second <= 59 {
 							if millisecond >= 0 && millisecond <= 999 {
-								return JustDateTime(DateTime{First: result2.Just.Just, Second: time.Time{First: hour, Second: minute, Third: second, Fourth: millisecond}})
+								return JustDateTime(DateTime{Date: result2.MaybeDate.Date, Time: time.Time{Int1: hour, Int2: minute, Int3: second, Int4: millisecond}})
 							}
 							return NoDateTime
 						}
@@ -405,10 +405,10 @@ func AdjustHours(d float64, dt DateTime) MaybeDateTime {
 }
 
 func AdjustMinutes(d float64, dt DateTime) MaybeDateTime {
-	d2 := dt.First
-	t := dt.Second
+	d2 := dt.Date
+	t := dt.Time
 	var result int
-	switch d2.Second {
+	switch d2.Month {
 	case component.MonthJanuary:
 		result = 1
 	case component.MonthFebruary:
@@ -434,7 +434,7 @@ func AdjustMinutes(d float64, dt DateTime) MaybeDateTime {
 	default: // component.MonthDecember
 		result = 12
 	}
-	record := DateRec{Year: d2.First, Month: result, Day: d2.Third, Hour: t.First, Minute: t.Second, Second: t.Third, Millisecond: t.Fourth}
+	record := DateRec{Year: d2.Int1, Month: result, Day: d2.Int2, Hour: t.Int1, Minute: t.Int2, Second: t.Int3, Millisecond: t.Int4}
 	day, hour, millisecond, minute, month, second, year, found := datetime.AdjustImpl(d*60000.0, record.Day, record.Hour, record.Millisecond, record.Minute, record.Month, record.Second, record.Year)
 	if found {
 		var result2 date.MaybeMaybeDate
@@ -472,13 +472,13 @@ func AdjustMinutes(d float64, dt DateTime) MaybeDateTime {
 		}
 		switch result2.Tag {
 		case maybe.TagJust:
-			switch result2.Just.Tag {
+			switch result2.MaybeDate.Tag {
 			case maybe.TagJust:
 				if hour >= 0 && hour <= 23 {
 					if minute >= 0 && minute <= 59 {
 						if second >= 0 && second <= 59 {
 							if millisecond >= 0 && millisecond <= 999 {
-								return JustDateTime(DateTime{First: result2.Just.Just, Second: time.Time{First: hour, Second: minute, Third: second, Fourth: millisecond}})
+								return JustDateTime(DateTime{Date: result2.MaybeDate.Date, Time: time.Time{Int1: hour, Int2: minute, Int3: second, Int4: millisecond}})
 							}
 							return NoDateTime
 						}
@@ -499,10 +499,10 @@ func AdjustMinutes(d float64, dt DateTime) MaybeDateTime {
 }
 
 func AdjustMilliseconds(d float64, dt DateTime) MaybeDateTime {
-	d2 := dt.First
-	t := dt.Second
+	d2 := dt.Date
+	t := dt.Time
 	var result int
-	switch d2.Second {
+	switch d2.Month {
 	case component.MonthJanuary:
 		result = 1
 	case component.MonthFebruary:
@@ -528,7 +528,7 @@ func AdjustMilliseconds(d float64, dt DateTime) MaybeDateTime {
 	default: // component.MonthDecember
 		result = 12
 	}
-	record := DateRec{Year: d2.First, Month: result, Day: d2.Third, Hour: t.First, Minute: t.Second, Second: t.Third, Millisecond: t.Fourth}
+	record := DateRec{Year: d2.Int1, Month: result, Day: d2.Int2, Hour: t.Int1, Minute: t.Int2, Second: t.Int3, Millisecond: t.Int4}
 	day, hour, millisecond, minute, month, second, year, found := datetime.AdjustImpl(d, record.Day, record.Hour, record.Millisecond, record.Minute, record.Month, record.Second, record.Year)
 	if found {
 		var result2 date.MaybeMaybeDate
@@ -566,13 +566,13 @@ func AdjustMilliseconds(d float64, dt DateTime) MaybeDateTime {
 		}
 		switch result2.Tag {
 		case maybe.TagJust:
-			switch result2.Just.Tag {
+			switch result2.MaybeDate.Tag {
 			case maybe.TagJust:
 				if hour >= 0 && hour <= 23 {
 					if minute >= 0 && minute <= 59 {
 						if second >= 0 && second <= 59 {
 							if millisecond >= 0 && millisecond <= 999 {
-								return JustDateTime(DateTime{First: result2.Just.Just, Second: time.Time{First: hour, Second: minute, Third: second, Fourth: millisecond}})
+								return JustDateTime(DateTime{Date: result2.MaybeDate.Date, Time: time.Time{Int1: hour, Int2: minute, Int3: second, Int4: millisecond}})
 							}
 							return NoDateTime
 						}
@@ -596,8 +596,8 @@ func AdjustJoin(n int, n2 int, x component.Month) date.MaybeMaybeDate {
 	if n2 >= 1 && n2 <= 31 {
 		scrutinee := date.CanonicalDate(n, x, n2)
 		var result date.MaybeDate
-		if scrutinee.First == n && (scrutinee.Second == x && scrutinee.Third == n2) {
-			result = date.JustDate(date.Date{First: n, Second: x, Third: n2})
+		if scrutinee.Int1 == n && (scrutinee.Month == x && scrutinee.Int2 == n2) {
+			result = date.JustDate(date.Date{Int1: n, Month: x, Int2: n2})
 		} else {
 			result = date.NoDate
 		}
@@ -617,10 +617,10 @@ const TagJust = 1
 package time
 
 type Time struct {
-	First  int
-	Second int
-	Third  int
-	Fourth int
+	Int1 int
+	Int2 int
+	Int3 int
+	Int4 int
 }
 
 // main.go
@@ -732,5 +732,5 @@ func dateTime(y int, mo int, d int, h int, mi int, s int, ms int) datadatetime.D
 	} else {
 		panic("Failed pattern match")
 	}
-	return datadatetime.DateTime{First: date.CanonicalDate(result, component.FromJust(result2), result3), Second: time.Time{First: result4, Second: result5, Third: result6, Fourth: result7}}
+	return datadatetime.DateTime{Date: date.CanonicalDate(result, component.FromJust(result2), result3), Time: time.Time{Int1: result4, Int2: result5, Int3: result6, Int4: result7}}
 }

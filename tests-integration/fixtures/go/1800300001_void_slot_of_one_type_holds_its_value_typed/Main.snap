@@ -11,7 +11,7 @@ const TagNothing = 0
 const TagJust = 1
 
 type Void struct {
-	Just void.Void
+	Void void.Void
 	Tag  uint8
 }
 
@@ -21,7 +21,7 @@ type Hooks struct {
 }
 
 func JustVoid(just void.Void) Void {
-	return Void{Tag: TagJust, Just: just}
+	return Void{Tag: TagJust, Void: just}
 }
 
 // Data/Void/void.go
@@ -44,7 +44,7 @@ func main() {
 	var result string
 	switch hooks.OnLine.Tag {
 	case maybe.TagJust:
-		result = hooks.OnLine.Just.(func(string) string)(text)
+		result = hooks.OnLine.Void.(func(string) string)(text)
 	default: // maybe.TagNothing
 		result = text
 	}
@@ -64,7 +64,7 @@ func decorate(chosen maybe.Hooks, words []string, rounds int) []string {
 			var result string
 			switch chosen.OnWord.Tag {
 			case maybe.TagJust:
-				result = chosen.OnWord.Just.(func(string) string)(text)
+				result = chosen.OnWord.Void.(func(string) string)(text)
 			default: // maybe.TagNothing
 				result = text
 			}

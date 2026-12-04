@@ -7,8 +7,8 @@ package either
 import "github.com/i-am-the-slime/iris-go/exception"
 
 type Either struct {
-	Left  exception.Error
-	Right int32
+	Error exception.Error
+	Int   int32
 	Tag   uint8
 }
 

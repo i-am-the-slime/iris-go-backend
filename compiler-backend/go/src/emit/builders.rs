@@ -5,9 +5,9 @@
 //! ```go
 //! func sumTree(depth int, number int) *Expr {
 //!     if depth == 0 {
-//!         return &Expr{Tag: ExprVal, FieldB0: number}
+//!         return &Expr{Tag: ExprVal, Int: number}
 //!     }
-//!     return &Expr{Tag: ExprAdd, FieldA0: sumTree(depth-1, number+1), FieldA1: sumTree(depth-1, number)}
+//!     return &Expr{Tag: ExprAdd, Expr1: sumTree(depth-1, number+1), Expr2: sumTree(depth-1, number)}
 //! }
 //! ```
 //!

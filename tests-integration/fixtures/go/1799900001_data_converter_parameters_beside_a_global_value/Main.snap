@@ -13,10 +13,10 @@ import (
 )
 
 type Sequence struct {
-	Zero *Sequence
-	One0 any
-	One1 *Sequence
-	Tag  uint8
+	Sequence1 *Sequence
+	One0      any
+	Sequence2 *Sequence
+	Tag       uint8
 }
 
 const (
@@ -26,25 +26,25 @@ const (
 )
 
 type PairInt struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
 type Pair struct {
-	First  any
-	Second any
+	Pair0  any
+	Pair1  any
 	Origin any
 }
 
 func convert(value2 PairInt) *Pair {
-	return &Pair{First: value2.First, Second: value2.Second, Origin: value2}
+	return &Pair{Pair0: value2.Int1, Pair1: value2.Int2, Origin: value2}
 }
 
 func convert2(value2 *Pair) PairInt {
 	if original, ok := value2.Origin.(PairInt); ok {
 		return original
 	}
-	return PairInt{First: value2.First.(int), Second: value2.Second.(int)}
+	return PairInt{Int1: value2.Pair0.(int), Int2: value2.Pair1.(int)}
 }
 
 var main_ = initializeMain_()
@@ -58,25 +58,25 @@ func initializeMain_() []int {
 		for _, a := range x {
 			switch accumulator.Tag {
 			case SequenceEmpty:
-				accumulator = &Sequence{Tag: SequenceOne, One0: a, One1: &Sequence{Tag: SequenceEmpty}}
+				accumulator = &Sequence{Tag: SequenceOne, One0: a, Sequence2: &Sequence{Tag: SequenceEmpty}}
 			case SequenceZero:
-				accumulator = sequenceCells.New(Sequence{Tag: SequenceOne, One0: a, One1: accumulator.Zero})
+				accumulator = sequenceCells.New(Sequence{Tag: SequenceOne, One0: a, Sequence2: accumulator.Sequence1})
 			default: // SequenceOne
 				original := func(x2 any) func(*Sequence) *Sequence {
 					return func(value *Sequence) *Sequence {
 						return cons(x2, value)
 					}
 				}
-				accumulator = &Sequence{Tag: SequenceZero, Zero: func(coerced PairInt) func(*Sequence) *Sequence {
+				accumulator = &Sequence{Tag: SequenceZero, Sequence1: func(coerced PairInt) func(*Sequence) *Sequence {
 					return original(convert(coerced))
-				}(PairInt{First: a, Second: accumulator.One0.(int)})(accumulator.One1)}
+				}(PairInt{Int1: a, Int2: accumulator.One0.(int)})(accumulator.Sequence2)}
 			}
 		}
 		var result int
-		if accumulator.Tag == SequenceOne && accumulator.One1.Tag == SequenceOne {
-			result = accumulator.One0.(int) + value(convert2(accumulator.One1.One0.(*Pair)))
-		} else if accumulator.Tag == SequenceZero && accumulator.Zero.Tag == SequenceOne {
-			result = value(convert2(accumulator.Zero.One0.(*Pair)))
+		if accumulator.Tag == SequenceOne && accumulator.Sequence2.Tag == SequenceOne {
+			result = accumulator.One0.(int) + value(convert2(accumulator.Sequence2.One0.(*Pair)))
+		} else if accumulator.Tag == SequenceZero && accumulator.Sequence1.Tag == SequenceOne {
+			result = value(convert2(accumulator.Sequence1.One0.(*Pair)))
 		} else if accumulator.Tag == SequenceOne {
 			result = accumulator.One0.(int)
 		} else {
@@ -89,10 +89,10 @@ func initializeMain_() []int {
 
 func value(pair PairInt) int {
 	for {
-		first := pair.First
-		second := pair.Second
+		first := pair.Int1
+		second := pair.Int2
 		if first > 100 {
-			pair = PairInt{First: first - 100, Second: second}
+			pair = PairInt{Int1: first - 100, Int2: second}
 			continue
 		}
 		return first*10 + second
@@ -102,18 +102,18 @@ func value(pair PairInt) int {
 func cons(x any, value *Sequence) *Sequence {
 	switch value.Tag {
 	case SequenceEmpty:
-		return &Sequence{Tag: SequenceOne, One0: x, One1: &Sequence{Tag: SequenceEmpty}}
+		return &Sequence{Tag: SequenceOne, One0: x, Sequence2: &Sequence{Tag: SequenceEmpty}}
 	case SequenceZero:
-		return &Sequence{Tag: SequenceOne, One0: x, One1: value.Zero}
+		return &Sequence{Tag: SequenceOne, One0: x, Sequence2: value.Sequence1}
 	default: // SequenceOne
 		original := func(x2 any) func(*Sequence) *Sequence {
 			return func(value2 *Sequence) *Sequence {
 				return cons(x2, value2)
 			}
 		}
-		return &Sequence{Tag: SequenceZero, Zero: func(coerced *Pair) func(*Sequence) *Sequence {
+		return &Sequence{Tag: SequenceZero, Sequence1: func(coerced *Pair) func(*Sequence) *Sequence {
 			return original(coerced)
-		}(&Pair{First: x, Second: value.One0})(value.One1)}
+		}(&Pair{Pair0: x, Pair1: value.One0})(value.Sequence2)}
 	}
 }
 

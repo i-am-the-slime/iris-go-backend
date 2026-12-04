@@ -12,6 +12,7 @@ use super::{
     SourceLine, StructField,
 };
 use crate::foreign::LineCoverage;
+use crate::naming::go_spelling;
 
 #[cfg(test)]
 impl GoDeclaration {
@@ -98,6 +99,10 @@ impl GoFile {
         });
         let rendered: Vec<(String, crate::erasure::Census)> = rendered.collect();
         for (output, census) in rendered {
+            debug_assert!(
+                !output.contains(crate::naming::SLOT_KEY_START),
+                "a slot's key reached the Go source: {output}"
+            );
             printer.output.push_str(&output);
             printer.census.absorb(census);
         }
@@ -596,7 +601,7 @@ impl Printer {
                     return "struct{}".into();
                 }
                 let mut rendered = String::from("struct {\n");
-                let widths = fields.iter().map(|field| field.name.chars().count());
+                let widths = fields.iter().map(|field| go_spelling(&field.name).chars().count());
                 let width = widths.max().unwrap_or(0);
                 let member_lines = std::mem::take(&mut self.member_lines);
                 let field_types = fields.iter().map(|field| self.type_(&field.type_));
@@ -612,7 +617,7 @@ impl Printer {
                     for _ in 0..=self.indentation {
                         rendered.push('\t');
                     }
-                    let name = &field.name;
+                    let name = go_spelling(&field.name);
                     let _ = match &field.label {
                         Some(label) => {
                             let tag = struct_tag(label);
@@ -709,6 +714,7 @@ impl Printer {
             }
             GoExpression::Field { value, name } => {
                 // A composite literal is ambiguous in if/for/switch headers.
+                let name = go_spelling(name);
                 let composite = matches!(value.unattributed(), GoExpression::Composite { .. });
                 let value = self.expression_at(value, 6, depth);
                 if composite {
@@ -818,7 +824,7 @@ impl Printer {
             _ => None,
         };
         let fields = fields.iter().map(|(name, value)| match (name, element_type) {
-            (Some(name), _) => format!("{name}: {}", self.expression(value, 0)),
+            (Some(name), _) => format!("{}: {}", go_spelling(name), self.expression(value, 0)),
             (None, Some(element_type)) => self.element(value, element_type),
             (None, None) => self.expression(value, 0),
         });

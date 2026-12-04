@@ -16,11 +16,11 @@ type Span struct {
 
 func SpanP(arr []int) Span {
 	scrutinee := SpanPGo(arr, 0)
-	if scrutinee.Tag == maybe.TagJust && scrutinee.Just == 0 {
+	if scrutinee.Tag == maybe.TagJust && scrutinee.Int == 0 {
 		return Span{Init: []int{}, Rest: arr}
 	}
 	if scrutinee.Tag == maybe.TagJust {
-		i := scrutinee.Just
+		i := scrutinee.Int
 		return Span{Init: array.Slice(0, i, arr), Rest: array.Slice(i, len(arr), arr)}
 	}
 	return Span{Init: arr, Rest: []int{}}
@@ -47,12 +47,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -61,8 +61,8 @@ var NoInt = Int{Tag: TagNothing}
 package tuple
 
 type Tuple struct {
-	First  []int
-	Second []int
+	Ints1 []int
+	Ints2 []int
 }
 
 // main.go
@@ -75,7 +75,7 @@ import (
 
 func main_(numbers []int) tuple.Tuple {
 	span := dataarray.SpanP(numbers)
-	return tuple.Tuple{First: span.Init, Second: span.Rest}
+	return tuple.Tuple{Ints1: span.Init, Ints2: span.Rest}
 }
 
 func main() {

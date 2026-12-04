@@ -20,28 +20,28 @@ import (
 )
 
 type Rose struct {
-	Second []Rose
-	First  int
+	RoseInts []Rose
+	Int      int
 }
 
 type MaybeRoseInt struct {
-	Just Rose
-	Tag  uint8
+	RoseInt Rose
+	Tag     uint8
 }
 
 type MaybeArrayRoseInt struct {
-	Just []Rose
-	Tag  uint8
+	RoseInts []Rose
+	Tag      uint8
 }
 
 func JustArrayRoseInt(just []Rose) MaybeArrayRoseInt {
-	return MaybeArrayRoseInt{Tag: maybe.TagJust, Just: just}
+	return MaybeArrayRoseInt{Tag: maybe.TagJust, RoseInts: just}
 }
 
 var NoArrayRoseInt = MaybeArrayRoseInt{Tag: maybe.TagNothing}
 
 func JustRoseInt(just Rose) MaybeRoseInt {
-	return MaybeRoseInt{Tag: maybe.TagJust, Just: just}
+	return MaybeRoseInt{Tag: maybe.TagJust, RoseInt: just}
 }
 
 var NoRoseInt = MaybeRoseInt{Tag: maybe.TagNothing}
@@ -53,7 +53,7 @@ func initializeMain_() []string {
 	var result string
 	switch scrutinee.Tag {
 	case maybe.TagJust:
-		result = "(Just " + strconv.Itoa(foldlAdd(0, scrutinee.Just)) + ")"
+		result = "(Just " + strconv.Itoa(foldlAdd(0, scrutinee.RoseInt)) + ")"
 	default:
 		result = "Nothing"
 	}
@@ -61,19 +61,19 @@ func initializeMain_() []string {
 	return []string{result, foldMapVisit(mapChange(tree)), strconv.Itoa(performed)}
 }
 
-var tree Rose = Rose{First: 1, Second: []Rose{{First: 2, Second: []Rose{}}, {First: 3, Second: []Rose{{First: 4, Second: []Rose{}}}}}}
+var tree Rose = Rose{Int: 1, RoseInts: []Rose{{Int: 2, RoseInts: []Rose{}}, {Int: 3, RoseInts: []Rose{{Int: 4, RoseInts: []Rose{}}}}}}
 
 func traverseVisit(rose Rose) MaybeRoseInt {
 	accumulator := JustArrayRoseInt([]Rose{})
-	length := len(rose.Second)
+	length := len(rose.RoseInts)
 	var carried []Rose
-	for index, element := range rose.Second {
+	for index, element := range rose.RoseInts {
 		scrutinee := traverseVisit(element)
 		if scrutinee.Tag == maybe.TagJust {
 			if carried == nil {
 				carried = make([]Rose, length)
 			}
-			carried[index] = scrutinee.Just
+			carried[index] = scrutinee.RoseInt
 		} else {
 			accumulator = NoArrayRoseInt
 			break
@@ -83,30 +83,30 @@ func traverseVisit(rose Rose) MaybeRoseInt {
 		if carried == nil {
 			carried = make([]Rose, length)
 		}
-		accumulator.Just = carried
+		accumulator.RoseInts = carried
 	}
 	switch accumulator.Tag {
 	case maybe.TagJust:
-		return JustRoseInt(Rose{First: rose.First, Second: accumulator.Just})
+		return JustRoseInt(Rose{Int: rose.Int, RoseInts: accumulator.RoseInts})
 	default:
 		return NoRoseInt
 	}
 }
 
 func foldlAdd(initial int, rose Rose) int {
-	accumulator := initial + rose.First
-	for _, kid := range rose.Second {
+	accumulator := initial + rose.Int
+	for _, kid := range rose.RoseInts {
 		accumulator = foldlAdd(accumulator, kid)
 	}
 	return accumulator
 }
 
 func mapChange(rose Rose) Rose {
-	mapped := make([]Rose, len(rose.Second))
-	for index, element := range rose.Second {
+	mapped := make([]Rose, len(rose.RoseInts))
+	for index, element := range rose.RoseInts {
 		mapped[index] = mapChange(element)
 	}
-	return Rose{First: rose.First * 10, Second: mapped}
+	return Rose{Int: rose.Int * 10, RoseInts: mapped}
 }
 
 func foldMapVisit(rose Rose) string {
@@ -114,9 +114,9 @@ func foldMapVisit(rose Rose) string {
 }
 
 func appendFoldMapVisit(buffer []byte, rose Rose) []byte {
-	buffer = strconv.AppendInt(buffer, int64(rose.First), 10)
+	buffer = strconv.AppendInt(buffer, int64(rose.Int), 10)
 	buffer = append(buffer, ';')
-	for _, x := range rose.Second {
+	for _, x := range rose.RoseInts {
 		buffer = appendFoldMapVisit(buffer, x)
 	}
 	return buffer

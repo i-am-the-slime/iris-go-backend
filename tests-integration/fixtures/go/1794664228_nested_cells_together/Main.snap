@@ -7,17 +7,17 @@ package main
 import "fixture/shared"
 
 type List struct {
-	Cons1 *List
-	Cons0 int32
+	ListInt *List
+	Int     int32
 }
 
 var sharedListNil = &List{}
 
 type Expr struct {
-	Field0 *Expr
-	Field1 *Expr
-	Val    int
-	Tag    uint8
+	Expr1 *Expr
+	Expr2 *Expr
+	Int   int
+	Tag   uint8
 }
 
 const (
@@ -27,16 +27,16 @@ const (
 	ExprSub
 )
 
-func Cons(cons0 int, cons1 *List) *List {
-	return &List{Cons0: int32(cons0), Cons1: cons1}
+func Cons(int_ int, listInt *List) *List {
+	return &List{Int: int32(int_), ListInt: listInt}
 }
 
-func Val(val int) *Expr {
-	return &Expr{Tag: ExprVal, Val: val}
+func Val(int_ int) *Expr {
+	return &Expr{Tag: ExprVal, Int: int_}
 }
 
-func Mul(field0 *Expr, field1 *Expr) *Expr {
-	return &Expr{Tag: ExprMul, Field0: field0, Field1: field1}
+func Mul(expr1 *Expr, expr2 *Expr) *Expr {
+	return &Expr{Tag: ExprMul, Expr1: expr1, Expr2: expr2}
 }
 
 func main_(n int) shared.MainResult {
@@ -47,13 +47,13 @@ func main_(n int) shared.MainResult {
 func evaluate(expr *Expr) int {
 	switch expr.Tag {
 	case ExprVal:
-		return expr.Val
+		return expr.Int
 	case ExprAdd:
-		return evaluate(expr.Field0) + evaluate(expr.Field1)
+		return evaluate(expr.Expr1) + evaluate(expr.Expr2)
 	case ExprMul:
-		return evaluate(expr.Field0) * evaluate(expr.Field1)
+		return evaluate(expr.Expr1) * evaluate(expr.Expr2)
 	default: // ExprSub
-		return evaluate(expr.Field0) - evaluate(expr.Field1)
+		return evaluate(expr.Expr1) - evaluate(expr.Expr2)
 	}
 }
 
@@ -74,8 +74,8 @@ func totalAccumulated(list *List, accumulator int) int {
 		if list == sharedListNil {
 			return accumulator
 		}
-		value := int(list.Cons0)
-		rest := list.Cons1
+		value := int(list.Int)
+		rest := list.ListInt
 		list, accumulator = rest, accumulator+value
 	}
 }

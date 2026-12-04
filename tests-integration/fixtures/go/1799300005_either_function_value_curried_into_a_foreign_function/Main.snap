@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Left  string
-	Right int32
-	Tag   uint8
+	String string
+	Int    int32
+	Tag    uint8
 }
 
 const (
@@ -15,12 +15,12 @@ const (
 	EitherRight
 )
 
-func Right(right int) Either {
-	return Either{Tag: EitherRight, Right: int32(right)}
+func Right(int_ int) Either {
+	return Either{Tag: EitherRight, Int: int32(int_)}
 }
 
-func Left(left string) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(string_ string) Either {
+	return Either{Tag: EitherLeft, String: string_}
 }
 
 // main.go
@@ -43,9 +43,9 @@ func main() {
 	var result string
 	switch finished.Tag {
 	case either.EitherLeft:
-		result = "(Left " + prim.ShowString(finished.Left) + ")"
+		result = "(Left " + prim.ShowString(finished.String) + ")"
 	default: // either.EitherRight
-		result = "(Right " + strconv.Itoa(int(finished.Right)) + ")"
+		result = "(Right " + strconv.Itoa(int(finished.Int)) + ")"
 	}
 	journal.Log(result)
 	broken := outcome.OutcomeImpl(func(code int) func(string) either.Either {
@@ -56,9 +56,9 @@ func main() {
 	var result2 string
 	switch broken.Tag {
 	case either.EitherLeft:
-		result2 = "(Left " + prim.ShowString(broken.Left) + ")"
+		result2 = "(Left " + prim.ShowString(broken.String) + ")"
 	default: // either.EitherRight
-		result2 = "(Right " + strconv.Itoa(int(broken.Right)) + ")"
+		result2 = "(Right " + strconv.Itoa(int(broken.Int)) + ")"
 	}
 	journal.Log(result2)
 }

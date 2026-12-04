@@ -15,9 +15,9 @@ import (
 )
 
 type Tree struct {
-	Node0 *Tree
-	Node2 *Tree
-	Node1 int
+	Tree1 *Tree
+	Tree2 *Tree
+	Int   int
 }
 
 var sharedTreeLeaf = &Tree{}
@@ -77,7 +77,7 @@ func sampleChunked(depth int, cells *alloc.Cells[Tree]) *Tree {
 	if depth == 0 {
 		return sharedTreeLeaf
 	}
-	return cells.New(Tree{Node0: sampleChunked(depth-1, cells), Node1: depth, Node2: sampleChunked(depth-1, cells)})
+	return cells.New(Tree{Tree1: sampleChunked(depth-1, cells), Int: depth, Tree2: sampleChunked(depth-1, cells)})
 }
 
 func stashedAfter(countdown int, tree *Tree) int {
@@ -103,7 +103,7 @@ func incrementedChunked(value *Tree, cells *alloc.Cells[Tree]) *Tree {
 	if value == sharedTreeLeaf {
 		return sharedTreeLeaf
 	}
-	return cells.New(Tree{Node0: incrementedChunked(value.Node0, cells), Node1: value.Node1 + 1, Node2: incrementedChunked(value.Node2, cells)})
+	return cells.New(Tree{Tree1: incrementedChunked(value.Tree1, cells), Int: value.Int + 1, Tree2: incrementedChunked(value.Tree2, cells)})
 }
 
 func keptAfter(countdown int, tree *Tree) int {
@@ -120,9 +120,9 @@ func totalAccumulated(value *Tree, accumulator int) int {
 		if value == sharedTreeLeaf {
 			return accumulator
 		}
-		left := value.Node0
-		value2 := value.Node1
-		right := value.Node2
+		left := value.Tree1
+		value2 := value.Int
+		right := value.Tree2
 		operand := total(left) + value2
 		value, accumulator = right, accumulator+operand
 	}

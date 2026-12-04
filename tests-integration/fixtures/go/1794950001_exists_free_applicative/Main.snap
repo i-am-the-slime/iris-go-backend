@@ -38,7 +38,7 @@ import (
 
 type ApFnNumberFnIntFnBooleanPerson struct {
 	Done   func(float64) func(int) func(bool) shared.Person
-	Field0 string
+	String string
 	Field1 func(float64) func(int) func(bool) shared.Person
 	Apply  any
 	Tag    uint8
@@ -51,11 +51,11 @@ const (
 )
 
 type ApNumber struct {
-	Field0 string
-	Done   float64
-	Field1 float64
-	Tag    uint8
-	Apply  exists.ExistsApplyENumber
+	String             string
+	Number1            float64
+	Number2            float64
+	Tag                uint8
+	ExistsApplyENumber exists.ExistsApplyENumber
 }
 
 const (
@@ -65,20 +65,20 @@ const (
 )
 
 type ApplyEFnIntFnBooleanPerson struct {
-	First  ApFnNumberFnIntFnBooleanPerson
-	Second ApNumber
+	Ap       ApFnNumberFnIntFnBooleanPerson
+	ApNumber ApNumber
 }
 
 type ExistsApplyEFnIntFnBooleanPerson struct {
-	Number ApplyEFnIntFnBooleanPerson
+	ApplyE ApplyEFnIntFnBooleanPerson
 }
 
 type ApFnIntFnBooleanPerson struct {
-	Done   func(int) func(bool) shared.Person
-	Field0 string
-	Field1 func(int) func(bool) shared.Person
-	Apply  ExistsApplyEFnIntFnBooleanPerson
-	Tag    uint8
+	Done         func(int) func(bool) shared.Person
+	String       string
+	Field1       func(int) func(bool) shared.Person
+	ExistsApplyE ExistsApplyEFnIntFnBooleanPerson
+	Tag          uint8
 }
 
 const (
@@ -88,11 +88,11 @@ const (
 )
 
 type ApInt struct {
-	Field0 string
-	Done   int
-	Field1 int
-	Tag    uint8
-	Apply  exists.ExistsApplyEInt
+	String          string
+	Int1            int
+	Int2            int
+	Tag             uint8
+	ExistsApplyEInt exists.ExistsApplyEInt
 }
 
 const (
@@ -102,20 +102,20 @@ const (
 )
 
 type ApplyEFnBooleanPerson struct {
-	First  ApFnIntFnBooleanPerson
-	Second ApInt
+	Ap    ApFnIntFnBooleanPerson
+	ApInt ApInt
 }
 
 type ExistsApplyEFnBooleanPerson struct {
-	Int ApplyEFnBooleanPerson
+	ApplyE ApplyEFnBooleanPerson
 }
 
 type ApFnBooleanPerson struct {
-	Done   func(bool) shared.Person
-	Field0 string
-	Field1 func(bool) shared.Person
-	Apply  ExistsApplyEFnBooleanPerson
-	Tag    uint8
+	Done         func(bool) shared.Person
+	String       string
+	Field1       func(bool) shared.Person
+	ExistsApplyE ExistsApplyEFnBooleanPerson
+	Tag          uint8
 }
 
 const (
@@ -125,11 +125,11 @@ const (
 )
 
 type ApBoolean struct {
-	Field0 string
-	Tag    uint8
-	Done   bool
-	Field1 bool
-	Apply  exists.ExistsApplyEBoolean
+	String              string
+	Tag                 uint8
+	Boolean1            bool
+	Boolean2            bool
+	ExistsApplyEBoolean exists.ExistsApplyEBoolean
 }
 
 const (
@@ -139,20 +139,20 @@ const (
 )
 
 type ApplyEPerson struct {
-	First  ApFnBooleanPerson
-	Second ApBoolean
+	Ap        ApFnBooleanPerson
+	ApBoolean ApBoolean
 }
 
 type ExistsApplyEPerson struct {
-	Boolean ApplyEPerson
+	ApplyE ApplyEPerson
 }
 
 type ApPerson struct {
-	Done   shared.Person
-	Field0 string
-	Field1 shared.Person
-	Apply  *ExistsApplyEPerson
-	Tag    uint8
+	Done         shared.Person
+	String       string
+	Field1       shared.Person
+	ExistsApplyE *ExistsApplyEPerson
+	Tag          uint8
 }
 
 const (
@@ -162,10 +162,10 @@ const (
 )
 
 type Ap struct {
-	Done0  any
-	Field0 string
+	Done   any
+	String string
 	Field1 any
-	Apply0 any
+	Apply  any
 	Origin any
 	Tag    uint8
 }
@@ -178,7 +178,7 @@ const (
 
 type ApFn struct {
 	Done   func(any) any
-	Field0 string
+	String string
 	Field1 func(any) any
 	Apply  any
 	Origin any
@@ -192,8 +192,8 @@ const (
 )
 
 type ApplyE struct {
-	First  *ApFn
-	Second *Ap
+	Ap1 *ApFn
+	Ap2 *Ap
 }
 
 func convert(value ApFnNumberFnIntFnBooleanPerson) *ApFn {
@@ -209,7 +209,7 @@ func convert(value ApFnNumberFnIntFnBooleanPerson) *ApFn {
 			}
 		}}
 	case ApFnNumberFnIntFnBooleanPersonField:
-		return &ApFn{Tag: ApFnField, Field0: value.Field0, Field1: func(coerced any) any {
+		return &ApFn{Tag: ApFnField, String: value.String, Field1: func(coerced any) any {
 			original := value.Field1(coerced.(float64))
 			return func(coerced2 any) any {
 				original2 := original(coerced2.(int))
@@ -226,20 +226,20 @@ func convert(value ApFnNumberFnIntFnBooleanPerson) *ApFn {
 func convert2(value ApNumber) *Ap {
 	switch value.Tag {
 	case ApNumberDone:
-		return &Ap{Tag: ApDone, Done0: value.Done}
+		return &Ap{Tag: ApDone, Done: value.Number1}
 	case ApNumberField:
-		return &Ap{Tag: ApField, Field0: value.Field0, Field1: value.Field1}
+		return &Ap{Tag: ApField, String: value.String, Field1: value.Number2}
 	default: // ApNumberApply
-		return &Ap{Tag: ApApply, Apply0: exists.Convert(value.Apply)}
+		return &Ap{Tag: ApApply, Apply: exists.Convert(value.ExistsApplyENumber)}
 	}
 }
 
 func convert3(value ApplyEFnIntFnBooleanPerson) *ApplyE {
-	return &ApplyE{First: convert(value.First), Second: convert2(value.Second)}
+	return &ApplyE{Ap1: convert(value.Ap), Ap2: convert2(value.ApNumber)}
 }
 
 func convert4(value ExistsApplyEFnIntFnBooleanPerson) any {
-	return convert3(value.Number)
+	return convert3(value.ApplyE)
 }
 
 func convert5(value ApFnIntFnBooleanPerson) *ApFn {
@@ -252,54 +252,54 @@ func convert5(value ApFnIntFnBooleanPerson) *ApFn {
 			}
 		}}
 	case ApFnIntFnBooleanPersonField:
-		return &ApFn{Tag: ApFnField, Field0: value.Field0, Field1: func(coerced any) any {
+		return &ApFn{Tag: ApFnField, String: value.String, Field1: func(coerced any) any {
 			original := value.Field1(coerced.(int))
 			return func(coerced2 any) any {
 				return shared.Convert(original(coerced2.(bool)))
 			}
 		}}
 	default: // ApFnIntFnBooleanPersonApply
-		return &ApFn{Tag: ApFnApply, Apply: convert4(value.Apply)}
+		return &ApFn{Tag: ApFnApply, Apply: convert4(value.ExistsApplyE)}
 	}
 }
 
 func convert6(value ApInt) *Ap {
 	switch value.Tag {
 	case ApIntDone:
-		return &Ap{Tag: ApDone, Done0: value.Done}
+		return &Ap{Tag: ApDone, Done: value.Int1}
 	case ApIntField:
-		return &Ap{Tag: ApField, Field0: value.Field0, Field1: value.Field1}
+		return &Ap{Tag: ApField, String: value.String, Field1: value.Int2}
 	default: // ApIntApply
-		return &Ap{Tag: ApApply, Apply0: exists.Convert2(value.Apply)}
+		return &Ap{Tag: ApApply, Apply: exists.Convert2(value.ExistsApplyEInt)}
 	}
 }
 
 func convert7(value ApplyEFnBooleanPerson) *ApplyE {
-	return &ApplyE{First: convert5(value.First), Second: convert6(value.Second)}
+	return &ApplyE{Ap1: convert5(value.Ap), Ap2: convert6(value.ApInt)}
 }
 
 func convert8(value ExistsApplyEFnBooleanPerson) any {
-	return convert7(value.Int)
+	return convert7(value.ApplyE)
 }
 
 func convert9(value ApFnBooleanPerson) *Ap {
 	switch value.Tag {
 	case ApFnBooleanPersonDone:
-		return &Ap{Tag: ApDone, Done0: func(coerced any) any {
+		return &Ap{Tag: ApDone, Done: func(coerced any) any {
 			return shared.Convert(value.Done(coerced.(bool)))
 		}}
 	case ApFnBooleanPersonField:
-		return &Ap{Tag: ApField, Field0: value.Field0, Field1: func(coerced any) any {
+		return &Ap{Tag: ApField, String: value.String, Field1: func(coerced any) any {
 			return shared.Convert(value.Field1(coerced.(bool)))
 		}}
 	default: // ApFnBooleanPersonApply
-		return &Ap{Tag: ApApply, Apply0: convert8(value.Apply)}
+		return &Ap{Tag: ApApply, Apply: convert8(value.ExistsApplyE)}
 	}
 }
 
 type ApFnNumberString struct {
 	Done   func(float64) string
-	Field0 string
+	String string
 	Field1 func(float64) string
 	Apply  any
 	Tag    uint8
@@ -312,19 +312,19 @@ const (
 )
 
 type ApplyEString struct {
-	First  ApFnNumberString
-	Second ApNumber
+	Ap       ApFnNumberString
+	ApNumber ApNumber
 }
 
 type ExistsApplyEString struct {
-	Number ApplyEString
+	ApplyEStringNumber ApplyEString
 }
 
 type ApString struct {
-	Field0 string
-	Field1 string
-	Apply  ExistsApplyEString
-	Tag    uint8
+	String1            string
+	String2            string
+	ExistsApplyEString ExistsApplyEString
+	Tag                uint8
 }
 
 const (
@@ -336,15 +336,15 @@ const (
 func convert10(value ApFnNumberString) *Ap {
 	switch value.Tag {
 	case ApFnNumberStringDone:
-		return &Ap{Tag: ApDone, Done0: func(coerced any) any {
+		return &Ap{Tag: ApDone, Done: func(coerced any) any {
 			return value.Done(coerced.(float64))
 		}, Origin: value}
 	case ApFnNumberStringField:
-		return &Ap{Tag: ApField, Field0: value.Field0, Field1: func(coerced any) any {
+		return &Ap{Tag: ApField, String: value.String, Field1: func(coerced any) any {
 			return value.Field1(coerced.(float64))
 		}, Origin: value}
 	default: // ApFnNumberStringApply
-		return &Ap{Tag: ApApply, Apply0: value.Apply, Origin: value}
+		return &Ap{Tag: ApApply, Apply: value.Apply, Origin: value}
 	}
 }
 
@@ -354,23 +354,23 @@ func convert11(value *Ap) ApFnNumberString {
 	}
 	switch value.Tag {
 	case ApDone:
-		original := value.Done0.(func(any) any)
+		original := value.Done.(func(any) any)
 		return ApFnNumberString{Tag: ApFnNumberStringDone, Done: func(coerced float64) string {
 			return original(coerced).(string)
 		}}
 	case ApField:
 		original := value.Field1.(func(any) any)
-		return ApFnNumberString{Tag: ApFnNumberStringField, Field0: value.Field0, Field1: func(coerced float64) string {
+		return ApFnNumberString{Tag: ApFnNumberStringField, String: value.String, Field1: func(coerced float64) string {
 			return original(coerced).(string)
 		}}
 	default: // ApApply
-		return ApFnNumberString{Tag: ApFnNumberStringApply, Apply: value.Apply0}
+		return ApFnNumberString{Tag: ApFnNumberStringApply, Apply: value.Apply}
 	}
 }
 
 type ApFnBooleanFnNumberString struct {
 	Done   func(bool) func(float64) string
-	Field0 string
+	String string
 	Field1 func(bool) func(float64) string
 	Apply  any
 	Tag    uint8
@@ -385,7 +385,7 @@ const (
 func convert12(value *Ap) ApFnBooleanFnNumberString {
 	switch value.Tag {
 	case ApDone:
-		original := value.Done0.(func(any) any)
+		original := value.Done.(func(any) any)
 		return ApFnBooleanFnNumberString{Tag: ApFnBooleanFnNumberStringDone, Done: func(coerced bool) func(float64) string {
 			original2 := original(coerced).(func(any) any)
 			return func(coerced2 float64) string {
@@ -394,20 +394,20 @@ func convert12(value *Ap) ApFnBooleanFnNumberString {
 		}}
 	case ApField:
 		original := value.Field1.(func(any) any)
-		return ApFnBooleanFnNumberString{Tag: ApFnBooleanFnNumberStringField, Field0: value.Field0, Field1: func(coerced bool) func(float64) string {
+		return ApFnBooleanFnNumberString{Tag: ApFnBooleanFnNumberStringField, String: value.String, Field1: func(coerced bool) func(float64) string {
 			original2 := original(coerced).(func(any) any)
 			return func(coerced2 float64) string {
 				return original2(coerced2).(string)
 			}
 		}}
 	default: // ApApply
-		return ApFnBooleanFnNumberString{Tag: ApFnBooleanFnNumberStringApply, Apply: value.Apply0}
+		return ApFnBooleanFnNumberString{Tag: ApFnBooleanFnNumberStringApply, Apply: value.Apply}
 	}
 }
 
 type ApplyEFnNumberString struct {
-	First  ApFnBooleanFnNumberString
-	Second ApBoolean
+	Ap        ApFnBooleanFnNumberString
+	ApBoolean ApBoolean
 }
 
 func convert13(value ApFnBooleanFnNumberString) *ApFn {
@@ -420,7 +420,7 @@ func convert13(value ApFnBooleanFnNumberString) *ApFn {
 			}
 		}}
 	case ApFnBooleanFnNumberStringField:
-		return &ApFn{Tag: ApFnField, Field0: value.Field0, Field1: func(coerced any) any {
+		return &ApFn{Tag: ApFnField, String: value.String, Field1: func(coerced any) any {
 			original := value.Field1(coerced.(bool))
 			return func(coerced2 any) any {
 				return original(coerced2.(float64))
@@ -434,16 +434,16 @@ func convert13(value ApFnBooleanFnNumberString) *ApFn {
 func convert14(value ApBoolean) *Ap {
 	switch value.Tag {
 	case ApBooleanDone:
-		return &Ap{Tag: ApDone, Done0: value.Done}
+		return &Ap{Tag: ApDone, Done: value.Boolean1}
 	case ApBooleanField:
-		return &Ap{Tag: ApField, Field0: value.Field0, Field1: value.Field1}
+		return &Ap{Tag: ApField, String: value.String, Field1: value.Boolean2}
 	default: // ApBooleanApply
-		return &Ap{Tag: ApApply, Apply0: exists.Convert3(value.Apply)}
+		return &Ap{Tag: ApApply, Apply: exists.Convert3(value.ExistsApplyEBoolean)}
 	}
 }
 
 func convert15(value ApplyEFnNumberString) *ApplyE {
-	return &ApplyE{First: convert13(value.First), Second: convert14(value.Second)}
+	return &ApplyE{Ap1: convert13(value.Ap), Ap2: convert14(value.ApBoolean)}
 }
 
 func convert16(value *ApFn) *Ap {
@@ -455,11 +455,11 @@ func convert16(value *ApFn) *Ap {
 	}
 	switch value.Tag {
 	case ApFnDone:
-		return &Ap{Tag: ApDone, Done0: value.Done, Origin: value}
+		return &Ap{Tag: ApDone, Done: value.Done, Origin: value}
 	case ApFnField:
-		return &Ap{Tag: ApField, Field0: value.Field0, Field1: value.Field1, Origin: value}
+		return &Ap{Tag: ApField, String: value.String, Field1: value.Field1, Origin: value}
 	default: // ApFnApply
-		return &Ap{Tag: ApApply, Apply0: value.Apply, Origin: value}
+		return &Ap{Tag: ApApply, Apply: value.Apply, Origin: value}
 	}
 }
 
@@ -472,48 +472,48 @@ func convert17(value *Ap) *ApFn {
 	}
 	switch value.Tag {
 	case ApDone:
-		return &ApFn{Tag: ApFnDone, Done: value.Done0.(func(any) any), Origin: value}
+		return &ApFn{Tag: ApFnDone, Done: value.Done.(func(any) any), Origin: value}
 	case ApField:
-		return &ApFn{Tag: ApFnField, Field0: value.Field0, Field1: value.Field1.(func(any) any), Origin: value}
+		return &ApFn{Tag: ApFnField, String: value.String, Field1: value.Field1.(func(any) any), Origin: value}
 	default: // ApApply
-		return &ApFn{Tag: ApFnApply, Apply: value.Apply0, Origin: value}
+		return &ApFn{Tag: ApFnApply, Apply: value.Apply, Origin: value}
 	}
 }
 
-func FieldApFnIntFnBooleanPerson(field0 string, field1 func(int) func(bool) shared.Person) ApFnIntFnBooleanPerson {
-	return ApFnIntFnBooleanPerson{Tag: ApFnIntFnBooleanPersonField, Field0: field0, Field1: field1}
+func FieldApFnIntFnBooleanPerson(string_ string, field1 func(int) func(bool) shared.Person) ApFnIntFnBooleanPerson {
+	return ApFnIntFnBooleanPerson{Tag: ApFnIntFnBooleanPersonField, String: string_, Field1: field1}
 }
 
-func FieldApInt(field0 string, field1 int) ApInt {
-	return ApInt{Tag: ApIntField, Field0: field0, Field1: field1}
+func FieldApInt(string_ string, int2 int) ApInt {
+	return ApInt{Tag: ApIntField, String: string_, Int2: int2}
 }
 
-func ApplyApFnBooleanPerson(apply ExistsApplyEFnBooleanPerson) ApFnBooleanPerson {
-	return ApFnBooleanPerson{Tag: ApFnBooleanPersonApply, Apply: apply}
+func ApplyApFnBooleanPerson(existsApplyE ExistsApplyEFnBooleanPerson) ApFnBooleanPerson {
+	return ApFnBooleanPerson{Tag: ApFnBooleanPersonApply, ExistsApplyE: existsApplyE}
 }
 
-func FieldApBoolean(field0 string, field1 bool) ApBoolean {
-	return ApBoolean{Tag: ApBooleanField, Field0: field0, Field1: field1}
+func FieldApBoolean(string_ string, boolean2 bool) ApBoolean {
+	return ApBoolean{Tag: ApBooleanField, String: string_, Boolean2: boolean2}
 }
 
-func ApplyApPerson(apply ExistsApplyEPerson) *ApPerson {
-	return &ApPerson{Tag: ApPersonApply, Apply: new(apply)}
+func ApplyApPerson(existsApplyE ExistsApplyEPerson) *ApPerson {
+	return &ApPerson{Tag: ApPersonApply, ExistsApplyE: new(existsApplyE)}
 }
 
 func Done(done func(float64) string) ApFnNumberString {
 	return ApFnNumberString{Tag: ApFnNumberStringDone, Done: done}
 }
 
-func FieldApFnNumberString(field0 string, field1 func(float64) string) ApFnNumberString {
-	return ApFnNumberString{Tag: ApFnNumberStringField, Field0: field0, Field1: field1}
+func FieldApFnNumberString(string_ string, field1 func(float64) string) ApFnNumberString {
+	return ApFnNumberString{Tag: ApFnNumberStringField, String: string_, Field1: field1}
 }
 
-func FieldApNumber(field0 string, field1 float64) ApNumber {
-	return ApNumber{Tag: ApNumberField, Field0: field0, Field1: field1}
+func FieldApNumber(string_ string, number2 float64) ApNumber {
+	return ApNumber{Tag: ApNumberField, String: string_, Number2: number2}
 }
 
-func ApplyApString(apply ExistsApplyEString) ApString {
-	return ApString{Tag: ApStringApply, Apply: apply}
+func ApplyApString(existsApplyEString ExistsApplyEString) ApString {
+	return ApString{Tag: ApStringApply, ExistsApplyEString: existsApplyEString}
 }
 
 var main_ = initializeMain_()
@@ -524,17 +524,17 @@ func initializeMain_() []string {
 	case ApPersonDone:
 		result = []string{}
 	case ApPersonField:
-		result = []string{person.Field0}
+		result = []string{person.String}
 	default: // ApPersonApply
-		e := *person.Apply
+		e := *person.ExistsApplyE
 		var result2 []string
-		switch e.Boolean.Second.Tag {
+		switch e.ApplyE.ApBoolean.Tag {
 		case ApBooleanDone:
 			result2 = []string{}
 		default: // ApBooleanField
-			result2 = []string{e.Boolean.Second.Field0}
+			result2 = []string{e.ApplyE.ApBoolean.String}
 		}
-		result = array.Append(names(convert9(e.Boolean.First)), result2)
+		result = array.Append(names(convert9(e.ApplyE.Ap)), result2)
 	}
 	var record shared.Person
 	switch person.Tag {
@@ -543,27 +543,27 @@ func initializeMain_() []string {
 	case ApPersonField:
 		record = person.Field1
 	default: // ApPersonApply
-		e := *person.Apply
+		e := *person.ExistsApplyE
 		var result2 bool
-		switch e.Boolean.Second.Tag {
+		switch e.ApplyE.ApBoolean.Tag {
 		case ApBooleanDone:
-			result2 = e.Boolean.Second.Done
+			result2 = e.ApplyE.ApBoolean.Boolean1
 		default: // ApBooleanField
-			result2 = e.Boolean.Second.Field1
+			result2 = e.ApplyE.ApBoolean.Boolean2
 		}
 		record = func(coerced ApFnBooleanPerson) func(bool) shared.Person {
 			original := run(convert9(coerced)).(func(any) any)
 			return func(coerced2 bool) shared.Person {
 				return shared.Convert2(original(coerced2).(shared.AdminAgeName))
 			}
-		}(e.Boolean.First)(result2)
+		}(e.ApplyE.Ap)(result2)
 	}
 	var result3 string
 	switch greeting.Tag {
 	case ApStringDone:
-		result3 = prim.StringToUpper(greeting.Field0)
+		result3 = prim.StringToUpper(greeting.String1)
 	case ApStringField:
-		result3 = prim.StringToUpper(greeting.Field1)
+		result3 = prim.StringToUpper(greeting.String2)
 	default: // ApStringApply
 		original := func(f func(any) any) func(*Ap) *Ap {
 			return func(value *Ap) *Ap {
@@ -576,11 +576,11 @@ func initializeMain_() []string {
 			}
 		}
 		var result2 float64
-		switch greeting.Apply.Number.Second.Tag {
+		switch greeting.ExistsApplyEString.ApplyEStringNumber.ApNumber.Tag {
 		case ApNumberDone:
-			result2 = greeting.Apply.Number.Second.Done
+			result2 = greeting.ExistsApplyEString.ApplyEStringNumber.ApNumber.Number1
 		default: // ApNumberField
-			result2 = greeting.Apply.Number.Second.Field1
+			result2 = greeting.ExistsApplyEString.ApplyEStringNumber.ApNumber.Number2
 		}
 		result3 = func(coerced ApFnNumberString) func(float64) string {
 			original3 := run(convert10(coerced)).(func(any) any)
@@ -595,28 +595,28 @@ func initializeMain_() []string {
 			return func(coerced2 any) any {
 				return original4(coerced2.(float64))
 			}
-		})(convert10(greeting.Apply.Number.First))))(result2)
+		})(convert10(greeting.ExistsApplyEString.ApplyEStringNumber.Ap))))(result2)
 	}
 	var result4 string
 	switch greeting.Tag {
 	case ApStringDone:
-		result4 = greeting.Field0
+		result4 = greeting.String1
 	case ApStringField:
-		result4 = greeting.Field1
+		result4 = greeting.String2
 	default: // ApStringApply
 		var result2 float64
-		switch greeting.Apply.Number.Second.Tag {
+		switch greeting.ExistsApplyEString.ApplyEStringNumber.ApNumber.Tag {
 		case ApNumberDone:
-			result2 = greeting.Apply.Number.Second.Done
+			result2 = greeting.ExistsApplyEString.ApplyEStringNumber.ApNumber.Number1
 		default: // ApNumberField
-			result2 = greeting.Apply.Number.Second.Field1
+			result2 = greeting.ExistsApplyEString.ApplyEStringNumber.ApNumber.Number2
 		}
 		result4 = func(coerced ApFnNumberString) func(float64) string {
 			original := run(convert10(coerced)).(func(any) any)
 			return func(coerced2 float64) string {
 				return original(coerced2).(string)
 			}
-		}(greeting.Apply.Number.First)(result2)
+		}(greeting.ExistsApplyEString.ApplyEStringNumber.Ap)(result2)
 	}
 	return []string{prim.StringJoinWith(",", result), "{ admin: " + strconv.FormatBool(record.Admin) + ", age: " + strconv.Itoa(record.Age) + ", name: " + prim.ShowString(record.Name) + " }", result3, strconv.Itoa(direct.CodePointLength(result4))}
 }
@@ -624,11 +624,11 @@ func initializeMain_() []string {
 var person = initializePerson()
 
 func initializePerson() *ApPerson {
-	return ApplyApPerson(ExistsApplyEPerson{Boolean: ApplyEPerson{First: ApplyApFnBooleanPerson(ExistsApplyEFnBooleanPerson{Int: ApplyEFnBooleanPerson{First: FieldApFnIntFnBooleanPerson("name", func(value int) func(bool) shared.Person {
+	return ApplyApPerson(ExistsApplyEPerson{ApplyE: ApplyEPerson{Ap: ApplyApFnBooleanPerson(ExistsApplyEFnBooleanPerson{ApplyE: ApplyEFnBooleanPerson{Ap: FieldApFnIntFnBooleanPerson("name", func(value int) func(bool) shared.Person {
 		return func(value2 bool) shared.Person {
 			return shared.Person{Name: "ada", Age: value, Admin: value2}
 		}
-	}), Second: FieldApInt("age", 36)}}), Second: FieldApBoolean("admin", true)}})
+	}), ApInt: FieldApInt("age", 36)}}), ApBoolean: FieldApBoolean("admin", true)}})
 }
 
 var greeting = initializeGreeting()
@@ -641,11 +641,11 @@ func initializeGreeting() ApString {
 			return greetingF(person.Done, n)
 		})
 	case ApPersonField:
-		function = FieldApFnNumberString(person.Field0, func(n float64) string {
+		function = FieldApFnNumberString(person.String, func(n float64) string {
 			return greetingF(person.Field1, n)
 		})
 	default: // ApPersonApply
-		e := *person.Apply
+		e := *person.ExistsApplyE
 		original := func(f func(any) any) func(*Ap) *Ap {
 			return func(value *Ap) *Ap {
 				return map_(f, value)
@@ -659,7 +659,7 @@ func initializeGreeting() ApString {
 				}
 			}
 		}
-		function = ApFnNumberString{Tag: ApFnNumberStringApply, Apply: convert15(ApplyEFnNumberString{First: convert12(original(func(coerced any) any {
+		function = ApFnNumberString{Tag: ApFnNumberStringApply, Apply: convert15(ApplyEFnNumberString{Ap: convert12(original(func(coerced any) any {
 			original3 := coerced.(func(any) any)
 			original4 := original2(func(coerced2 bool) shared.Person {
 				return shared.Convert2(original3(coerced2).(shared.AdminAgeName))
@@ -670,19 +670,19 @@ func initializeGreeting() ApString {
 					return original5(coerced3.(float64))
 				}
 			}
-		})(convert9(e.Boolean.First))), Second: e.Boolean.Second})}
+		})(convert9(e.ApplyE.Ap))), ApBoolean: e.ApplyE.ApBoolean})}
 	}
-	return ApplyApString(ExistsApplyEString{Number: ApplyEString{First: function, Second: FieldApNumber("count", 3.5)}})
+	return ApplyApString(ExistsApplyEString{ApplyEStringNumber: ApplyEString{Ap: function, ApNumber: FieldApNumber("count", 3.5)}})
 }
 
 func map_(f func(any) any, value *Ap) *Ap {
 	switch value.Tag {
 	case ApDone:
-		return &Ap{Tag: ApDone, Done0: f(value.Done0)}
+		return &Ap{Tag: ApDone, Done: f(value.Done)}
 	case ApField:
-		return &Ap{Tag: ApField, Field0: value.Field0, Field1: f(value.Field1)}
+		return &Ap{Tag: ApField, String: value.String, Field1: f(value.Field1)}
 	default: // ApApply
-		scrutinee := value.Apply0.(*ApplyE)
+		scrutinee := value.Apply.(*ApplyE)
 		original := func(f2 func(any) any) func(*Ap) *Ap {
 			return func(value2 *Ap) *Ap {
 				return map_(f2, value2)
@@ -693,9 +693,9 @@ func map_(f func(any) any, value *Ap) *Ap {
 				return f(value2(x))
 			}
 		}
-		return &Ap{Tag: ApApply, Apply0: &ApplyE{First: convert17(original(func(coerced any) any {
+		return &Ap{Tag: ApApply, Apply: &ApplyE{Ap1: convert17(original(func(coerced any) any {
 			return original2(coerced.(func(any) any))
-		})(convert16(scrutinee.First))), Second: scrutinee.Second}}
+		})(convert16(scrutinee.Ap1))), Ap2: scrutinee.Ap2}}
 	}
 }
 
@@ -704,24 +704,24 @@ func names(value *Ap) []string {
 	case ApDone:
 		return []string{}
 	case ApField:
-		return []string{value.Field0}
+		return []string{value.String}
 	default: // ApApply
-		scrutinee := value.Apply0.(*ApplyE)
-		return array.Append(names(convert16(scrutinee.First)), names(scrutinee.Second))
+		scrutinee := value.Apply.(*ApplyE)
+		return array.Append(names(convert16(scrutinee.Ap1)), names(scrutinee.Ap2))
 	}
 }
 
 func run(value *Ap) any {
 	switch value.Tag {
 	case ApDone:
-		return value.Done0
+		return value.Done
 	case ApField:
 		return value.Field1
 	default: // ApApply
-		scrutinee := value.Apply0.(*ApplyE)
+		scrutinee := value.Apply.(*ApplyE)
 		return func(coerced *ApFn) func(any) any {
 			return run(convert16(coerced)).(func(any) any)
-		}(scrutinee.First)(run(scrutinee.Second))
+		}(scrutinee.Ap1)(run(scrutinee.Ap2))
 	}
 }
 

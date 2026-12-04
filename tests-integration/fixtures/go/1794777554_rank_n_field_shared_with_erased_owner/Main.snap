@@ -9,10 +9,10 @@ import "fixture/Data/List/Types"
 func Lookup(tag string, list *types.ListString, list2 *types.List) func(func(any) any) func(any) any {
 	for {
 		if list != types.SharedListStringNil && list2 != types.SharedListNil {
-			t := list.Cons0
-			ts := list.Cons1
+			t := list.String
+			ts := list.ListString
 			m := list2.Cons0
-			ms := list2.Cons1
+			ms := list2.List
 			if t == tag {
 				return m
 			}
@@ -34,21 +34,21 @@ func LookupConsCons(tag string, t string, ts *types.ListString, m func(func(any)
 package types
 
 type ListString struct {
-	Cons0 string
-	Cons1 *ListString
+	String     string
+	ListString *ListString
 }
 
 var SharedListStringNil = &ListString{}
 
 type List struct {
 	Cons0 func(func(any) any) func(any) any
-	Cons1 *List
+	List  *List
 }
 
 var SharedListNil = &List{}
 
-func Cons(cons0 string, cons1 *ListString) *ListString {
-	return &ListString{Cons0: cons0, Cons1: cons1}
+func Cons(string_ string, listString *ListString) *ListString {
+	return &ListString{String: string_, ListString: listString}
 }
 
 // main.go
@@ -64,7 +64,7 @@ import (
 )
 
 type BoxInt struct {
-	Box int
+	Int int
 }
 
 type Box struct {
@@ -79,7 +79,7 @@ type MapTypeValueOfFnFnValueValueFnBoxBoxBoxInt struct {
 }
 
 func convert(value BoxInt) *Box {
-	return &Box{Box: value.Box, Origin: value}
+	return &Box{Box: value.Int, Origin: value}
 }
 
 func convert2(value MapTypeValueOfFnFnValueValueFnBoxBoxBoxInt) shared.MapTypeValue {
@@ -95,17 +95,17 @@ func convert3(value *Box) BoxInt {
 	if original, ok := value.Origin.(BoxInt); ok {
 		return original
 	}
-	return BoxInt{Box: value.Box.(int)}
+	return BoxInt{Int: value.Box.(int)}
 }
 
 type PairInt struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
 type Pair struct {
-	First  any
-	Second any
+	Pair0  any
+	Pair1  any
 	Origin any
 }
 
@@ -113,7 +113,7 @@ func convert4(value *Pair) PairInt {
 	if original, ok := value.Origin.(PairInt); ok {
 		return original
 	}
-	return PairInt{First: value.First.(int), Second: value.Second.(int)}
+	return PairInt{Int1: value.Pair0.(int), Int2: value.Pair1.(int)}
 }
 
 type MapTypeValueOfFnFnValueValueFnPairPairPairInt struct {
@@ -123,7 +123,7 @@ type MapTypeValueOfFnFnValueValueFnPairPairPairInt struct {
 }
 
 func convert5(value PairInt) *Pair {
-	return &Pair{First: value.First, Second: value.Second, Origin: value}
+	return &Pair{Pair0: value.Int1, Pair1: value.Int2, Origin: value}
 }
 
 func convert6(value MapTypeValueOfFnFnValueValueFnPairPairPairInt) shared.MapTypeValue {
@@ -138,7 +138,7 @@ func convert6(value MapTypeValueOfFnFnValueValueFnPairPairPairInt) shared.MapTyp
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	a := convert2(MapTypeValueOfFnFnValueValueFnBoxBoxBoxInt{Type: "first", Value: BoxInt{Box: 41}, Map: func(function func(any) any) func(*Box) *Box {
+	a := convert2(MapTypeValueOfFnFnValueValueFnBoxBoxBoxInt{Type: "first", Value: BoxInt{Int: 41}, Map: func(function func(any) any) func(*Box) *Box {
 		return func(value *Box) *Box {
 			return mapBox(function, value)
 		}
@@ -149,12 +149,12 @@ func initializeMain_() []string {
 	var result string
 	if a.Type == "first" {
 		scrutinee := convert3(vValue.(*Box))
-		result = "box " + strconv.Itoa(scrutinee.Box)
+		result = "box " + strconv.Itoa(scrutinee.Int)
 	} else {
 		scrutinee := convert4(vValue.(*Pair))
-		result = "pair " + strconv.Itoa(scrutinee.First) + " " + strconv.Itoa(scrutinee.Second)
+		result = "pair " + strconv.Itoa(scrutinee.Int1) + " " + strconv.Itoa(scrutinee.Int2)
 	}
-	v := convert6(MapTypeValueOfFnFnValueValueFnPairPairPairInt{Type: "second", Value: PairInt{First: 1, Second: 2}, Map: func(function func(any) any) func(*Pair) *Pair {
+	v := convert6(MapTypeValueOfFnFnValueValueFnPairPairPairInt{Type: "second", Value: PairInt{Int1: 1, Int2: 2}, Map: func(function func(any) any) func(*Pair) *Pair {
 		return func(value *Pair) *Pair {
 			return mapPair(function, value)
 		}
@@ -162,7 +162,7 @@ func initializeMain_() []string {
 	var a2 shared.MapTypeValue
 	if v.Type == "second" {
 		scrutinee := convert4(v.Value.(*Pair))
-		a2 = shared.MapTypeValue{Type: v.Type, Map: variant.LookupConsCons(v.Type, "first", types.Cons("second", types.SharedListStringNil), mapperBox, &types.List{Cons0: mapperPair, Cons1: types.SharedListNil}), Value: convert5(PairInt{First: scrutinee.Second, Second: scrutinee.First})}
+		a2 = shared.MapTypeValue{Type: v.Type, Map: variant.LookupConsCons(v.Type, "first", types.Cons("second", types.SharedListStringNil), mapperBox, &types.List{Cons0: mapperPair, List: types.SharedListNil}), Value: convert5(PairInt{Int1: scrutinee.Int2, Int2: scrutinee.Int1})}
 	} else {
 		a2 = v
 	}
@@ -172,10 +172,10 @@ func initializeMain_() []string {
 	var result2 string
 	if a2.Type == "first" {
 		scrutinee := convert3(vValue2.(*Box))
-		result2 = "box " + strconv.Itoa(scrutinee.Box)
+		result2 = "box " + strconv.Itoa(scrutinee.Int)
 	} else {
 		scrutinee := convert4(vValue2.(*Pair))
-		result2 = "pair " + strconv.Itoa(scrutinee.First) + " " + strconv.Itoa(scrutinee.Second)
+		result2 = "pair " + strconv.Itoa(scrutinee.Int1) + " " + strconv.Itoa(scrutinee.Int2)
 	}
 	return []string{result, result2}
 }
@@ -203,7 +203,7 @@ func mapBox(function func(any) any, value *Box) *Box {
 }
 
 func mapPair(function func(any) any, value *Pair) *Pair {
-	return &Pair{First: function(value.First), Second: function(value.Second)}
+	return &Pair{Pair0: function(value.Pair0), Pair1: function(value.Pair1)}
 }
 
 func main() {

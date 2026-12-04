@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package types
 
 type List struct {
-	Cons0 struct{}
-	Cons1 *List
+	Unit     struct{}
+	ListUnit *List
 }
 
 var SharedListNil = &List{}
@@ -19,8 +19,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -48,17 +48,17 @@ func initializeMain_() []int {
 		case maybe.TagNothing:
 			result2 = -17
 		default: // maybe.TagJust
-			result2 = maybe.NoInt.Just
+			result2 = maybe.NoInt.Int
 		}
 		listUnits := make([]list.List, 3)
-		listUnits[0] = list.List{Cons0: struct{}{}, Cons1: &listUnits[1]}
-		listUnits[1] = list.List{Cons0: struct{}{}, Cons1: &listUnits[2]}
-		listUnits[2] = list.List{Cons0: struct{}{}, Cons1: list.SharedListNil}
+		listUnits[0] = list.List{Unit: struct{}{}, ListUnit: &listUnits[1]}
+		listUnits[1] = list.List{Unit: struct{}{}, ListUnit: &listUnits[2]}
+		listUnits[2] = list.List{Unit: struct{}{}, ListUnit: list.SharedListNil}
 		result = mainGo(func(x int) int {
 			return x
 		}, &listUnits[0])(result2)
 	default: // maybe.TagJust
-		result = maybe.NoInt.Just
+		result = maybe.NoInt.Int
 	}
 	var result3 int
 	switch maybe.NoInt.Tag {
@@ -68,17 +68,17 @@ func initializeMain_() []int {
 		case maybe.TagNothing:
 			result2 = -17
 		default: // maybe.TagJust
-			result2 = maybe.NoInt.Just
+			result2 = maybe.NoInt.Int
 		}
 		listUnits2 := make([]list.List, 3)
-		listUnits2[0] = list.List{Cons0: struct{}{}, Cons1: &listUnits2[1]}
-		listUnits2[1] = list.List{Cons0: struct{}{}, Cons1: &listUnits2[2]}
-		listUnits2[2] = list.List{Cons0: struct{}{}, Cons1: list.SharedListNil}
+		listUnits2[0] = list.List{Unit: struct{}{}, ListUnit: &listUnits2[1]}
+		listUnits2[1] = list.List{Unit: struct{}{}, ListUnit: &listUnits2[2]}
+		listUnits2[2] = list.List{Unit: struct{}{}, ListUnit: list.SharedListNil}
 		result3 = mainGo(func(x int) int {
 			return x
 		}, &listUnits2[0])(result2)
 	default: // maybe.TagJust
-		result3 = maybe.NoInt.Just
+		result3 = maybe.NoInt.Int
 	}
 	var result4 int
 	switch maybe.NoInt.Tag {
@@ -88,17 +88,17 @@ func initializeMain_() []int {
 		case maybe.TagNothing:
 			result2 = -17
 		default: // maybe.TagJust
-			result2 = maybe.NoInt.Just
+			result2 = maybe.NoInt.Int
 		}
 		listUnits3 := make([]list.List, 3)
-		listUnits3[0] = list.List{Cons0: struct{}{}, Cons1: &listUnits3[1]}
-		listUnits3[1] = list.List{Cons0: struct{}{}, Cons1: &listUnits3[2]}
-		listUnits3[2] = list.List{Cons0: struct{}{}, Cons1: list.SharedListNil}
+		listUnits3[0] = list.List{Unit: struct{}{}, ListUnit: &listUnits3[1]}
+		listUnits3[1] = list.List{Unit: struct{}{}, ListUnit: &listUnits3[2]}
+		listUnits3[2] = list.List{Unit: struct{}{}, ListUnit: list.SharedListNil}
 		result4 = mainGo(func(x int) int {
 			return x
 		}, &listUnits3[0])(result2)
 	default: // maybe.TagJust
-		result4 = maybe.NoInt.Just
+		result4 = maybe.NoInt.Int
 	}
 	return []int{result, result3, result4}
 }
@@ -108,7 +108,7 @@ func mainGo(b func(int) int, value *list.List) func(int) int {
 		if value == list.SharedListNil {
 			return b
 		}
-		value = value.Cons1
+		value = value.ListUnit
 	}
 }
 

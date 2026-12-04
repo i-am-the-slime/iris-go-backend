@@ -7,9 +7,9 @@ package either
 import "fixture/Data/Maybe"
 
 type Either struct {
-	Left  string
-	Right []int
-	Tag   uint8
+	String string
+	Ints   []int
+	Tag    uint8
 }
 
 const (
@@ -36,23 +36,23 @@ const TagNothing = 0
 const TagJust = 1
 
 type ArrayInt struct {
-	Just []int
+	Ints []int
 	Tag  uint8
 }
 
 func JustArrayInt(just []int) ArrayInt {
-	return ArrayInt{Tag: TagJust, Just: just}
+	return ArrayInt{Tag: TagJust, Ints: just}
 }
 
 var NoArrayInt = ArrayInt{Tag: TagNothing}
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -101,7 +101,7 @@ func halvesOf(array []int) maybe.ArrayInt {
 		if carried == nil {
 			carried = make([]int, length)
 		}
-		accumulator.Just = carried
+		accumulator.Ints = carried
 	}
 	return accumulator
 }
@@ -162,7 +162,7 @@ func drain(total int, stack *[]int) int {
 		}
 		switch removed.Tag {
 		case maybe.TagJust:
-			total += removed.Just
+			total += removed.Int
 			continue
 		default: // maybe.TagNothing
 			*stack = stackElements

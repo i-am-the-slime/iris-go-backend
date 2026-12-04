@@ -39,8 +39,8 @@ import (
 )
 
 type ReadError struct {
-	Unknown string
-	Tag     uint8
+	String string
+	Tag    uint8
 }
 
 const (
@@ -49,9 +49,9 @@ const (
 )
 
 type Either struct {
-	Left  ReadError
-	Right int32
-	Tag   uint8
+	ReadError ReadError
+	Int       int32
+	Tag       uint8
 }
 
 const (
@@ -65,11 +65,11 @@ type Reader struct {
 }
 
 type Parser struct {
-	Option Reader
-	Both0  *Parser
-	Both1  *Parser
-	Done   int32
-	Tag    uint8
+	Option     Reader
+	ParserInt1 *Parser
+	ParserInt2 *Parser
+	Int        int32
+	Tag        uint8
 }
 
 const (
@@ -83,8 +83,8 @@ type ReadErrorFailure struct {
 	Left   ReadError
 }
 
-func Done(done int) *Parser {
-	return &Parser{Tag: ParserDone, Done: int32(done)}
+func Done(int_ int) *Parser {
+	return &Parser{Tag: ParserDone, Int: int32(int_)}
 }
 
 func main() {
@@ -99,7 +99,7 @@ func names(value *Parser) []string {
 	case ParserDone:
 		return []string{}
 	default: // ParserBoth
-		return array.Append(names(value.Both0), names(value.Both1))
+		return array.Append(names(value.ParserInt1), names(value.ParserInt2))
 	}
 }
 

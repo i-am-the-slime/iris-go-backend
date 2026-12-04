@@ -9,11 +9,11 @@ import (
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
 	"strconv"
-	"strings"
+	stringspkg "strings"
 )
 
 type StepInt struct {
-	Emit0 []int
+	Ints  []int
 	Emit1 func(struct{}) StepInt
 	Tag   uint8
 }
@@ -24,9 +24,9 @@ const (
 )
 
 type StepNumber struct {
-	Emit0 []float64
-	Emit1 func(struct{}) StepNumber
-	Tag   uint8
+	Numbers []float64
+	Emit1   func(struct{}) StepNumber
+	Tag     uint8
 }
 
 const (
@@ -35,9 +35,9 @@ const (
 )
 
 type StepString struct {
-	Emit0 []string
-	Emit1 func(struct{}) StepString
-	Tag   uint8
+	Strings []string
+	Emit1   func(struct{}) StepString
+	Tag     uint8
 }
 
 const (
@@ -45,16 +45,16 @@ const (
 	StepStringEmit
 )
 
-func EmitStepInt(emit0 []int, emit1 func(struct{}) StepInt) StepInt {
-	return StepInt{Tag: StepIntEmit, Emit0: emit0, Emit1: emit1}
+func EmitStepInt(ints []int, emit1 func(struct{}) StepInt) StepInt {
+	return StepInt{Tag: StepIntEmit, Ints: ints, Emit1: emit1}
 }
 
-func EmitStepNumber(emit0 []float64, emit1 func(struct{}) StepNumber) StepNumber {
-	return StepNumber{Tag: StepNumberEmit, Emit0: emit0, Emit1: emit1}
+func EmitStepNumber(numbers []float64, emit1 func(struct{}) StepNumber) StepNumber {
+	return StepNumber{Tag: StepNumberEmit, Numbers: numbers, Emit1: emit1}
 }
 
-func EmitStepString(emit0 []string, emit1 func(struct{}) StepString) StepString {
-	return StepString{Tag: StepStringEmit, Emit0: emit0, Emit1: emit1}
+func EmitStepString(strings []string, emit1 func(struct{}) StepString) StepString {
+	return StepString{Tag: StepStringEmit, Strings: strings, Emit1: emit1}
 }
 
 var main_ = initializeMain_()
@@ -91,8 +91,8 @@ func mapChunksChangeFInt(pull func(struct{}) StepInt, ignored struct{}) StepNumb
 	case StepIntDone:
 		return StepNumber{Tag: StepNumberDone}
 	default: // StepIntEmit
-		mapped := make([]float64, len(scrutinee.Emit0))
-		for index, i := range scrutinee.Emit0 {
+		mapped := make([]float64, len(scrutinee.Ints))
+		for index, i := range scrutinee.Ints {
 			mapped[index] = float64(i)
 		}
 		return EmitStepNumber(mapped, func(ignored2 struct{}) StepNumber {
@@ -107,7 +107,7 @@ func mapChunksChangeFNumber(pull func(struct{}) StepNumber, ignored struct{}) St
 	case StepNumberDone:
 		return StepNumber{Tag: StepNumberDone}
 	default: // StepNumberEmit
-		return EmitStepNumber(mapLanes(scrutinee.Emit0), func(ignored2 struct{}) StepNumber {
+		return EmitStepNumber(mapLanes(scrutinee.Numbers), func(ignored2 struct{}) StepNumber {
 			return mapChunksChangeFNumber(scrutinee.Emit1, ignored2)
 		})
 	}
@@ -120,7 +120,7 @@ func foldAdd(initial float64, run func(struct{}) StepNumber) float64 {
 		case StepNumberDone:
 			return initial
 		default: // StepNumberEmit
-			initial, run = foldLanes(scrutinee.Emit0, initial), scrutinee.Emit1
+			initial, run = foldLanes(scrutinee.Numbers, initial), scrutinee.Emit1
 			continue
 		}
 	}
@@ -132,8 +132,8 @@ func mapChunksChangeShow(pull func(struct{}) StepInt, ignored struct{}) StepStri
 	case StepIntDone:
 		return StepString{Tag: StepStringDone}
 	default: // StepIntEmit
-		mapped := make([]string, len(scrutinee.Emit0))
-		for index, value := range scrutinee.Emit0 {
+		mapped := make([]string, len(scrutinee.Ints))
+		for index, value := range scrutinee.Ints {
 			mapped[index] = strconv.Itoa(value)
 		}
 		return EmitStepString(mapped, func(ignored2 struct{}) StepString {
@@ -148,8 +148,8 @@ func mapChunksChangeFString(pull func(struct{}) StepString, ignored struct{}) St
 	case StepStringDone:
 		return StepString{Tag: StepStringDone}
 	default: // StepStringEmit
-		mapped := make([]string, len(scrutinee.Emit0))
-		for index, value := range scrutinee.Emit0 {
+		mapped := make([]string, len(scrutinee.Strings))
+		for index, value := range scrutinee.Strings {
 			mapped[index] = "tick " + value
 		}
 		return EmitStepString(mapped, func(ignored2 struct{}) StepString {
@@ -166,7 +166,7 @@ func foldStep(initial string, run func(struct{}) StepString) string {
 			return initial
 		default: // StepStringEmit
 			accumulator := []byte(initial)
-			for _, tick := range scrutinee.Emit0 {
+			for _, tick := range scrutinee.Strings {
 				accumulator = prim.AppendString(accumulator, tick)
 				if len(accumulator) == cap(accumulator) {
 					accumulator = slices.Grow(accumulator, len(accumulator)+128)
@@ -182,7 +182,7 @@ func foldStep(initial string, run func(struct{}) StepString) string {
 }
 
 func main() {
-	console.Print("[" + strings.Join(main_, " ") + "]")
+	console.Print("[" + stringspkg.Join(main_, " ") + "]")
 }
 
 // main_neon.go

@@ -7,8 +7,8 @@ package either
 import "github.com/i-am-the-slime/iris-go/exception"
 
 type EitherInt struct {
-	Left  exception.Error
-	Right int
+	Error exception.Error
+	Int   int
 	Tag   uint8
 }
 
@@ -18,8 +18,8 @@ const (
 )
 
 type EitherUnit struct {
-	Right struct{}
-	Left  exception.Error
+	Unit  struct{}
+	Error exception.Error
 	Tag   uint8
 }
 
@@ -38,20 +38,20 @@ type OnCompleteUnit struct {
 	Rethrow bool
 }
 
-func LeftEitherInt(left exception.Error) EitherInt {
-	return EitherInt{Tag: EitherIntLeft, Left: left}
+func LeftEitherInt(error_ exception.Error) EitherInt {
+	return EitherInt{Tag: EitherIntLeft, Error: error_}
 }
 
-func RightEitherInt(right int) EitherInt {
-	return EitherInt{Tag: EitherIntRight, Right: right}
+func RightEitherInt(int_ int) EitherInt {
+	return EitherInt{Tag: EitherIntRight, Int: int_}
 }
 
-func RightEitherUnit(right struct{}) EitherUnit {
-	return EitherUnit{Tag: EitherUnitRight, Right: right}
+func RightEitherUnit(unit struct{}) EitherUnit {
+	return EitherUnit{Tag: EitherUnitRight, Unit: unit}
 }
 
-func LeftEitherUnit(left exception.Error) EitherUnit {
-	return EitherUnit{Tag: EitherUnitLeft, Left: left}
+func LeftEitherUnit(error_ exception.Error) EitherUnit {
+	return EitherUnit{Tag: EitherUnitLeft, Error: error_}
 }
 
 // Effect/Aff/aff.go
@@ -109,9 +109,9 @@ func main_() int {
 		joined := aff.MakeAffDirect(func(value either.EitherInt) bool {
 			return value.Tag == either.EitherIntLeft
 		}, func(value either.EitherInt) exception.Error {
-			return value.Left
+			return value.Error
 		}, func(value either.EitherInt) int {
-			return value.Right
+			return value.Int
 		}, func(k func(either.EitherInt)) func(exception.Error) {
 			effect := fiber2.Join(k)
 			return func(_ exception.Error) {

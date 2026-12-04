@@ -16,11 +16,11 @@ import (
 func Nub(xs []float64) []float64 {
 	mapped := make([]tuple.TupleNumber, len(xs))
 	for slot, number := range xs {
-		mapped[slot] = tuple.TupleNumber{First: slot, Second: number}
+		mapped[slot] = tuple.TupleNumber{Int: slot, Number: number}
 	}
 	indexedAndSorted := direct.SortBy(mapped, func(x tuple.TupleNumber, y tuple.TupleNumber) int {
-		number := x.Second
-		number2 := y.Second
+		number := x.Number
+		number2 := y.Number
 		var result ordering.Ordering
 		if number < number2 {
 			result = ordering.OrderingLT
@@ -40,7 +40,7 @@ func Nub(xs []float64) []float64 {
 	if len(indexedAndSorted) > 0 {
 		array2 := *arraypkg.UnsafeThaw([]tuple.TupleNumber{indexedAndSorted[0]})
 		for _, pair := range indexedAndSorted {
-			x_ := pair.Second
+			x_ := pair.Number
 			array3 := shared.Frozen(array2)
 			index := len(array3) - 1
 			var result tuple.TupleNumber
@@ -49,7 +49,7 @@ func Nub(xs []float64) []float64 {
 			} else {
 				panic("Failed pattern match")
 			}
-			lst := result.Second
+			lst := result.Number
 			if lst < x_ {
 				if len(array2) == cap(array2) {
 					array2 = slices.Grow(array2, len(array2)+1)
@@ -66,11 +66,11 @@ func Nub(xs []float64) []float64 {
 		}
 		performed := shared.Frozen(array2)
 		array := shared.SortByKey(performed, func(x tuple.TupleNumber) int {
-			return x.First
+			return x.Int
 		})
 		mapped2 := make([]float64, len(array))
 		for index := range array {
-			mapped2[index] = array[index].Second
+			mapped2[index] = array[index].Number
 		}
 		return mapped2
 	}
@@ -228,13 +228,13 @@ func ArrayInt(array []int) string {
 package tuple
 
 type TupleInt struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
 type TupleNumber struct {
-	Second float64
-	First  int
+	Number float64
+	Int    int
 }
 
 // main.go
@@ -259,8 +259,8 @@ func main() {
 	mainRecord(shown, show.ArrayChar(arraypkg.NubComparable([]rune{'x', 'y', 'x'})))
 	mainRecord(shown, show.ArrayBoolean(arraypkg.NubComparable([]bool{true, false, true})))
 	mainRecord(shown, show.ArrayNumber(dataarray.Nub([]float64{1.5, 0.5, 1.5})))
-	indexedAndSorted := shared.SortByKey([]tuple.TupleInt{{First: 0, Second: 1}, {First: 1, Second: 4}, {First: 2, Second: 2}, {First: 3, Second: 5}, {First: 4, Second: 3}}, func(x tuple.TupleInt) int {
-		return prim.IntModPositive(x.Second, 3)
+	indexedAndSorted := shared.SortByKey([]tuple.TupleInt{{Int1: 0, Int2: 1}, {Int1: 1, Int2: 4}, {Int1: 2, Int2: 2}, {Int1: 3, Int2: 5}, {Int1: 4, Int2: 3}}, func(x tuple.TupleInt) int {
+		return prim.IntModPositive(x.Int2, 3)
 	})
 	var result []int
 	if len(indexedAndSorted) > 0 {
@@ -274,8 +274,8 @@ func main() {
 			} else {
 				panic("Failed pattern match")
 			}
-			lst := result2.Second
-			if mainComp(lst, pair.Second) != ordering.OrderingEQ {
+			lst := result2.Int2
+			if mainComp(lst, pair.Int2) != ordering.OrderingEQ {
 				if len(array2) == cap(array2) {
 					array2 = slices.Grow(array2, len(array2)+1)
 				}
@@ -285,11 +285,11 @@ func main() {
 		}
 		performed := shared.Frozen(array2)
 		array := shared.SortByKey(performed, func(x tuple.TupleInt) int {
-			return x.First
+			return x.Int1
 		})
 		mapped := make([]int, len(array))
 		for index := range array {
-			mapped[index] = array[index].Second
+			mapped[index] = array[index].Int2
 		}
 		result = mapped
 	} else {

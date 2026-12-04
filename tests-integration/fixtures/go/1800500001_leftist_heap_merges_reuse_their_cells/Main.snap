@@ -12,8 +12,8 @@ const TagJust = 1
 package tuple
 
 type Tuple struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
 // main.go
@@ -29,16 +29,16 @@ import (
 )
 
 type Heap struct {
-	Node2 *Heap
-	Node3 *Heap
-	Node0 int
-	Node1 tuple.Tuple
+	HeapTupleIntInt1 *Heap
+	HeapTupleIntInt2 *Heap
+	Int              int
+	TupleIntInt      tuple.Tuple
 }
 
 var sharedHeapLeaf = &Heap{}
 
-func Node(node0 int, node1 tuple.Tuple, node2 *Heap, node3 *Heap) *Heap {
-	return &Heap{Node0: node0, Node1: node1, Node2: node2, Node3: node3}
+func Node(int_ int, tupleIntInt tuple.Tuple, heapTupleIntInt1 *Heap, heapTupleIntInt2 *Heap) *Heap {
+	return &Heap{Int: int_, TupleIntInt: tupleIntInt, HeapTupleIntInt1: heapTupleIntInt1, HeapTupleIntInt2: heapTupleIntInt2}
 }
 
 var main_ = initializeMain_()
@@ -46,7 +46,7 @@ var main_ = initializeMain_()
 func initializeMain_() int {
 	accumulator := sharedHeapLeaf
 	for n := 1; n < 101; n++ {
-		a := tuple.Tuple{First: n, Second: n}
+		a := tuple.Tuple{Int1: n, Int2: n}
 		accumulator = mergeNode(1, a, sharedHeapLeaf, sharedHeapLeaf, accumulator)
 	}
 	for element := 1; element < 1001; element++ {
@@ -56,8 +56,8 @@ func initializeMain_() int {
 	if accumulator == sharedHeapLeaf {
 		result = 0
 	} else {
-		value := accumulator.Node1
-		result = value.First + value.Second
+		value := accumulator.TupleIntInt
+		result = value.Int1 + value.Int2
 	}
 	return result
 }
@@ -67,7 +67,7 @@ func churnReusing(heap *Heap, step int) *Heap {
 	if heap == sharedHeapLeaf {
 		result = maybe_tuple.NoTupleIntInt
 	} else {
-		value := heap.Node1
+		value := heap.TupleIntInt
 		result = maybe_tuple.JustTupleIntInt(value)
 	}
 	if result.Tag == maybe.TagJust {
@@ -75,11 +75,11 @@ func churnReusing(heap *Heap, step int) *Heap {
 		if heap == sharedHeapLeaf {
 			result2 = sharedHeapLeaf
 		} else {
-			left := heap.Node2
-			right := heap.Node3
+			left := heap.HeapTupleIntInt1
+			right := heap.HeapTupleIntInt2
 			result2 = merge(left, right)
 		}
-		return mergeNode(1, tuple.Tuple{First: result.Just.First + 1000, Second: result.Just.Second + step}, sharedHeapLeaf, sharedHeapLeaf, result2)
+		return mergeNode(1, tuple.Tuple{Int1: result.TupleIntInt.Int1 + 1000, Int2: result.TupleIntInt.Int2 + step}, sharedHeapLeaf, sharedHeapLeaf, result2)
 	}
 	return heap
 }
@@ -91,30 +91,30 @@ func mergeNodeOrMergeTupleIntIntNodeReusing2(step int, i int, tuple tuple.Tuple,
 			if heap3 == sharedHeapLeaf {
 				return Node(i, tuple, heap, heap2)
 			}
-			y := heap3.Node1
-			left0 := tuple.First
-			left1 := tuple.Second
-			right0 := y.First
-			if left0 < right0 || left0 == right0 && left1 <= y.Second {
+			y := heap3.TupleIntInt
+			left0 := tuple.Int1
+			left1 := tuple.Int2
+			right0 := y.Int1
+			if left0 < right0 || left0 == right0 && left1 <= y.Int2 {
 				b := merge(heap2, heap3)
 				var result int
 				if heap == sharedHeapLeaf {
 					result = 0
 				} else {
-					result = heap.Node0
+					result = heap.Int
 				}
 				var result2 int
 				if b == sharedHeapLeaf {
 					result2 = 0
 				} else {
-					result2 = b.Node0
+					result2 = b.Int
 				}
 				if result >= result2 {
 					var result3 int
 					if b == sharedHeapLeaf {
 						result3 = 0
 					} else {
-						result3 = b.Node0
+						result3 = b.Int
 					}
 					return Node(result3+1, tuple, heap, b)
 				}
@@ -122,7 +122,7 @@ func mergeNodeOrMergeTupleIntIntNodeReusing2(step int, i int, tuple tuple.Tuple,
 				if heap == sharedHeapLeaf {
 					result4 = 0
 				} else {
-					result4 = heap.Node0
+					result4 = heap.Int
 				}
 				return Node(result4+1, tuple, b, heap)
 			}
@@ -132,46 +132,46 @@ func mergeNodeOrMergeTupleIntIntNodeReusing2(step int, i int, tuple tuple.Tuple,
 				return Node(i, tuple, heap2, heap3)
 			}
 			first := heap
-			x := heap.Node1
-			left := heap.Node2
-			right := heap.Node3
-			left0 := x.First
-			right0 := tuple.First
-			right1 := tuple.Second
-			if left0 < right0 || left0 == right0 && x.Second <= right1 {
+			x := heap.TupleIntInt
+			left := heap.HeapTupleIntInt1
+			right := heap.HeapTupleIntInt2
+			left0 := x.Int1
+			right0 := tuple.Int1
+			right1 := tuple.Int2
+			if left0 < right0 || left0 == right0 && x.Int2 <= right1 {
 				b := mergeNode2(right, i, tuple, heap2, heap3)
 				var result int
 				if left == sharedHeapLeaf {
 					result = 0
 				} else {
-					result = left.Node0
+					result = left.Int
 				}
 				var result2 int
 				if b == sharedHeapLeaf {
 					result2 = 0
 				} else {
-					result2 = b.Node0
+					result2 = b.Int
 				}
 				if result >= result2 {
 					var result3 int
 					if b == sharedHeapLeaf {
 						result3 = 0
 					} else {
-						result3 = b.Node0
+						result3 = b.Int
 					}
-					heap.Node0 = result3 + 1
-					heap.Node3 = b
+					heap.Int = result3 + 1
+					heap.HeapTupleIntInt2 = b
 					return heap
 				}
 				var result4 int
 				if left == sharedHeapLeaf {
 					result4 = 0
 				} else {
-					result4 = left.Node0
+					result4 = left.Int
 				}
-				heap.Node0 = result4 + 1
-				heap.Node2 = b
-				heap.Node3 = left
+				heap.Int = result4 + 1
+				heap.HeapTupleIntInt1 = b
+				heap.HeapTupleIntInt2 = left
 				return heap
 			}
 			step, heap, heap2, heap3 = shared.MergeNodeStep, heap2, heap3, first
@@ -192,46 +192,46 @@ func merge(heap *Heap, heap2 *Heap) *Heap {
 			return heap
 		}
 		first := heap
-		x := heap.Node1
-		left := heap.Node2
-		right := heap.Node3
-		y := heap2.Node1
-		left0 := x.First
-		right0 := y.First
-		if left0 < right0 || left0 == right0 && x.Second <= y.Second {
+		x := heap.TupleIntInt
+		left := heap.HeapTupleIntInt1
+		right := heap.HeapTupleIntInt2
+		y := heap2.TupleIntInt
+		left0 := x.Int1
+		right0 := y.Int1
+		if left0 < right0 || left0 == right0 && x.Int2 <= y.Int2 {
 			b := merge(right, heap2)
 			var result int
 			if left == sharedHeapLeaf {
 				result = 0
 			} else {
-				result = left.Node0
+				result = left.Int
 			}
 			var result2 int
 			if b == sharedHeapLeaf {
 				result2 = 0
 			} else {
-				result2 = b.Node0
+				result2 = b.Int
 			}
 			if result >= result2 {
 				var result3 int
 				if b == sharedHeapLeaf {
 					result3 = 0
 				} else {
-					result3 = b.Node0
+					result3 = b.Int
 				}
-				heap.Node0 = result3 + 1
-				heap.Node3 = b
+				heap.Int = result3 + 1
+				heap.HeapTupleIntInt2 = b
 				return heap
 			}
 			var result4 int
 			if left == sharedHeapLeaf {
 				result4 = 0
 			} else {
-				result4 = left.Node0
+				result4 = left.Int
 			}
-			heap.Node0 = result4 + 1
-			heap.Node2 = b
-			heap.Node3 = left
+			heap.Int = result4 + 1
+			heap.HeapTupleIntInt1 = b
+			heap.HeapTupleIntInt2 = left
 			return heap
 		}
 		heap, heap2 = heap2, first
@@ -255,14 +255,14 @@ import (
 )
 
 type MaybeTupleIntInt struct {
-	Just tuple.Tuple
-	Tag  uint8
+	TupleIntInt tuple.Tuple
+	Tag         uint8
 }
 
 var NoTupleIntInt = MaybeTupleIntInt{Tag: maybe.TagNothing}
 
 func JustTupleIntInt(just tuple.Tuple) MaybeTupleIntInt {
-	return MaybeTupleIntInt{Tag: maybe.TagJust, Just: just}
+	return MaybeTupleIntInt{Tag: maybe.TagJust, TupleIntInt: just}
 }
 
 // shared/shared.go

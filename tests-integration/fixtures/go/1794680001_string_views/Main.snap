@@ -18,12 +18,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -196,7 +196,7 @@ func lastIndexOfLoopViewsTheText(text string, offset int, count int) int {
 		var codeUnitLastIndexOfStartingAt maybe.Int
 		if found {
 			codeUnitLastIndexOfStartingAt = maybe.JustInt(value)
-			found2 := codeUnitLastIndexOfStartingAt.Just
+			found2 := codeUnitLastIndexOfStartingAt.Int
 			if found2 > 0 {
 				offset, count = found2-1, count+1
 				continue
@@ -277,7 +277,7 @@ func codePointLoopViewsTheText(text string, i int, count int) int {
 		} else {
 			switch left.Tag {
 			case maybe.TagJust:
-				result2 = left.Just == direct.CodePointAt0(nil, codePointTake)
+				result2 = left.Int == direct.CodePointAt0(nil, codePointTake)
 			default:
 				result2 = false
 			}

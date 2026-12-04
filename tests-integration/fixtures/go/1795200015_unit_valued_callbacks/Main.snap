@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package tuple
 
 type Tuple struct {
-	Second struct{}
-	First  int32
+	Unit struct{}
+	Int  int32
 }
 
 func Snd(tuple Tuple) {
@@ -32,12 +32,12 @@ func main_() int {
 var units = initializeUnits()
 
 func initializeUnits() []struct{} {
-	array2 := *arraypkg.UnsafeThaw([]tuple.Tuple{{First: 0, Second: struct{}{}}})
+	array2 := *arraypkg.UnsafeThaw([]tuple.Tuple{{Int: 0, Unit: struct{}{}}})
 	shared.Frozen(array2)
 	shared.Frozen(array2)
 	performed := shared.Frozen(array2)
 	array := shared.SortByKey(performed, func(x tuple.Tuple) int {
-		return int(x.First)
+		return int(x.Int)
 	})
 	mapped := make([]struct{}, len(array))
 	for index, element := range array {

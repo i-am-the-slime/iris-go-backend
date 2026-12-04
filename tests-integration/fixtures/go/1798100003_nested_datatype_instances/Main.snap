@@ -25,12 +25,12 @@ type Maybe struct {
 }
 
 type ArrayInt struct {
-	Just []int
+	Ints []int
 	Tag  uint8
 }
 
 func JustArrayInt(just []int) ArrayInt {
-	return ArrayInt{Tag: TagJust, Just: just}
+	return ArrayInt{Tag: TagJust, Ints: just}
 }
 
 var NoArrayInt = ArrayInt{Tag: TagNothing}
@@ -40,12 +40,12 @@ func Convert(value ArrayInt) *Maybe {
 	case TagNothing:
 		return &Maybe{Tag: TagNothing}
 	default: // TagJust
-		return &Maybe{Tag: TagJust, Just: shared.Convert2(value.Just)}
+		return &Maybe{Tag: TagJust, Just: shared.Convert2(value.Ints)}
 	}
 }
 
 type Array struct {
-	Just   []any
+	Array  []any
 	Origin any
 	Tag    uint8
 }
@@ -60,7 +60,7 @@ func Convert2(value *Array) *Maybe {
 	case TagNothing:
 		return &Maybe{Tag: TagNothing}
 	default: // TagJust
-		return &Maybe{Tag: TagJust, Just: value.Just}
+		return &Maybe{Tag: TagJust, Just: value.Array}
 	}
 }
 
@@ -148,9 +148,9 @@ import (
 )
 
 type Nested struct {
-	Flat any
-	Nest *Nested
-	Tag  uint8
+	Flat   any
+	Nested *Nested
+	Tag    uint8
 }
 
 const (
@@ -169,7 +169,7 @@ func initializeMain_() []string {
 		text := []byte("Nest (")
 		text = appendShowNestedArrayIntShowDictionary(text, func(coerced any) string {
 			return datashow.ArrayInt(shared.Convert(coerced))
-		}, deep.Nest)
+		}, deep.Nested)
 		text = append(text, ')')
 		result = string(text)
 	}
@@ -187,7 +187,7 @@ func initializeMain_() []string {
 			return func(coerced2 any) bool {
 				return original2(shared.Convert(coerced2))
 			}
-		}, deep.Nest, deep.Nest)
+		}, deep.Nested, deep.Nested)
 	} else {
 		result2 = false
 	}
@@ -216,7 +216,7 @@ func initializeMain_() []string {
 			return func(coerced2 any) dataordering.Ordering {
 				return original3(shared.Convert(coerced2))
 			}
-		}, deep.Nest, shared.Convert2([]int{1}))
+		}, deep.Nested, shared.Convert2([]int{1}))
 		switch ordering {
 		case dataordering.OrderingEQ:
 			result3 = "EQ"
@@ -251,7 +251,7 @@ func initializeMain_() []string {
 		}
 		text = appendShowNestedArrayIntShowDictionary(text, func(coerced any) string {
 			return datashow.ArrayInt(shared.Convert(coerced))
-		}, original(deep.Nest)(func(coerced any) any {
+		}, original(deep.Nested)(func(coerced any) any {
 			return shared.Convert2(original2(shared.Convert(coerced)))
 		}))
 		text = append(text, ')')
@@ -274,7 +274,7 @@ func initializeMain_() []string {
 			return func(coerced2 any) int {
 				return original2(shared.Convert(coerced2))
 			}
-		})(0, deep.Nest)
+		})(0, deep.Nested)
 	}
 	var result6 string
 	switch deep.Tag {
@@ -295,7 +295,7 @@ func initializeMain_() []string {
 		}
 		result6 = original(func(coerced any) string {
 			return original2(shared.Convert(coerced))
-		})(deep.Nest)
+		})(deep.Nested)
 	}
 	var result7 int
 	switch deep.Tag {
@@ -318,7 +318,7 @@ func initializeMain_() []string {
 			return func(coerced2 any) int {
 				return original2(shared.Convert(coerced2))
 			}
-		})(100, deep.Nest)
+		})(100, deep.Nested)
 	}
 	var result8 *Nested
 	switch deep.Tag {
@@ -368,15 +368,15 @@ func initializeMain_() []string {
 				if carried == nil {
 					carried = make([]int, length)
 				}
-				accumulator.Just = carried
+				accumulator.Ints = carried
 			}
 			return accumulator
 		}
 		scrutinee := original(func(coerced any) *maybe.Maybe {
 			return maybe.Convert(original2(shared.Convert(coerced)))
-		})(deep.Nest)
+		})(deep.Nested)
 		if scrutinee != nil {
-			result8 = &Nested{Tag: NestedNest, Nest: scrutinee}
+			result8 = &Nested{Tag: NestedNest, Nested: scrutinee}
 		} else {
 			result8 = nil
 		}
@@ -391,7 +391,7 @@ func initializeMain_() []string {
 			text := []byte("Nest (")
 			text = appendShowNestedArrayIntShowDictionary(text, func(coerced any) string {
 				return datashow.ArrayInt(shared.Convert(coerced))
-			}, result8.Nest)
+			}, result8.Nested)
 			text = append(text, ')')
 			result10 = string(text)
 		}
@@ -406,8 +406,8 @@ var deep = initializeDeep()
 
 func initializeDeep() *Nested {
 	nesteds := make([]Nested, 3)
-	nesteds[0] = Nested{Tag: NestedNest, Nest: &nesteds[1]}
-	nesteds[1] = Nested{Tag: NestedNest, Nest: &nesteds[2]}
+	nesteds[0] = Nested{Tag: NestedNest, Nested: &nesteds[1]}
+	nesteds[1] = Nested{Tag: NestedNest, Nested: &nesteds[2]}
 	nesteds[2] = Nested{Tag: NestedFlat, Flat: shared.Convert3([][]int{{1, 2}, {3}})}
 	return &nesteds[0]
 }
@@ -431,7 +431,7 @@ func foldMap(visit func(any) string, nested *Nested) string {
 		}
 		return original(func(coerced any) string {
 			return original2(coerced.([]any))
-		})(nested.Nest)
+		})(nested.Nested)
 	}
 }
 
@@ -454,7 +454,7 @@ func foldl(step func(int) func(any) int, initial int, nested *Nested) int {
 			return func(coerced2 any) int {
 				return original2(coerced2.([]any))
 			}
-		})(initial, nested.Nest)
+		})(initial, nested.Nested)
 	}
 }
 
@@ -475,7 +475,7 @@ func traverse(visit func(any) *maybe.Maybe, nested *Nested) *Nested {
 			}
 		}
 		original2 := func(array2 []any) *maybe.Array {
-			accumulator := &maybe.Array{Tag: maybe.TagJust, Just: []any{}}
+			accumulator := &maybe.Array{Tag: maybe.TagJust, Array: []any{}}
 			for _, element := range array2 {
 				if accumulator.Tag == maybe.TagNothing {
 					break
@@ -485,7 +485,7 @@ func traverse(visit func(any) *maybe.Maybe, nested *Nested) *Nested {
 					scrutinee := visit(element)
 					switch scrutinee.Tag {
 					case maybe.TagJust:
-						accumulator = &maybe.Array{Tag: maybe.TagJust, Just: array.Snoc[any](accumulator.Just, scrutinee.Just)}
+						accumulator = &maybe.Array{Tag: maybe.TagJust, Array: array.Snoc[any](accumulator.Array, scrutinee.Just)}
 					default:
 						accumulator = maybe.NoArray
 					}
@@ -497,9 +497,9 @@ func traverse(visit func(any) *maybe.Maybe, nested *Nested) *Nested {
 		}
 		scrutinee2 := original(func(coerced any) *maybe.Maybe {
 			return maybe.Convert2(original2(coerced.([]any)))
-		})(nested.Nest)
+		})(nested.Nested)
 		if scrutinee2 != nil {
-			return &Nested{Tag: NestedNest, Nest: scrutinee2}
+			return &Nested{Tag: NestedNest, Nested: scrutinee2}
 		}
 		return nil
 	}
@@ -519,7 +519,7 @@ func map_(change func(any) any, nested *Nested) *Nested {
 				return mapFlipped(fa, f)
 			}
 		}
-		return &Nested{Tag: NestedNest, Nest: original(nested.Nest)(func(coerced any) any {
+		return &Nested{Tag: NestedNest, Nested: original(nested.Nested)(func(coerced any) any {
 			return array.Map(change, coerced.([]any))
 		})}
 	}
@@ -534,8 +534,8 @@ func eqEqDictionary(eq func(any) func(any) bool, left *Nested, right *Nested) bo
 			return eqCaptured(left0)(right0)
 		}
 		if left.Tag == NestedNest && right.Tag == NestedNest {
-			left0 := left.Nest
-			right0 := right.Nest
+			left0 := left.Nested
+			right0 := right.Nested
 			original := func(array2 []any) func([]any) bool {
 				return func(array3 []any) bool {
 					return array.Eq(func(argument any, argument2 any) bool {
@@ -579,7 +579,7 @@ func appendShowNestedArrayIntShowDictionary(buffer []byte, show func(any) string
 		buffer = append(buffer, "Nest ("...)
 		buffer = appendShowNestedArrayIntShowDictionary(buffer, func(coerced any) string {
 			return prim.ShowArray(show, coerced.([]any))
-		}, nested.Nest)
+		}, nested.Nested)
 		buffer = append(buffer, ')')
 	}
 	return buffer

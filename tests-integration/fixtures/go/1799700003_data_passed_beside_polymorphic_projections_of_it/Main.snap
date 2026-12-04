@@ -10,17 +10,17 @@ import (
 )
 
 type EntryString struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 type Entry struct {
-	First  any
-	Second any
+	Entry0 any
+	Entry1 any
 }
 
 func convert(value EntryString) *Entry {
-	return &Entry{First: value.First, Second: value.Second}
+	return &Entry{Entry0: value.String, Entry1: value.Int}
 }
 
 func convert2(value []EntryString) []*Entry {
@@ -32,13 +32,13 @@ func convert2(value []EntryString) []*Entry {
 }
 
 func main() {
-	journal.Log(entries.JoinEntriesImpl(entryKey, entryCount, convert2([]EntryString{{First: "apples", Second: 3}, {First: "pears", Second: 5}})))
+	journal.Log(entries.JoinEntriesImpl(entryKey, entryCount, convert2([]EntryString{{String: "apples", Int: 3}, {String: "pears", Int: 5}})))
 }
 
 func entryKey(entry *Entry) any {
-	return entry.First
+	return entry.Entry0
 }
 
 func entryCount(entry *Entry) any {
-	return entry.Second
+	return entry.Entry1
 }

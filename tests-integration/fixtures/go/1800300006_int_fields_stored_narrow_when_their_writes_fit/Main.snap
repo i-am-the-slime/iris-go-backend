@@ -12,29 +12,29 @@ import (
 )
 
 type Tally struct {
-	Tally1 *Tally
-	Tally0 int
+	Tally *Tally
+	Int   int
 }
 
 var sharedTallyDone = &Tally{}
 
 type Ladder struct {
-	Rung2 *Ladder
-	Rung0 int32
-	Rung1 int32
+	Ladder *Ladder
+	Int1   int32
+	Int2   int32
 }
 
 var sharedLadderGround = &Ladder{}
 
 type Span struct {
-	Span1 *Span
-	Span0 int
+	Span *Span
+	Int  int
 }
 
 var sharedSpanClosed = &Span{}
 
-func TallyTally(tally0 int, tally1 *Tally) *Tally {
-	return &Tally{Tally0: tally0, Tally1: tally1}
+func TallyTally(int_ int, tally *Tally) *Tally {
+	return &Tally{Int: int_, Tally: tally}
 }
 
 func main() {
@@ -64,7 +64,7 @@ func swapped(value *Ladder) *Ladder {
 
 func swappedChunked(value *Ladder, cells *alloc.Cells[Ladder]) *Ladder {
 	if value != sharedLadderGround {
-		return cells.New(Ladder{Rung0: value.Rung1, Rung1: value.Rung0, Rung2: swappedChunked(value.Rung2, cells)})
+		return cells.New(Ladder{Int1: value.Int2, Int2: value.Int1, Ladder: swappedChunked(value.Ladder, cells)})
 	}
 	return sharedLadderGround
 }
@@ -87,16 +87,16 @@ func climbGo(ladder *Ladder, n int) *Ladder {
 		if n <= 0 {
 			return ladder
 		}
-		ladder, n = ladderCells.New(Ladder{Rung0: int32(n), Rung1: int32(n * 3), Rung2: ladder}), n-1
+		ladder, n = ladderCells.New(Ladder{Int1: int32(n), Int2: int32(n * 3), Ladder: ladder}), n-1
 	}
 }
 
 func spreadGo(total int, value *Ladder) int {
 	for {
 		if value != sharedLadderGround {
-			low := int(value.Rung0)
-			high := int(value.Rung1)
-			rest := value.Rung2
+			low := int(value.Int1)
+			high := int(value.Int2)
+			rest := value.Ladder
 			total, value = total+high-low, rest
 			continue
 		}
@@ -107,8 +107,8 @@ func spreadGo(total int, value *Ladder) int {
 func measuredGo(total int, value *Span) int {
 	for {
 		if value != sharedSpanClosed {
-			width := value.Span0
-			rest := value.Span1
+			width := value.Int
+			rest := value.Span
 			total, value = total+width, rest
 			continue
 		}
@@ -122,15 +122,15 @@ func stretchedGo(span *Span, n int) *Span {
 		if n <= 0 {
 			return span
 		}
-		span, n = spanCells.New(Span{Span0: n * 100000000, Span1: span}), n-1
+		span, n = spanCells.New(Span{Int: n * 100000000, Span: span}), n-1
 	}
 }
 
 func countedAccumulated(value *Tally, accumulator int) int {
 	for {
 		if value != sharedTallyDone {
-			count := value.Tally0
-			rest := value.Tally1
+			count := value.Int
+			rest := value.Tally
 			value, accumulator = rest, accumulator+count
 			continue
 		}

@@ -11,8 +11,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Box struct {
-	Just boxes.Box
-	Tag  uint8
+	Box boxes.Box
+	Tag uint8
 }
 
 // main.go

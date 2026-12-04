@@ -7,9 +7,9 @@ package variant
 import "github.com/i-am-the-slime/iris-go/exception"
 
 type ExceptionInvalidArgumentNameTaken struct {
-	Exception exception.Error
-	Field0    string
-	Tag       uint8
+	Error  exception.Error
+	String string
+	Tag    uint8
 }
 
 const (
@@ -19,9 +19,9 @@ const (
 )
 
 type EitherVariantExceptionInvalidArgumentNameTaken struct {
-	Left  ExceptionInvalidArgumentNameTaken
-	Right int32
-	Tag   uint8
+	Variant ExceptionInvalidArgumentNameTaken
+	Int     int32
+	Tag     uint8
 }
 
 const (
@@ -30,13 +30,13 @@ const (
 )
 
 type Exception struct {
-	Exception exception.Error
+	Error exception.Error
 }
 
 type EitherVariantException struct {
-	Left  Exception
-	Right int32
-	Tag   uint8
+	Variant Exception
+	Int     int32
+	Tag     uint8
 }
 
 const (
@@ -44,16 +44,16 @@ const (
 	EitherVariantExceptionRight
 )
 
-func NameTaken(field0 string) ExceptionInvalidArgumentNameTaken {
-	return ExceptionInvalidArgumentNameTaken{Tag: ExceptionInvalidArgumentNameTakenNameTaken, Field0: field0}
+func NameTaken(string_ string) ExceptionInvalidArgumentNameTaken {
+	return ExceptionInvalidArgumentNameTaken{Tag: ExceptionInvalidArgumentNameTakenNameTaken, String: string_}
 }
 
-func LeftEitherVariantExceptionInvalidArgumentNameTaken(left ExceptionInvalidArgumentNameTaken) EitherVariantExceptionInvalidArgumentNameTaken {
-	return EitherVariantExceptionInvalidArgumentNameTaken{Tag: EitherVariantExceptionInvalidArgumentNameTakenLeft, Left: left}
+func LeftEitherVariantExceptionInvalidArgumentNameTaken(variant ExceptionInvalidArgumentNameTaken) EitherVariantExceptionInvalidArgumentNameTaken {
+	return EitherVariantExceptionInvalidArgumentNameTaken{Tag: EitherVariantExceptionInvalidArgumentNameTakenLeft, Variant: variant}
 }
 
-func LeftEitherVariantException(left Exception) EitherVariantException {
-	return EitherVariantException{Tag: EitherVariantExceptionLeft, Left: left}
+func LeftEitherVariantException(variant Exception) EitherVariantException {
+	return EitherVariantException{Tag: EitherVariantExceptionLeft, Variant: variant}
 }
 
 // main.go
@@ -67,27 +67,27 @@ import (
 
 func main_() []string {
 	handled := variant.LeftEitherVariantExceptionInvalidArgumentNameTaken(variant.NameTaken("ada"))
-	looped := variant.LeftEitherVariantException(variant.Exception{Exception: exception.NewError("negative")})
+	looped := variant.LeftEitherVariantException(variant.Exception{Error: exception.NewError("negative")})
 	var result string
 	switch handled.Tag {
 	case variant.EitherVariantExceptionInvalidArgumentNameTakenLeft:
-		switch handled.Left.Tag {
+		switch handled.Variant.Tag {
 		case variant.ExceptionInvalidArgumentNameTakenException:
-			result = exception.Message(handled.Left.Exception)
+			result = exception.Message(handled.Variant.Error)
 		case variant.ExceptionInvalidArgumentNameTakenInvalidArgument:
 			result = "unexpected"
 		default: // variant.ExceptionInvalidArgumentNameTakenNameTaken
-			result = handled.Left.Field0 + " is taken"
+			result = handled.Variant.String + " is taken"
 		}
 	default: // variant.EitherVariantExceptionInvalidArgumentNameTakenRight
-		result = strconv.Itoa(int(handled.Right))
+		result = strconv.Itoa(int(handled.Int))
 	}
 	var result2 string
 	switch looped.Tag {
 	case variant.EitherVariantExceptionLeft:
-		result2 = exception.Message(looped.Left.Exception)
+		result2 = exception.Message(looped.Variant.Error)
 	default: // variant.EitherVariantExceptionRight
-		result2 = strconv.Itoa(int(looped.Right))
+		result2 = strconv.Itoa(int(looped.Int))
 	}
 	return []string{result, result2}
 }

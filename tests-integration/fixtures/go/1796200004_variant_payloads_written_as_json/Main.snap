@@ -10,13 +10,13 @@ import (
 )
 
 type CountFlagNamePointRatioTags struct {
-	Name  string
-	Tags  []string
-	Ratio float64
-	Count int32
-	Point shared.X
-	Tag   uint8
-	Flag  bool
+	String  string
+	Strings []string
+	Number  float64
+	Int     int32
+	Point   shared.X
+	Tag     uint8
+	Boolean bool
 }
 
 const (
@@ -49,15 +49,15 @@ func EncodeJSONVariantCountFlagNamePointRatioTags(e *foreignvalue.Encoder, value
 	switch value.Tag {
 	case CountFlagNamePointRatioTagsCount:
 		e.Raw("{\"count\":")
-		e.Int(int(value.Count))
+		e.Int(int(value.Int))
 		e.Raw("}")
 	case CountFlagNamePointRatioTagsFlag:
 		e.Raw("{\"flag\":")
-		e.Boolean(value.Flag)
+		e.Boolean(value.Boolean)
 		e.Raw("}")
 	case CountFlagNamePointRatioTagsName:
 		e.Raw("{\"name\":")
-		e.String(value.Name)
+		e.String(value.String)
 		e.Raw("}")
 	case CountFlagNamePointRatioTagsPoint:
 		e.Raw("{\"point\":")
@@ -65,37 +65,37 @@ func EncodeJSONVariantCountFlagNamePointRatioTags(e *foreignvalue.Encoder, value
 		e.Raw("}")
 	case CountFlagNamePointRatioTagsRatio:
 		e.Raw("{\"ratio\":")
-		e.Number(value.Ratio)
+		e.Number(value.Number)
 		e.Raw("}")
 	case CountFlagNamePointRatioTagsTags:
 		e.Raw("{\"tags\":")
-		EncodeJSONArrayString(e, value.Tags)
+		EncodeJSONArrayString(e, value.Strings)
 		e.Raw("}")
 	}
 }
 
-func Name(name string) CountFlagNamePointRatioTags {
-	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsName, Name: name}
+func Name(string_ string) CountFlagNamePointRatioTags {
+	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsName, String: string_}
 }
 
 func Point(point shared.X) CountFlagNamePointRatioTags {
 	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsPoint, Point: point}
 }
 
-func Count(count int) CountFlagNamePointRatioTags {
-	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsCount, Count: int32(count)}
+func Count(int_ int) CountFlagNamePointRatioTags {
+	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsCount, Int: int32(int_)}
 }
 
-func Ratio(ratio float64) CountFlagNamePointRatioTags {
-	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsRatio, Ratio: ratio}
+func Ratio(number float64) CountFlagNamePointRatioTags {
+	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsRatio, Number: number}
 }
 
-func Flag(flag bool) CountFlagNamePointRatioTags {
-	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsFlag, Flag: flag}
+func Flag(boolean bool) CountFlagNamePointRatioTags {
+	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsFlag, Boolean: boolean}
 }
 
-func Tags(tags []string) CountFlagNamePointRatioTags {
-	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsTags, Tags: tags}
+func Tags(strings []string) CountFlagNamePointRatioTags {
+	return CountFlagNamePointRatioTags{Tag: CountFlagNamePointRatioTagsTags, Strings: strings}
 }
 
 // main.go

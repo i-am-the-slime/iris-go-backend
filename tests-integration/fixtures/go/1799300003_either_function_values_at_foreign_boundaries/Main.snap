@@ -11,9 +11,9 @@ import (
 )
 
 type Either struct {
-	Left  string
-	Right int
-	Tag   uint8
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -26,12 +26,12 @@ type StringFailure struct {
 	Left   string
 }
 
-func Left(left string) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(string_ string) Either {
+	return Either{Tag: EitherLeft, String: string_}
 }
 
-func Right(right int) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(int_ int) Either {
+	return Either{Tag: EitherRight, Int: int_}
 }
 
 func AppendShowArrayEitherStringInt(buffer []byte, array []Either) []byte {
@@ -44,7 +44,7 @@ func AppendShowArrayEitherStringInt(buffer []byte, array []Either) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = AppendShowEitherStringInt(buffer, element.Right, EitherFailure(element))
+		buffer = AppendShowEitherStringInt(buffer, element.Int, EitherFailure(element))
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -69,7 +69,7 @@ func ArrayEitherStringInt(array []Either) string {
 
 func EitherFailure(either Either) StringFailure {
 	if either.Tag == EitherLeft {
-		return StringFailure{Failed: true, Left: either.Left}
+		return StringFailure{Failed: true, Left: either.String}
 	}
 	return StringFailure{}
 }

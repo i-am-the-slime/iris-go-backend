@@ -7,7 +7,7 @@ use indexing::{IndexedModule, TermItemId, TypeItemId};
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
-use crate::naming::capitalise;
+use crate::naming::{TypeNoun, capitalise};
 use crate::types::{Substituted, TypeOperations};
 
 pub struct Context<'q, Q> {
@@ -190,6 +190,43 @@ where
             _ => {}
         }
         Ok(())
+    }
+
+    /// What a struct slot holding a closed type is called ([`TypeNoun`]), or `None` for a
+    /// record, a function, a row or a type variable, which no name describes.
+    pub fn type_noun(&mut self, type_id: checking::TypeId) -> QueryResult<Option<TypeNoun>> {
+        use checking::core::Type;
+        let type_id = self.types.strip_annotations(type_id);
+        if let Some(spelled) = self.signed_long_name(type_id)? {
+            return Ok(Some(TypeNoun::plain(spelled)));
+        }
+        let mut head = type_id;
+        let mut arguments = vec![];
+        while let Type::Application(function, argument) = self.types.lookup(head).clone() {
+            arguments.push(argument);
+            head = self.types.strip_annotations(function);
+        }
+        arguments.reverse();
+        let (Type::Constructor(file_id, item) | Type::Synonym(file_id, item)) =
+            self.types.lookup(head).clone()
+        else {
+            return Ok(None);
+        };
+        let module = self.module(file_id)?;
+        let name = module.indexed.items[item].name.clone().unwrap_or_default();
+        let primitive = module.name.as_str() == "Prim";
+        if primitive && matches!(name.as_str(), "Record" | "Function") {
+            return Ok(None);
+        }
+        let mut nouns = vec![];
+        for argument in arguments {
+            nouns.push(self.type_noun(argument)?);
+        }
+        Ok(Some(match nouns.as_slice() {
+            [element] if primitive && name == "Array" => TypeNoun::array(element.clone()),
+            [] => TypeNoun::plain(&name),
+            _ => TypeNoun::applied(&name, nouns),
+        }))
     }
 
     pub fn variant_labels(

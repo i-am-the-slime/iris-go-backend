@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type EitherArrayInt struct {
-	Left  string
-	Right []int
-	Tag   uint8
+	String string
+	Ints   []int
+	Tag    uint8
 }
 
 const (
@@ -16,9 +16,9 @@ const (
 )
 
 type EitherInt struct {
-	Left  string
-	Right int
-	Tag   uint8
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (

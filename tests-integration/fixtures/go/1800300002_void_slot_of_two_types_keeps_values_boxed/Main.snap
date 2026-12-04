@@ -11,7 +11,7 @@ const TagNothing = 0
 const TagJust = 1
 
 type Void struct {
-	Just void.Void
+	Void void.Void
 	Tag  uint8
 }
 
@@ -21,7 +21,7 @@ type Hooks struct {
 }
 
 func JustVoid(just void.Void) Void {
-	return Void{Tag: TagJust, Just: just}
+	return Void{Tag: TagJust, Void: just}
 }
 
 // Data/Void/void.go
@@ -50,7 +50,7 @@ func repeatHooks(chosen maybe.Hooks, word string, count int, rounds int) string 
 		var result string
 		switch chosen.OnWord.Tag {
 		case maybe.TagJust:
-			stored := chosen.OnWord.Just
+			stored := chosen.OnWord.Void
 			original := stored.(func(any) any)
 			result = func(coerced string) string {
 				return original(coerced).(string)
@@ -61,7 +61,7 @@ func repeatHooks(chosen maybe.Hooks, word string, count int, rounds int) string 
 		var result2 int
 		switch chosen.OnCount.Tag {
 		case maybe.TagJust:
-			stored := chosen.OnCount.Just
+			stored := chosen.OnCount.Void
 			original := stored.(func(any) any)
 			result2 = func(coerced int) int {
 				return original(coerced).(int)

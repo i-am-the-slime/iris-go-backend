@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type EitherInt struct {
-	Field0 int32
-	Tag    uint8
+	Int int32
+	Tag uint8
 }
 
 const (
@@ -15,9 +15,9 @@ const (
 )
 
 type EitherString struct {
-	Left  string
-	Right EitherInt
-	Tag   uint8
+	String       string
+	EitherIntInt EitherInt
+	Tag          uint8
 }
 
 const (

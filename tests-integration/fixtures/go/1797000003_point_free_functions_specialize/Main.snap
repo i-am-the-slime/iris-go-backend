@@ -9,14 +9,14 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 var NoInt = Int{Tag: TagNothing}
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 // Data/Show/show.go
@@ -96,8 +96,8 @@ func sortByCompareInsertFrom(array []int, i int, length int) {
 					var peeked2 maybe.Int
 					peeked2 = maybe.JustInt(array[i2])
 					if within && within2 {
-						x := peeked.Just
-						y := peeked2.Just
+						x := peeked.Int
+						y := peeked2.Int
 						if x > y {
 							index2 := i2 - 1
 							array[index2] = y
@@ -132,8 +132,8 @@ func sortByDescendingInsertFrom(array []int, i int, length int) {
 					var peeked2 maybe.Int
 					peeked2 = maybe.JustInt(array[i2])
 					if within && within2 {
-						x := peeked.Just
-						y := peeked2.Just
+						x := peeked.Int
+						y := peeked2.Int
 						if y > x {
 							index2 := i2 - 1
 							array[index2] = y

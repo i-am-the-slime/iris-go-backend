@@ -1,6 +1,7 @@
 use super::Analysis;
 use crate::emit::intervals::constraints::{Kind, State, Symbol, Typing, Value, ZERO, kind_of_type};
 use crate::emit::intervals::syntax::keeps_the_length_of_its_argument;
+use crate::naming::slot_key;
 use crate::syntax::{
     GoBinaryOperator, GoBuiltin, GoExpression, GoPackage, GoType, GoUnaryOperator,
 };
@@ -10,7 +11,7 @@ impl Analysis<'_, '_, '_> {
         match value {
             GoExpression::Integer(_) => Some(Typing::Untyped),
             GoExpression::Attributed { value, .. } => self.typing(value),
-            GoExpression::Field { name, .. } if self.program.fields.contains(name) => {
+            GoExpression::Field { name, .. } if self.program.fields.contains(slot_key(name)) => {
                 Some(Typing::Typed(Kind::Int))
             }
             GoExpression::Identifier(name) => {
@@ -134,7 +135,7 @@ impl Analysis<'_, '_, '_> {
         match value {
             GoExpression::Integer(constant) => Some(Value::constant(*constant)),
             GoExpression::Attributed { value, .. } => self.value_with(value, state, blank),
-            GoExpression::Field { name, .. } if self.program.fields.contains(name) => {
+            GoExpression::Field { name, .. } if self.program.fields.contains(slot_key(name)) => {
                 let (low, high) = Kind::Int32.range();
                 let temporary = self.temporary(state, Some(Kind::Int32));
                 state.add(ZERO, temporary, -low);

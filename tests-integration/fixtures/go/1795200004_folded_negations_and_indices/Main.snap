@@ -9,8 +9,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -29,7 +29,7 @@ func main_() int {
 	case maybe.TagNothing:
 		result = 10
 	default: // maybe.TagJust
-		result = missing.Just
+		result = missing.Int
 	}
 	return negated + result + 101
 }

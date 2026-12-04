@@ -9,16 +9,16 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 // Data/Tuple/tuple.go
 package tuple
 
 type Tuple struct {
-	First  string
-	Second int32
+	String string
+	Int    int32
 }
 
 // main.go
@@ -37,9 +37,9 @@ var main_ = initializeMain_()
 func initializeMain_() int {
 	object := oamap.NewStrings[int](0)
 	for n := 1; n < 3001; n++ {
-		tuple2 := tuple.Tuple{First: strconv.Itoa(n % 97), Second: 1}
-		entry := object.Entry(tuple2.First)
-		*entry = *entry + int(tuple2.Second)
+		tuple2 := tuple.Tuple{String: strconv.Itoa(n % 97), Int: 1}
+		entry := object.Entry(tuple2.String)
+		*entry = *entry + int(tuple2.Int)
 	}
 	result, found := object.Lookup("7")
 	if !found {

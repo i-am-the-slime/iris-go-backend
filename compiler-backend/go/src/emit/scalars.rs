@@ -281,6 +281,7 @@ pub(super) fn fresh(local: &str, field: &str, names: &mut FxHashSet<String>) -> 
         }
         _ => local,
     };
+    let field = crate::naming::go_spelling(field);
     let mut candidate = format!("{base}{field}{NUMBERED}");
     let mut counter = 2;
     while names.contains(&candidate) {

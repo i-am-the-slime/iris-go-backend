@@ -11,12 +11,12 @@ import (
 )
 
 type Map struct {
-	Node4 *Map
-	Node5 *Map
-	Node0 int
-	Node1 int
-	Node2 int
-	Node3 int
+	MapIntInt1 *Map
+	MapIntInt2 *Map
+	Int1       int
+	Int2       int
+	Int3       int
+	Int4       int
 }
 
 var SharedMapLeaf = &Map{}
@@ -46,7 +46,7 @@ func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *all
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+	return cells.New(Map{Int1: bits.Len(uint(count)), Int2: count, Int3: key, Int4: values[middle], MapIntInt1: TreeFromKeysChunked(keys, values, low, middle, cells), MapIntInt2: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable(table *intmap.Map[int, int]) *Map {
@@ -65,10 +65,10 @@ func TableFromTreeInto(node *Map, table2 *intmap.Map[int, int]) *intmap.Map[int,
 		if node == SharedMapLeaf {
 			return table2
 		}
-		key := node.Node2
-		value := node.Node3
-		left := node.Node4
-		right := node.Node5
+		key := node.Int3
+		value := node.Int4
+		left := node.MapIntInt1
+		right := node.MapIntInt2
 		table := TableFromTreeInto(left, table2)
 		table.Insert(key, value)
 		node, table2 = right, table

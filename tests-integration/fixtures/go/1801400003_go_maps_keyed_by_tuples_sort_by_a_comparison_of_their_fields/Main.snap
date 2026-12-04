@@ -18,20 +18,20 @@ import (
 )
 
 type Tuple struct {
-	Second string
-	First  int32
+	String string
+	Int    int32
 }
 
 func CompareKeys(left Tuple, right Tuple) int {
-	order := cmp.Compare(int(left.First), int(right.First))
+	order := cmp.Compare(int(left.Int), int(right.Int))
 	if order != 0 {
 		return order
 	}
-	return prim.CompareString(left.Second, right.Second)
+	return prim.CompareString(left.String, right.String)
 }
 
 func HashKeys(key Tuple) uint32 {
-	return oamap.Combine(oamap.Int(int(int(key.First))), oamap.String(key.Second))
+	return oamap.Combine(oamap.Int(int(int(key.Int))), oamap.String(key.String))
 }
 
 // main.go
@@ -52,12 +52,12 @@ var main_ = initializeMain_()
 func initializeMain_() int {
 	accumulator := 0
 	accumulator2 := oamap.NewProducts[tuple.Tuple, int](tuple.HashKeys, tuple.CompareKeys, func(key tuple.Tuple) string {
-		return key.Second
+		return key.String
 	}, []func(tuple.Tuple) int64{func(key tuple.Tuple) int64 {
-		return int64(int(key.First))
+		return int64(int(key.Int))
 	}}, 0)
 	for k := 1; k < 41; k++ {
-		accumulator2.Insert(tuple.Tuple{First: int32(k % 7), Second: strconv.Itoa(k % 3)}, k)
+		accumulator2.Insert(tuple.Tuple{Int: int32(k % 7), String: strconv.Itoa(k % 3)}, k)
 	}
 	for _, value := range accumulator2.All() {
 		accumulator = semiring.Add(accumulator, value)

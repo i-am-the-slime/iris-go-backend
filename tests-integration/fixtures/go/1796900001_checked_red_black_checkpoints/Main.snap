@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package types
 
 type List struct {
-	Cons1 *List
-	Cons0 int
+	ListInt *List
+	Int     int
 }
 
 var SharedListNil = &List{}
@@ -20,8 +20,8 @@ func SumGo(b int, value *List) int {
 		if value == SharedListNil {
 			return b
 		}
-		a := value.Cons0
-		as := value.Cons1
+		a := value.Int
+		as := value.ListInt
 		b, value = b+a, as
 	}
 }
@@ -39,12 +39,12 @@ const (
 )
 
 type Tree struct {
-	Node1  *Tree
-	Node4  *Tree
-	Node2  int32
-	Node0  Color
-	Node3  bool
-	Unique uint8
+	Tree1   *Tree
+	Tree2   *Tree
+	Int     int32
+	Color   Color
+	Boolean bool
+	Unique  uint8
 }
 
 var SharedTreeLeaf = &Tree{}
@@ -61,14 +61,14 @@ func BlackHeight(value *Tree) int {
 	if value == SharedTreeLeaf {
 		return 1
 	}
-	color := value.Node0
-	l := value.Node1
-	r := value.Node4
+	color := value.Color
+	l := value.Tree1
+	r := value.Tree2
 	left := BlackHeight(l)
 	var result bool
 	switch color {
 	case ColorRed:
-		result = l != SharedTreeLeaf && l.Node0 == ColorRed || r != SharedTreeLeaf && r.Node0 == ColorRed
+		result = l != SharedTreeLeaf && l.Color == ColorRed || r != SharedTreeLeaf && r.Color == ColorRed
 	default: // ColorBlack
 		result = false
 	}
@@ -90,9 +90,9 @@ func Ordered(low int, high int, value *Tree) bool {
 		if value == SharedTreeLeaf {
 			return true
 		}
-		l := value.Node1
-		k := int(value.Node2)
-		r := value.Node4
+		l := value.Tree1
+		k := int(value.Int)
+		r := value.Tree2
 		if low < k {
 			if k < high {
 				if Ordered(low, k, l) {
@@ -112,10 +112,10 @@ func ChecksumGo(acc int, value *Tree) int {
 		if value == SharedTreeLeaf {
 			return acc
 		}
-		l := value.Node1
-		k := int(value.Node2)
-		v := value.Node3
-		r := value.Node4
+		l := value.Tree1
+		k := int(value.Int)
+		v := value.Boolean
+		r := value.Tree2
 		var result int
 		if v {
 			result = k
@@ -131,8 +131,8 @@ func SizeAccumulated(value *Tree, accumulator int) int {
 		if value == SharedTreeLeaf {
 			return accumulator
 		}
-		l := value.Node1
-		r := value.Node4
+		l := value.Tree1
+		r := value.Tree2
 		operand := Size(l) + 1
 		value, accumulator = r, accumulator+operand
 	}
@@ -140,152 +140,152 @@ func SizeAccumulated(value *Tree, accumulator int) int {
 
 func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 	if value == SharedTreeLeaf {
-		return &Tree{Node0: ColorRed, Node1: SharedTreeLeaf, Node2: int32(kx), Node3: vx, Node4: SharedTreeLeaf, Unique: 3}
+		return &Tree{Color: ColorRed, Tree1: SharedTreeLeaf, Int: int32(kx), Boolean: vx, Tree2: SharedTreeLeaf, Unique: 3}
 	}
-	if value.Node0 == ColorRed {
-		a := value.Node1
-		ky := int(value.Node2)
-		vy := value.Node3
-		b := value.Node4
+	if value.Color == ColorRed {
+		a := value.Tree1
+		ky := int(value.Int)
+		vy := value.Boolean
+		b := value.Tree2
 		aOwned := valueOwned && value.Unique&1 != 0
 		bOwned := valueOwned && value.Unique&2 != 0
 		if kx < ky {
 			field := InsChecked(kx, vx, a, aOwned)
 			if valueOwned {
-				value.Node1 = field
+				value.Tree1 = field
 				value.Unique = 1 | shared.UniqueBit(bOwned, 2)
 				return value
 			}
-			return &Tree{Node0: ColorRed, Node1: field, Node2: int32(ky), Node3: vy, Node4: b, Unique: 1 | shared.UniqueBit(bOwned, 2)}
+			return &Tree{Color: ColorRed, Tree1: field, Int: int32(ky), Boolean: vy, Tree2: b, Unique: 1 | shared.UniqueBit(bOwned, 2)}
 		}
 		if kx == ky {
 			if valueOwned {
-				value.Node2 = int32(kx)
-				value.Node3 = vx
+				value.Int = int32(kx)
+				value.Boolean = vx
 				value.Unique = shared.UniqueBit(aOwned, 1) | shared.UniqueBit(bOwned, 2)
 				return value
 			}
-			return &Tree{Node0: ColorRed, Node1: a, Node2: int32(kx), Node3: vx, Node4: b, Unique: shared.UniqueBit(aOwned, 1) | shared.UniqueBit(bOwned, 2)}
+			return &Tree{Color: ColorRed, Tree1: a, Int: int32(kx), Boolean: vx, Tree2: b, Unique: shared.UniqueBit(aOwned, 1) | shared.UniqueBit(bOwned, 2)}
 		}
 		field2 := InsChecked(kx, vx, b, bOwned)
 		if valueOwned {
-			value.Node4 = field2
+			value.Tree2 = field2
 			value.Unique = 2 | shared.UniqueBit(aOwned, 1)
 			return value
 		}
-		return &Tree{Node0: ColorRed, Node1: a, Node2: int32(ky), Node3: vy, Node4: field2, Unique: 2 | shared.UniqueBit(aOwned, 1)}
+		return &Tree{Color: ColorRed, Tree1: a, Int: int32(ky), Boolean: vy, Tree2: field2, Unique: 2 | shared.UniqueBit(aOwned, 1)}
 	}
-	a2 := value.Node1
-	ky2 := int(value.Node2)
-	vy2 := value.Node3
-	b2 := value.Node4
+	a2 := value.Tree1
+	ky2 := int(value.Int)
+	vy2 := value.Boolean
+	b2 := value.Tree2
 	aOwned2 := valueOwned && value.Unique&1 != 0
 	bOwned2 := valueOwned && value.Unique&2 != 0
 	if kx < ky2 {
-		if a2 != SharedTreeLeaf && a2.Node0 == ColorRed {
+		if a2 != SharedTreeLeaf && a2.Color == ColorRed {
 			scrutinee := InsChecked(kx, vx, a2, aOwned2)
-			if scrutinee != SharedTreeLeaf && scrutinee.Node1 != SharedTreeLeaf && scrutinee.Node1.Node0 == ColorRed {
-				cell := scrutinee.Node1
-				l := scrutinee.Node1.Node1
-				kx2 := int(scrutinee.Node1.Node2)
-				vx2 := scrutinee.Node1.Node3
-				r1 := scrutinee.Node1.Node4
-				ky := int(scrutinee.Node2)
-				vy := scrutinee.Node3
-				r2 := scrutinee.Node4
+			if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+				cell := scrutinee.Tree1
+				l := scrutinee.Tree1.Tree1
+				kx2 := int(scrutinee.Tree1.Int)
+				vx2 := scrutinee.Tree1.Boolean
+				r1 := scrutinee.Tree1.Tree2
+				ky := int(scrutinee.Int)
+				vy := scrutinee.Boolean
+				r2 := scrutinee.Tree2
 				cellOwned := scrutinee.Unique&1 != 0
 				lOwned := cellOwned && cell.Unique&1 != 0
 				r1Owned := cellOwned && cell.Unique&2 != 0
 				r2Owned := scrutinee.Unique&2 != 0
 				var field *Tree
 				if valueOwned {
-					value.Node1 = l
-					value.Node2 = int32(kx2)
-					value.Node3 = vx2
-					value.Node4 = r1
+					value.Tree1 = l
+					value.Int = int32(kx2)
+					value.Boolean = vx2
+					value.Tree2 = r1
 					value.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(r1Owned, 2)
 					field = value
 				} else {
-					field = &Tree{Node0: ColorBlack, Node1: l, Node2: int32(kx2), Node3: vx2, Node4: r1, Unique: shared.UniqueBit(lOwned, 1) | shared.UniqueBit(r1Owned, 2)}
+					field = &Tree{Color: ColorBlack, Tree1: l, Int: int32(kx2), Boolean: vx2, Tree2: r1, Unique: shared.UniqueBit(lOwned, 1) | shared.UniqueBit(r1Owned, 2)}
 				}
-				scrutinee.Node0 = ColorBlack
-				scrutinee.Node1 = r2
-				scrutinee.Node2 = int32(ky2)
-				scrutinee.Node3 = vy2
-				scrutinee.Node4 = b2
+				scrutinee.Color = ColorBlack
+				scrutinee.Tree1 = r2
+				scrutinee.Int = int32(ky2)
+				scrutinee.Boolean = vy2
+				scrutinee.Tree2 = b2
 				scrutinee.Unique = shared.UniqueBit(r2Owned, 1) | shared.UniqueBit(bOwned2, 2)
 				if cellOwned {
-					cell.Node1 = field
-					cell.Node2 = int32(ky)
-					cell.Node3 = vy
-					cell.Node4 = scrutinee
+					cell.Tree1 = field
+					cell.Int = int32(ky)
+					cell.Boolean = vy
+					cell.Tree2 = scrutinee
 					cell.Unique = 3
 					return cell
 				}
-				return &Tree{Node0: ColorRed, Node1: field, Node2: int32(ky), Node3: vy, Node4: scrutinee, Unique: 3}
+				return &Tree{Color: ColorRed, Tree1: field, Int: int32(ky), Boolean: vy, Tree2: scrutinee, Unique: 3}
 			}
-			if scrutinee != SharedTreeLeaf && scrutinee.Node4 != SharedTreeLeaf && scrutinee.Node4.Node0 == ColorRed {
-				l1 := scrutinee.Node1
-				ky := int(scrutinee.Node2)
-				vy := scrutinee.Node3
-				cell := scrutinee.Node4
-				l2 := scrutinee.Node4.Node1
-				kx2 := int(scrutinee.Node4.Node2)
-				vx2 := scrutinee.Node4.Node3
-				r := scrutinee.Node4.Node4
+			if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+				l1 := scrutinee.Tree1
+				ky := int(scrutinee.Int)
+				vy := scrutinee.Boolean
+				cell := scrutinee.Tree2
+				l2 := scrutinee.Tree2.Tree1
+				kx2 := int(scrutinee.Tree2.Int)
+				vx2 := scrutinee.Tree2.Boolean
+				r := scrutinee.Tree2.Tree2
 				l1Owned := scrutinee.Unique&1 != 0
 				cellOwned := scrutinee.Unique&2 != 0
 				l2Owned := cellOwned && cell.Unique&1 != 0
 				rOwned := cellOwned && cell.Unique&2 != 0
 				var field *Tree
 				if valueOwned {
-					value.Node1 = l1
-					value.Node2 = int32(ky)
-					value.Node3 = vy
-					value.Node4 = l2
+					value.Tree1 = l1
+					value.Int = int32(ky)
+					value.Boolean = vy
+					value.Tree2 = l2
 					value.Unique = shared.UniqueBit(l1Owned, 1) | shared.UniqueBit(l2Owned, 2)
 					field = value
 				} else {
-					field = &Tree{Node0: ColorBlack, Node1: l1, Node2: int32(ky), Node3: vy, Node4: l2, Unique: shared.UniqueBit(l1Owned, 1) | shared.UniqueBit(l2Owned, 2)}
+					field = &Tree{Color: ColorBlack, Tree1: l1, Int: int32(ky), Boolean: vy, Tree2: l2, Unique: shared.UniqueBit(l1Owned, 1) | shared.UniqueBit(l2Owned, 2)}
 				}
-				scrutinee.Node0 = ColorBlack
-				scrutinee.Node1 = r
-				scrutinee.Node2 = int32(ky2)
-				scrutinee.Node3 = vy2
-				scrutinee.Node4 = b2
+				scrutinee.Color = ColorBlack
+				scrutinee.Tree1 = r
+				scrutinee.Int = int32(ky2)
+				scrutinee.Boolean = vy2
+				scrutinee.Tree2 = b2
 				scrutinee.Unique = shared.UniqueBit(rOwned, 1) | shared.UniqueBit(bOwned2, 2)
 				if cellOwned {
-					cell.Node1 = field
-					cell.Node4 = scrutinee
+					cell.Tree1 = field
+					cell.Tree2 = scrutinee
 					cell.Unique = 3
 					return cell
 				}
-				return &Tree{Node0: ColorRed, Node1: field, Node2: int32(kx2), Node3: vx2, Node4: scrutinee, Unique: 3}
+				return &Tree{Color: ColorRed, Tree1: field, Int: int32(kx2), Boolean: vx2, Tree2: scrutinee, Unique: 3}
 			}
 			if scrutinee != SharedTreeLeaf {
-				l := scrutinee.Node1
-				ky := int(scrutinee.Node2)
-				vy := scrutinee.Node3
-				r := scrutinee.Node4
+				l := scrutinee.Tree1
+				ky := int(scrutinee.Int)
+				vy := scrutinee.Boolean
+				r := scrutinee.Tree2
 				lOwned := scrutinee.Unique&1 != 0
 				rOwned := scrutinee.Unique&2 != 0
 				var result *Tree
 				if valueOwned {
-					value.Node0 = ColorRed
-					value.Node1 = l
-					value.Node2 = int32(ky)
-					value.Node3 = vy
-					value.Node4 = r
+					value.Color = ColorRed
+					value.Tree1 = l
+					value.Int = int32(ky)
+					value.Boolean = vy
+					value.Tree2 = r
 					value.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
 					result = value
 				} else {
-					result = &Tree{Node0: ColorRed, Node1: l, Node2: int32(ky), Node3: vy, Node4: r, Unique: shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)}
+					result = &Tree{Color: ColorRed, Tree1: l, Int: int32(ky), Boolean: vy, Tree2: r, Unique: shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)}
 				}
-				scrutinee.Node0 = ColorBlack
-				scrutinee.Node1 = result
-				scrutinee.Node2 = int32(ky2)
-				scrutinee.Node3 = vy2
-				scrutinee.Node4 = b2
+				scrutinee.Color = ColorBlack
+				scrutinee.Tree1 = result
+				scrutinee.Int = int32(ky2)
+				scrutinee.Boolean = vy2
+				scrutinee.Tree2 = b2
 				scrutinee.Unique = 1 | shared.UniqueBit(bOwned2, 2)
 				return scrutinee
 			}
@@ -293,113 +293,113 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 		}
 		field2 := InsChecked(kx, vx, a2, aOwned2)
 		if valueOwned {
-			value.Node1 = field2
+			value.Tree1 = field2
 			value.Unique = 1 | shared.UniqueBit(bOwned2, 2)
 			return value
 		}
-		return &Tree{Node0: ColorBlack, Node1: field2, Node2: int32(ky2), Node3: vy2, Node4: b2, Unique: 1 | shared.UniqueBit(bOwned2, 2)}
+		return &Tree{Color: ColorBlack, Tree1: field2, Int: int32(ky2), Boolean: vy2, Tree2: b2, Unique: 1 | shared.UniqueBit(bOwned2, 2)}
 	}
 	if kx == ky2 {
 		if valueOwned {
-			value.Node2 = int32(kx)
-			value.Node3 = vx
+			value.Int = int32(kx)
+			value.Boolean = vx
 			value.Unique = shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(bOwned2, 2)
 			return value
 		}
-		return &Tree{Node0: ColorBlack, Node1: a2, Node2: int32(kx), Node3: vx, Node4: b2, Unique: shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(bOwned2, 2)}
+		return &Tree{Color: ColorBlack, Tree1: a2, Int: int32(kx), Boolean: vx, Tree2: b2, Unique: shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(bOwned2, 2)}
 	}
-	if b2 != SharedTreeLeaf && b2.Node0 == ColorRed {
+	if b2 != SharedTreeLeaf && b2.Color == ColorRed {
 		scrutinee := InsChecked(kx, vx, b2, bOwned2)
-		if scrutinee != SharedTreeLeaf && scrutinee.Node1 != SharedTreeLeaf && scrutinee.Node1.Node0 == ColorRed {
-			cell := scrutinee.Node1
-			l := scrutinee.Node1.Node1
-			kx1 := int(scrutinee.Node1.Node2)
-			vx1 := scrutinee.Node1.Node3
-			r1 := scrutinee.Node1.Node4
+		if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+			cell := scrutinee.Tree1
+			l := scrutinee.Tree1.Tree1
+			kx1 := int(scrutinee.Tree1.Int)
+			vx1 := scrutinee.Tree1.Boolean
+			r1 := scrutinee.Tree1.Tree2
 			cellOwned := scrutinee.Unique&1 != 0
 			lOwned := cellOwned && cell.Unique&1 != 0
 			r1Owned := cellOwned && cell.Unique&2 != 0
 			r2Owned := scrutinee.Unique&2 != 0
 			var field *Tree
 			if valueOwned {
-				value.Node4 = l
+				value.Tree2 = l
 				value.Unique = shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(lOwned, 2)
 				field = value
 			} else {
-				field = &Tree{Node0: ColorBlack, Node1: a2, Node2: int32(ky2), Node3: vy2, Node4: l, Unique: shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(lOwned, 2)}
+				field = &Tree{Color: ColorBlack, Tree1: a2, Int: int32(ky2), Boolean: vy2, Tree2: l, Unique: shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(lOwned, 2)}
 			}
-			scrutinee.Node0 = ColorBlack
-			scrutinee.Node1 = r1
+			scrutinee.Color = ColorBlack
+			scrutinee.Tree1 = r1
 			scrutinee.Unique = shared.UniqueBit(r1Owned, 1) | shared.UniqueBit(r2Owned, 2)
 			if cellOwned {
-				cell.Node1 = field
-				cell.Node4 = scrutinee
+				cell.Tree1 = field
+				cell.Tree2 = scrutinee
 				cell.Unique = 3
 				return cell
 			}
-			return &Tree{Node0: ColorRed, Node1: field, Node2: int32(kx1), Node3: vx1, Node4: scrutinee, Unique: 3}
+			return &Tree{Color: ColorRed, Tree1: field, Int: int32(kx1), Boolean: vx1, Tree2: scrutinee, Unique: 3}
 		}
-		if scrutinee != SharedTreeLeaf && scrutinee.Node4 != SharedTreeLeaf && scrutinee.Node4.Node0 == ColorRed {
-			l1 := scrutinee.Node1
-			ky := int(scrutinee.Node2)
-			vy := scrutinee.Node3
-			cell := scrutinee.Node4
-			l2 := scrutinee.Node4.Node1
-			kx2 := int(scrutinee.Node4.Node2)
-			vx2 := scrutinee.Node4.Node3
-			r2 := scrutinee.Node4.Node4
+		if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+			l1 := scrutinee.Tree1
+			ky := int(scrutinee.Int)
+			vy := scrutinee.Boolean
+			cell := scrutinee.Tree2
+			l2 := scrutinee.Tree2.Tree1
+			kx2 := int(scrutinee.Tree2.Int)
+			vx2 := scrutinee.Tree2.Boolean
+			r2 := scrutinee.Tree2.Tree2
 			l1Owned := scrutinee.Unique&1 != 0
 			cellOwned := scrutinee.Unique&2 != 0
 			l2Owned := cellOwned && cell.Unique&1 != 0
 			r2Owned := cellOwned && cell.Unique&2 != 0
 			var field *Tree
 			if valueOwned {
-				value.Node4 = l1
+				value.Tree2 = l1
 				value.Unique = shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(l1Owned, 2)
 				field = value
 			} else {
-				field = &Tree{Node0: ColorBlack, Node1: a2, Node2: int32(ky2), Node3: vy2, Node4: l1, Unique: shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(l1Owned, 2)}
+				field = &Tree{Color: ColorBlack, Tree1: a2, Int: int32(ky2), Boolean: vy2, Tree2: l1, Unique: shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(l1Owned, 2)}
 			}
-			scrutinee.Node0 = ColorBlack
-			scrutinee.Node1 = l2
-			scrutinee.Node2 = int32(kx2)
-			scrutinee.Node3 = vx2
-			scrutinee.Node4 = r2
+			scrutinee.Color = ColorBlack
+			scrutinee.Tree1 = l2
+			scrutinee.Int = int32(kx2)
+			scrutinee.Boolean = vx2
+			scrutinee.Tree2 = r2
 			scrutinee.Unique = shared.UniqueBit(l2Owned, 1) | shared.UniqueBit(r2Owned, 2)
 			if cellOwned {
-				cell.Node1 = field
-				cell.Node2 = int32(ky)
-				cell.Node3 = vy
-				cell.Node4 = scrutinee
+				cell.Tree1 = field
+				cell.Int = int32(ky)
+				cell.Boolean = vy
+				cell.Tree2 = scrutinee
 				cell.Unique = 3
 				return cell
 			}
-			return &Tree{Node0: ColorRed, Node1: field, Node2: int32(ky), Node3: vy, Node4: scrutinee, Unique: 3}
+			return &Tree{Color: ColorRed, Tree1: field, Int: int32(ky), Boolean: vy, Tree2: scrutinee, Unique: 3}
 		}
 		if scrutinee != SharedTreeLeaf {
-			l := scrutinee.Node1
-			ky := int(scrutinee.Node2)
-			vy := scrutinee.Node3
-			r := scrutinee.Node4
+			l := scrutinee.Tree1
+			ky := int(scrutinee.Int)
+			vy := scrutinee.Boolean
+			r := scrutinee.Tree2
 			lOwned := scrutinee.Unique&1 != 0
 			rOwned := scrutinee.Unique&2 != 0
 			var result *Tree
 			if valueOwned {
-				value.Node0 = ColorRed
-				value.Node1 = l
-				value.Node2 = int32(ky)
-				value.Node3 = vy
-				value.Node4 = r
+				value.Color = ColorRed
+				value.Tree1 = l
+				value.Int = int32(ky)
+				value.Boolean = vy
+				value.Tree2 = r
 				value.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
 				result = value
 			} else {
-				result = &Tree{Node0: ColorRed, Node1: l, Node2: int32(ky), Node3: vy, Node4: r, Unique: shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)}
+				result = &Tree{Color: ColorRed, Tree1: l, Int: int32(ky), Boolean: vy, Tree2: r, Unique: shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)}
 			}
-			scrutinee.Node0 = ColorBlack
-			scrutinee.Node1 = a2
-			scrutinee.Node2 = int32(ky2)
-			scrutinee.Node3 = vy2
-			scrutinee.Node4 = result
+			scrutinee.Color = ColorBlack
+			scrutinee.Tree1 = a2
+			scrutinee.Int = int32(ky2)
+			scrutinee.Boolean = vy2
+			scrutinee.Tree2 = result
 			scrutinee.Unique = 2 | shared.UniqueBit(aOwned2, 1)
 			return scrutinee
 		}
@@ -407,190 +407,190 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 	}
 	field3 := InsChecked(kx, vx, b2, bOwned2)
 	if valueOwned {
-		value.Node4 = field3
+		value.Tree2 = field3
 		value.Unique = 2 | shared.UniqueBit(aOwned2, 1)
 		return value
 	}
-	return &Tree{Node0: ColorBlack, Node1: a2, Node2: int32(ky2), Node3: vy2, Node4: field3, Unique: 2 | shared.UniqueBit(aOwned2, 1)}
+	return &Tree{Color: ColorBlack, Tree1: a2, Int: int32(ky2), Boolean: vy2, Tree2: field3, Unique: 2 | shared.UniqueBit(aOwned2, 1)}
 }
 
 func InsReusing(kx int, vx bool, value *Tree) *Tree {
 	if value == SharedTreeLeaf {
-		return &Tree{Node0: ColorRed, Node1: SharedTreeLeaf, Node2: int32(kx), Node3: vx, Node4: SharedTreeLeaf, Unique: 3}
+		return &Tree{Color: ColorRed, Tree1: SharedTreeLeaf, Int: int32(kx), Boolean: vx, Tree2: SharedTreeLeaf, Unique: 3}
 	}
-	if value.Node0 == ColorRed {
-		a := value.Node1
-		ky := int(value.Node2)
-		b := value.Node4
+	if value.Color == ColorRed {
+		a := value.Tree1
+		ky := int(value.Int)
+		b := value.Tree2
 		if kx < ky {
 			field := InsReusing(kx, vx, a)
-			value.Node1 = field
+			value.Tree1 = field
 			value.Unique = 3
 			return value
 		}
 		if kx == ky {
-			value.Node2 = int32(kx)
-			value.Node3 = vx
+			value.Int = int32(kx)
+			value.Boolean = vx
 			value.Unique = 3
 			return value
 		}
 		field2 := InsReusing(kx, vx, b)
-		value.Node4 = field2
+		value.Tree2 = field2
 		value.Unique = 3
 		return value
 	}
-	a2 := value.Node1
-	ky2 := int(value.Node2)
-	vy := value.Node3
-	b2 := value.Node4
+	a2 := value.Tree1
+	ky2 := int(value.Int)
+	vy := value.Boolean
+	b2 := value.Tree2
 	if kx < ky2 {
-		if a2 != SharedTreeLeaf && a2.Node0 == ColorRed {
+		if a2 != SharedTreeLeaf && a2.Color == ColorRed {
 			scrutinee := InsReusing(kx, vx, a2)
-			if scrutinee != SharedTreeLeaf && scrutinee.Node1 != SharedTreeLeaf && scrutinee.Node1.Node0 == ColorRed {
-				cell := scrutinee.Node1
-				l := scrutinee.Node1.Node1
-				kx2 := int(scrutinee.Node1.Node2)
-				vx2 := scrutinee.Node1.Node3
-				r1 := scrutinee.Node1.Node4
-				ky := int(scrutinee.Node2)
-				vy2 := scrutinee.Node3
-				r2 := scrutinee.Node4
-				value.Node1 = l
-				value.Node2 = int32(kx2)
-				value.Node3 = vx2
-				value.Node4 = r1
+			if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+				cell := scrutinee.Tree1
+				l := scrutinee.Tree1.Tree1
+				kx2 := int(scrutinee.Tree1.Int)
+				vx2 := scrutinee.Tree1.Boolean
+				r1 := scrutinee.Tree1.Tree2
+				ky := int(scrutinee.Int)
+				vy2 := scrutinee.Boolean
+				r2 := scrutinee.Tree2
+				value.Tree1 = l
+				value.Int = int32(kx2)
+				value.Boolean = vx2
+				value.Tree2 = r1
 				value.Unique = 3
-				scrutinee.Node0 = ColorBlack
-				scrutinee.Node1 = r2
-				scrutinee.Node2 = int32(ky2)
-				scrutinee.Node3 = vy
-				scrutinee.Node4 = b2
+				scrutinee.Color = ColorBlack
+				scrutinee.Tree1 = r2
+				scrutinee.Int = int32(ky2)
+				scrutinee.Boolean = vy
+				scrutinee.Tree2 = b2
 				scrutinee.Unique = 3
-				cell.Node1 = value
-				cell.Node2 = int32(ky)
-				cell.Node3 = vy2
-				cell.Node4 = scrutinee
+				cell.Tree1 = value
+				cell.Int = int32(ky)
+				cell.Boolean = vy2
+				cell.Tree2 = scrutinee
 				cell.Unique = 3
 				return cell
 			}
-			if scrutinee != SharedTreeLeaf && scrutinee.Node4 != SharedTreeLeaf && scrutinee.Node4.Node0 == ColorRed {
-				l1 := scrutinee.Node1
-				ky := int(scrutinee.Node2)
-				vy2 := scrutinee.Node3
-				cell := scrutinee.Node4
-				l2 := scrutinee.Node4.Node1
-				r := scrutinee.Node4.Node4
-				value.Node1 = l1
-				value.Node2 = int32(ky)
-				value.Node3 = vy2
-				value.Node4 = l2
+			if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+				l1 := scrutinee.Tree1
+				ky := int(scrutinee.Int)
+				vy2 := scrutinee.Boolean
+				cell := scrutinee.Tree2
+				l2 := scrutinee.Tree2.Tree1
+				r := scrutinee.Tree2.Tree2
+				value.Tree1 = l1
+				value.Int = int32(ky)
+				value.Boolean = vy2
+				value.Tree2 = l2
 				value.Unique = 3
-				scrutinee.Node0 = ColorBlack
-				scrutinee.Node1 = r
-				scrutinee.Node2 = int32(ky2)
-				scrutinee.Node3 = vy
-				scrutinee.Node4 = b2
+				scrutinee.Color = ColorBlack
+				scrutinee.Tree1 = r
+				scrutinee.Int = int32(ky2)
+				scrutinee.Boolean = vy
+				scrutinee.Tree2 = b2
 				scrutinee.Unique = 3
-				cell.Node1 = value
-				cell.Node4 = scrutinee
+				cell.Tree1 = value
+				cell.Tree2 = scrutinee
 				cell.Unique = 3
 				return cell
 			}
 			if scrutinee != SharedTreeLeaf {
-				l := scrutinee.Node1
-				ky := int(scrutinee.Node2)
-				vy2 := scrutinee.Node3
-				r := scrutinee.Node4
-				value.Node0 = ColorRed
-				value.Node1 = l
-				value.Node2 = int32(ky)
-				value.Node3 = vy2
-				value.Node4 = r
+				l := scrutinee.Tree1
+				ky := int(scrutinee.Int)
+				vy2 := scrutinee.Boolean
+				r := scrutinee.Tree2
+				value.Color = ColorRed
+				value.Tree1 = l
+				value.Int = int32(ky)
+				value.Boolean = vy2
+				value.Tree2 = r
 				value.Unique = 3
-				scrutinee.Node0 = ColorBlack
-				scrutinee.Node1 = value
-				scrutinee.Node2 = int32(ky2)
-				scrutinee.Node3 = vy
-				scrutinee.Node4 = b2
+				scrutinee.Color = ColorBlack
+				scrutinee.Tree1 = value
+				scrutinee.Int = int32(ky2)
+				scrutinee.Boolean = vy
+				scrutinee.Tree2 = b2
 				scrutinee.Unique = 3
 				return scrutinee
 			}
 			return SharedTreeLeaf
 		}
 		field := InsReusing(kx, vx, a2)
-		value.Node1 = field
+		value.Tree1 = field
 		value.Unique = 3
 		return value
 	}
 	if kx == ky2 {
-		value.Node2 = int32(kx)
-		value.Node3 = vx
+		value.Int = int32(kx)
+		value.Boolean = vx
 		value.Unique = 3
 		return value
 	}
-	if b2 != SharedTreeLeaf && b2.Node0 == ColorRed {
+	if b2 != SharedTreeLeaf && b2.Color == ColorRed {
 		scrutinee := InsReusing(kx, vx, b2)
-		if scrutinee != SharedTreeLeaf && scrutinee.Node1 != SharedTreeLeaf && scrutinee.Node1.Node0 == ColorRed {
-			cell := scrutinee.Node1
-			l := scrutinee.Node1.Node1
-			r1 := scrutinee.Node1.Node4
-			value.Node4 = l
+		if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+			cell := scrutinee.Tree1
+			l := scrutinee.Tree1.Tree1
+			r1 := scrutinee.Tree1.Tree2
+			value.Tree2 = l
 			value.Unique = 3
-			scrutinee.Node0 = ColorBlack
-			scrutinee.Node1 = r1
+			scrutinee.Color = ColorBlack
+			scrutinee.Tree1 = r1
 			scrutinee.Unique = 3
-			cell.Node1 = value
-			cell.Node4 = scrutinee
+			cell.Tree1 = value
+			cell.Tree2 = scrutinee
 			cell.Unique = 3
 			return cell
 		}
-		if scrutinee != SharedTreeLeaf && scrutinee.Node4 != SharedTreeLeaf && scrutinee.Node4.Node0 == ColorRed {
-			l1 := scrutinee.Node1
-			ky := int(scrutinee.Node2)
-			vy2 := scrutinee.Node3
-			cell := scrutinee.Node4
-			l2 := scrutinee.Node4.Node1
-			kx2 := int(scrutinee.Node4.Node2)
-			vx2 := scrutinee.Node4.Node3
-			r2 := scrutinee.Node4.Node4
-			value.Node4 = l1
+		if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+			l1 := scrutinee.Tree1
+			ky := int(scrutinee.Int)
+			vy2 := scrutinee.Boolean
+			cell := scrutinee.Tree2
+			l2 := scrutinee.Tree2.Tree1
+			kx2 := int(scrutinee.Tree2.Int)
+			vx2 := scrutinee.Tree2.Boolean
+			r2 := scrutinee.Tree2.Tree2
+			value.Tree2 = l1
 			value.Unique = 3
-			scrutinee.Node0 = ColorBlack
-			scrutinee.Node1 = l2
-			scrutinee.Node2 = int32(kx2)
-			scrutinee.Node3 = vx2
-			scrutinee.Node4 = r2
+			scrutinee.Color = ColorBlack
+			scrutinee.Tree1 = l2
+			scrutinee.Int = int32(kx2)
+			scrutinee.Boolean = vx2
+			scrutinee.Tree2 = r2
 			scrutinee.Unique = 3
-			cell.Node1 = value
-			cell.Node2 = int32(ky)
-			cell.Node3 = vy2
-			cell.Node4 = scrutinee
+			cell.Tree1 = value
+			cell.Int = int32(ky)
+			cell.Boolean = vy2
+			cell.Tree2 = scrutinee
 			cell.Unique = 3
 			return cell
 		}
 		if scrutinee != SharedTreeLeaf {
-			l := scrutinee.Node1
-			ky := int(scrutinee.Node2)
-			vy2 := scrutinee.Node3
-			r := scrutinee.Node4
-			value.Node0 = ColorRed
-			value.Node1 = l
-			value.Node2 = int32(ky)
-			value.Node3 = vy2
-			value.Node4 = r
+			l := scrutinee.Tree1
+			ky := int(scrutinee.Int)
+			vy2 := scrutinee.Boolean
+			r := scrutinee.Tree2
+			value.Color = ColorRed
+			value.Tree1 = l
+			value.Int = int32(ky)
+			value.Boolean = vy2
+			value.Tree2 = r
 			value.Unique = 3
-			scrutinee.Node0 = ColorBlack
-			scrutinee.Node1 = a2
-			scrutinee.Node2 = int32(ky2)
-			scrutinee.Node3 = vy
-			scrutinee.Node4 = value
+			scrutinee.Color = ColorBlack
+			scrutinee.Tree1 = a2
+			scrutinee.Int = int32(ky2)
+			scrutinee.Boolean = vy
+			scrutinee.Tree2 = value
 			scrutinee.Unique = 3
 			return scrutinee
 		}
 		return SharedTreeLeaf
 	}
 	field3 := InsReusing(kx, vx, b2)
-	value.Node4 = field3
+	value.Tree2 = field3
 	value.Unique = 3
 	return value
 }
@@ -625,8 +625,8 @@ func mainGoFolded(list *redblack_types.List, state int) int {
 		if list == redblack_types.SharedListNil {
 			return state
 		}
-		x := list.Cons0
-		xs := list.Cons1
+		x := list.Tree
+		xs := list.ListTree
 		if !(redblack.BlackHeight(x) > 0 && redblack.Ordered(-1000000, 1000000, x)) {
 			list, state = xs, state+1
 			continue
@@ -642,12 +642,12 @@ func mainGoChecked(tree *redblack.Tree, kept *redblack_types.List, n int, treeOw
 		}
 		v := n%10 == 0
 		var next *redblack.Tree
-		if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+		if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
 			scrutinee := redblack.InsChecked(n, v, tree, treeOwned)
 			if scrutinee != redblack.SharedTreeLeaf {
 				lOwned := scrutinee.Unique&1 != 0
 				rOwned := scrutinee.Unique&2 != 0
-				scrutinee.Node0 = redblack.ColorBlack
+				scrutinee.Color = redblack.ColorBlack
 				scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
 				next = scrutinee
 			} else {
@@ -672,10 +672,10 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.List, n int) *redbl
 	}
 	v := n%10 == 0
 	var next *redblack.Tree
-	if tree != redblack.SharedTreeLeaf && tree.Node0 == redblack.ColorRed {
+	if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
 		scrutinee := redblack.InsReusing(n, v, tree)
 		if scrutinee != redblack.SharedTreeLeaf {
-			scrutinee.Node0 = redblack.ColorBlack
+			scrutinee.Color = redblack.ColorBlack
 			scrutinee.Unique = 3
 			next = scrutinee
 		} else {
@@ -719,7 +719,7 @@ func LengthGo(b int, value *redblack_types.List) int {
 		if value == redblack_types.SharedListNil {
 			return b
 		}
-		as := value.Cons1
+		as := value.ListTree
 		b, value = b+1, as
 	}
 }
@@ -734,14 +734,14 @@ import (
 )
 
 type List struct {
-	Cons0 *redblack.Tree
-	Cons1 *List
+	Tree     *redblack.Tree
+	ListTree *List
 }
 
 var SharedListNil = &List{}
 
-func Cons(cons0 *redblack.Tree, cons1 *List) *List {
-	return &List{Cons0: cons0, Cons1: cons1}
+func Cons(tree *redblack.Tree, listTree *List) *List {
+	return &List{Tree: tree, ListTree: listTree}
 }
 
 func Map_(f func(*redblack.Tree) int, list *List) *types.List {
@@ -753,15 +753,15 @@ func Map_(f func(*redblack.Tree) int, list *List) *types.List {
 		if cell == SharedListNil {
 			break
 		}
-		x1 := cell.Cons0
-		next := cells.New(types.List{Cons0: f(x1), Cons1: types.SharedListNil})
+		x1 := cell.Tree
+		next := cells.New(types.List{Int: f(x1), ListInt: types.SharedListNil})
 		if last == nil {
 			head = next
 		} else {
-			last.Cons1 = next
+			last.ListInt = next
 		}
 		last = next
-		cell = cell.Cons1
+		cell = cell.ListTree
 	}
 	return head
 }
@@ -775,15 +775,15 @@ func MapSize(list *List) *types.List {
 		if cell == SharedListNil {
 			break
 		}
-		x1 := cell.Cons0
-		next := cells.New(types.List{Cons0: redblack.Size(x1), Cons1: types.SharedListNil})
+		x1 := cell.Tree
+		next := cells.New(types.List{Int: redblack.Size(x1), ListInt: types.SharedListNil})
 		if last == nil {
 			head = next
 		} else {
-			last.Cons1 = next
+			last.ListInt = next
 		}
 		last = next
-		cell = cell.Cons1
+		cell = cell.ListTree
 	}
 	return head
 }

@@ -5,7 +5,7 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type EitherString struct {
-	Left   string
+	String string
 	Right  any
 	Origin any
 	Tag    uint8
@@ -17,7 +17,7 @@ const (
 )
 
 type EitherFn struct {
-	Left   string
+	String string
 	Right  func(any) any
 	Origin any
 	Tag    uint8
@@ -37,7 +37,7 @@ func Convert(value *EitherFn) *EitherString {
 	}
 	switch value.Tag {
 	case EitherFnLeft:
-		return &EitherString{Tag: EitherStringLeft, Left: value.Left, Origin: value}
+		return &EitherString{Tag: EitherStringLeft, String: value.String, Origin: value}
 	default: // EitherFnRight
 		return &EitherString{Tag: EitherStringRight, Right: value.Right, Origin: value}
 	}
@@ -52,7 +52,7 @@ func Convert2(value *EitherString) *EitherFn {
 	}
 	switch value.Tag {
 	case EitherStringLeft:
-		return &EitherFn{Tag: EitherFnLeft, Left: value.Left, Origin: value}
+		return &EitherFn{Tag: EitherFnLeft, String: value.String, Origin: value}
 	default: // EitherStringRight
 		return &EitherFn{Tag: EitherFnRight, Right: value.Right.(func(any) any), Origin: value}
 	}
@@ -80,9 +80,9 @@ const (
 )
 
 type EitherCommand struct {
-	Left  string
-	Tag   uint8
-	Right Command
+	String  string
+	Tag     uint8
+	Command Command
 }
 
 const (
@@ -91,9 +91,9 @@ const (
 )
 
 type EitherFnCommandCommand struct {
-	Left  string
-	Right func(Command) Command
-	Tag   uint8
+	String string
+	Right  func(Command) Command
+	Tag    uint8
 }
 
 const (
@@ -102,9 +102,9 @@ const (
 )
 
 type EitherFnFnCommandCommandFnCommandCommand struct {
-	Left  string
-	Right func(func(Command) Command) func(Command) Command
-	Tag   uint8
+	String string
+	Right  func(func(Command) Command) func(Command) Command
+	Tag    uint8
 }
 
 const (
@@ -113,9 +113,9 @@ const (
 )
 
 type EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand struct {
-	Left  string
-	Right func(func(Command) Command) func(func(Command) Command) func(Command) Command
-	Tag   uint8
+	String string
+	Right  func(func(Command) Command) func(func(Command) Command) func(Command) Command
+	Tag    uint8
 }
 
 const (
@@ -137,19 +137,19 @@ const (
 )
 
 type AppliedFnFnCommandCommandFnCommandCommand struct {
-	First  ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommand
-	Second *ParserFnCommandCommand
+	Parser1 ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommand
+	Parser2 *ParserFnCommandCommand
 }
 
 type ExistsAppliedFnFnCommandCommandFnCommandCommand struct {
-	FnCommandCommand *AppliedFnFnCommandCommandFnCommandCommand
+	Applied *AppliedFnFnCommandCommandFnCommandCommand
 }
 
 type ParserFnFnCommandCommandFnCommandCommand struct {
-	Option func(string) (func(func(Command) Command) func(Command) Command, dataeither.StringFailure)
-	Done   func(func(Command) Command) func(Command) Command
-	Apply  *ExistsAppliedFnFnCommandCommandFnCommandCommand
-	Tag    uint8
+	Option        func(string) (func(func(Command) Command) func(Command) Command, dataeither.StringFailure)
+	Done          func(func(Command) Command) func(Command) Command
+	ExistsApplied *ExistsAppliedFnFnCommandCommandFnCommandCommand
+	Tag           uint8
 }
 
 const (
@@ -159,19 +159,19 @@ const (
 )
 
 type AppliedFnCommandCommand struct {
-	First  *ParserFnFnCommandCommandFnCommandCommand
-	Second *ParserFnCommandCommand
+	Parser1 *ParserFnFnCommandCommandFnCommandCommand
+	Parser2 *ParserFnCommandCommand
 }
 
 type ExistsAppliedFnCommandCommand struct {
-	FnCommandCommand *AppliedFnCommandCommand
+	Applied *AppliedFnCommandCommand
 }
 
 type ParserFnCommandCommand struct {
-	Option func(string) (func(Command) Command, dataeither.StringFailure)
-	Done   func(Command) Command
-	Apply  *ExistsAppliedFnCommandCommand
-	Tag    uint8
+	Option        func(string) (func(Command) Command, dataeither.StringFailure)
+	Done          func(Command) Command
+	ExistsApplied *ExistsAppliedFnCommandCommand
+	Tag           uint8
 }
 
 const (
@@ -182,7 +182,7 @@ const (
 
 type Parser struct {
 	Option func(string) *dataeither.EitherString
-	Field0 any
+	Done   any
 	Origin any
 	Tag    uint8
 }
@@ -196,7 +196,7 @@ const (
 func convert(value EitherFnFnCommandCommandFnCommandCommand) *dataeither.EitherString {
 	switch value.Tag {
 	case EitherFnFnCommandCommandFnCommandCommandLeft:
-		return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, Left: value.Left}
+		return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, String: value.String}
 	default: // EitherFnFnCommandCommandFnCommandCommandRight
 		return &dataeither.EitherString{Tag: dataeither.EitherStringRight, Right: func(coerced any) any {
 			original := coerced.(func(any) any)
@@ -225,14 +225,14 @@ const (
 )
 
 type Applied struct {
-	First  *ParserFn
-	Second *Parser
+	Parser1 *ParserFn
+	Parser2 *Parser
 }
 
 func convert2(value EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand) *dataeither.EitherFn {
 	switch value.Tag {
 	case EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft:
-		return &dataeither.EitherFn{Tag: dataeither.EitherFnLeft, Left: value.Left}
+		return &dataeither.EitherFn{Tag: dataeither.EitherFnLeft, String: value.String}
 	default: // EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight
 		return &dataeither.EitherFn{Tag: dataeither.EitherFnRight, Right: func(coerced any) any {
 			original := coerced.(func(any) any)
@@ -282,7 +282,7 @@ func convert3(value ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommand) 
 func convert4(value EitherFnCommandCommand) *dataeither.EitherString {
 	switch value.Tag {
 	case EitherFnCommandCommandLeft:
-		return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, Left: value.Left, Origin: value}
+		return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, String: value.String, Origin: value}
 	default: // EitherFnCommandCommandRight
 		return &dataeither.EitherString{Tag: dataeither.EitherStringRight, Right: func(coerced any) any {
 			return value.Right(coerced.(Command))
@@ -293,7 +293,7 @@ func convert4(value EitherFnCommandCommand) *dataeither.EitherString {
 func convert5(value EitherFnFnCommandCommandFnCommandCommand) *dataeither.EitherFn {
 	switch value.Tag {
 	case EitherFnFnCommandCommandFnCommandCommandLeft:
-		return &dataeither.EitherFn{Tag: dataeither.EitherFnLeft, Left: value.Left}
+		return &dataeither.EitherFn{Tag: dataeither.EitherFnLeft, String: value.String}
 	default: // EitherFnFnCommandCommandFnCommandCommandRight
 		return &dataeither.EitherFn{Tag: dataeither.EitherFnRight, Right: func(coerced any) any {
 			original := coerced.(func(any) any)
@@ -327,7 +327,7 @@ func convert6(value *ParserFnFnCommandCommandFnCommandCommand) *ParserFn {
 			}
 		}}
 	default: // ParserFnFnCommandCommandFnCommandCommandApply
-		return &ParserFn{Tag: ParserFnApply, Apply: convert11(value.Apply)}
+		return &ParserFn{Tag: ParserFnApply, Apply: convert11(value.ExistsApplied)}
 	}
 }
 
@@ -335,11 +335,11 @@ func convert7(value *AppliedFnCommandCommand) *Applied {
 	if value == nil {
 		return nil
 	}
-	return &Applied{First: convert6(value.First), Second: convert9(value.Second)}
+	return &Applied{Parser1: convert6(value.Parser1), Parser2: convert9(value.Parser2)}
 }
 
 func convert8(value *ExistsAppliedFnCommandCommand) any {
-	return convert7(value.FnCommandCommand)
+	return convert7(value.Applied)
 }
 
 func convert9(value *ParserFnCommandCommand) *Parser {
@@ -352,11 +352,11 @@ func convert9(value *ParserFnCommandCommand) *Parser {
 			return convert4(EitherFnCommandCommandFromResults(value.Option(coerced)))
 		}}
 	case ParserFnCommandCommandDone:
-		return &Parser{Tag: ParserDone, Field0: func(coerced any) any {
+		return &Parser{Tag: ParserDone, Done: func(coerced any) any {
 			return value.Done(coerced.(Command))
 		}}
 	default: // ParserFnCommandCommandApply
-		return &Parser{Tag: ParserApply, Field0: convert8(value.Apply)}
+		return &Parser{Tag: ParserApply, Done: convert8(value.ExistsApplied)}
 	}
 }
 
@@ -364,11 +364,11 @@ func convert10(value *AppliedFnFnCommandCommandFnCommandCommand) *Applied {
 	if value == nil {
 		return nil
 	}
-	return &Applied{First: convert3(value.First), Second: convert9(value.Second)}
+	return &Applied{Parser1: convert3(value.Parser1), Parser2: convert9(value.Parser2)}
 }
 
 func convert11(value *ExistsAppliedFnFnCommandCommandFnCommandCommand) any {
-	return convert10(value.FnCommandCommand)
+	return convert10(value.Applied)
 }
 
 func convert12(value *ParserFnFnCommandCommandFnCommandCommand) *Parser {
@@ -381,7 +381,7 @@ func convert12(value *ParserFnFnCommandCommandFnCommandCommand) *Parser {
 			return convert(EitherFnFnCommandCommandFnCommandCommandFromResults(value.Option(coerced)))
 		}}
 	case ParserFnFnCommandCommandFnCommandCommandDone:
-		return &Parser{Tag: ParserDone, Field0: func(coerced any) any {
+		return &Parser{Tag: ParserDone, Done: func(coerced any) any {
 			original := coerced.(func(any) any)
 			original2 := value.Done(func(coerced2 Command) Command {
 				return original(coerced2).(Command)
@@ -391,14 +391,14 @@ func convert12(value *ParserFnFnCommandCommandFnCommandCommand) *Parser {
 			}
 		}}
 	default: // ParserFnFnCommandCommandFnCommandCommandApply
-		return &Parser{Tag: ParserApply, Field0: convert11(value.Apply)}
+		return &Parser{Tag: ParserApply, Done: convert11(value.ExistsApplied)}
 	}
 }
 
 func convert13(value *dataeither.EitherString) EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand {
 	switch value.Tag {
 	case dataeither.EitherStringLeft:
-		return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft, Left: value.Left}
+		return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft, String: value.String}
 	default: // dataeither.EitherStringRight
 		original := value.Right.(func(any) any)
 		return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight, Right: func(coerced func(Command) Command) func(func(Command) Command) func(Command) Command {
@@ -424,7 +424,7 @@ func convert14(value *Parser) ParserFnFnCommandCommandFnFnCommandCommandFnComman
 			return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandResults(convert13(value.Option(coerced)))
 		}}
 	case ParserDone:
-		original := value.Field0.(func(any) any)
+		original := value.Done.(func(any) any)
 		return ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommandDone, Done: func(coerced func(Command) Command) func(func(Command) Command) func(Command) Command {
 			original2 := original(func(coerced2 any) any {
 				return coerced(coerced2.(Command))
@@ -439,24 +439,24 @@ func convert14(value *Parser) ParserFnFnCommandCommandFnFnCommandCommandFnComman
 			}
 		}}
 	default: // ParserApply
-		return ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommandApply, Apply: value.Field0}
+		return ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: ParserFnFnCommandCommandFnFnCommandCommandFnCommandCommandApply, Apply: value.Done}
 	}
 }
 
 type AppliedCommand struct {
-	First  *ParserFnCommandCommand
-	Second *ParserCommand
+	Parser        *ParserFnCommandCommand
+	ParserCommand *ParserCommand
 }
 
 type ExistsAppliedCommand struct {
-	Command *AppliedCommand
+	AppliedCommandCommand *AppliedCommand
 }
 
 type ParserCommand struct {
-	Option func(string) (Command, dataeither.StringFailure)
-	Apply  *ExistsAppliedCommand
-	Tag    uint8
-	Done   Command
+	Option               func(string) (Command, dataeither.StringFailure)
+	ExistsAppliedCommand *ExistsAppliedCommand
+	Tag                  uint8
+	Command              Command
 }
 
 const (
@@ -471,7 +471,7 @@ func convert15(value *dataeither.EitherString) EitherFnCommandCommand {
 	}
 	switch value.Tag {
 	case dataeither.EitherStringLeft:
-		return EitherFnCommandCommand{Tag: EitherFnCommandCommandLeft, Left: value.Left}
+		return EitherFnCommandCommand{Tag: EitherFnCommandCommandLeft, String: value.String}
 	default: // dataeither.EitherStringRight
 		original := value.Right.(func(any) any)
 		return EitherFnCommandCommand{Tag: EitherFnCommandCommandRight, Right: func(coerced Command) Command {
@@ -493,9 +493,9 @@ func convert16(value *ParserFn) *Parser {
 			return dataeither.Convert(value.Option(coerced))
 		}, Origin: value}
 	case ParserFnDone:
-		return &Parser{Tag: ParserDone, Field0: value.Done, Origin: value}
+		return &Parser{Tag: ParserDone, Done: value.Done, Origin: value}
 	default: // ParserFnApply
-		return &Parser{Tag: ParserApply, Field0: value.Apply, Origin: value}
+		return &Parser{Tag: ParserApply, Done: value.Apply, Origin: value}
 	}
 }
 
@@ -512,9 +512,9 @@ func convert17(value *Parser) *ParserFn {
 			return dataeither.Convert2(value.Option(coerced))
 		}, Origin: value}
 	case ParserDone:
-		return &ParserFn{Tag: ParserFnDone, Done: value.Field0.(func(any) any), Origin: value}
+		return &ParserFn{Tag: ParserFnDone, Done: value.Done.(func(any) any), Origin: value}
 	default: // ParserApply
-		return &ParserFn{Tag: ParserFnApply, Apply: value.Field0, Origin: value}
+		return &ParserFn{Tag: ParserFnApply, Apply: value.Done, Origin: value}
 	}
 }
 
@@ -526,44 +526,44 @@ func DoneParserFnFnCommandCommandFnCommandCommand(done func(func(Command) Comman
 	return &ParserFnFnCommandCommandFnCommandCommand{Tag: ParserFnFnCommandCommandFnCommandCommandDone, Done: done}
 }
 
-func ApplyParserFnFnCommandCommandFnCommandCommand(apply *ExistsAppliedFnFnCommandCommandFnCommandCommand) *ParserFnFnCommandCommandFnCommandCommand {
-	return &ParserFnFnCommandCommandFnCommandCommand{Tag: ParserFnFnCommandCommandFnCommandCommandApply, Apply: apply}
+func ApplyParserFnFnCommandCommandFnCommandCommand(existsApplied *ExistsAppliedFnFnCommandCommandFnCommandCommand) *ParserFnFnCommandCommandFnCommandCommand {
+	return &ParserFnFnCommandCommandFnCommandCommand{Tag: ParserFnFnCommandCommandFnCommandCommandApply, ExistsApplied: existsApplied}
 }
 
-func ApplyParserFnCommandCommand(apply *ExistsAppliedFnCommandCommand) *ParserFnCommandCommand {
-	return &ParserFnCommandCommand{Tag: ParserFnCommandCommandApply, Apply: apply}
+func ApplyParserFnCommandCommand(existsApplied *ExistsAppliedFnCommandCommand) *ParserFnCommandCommand {
+	return &ParserFnCommandCommand{Tag: ParserFnCommandCommandApply, ExistsApplied: existsApplied}
 }
 
-func DoneParserCommand(done Command) *ParserCommand {
-	return &ParserCommand{Tag: ParserCommandDone, Done: done}
+func DoneParserCommand(command Command) *ParserCommand {
+	return &ParserCommand{Tag: ParserCommandDone, Command: command}
 }
 
-func ApplyParserCommand(apply *ExistsAppliedCommand) *ParserCommand {
-	return &ParserCommand{Tag: ParserCommandApply, Apply: apply}
+func ApplyParserCommand(existsAppliedCommand *ExistsAppliedCommand) *ParserCommand {
+	return &ParserCommand{Tag: ParserCommandApply, ExistsAppliedCommand: existsAppliedCommand}
 }
 
 func OptionParserFnCommandCommand(option func(string) (func(Command) Command, dataeither.StringFailure)) *ParserFnCommandCommand {
 	return &ParserFnCommandCommand{Tag: ParserFnCommandCommandOption, Option: option}
 }
 
-func LeftEitherFnCommandCommand(left string) EitherFnCommandCommand {
-	return EitherFnCommandCommand{Tag: EitherFnCommandCommandLeft, Left: left}
+func LeftEitherFnCommandCommand(string_ string) EitherFnCommandCommand {
+	return EitherFnCommandCommand{Tag: EitherFnCommandCommandLeft, String: string_}
 }
 
 func RightEitherFnCommandCommand(right func(Command) Command) EitherFnCommandCommand {
 	return EitherFnCommandCommand{Tag: EitherFnCommandCommandRight, Right: right}
 }
 
-func LeftEitherFnFnCommandCommandFnCommandCommand(left string) EitherFnFnCommandCommandFnCommandCommand {
-	return EitherFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnCommandCommandLeft, Left: left}
+func LeftEitherFnFnCommandCommandFnCommandCommand(string_ string) EitherFnFnCommandCommandFnCommandCommand {
+	return EitherFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnCommandCommandLeft, String: string_}
 }
 
 func RightEitherFnFnCommandCommandFnCommandCommand(right func(func(Command) Command) func(Command) Command) EitherFnFnCommandCommandFnCommandCommand {
 	return EitherFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnCommandCommandRight, Right: right}
 }
 
-func LeftEitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand(left string) EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand {
-	return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft, Left: left}
+func LeftEitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand(string_ string) EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand {
+	return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft, String: string_}
 }
 
 func RightEitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand(right func(func(Command) Command) func(func(Command) Command) func(Command) Command) EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand {
@@ -607,7 +607,7 @@ func main() {
 				}
 			}
 		}
-		function = ApplyParserFnFnCommandCommandFnCommandCommand(&ExistsAppliedFnFnCommandCommandFnCommandCommand{FnCommandCommand: &AppliedFnFnCommandCommandFnCommandCommand{First: convert14(original(func(coerced any) any {
+		function = ApplyParserFnFnCommandCommandFnCommandCommand(&ExistsAppliedFnFnCommandCommandFnCommandCommand{Applied: &AppliedFnFnCommandCommandFnCommandCommand{Parser1: convert14(original(func(coerced any) any {
 			original3 := coerced.(func(any) any)
 			original5 := original2(func(coerced2 func(Command) Command) func(Command) Command {
 				original4 := original3(func(coerced3 any) any {
@@ -632,9 +632,9 @@ func main() {
 					}
 				}
 			}
-		})(convert12(modifier.Apply.FnCommandCommand.First))), Second: modifier.Apply.FnCommandCommand.Second}})
+		})(convert12(modifier.ExistsApplied.Applied.Parser1))), Parser2: modifier.ExistsApplied.Applied.Parser2}})
 	}
-	command, err2 := parseCommand(ApplyParserCommand(&ExistsAppliedCommand{Command: &AppliedCommand{First: ApplyParserFnCommandCommand(&ExistsAppliedFnCommandCommand{FnCommandCommand: &AppliedFnCommandCommand{First: function, Second: modifier}}), Second: DoneParserCommand(CommandBye)}}), "x")
+	command, err2 := parseCommand(ApplyParserCommand(&ExistsAppliedCommand{AppliedCommandCommand: &AppliedCommand{Parser: ApplyParserFnCommandCommand(&ExistsAppliedFnCommandCommand{Applied: &AppliedFnCommandCommand{Parser1: function, Parser2: modifier}}), ParserCommand: DoneParserCommand(CommandBye)}}), "x")
 	var result string
 	if err2.Failed {
 		result = "(Left " + prim.ShowString(err2.Left) + ")"
@@ -656,19 +656,19 @@ func parseCommand(parser *ParserCommand, word string) (Command, dataeither.Strin
 	case ParserCommandOption:
 		return parser.Option(word)
 	case ParserCommandDone:
-		return parser.Done, dataeither.StringFailure{}
+		return parser.Command, dataeither.StringFailure{}
 	default: // ParserCommandApply
 		original := func(parser2 *Parser) func(string) *dataeither.EitherString {
 			return func(word2 string) *dataeither.EitherString {
 				return parseFnCommandCommand(parser2, word2)
 			}
 		}
-		scrutinee := convert15(original(convert9(parser.Apply.Command.First))(word))
+		scrutinee := convert15(original(convert9(parser.ExistsAppliedCommand.AppliedCommandCommand.Parser))(word))
 		switch scrutinee.Tag {
 		case EitherFnCommandCommandLeft:
-			return 0, dataeither.StringFailure{Failed: true, Left: scrutinee.Left}
+			return 0, dataeither.StringFailure{Failed: true, Left: scrutinee.String}
 		default: // EitherFnCommandCommandRight
-			command, err := parseCommand(parser.Apply.Command.Second, word)
+			command, err := parseCommand(parser.ExistsAppliedCommand.AppliedCommandCommand.ParserCommand, word)
 			if err.Failed {
 				return 0, err
 			}
@@ -688,15 +688,15 @@ func map_(function func(any) any, value *Parser) *Parser {
 			scrutinee := value.Option(x)
 			switch scrutinee.Tag {
 			case dataeither.EitherStringLeft:
-				return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, Left: scrutinee.Left}
+				return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, String: scrutinee.String}
 			default: // dataeither.EitherStringRight
 				return &dataeither.EitherString{Tag: dataeither.EitherStringRight, Right: function(scrutinee.Right)}
 			}
 		}}
 	case ParserDone:
-		return &Parser{Tag: ParserDone, Field0: function(value.Field0)}
+		return &Parser{Tag: ParserDone, Done: function(value.Done)}
 	default: // ParserApply
-		scrutinee := value.Field0.(*Applied)
+		scrutinee := value.Done.(*Applied)
 		original := func(function2 func(any) any) func(*Parser) *Parser {
 			return func(value2 *Parser) *Parser {
 				return map_(function2, value2)
@@ -707,9 +707,9 @@ func map_(function func(any) any, value *Parser) *Parser {
 				return function(value2(x))
 			}
 		}
-		return &Parser{Tag: ParserApply, Field0: &Applied{First: convert17(original(func(coerced any) any {
+		return &Parser{Tag: ParserApply, Done: &Applied{Parser1: convert17(original(func(coerced any) any {
 			return original2(coerced.(func(any) any))
-		})(convert16(scrutinee.First))), Second: scrutinee.Second}}
+		})(convert16(scrutinee.Parser1))), Parser2: scrutinee.Parser2}}
 	}
 }
 
@@ -722,23 +722,23 @@ func parseFnCommandCommand(parser *Parser, word string) *dataeither.EitherString
 	case ParserOption:
 		return parser.Option(word)
 	case ParserDone:
-		return &dataeither.EitherString{Tag: dataeither.EitherStringRight, Right: parser.Field0}
+		return &dataeither.EitherString{Tag: dataeither.EitherStringRight, Right: parser.Done}
 	default: // ParserApply
-		scrutinee := parser.Field0.(*Applied)
+		scrutinee := parser.Done.(*Applied)
 		original := func(parser2 *Parser) func(string) *dataeither.EitherString {
 			return func(word2 string) *dataeither.EitherString {
 				return parseFnCommandCommand(parser2, word2)
 			}
 		}
-		scrutinee2 := dataeither.Convert2(original(convert16(scrutinee.First))(word))
+		scrutinee2 := dataeither.Convert2(original(convert16(scrutinee.Parser1))(word))
 		switch scrutinee2.Tag {
 		case dataeither.EitherFnLeft:
-			return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, Left: scrutinee2.Left}
+			return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, String: scrutinee2.String}
 		default: // dataeither.EitherFnRight
-			scrutinee3 := parseFnCommandCommand(scrutinee.Second, word)
+			scrutinee3 := parseFnCommandCommand(scrutinee.Parser2, word)
 			switch scrutinee3.Tag {
 			case dataeither.EitherStringLeft:
-				return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, Left: scrutinee3.Left}
+				return &dataeither.EitherString{Tag: dataeither.EitherStringLeft, String: scrutinee3.String}
 			default: // dataeither.EitherStringRight
 				return &dataeither.EitherString{Tag: dataeither.EitherStringRight, Right: scrutinee2.Right(scrutinee3.Right)}
 			}
@@ -769,7 +769,7 @@ func EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandFromResults(value
 
 func EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandResults(either EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand) (func(func(Command) Command) func(func(Command) Command) func(Command) Command, dataeither.StringFailure) {
 	if either.Tag == EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft {
-		return nil, dataeither.StringFailure{Failed: true, Left: either.Left}
+		return nil, dataeither.StringFailure{Failed: true, Left: either.String}
 	}
 	return either.Right, dataeither.StringFailure{}
 }

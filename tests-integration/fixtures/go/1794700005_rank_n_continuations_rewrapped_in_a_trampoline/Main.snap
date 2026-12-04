@@ -12,10 +12,10 @@ import (
 )
 
 type Step struct {
-	More func(struct{}) Step
-	Stop string
-	Done int
-	Tag  uint8
+	More   func(struct{}) Step
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -29,29 +29,29 @@ func More(more func(struct{}) Step) Step {
 }
 
 type Failure struct {
-	Failure string
+	String string
 }
 
-func Done(done int) Step {
-	return Step{Tag: StepDone, Done: done}
+func Done(int_ int) Step {
+	return Step{Tag: StepDone, Int: int_}
 }
 
 type M func(int, func(func(struct{}) Step) Step, func(Failure) Step, func(int) Step) Step
 
-func Stop(stop string) Step {
-	return Step{Tag: StepStop, Stop: stop}
+func Stop(string_ string) Step {
+	return Step{Tag: StepStop, String: string_}
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
 	scrutinee := mainGo(loop(30, 0)(0, More, func(failure Failure) Step {
-		return Stop(failure.Failure)
+		return Stop(failure.String)
 	}, Done))
 	var result int
 	switch scrutinee.Tag {
 	case StepDone:
-		result = scrutinee.Done
+		result = scrutinee.Int
 	case StepStop:
 		result = -1
 	default: // StepMore

@@ -12,11 +12,11 @@ import (
 
 type MapTodo struct {
 	Node3 shared.Todo
-	Node4 *MapTodo
-	Node5 *MapTodo
-	Node0 int
-	Node1 int
-	Node2 int
+	Map1  *MapTodo
+	Map2  *MapTodo
+	Int1  int
+	Int2  int
+	Int3  int
 }
 
 var SharedMapTodoLeaf = &MapTodo{}
@@ -28,12 +28,12 @@ type Model struct {
 }
 
 type MapUnit struct {
-	Node3 struct{}
-	Node4 *MapUnit
-	Node5 *MapUnit
-	Node0 int
-	Node1 int
-	Node2 int
+	Unit        struct{}
+	MapIntUnit1 *MapUnit
+	MapIntUnit2 *MapUnit
+	Int1        int
+	Int2        int
+	Int3        int
 }
 
 var SharedMapUnitLeaf = &MapUnit{}
@@ -48,10 +48,10 @@ func TableFromTreeInto(node *MapTodo, table2 *shared.OrderedMap[int, shared.Todo
 		if node == SharedMapTodoLeaf {
 			return table2
 		}
-		key := node.Node2
+		key := node.Int3
 		value := node.Node3
-		left := node.Node4
-		right := node.Node5
+		left := node.Map1
+		right := node.Map2
 		table := TableFromTreeInto(left, table2)
 		table.Insert(key, value)
 		node, table2 = right, table
@@ -77,7 +77,7 @@ func TreeFromKeysChunked(keys []int, values []struct{}, low int, high int, cells
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(MapUnit{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+	return cells.New(MapUnit{Int1: bits.Len(uint(count)), Int2: count, Int3: key, Unit: values[middle], MapIntUnit1: TreeFromKeysChunked(keys, values, low, middle, cells), MapIntUnit2: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable(table *shared.OrderedMap[int, struct{}]) *MapUnit {
@@ -108,9 +108,9 @@ func FoldrGo(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], tree
 		if tree == m.SharedMapUnitLeaf {
 			return acc
 		}
-		k := tree.Node2
-		l := tree.Node4
-		r := tree.Node5
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
 		tree, acc = l, f(k)(FoldrGo(f, r, acc))
 	}
 }
@@ -182,9 +182,9 @@ import (
 )
 
 type Message struct {
-	Add0   string
-	Add1   int32
-	Field0 int32
+	String string
+	Int1   int32
+	Int2   int32
 	Tag    uint8
 }
 
@@ -197,16 +197,16 @@ const (
 	MessageView
 )
 
-func Add(add0 string, add1 int) Message {
-	return Message{Tag: MessageAdd, Add0: add0, Add1: int32(add1)}
+func Add(string_ string, int1 int) Message {
+	return Message{Tag: MessageAdd, String: string_, Int1: int32(int1)}
 }
 
-func Toggle(field0 int) Message {
-	return Message{Tag: MessageToggle, Field0: int32(field0)}
+func Toggle(int2 int) Message {
+	return Message{Tag: MessageToggle, Int2: int32(int2)}
 }
 
-func Remove(field0 int) Message {
-	return Message{Tag: MessageRemove, Field0: int32(field0)}
+func Remove(int2 int) Message {
+	return Message{Tag: MessageRemove, Int2: int32(int2)}
 }
 
 var main_ = initializeMain_()
@@ -331,10 +331,10 @@ func main() {
 func updateInPlace(model *shared.Model, value Message) {
 	switch value.Tag {
 	case MessageAdd:
-		model.Todos.Insert(model.Next, shared.Todo{Title: value.Add0, Done: false, Effort: int(value.Add1)})
+		model.Todos.Insert(model.Next, shared.Todo{Title: value.String, Done: false, Effort: int(value.Int1)})
 		model.Next += 1
 	case MessageToggle:
-		key := int(value.Field0)
+		key := int(value.Int2)
 		value2, found := model.Todos.Lookup(key)
 		var entryFound bool
 		var entryValue shared.Todo
@@ -349,7 +349,7 @@ func updateInPlace(model *shared.Model, value Message) {
 			model.Todos.Insert(key, old)
 		}
 	case MessageRemove:
-		model.Todos.Delete(int(value.Field0))
+		model.Todos.Delete(int(value.Int2))
 	case MessageClearCompleted:
 		keys, values := model.Todos.Entries()
 		for index, key := range keys {

@@ -1,3 +1,4 @@
+use crate::naming::slot_key;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::program::FunctionTable;
@@ -184,7 +185,7 @@ fn relevant_names(body: &mut Vec<GoStatement>, fields: &FxHashSet<String>) -> Fx
             }
             if let GoExpression::Composite { fields, .. } = value {
                 for (label, field) in fields.iter() {
-                    if label.as_ref().is_some_and(|label| self.fields.contains(label)) {
+                    if label.as_ref().is_some_and(|label| self.fields.contains(slot_key(label))) {
                         self.relevant.extend(identifiers(field));
                     }
                 }

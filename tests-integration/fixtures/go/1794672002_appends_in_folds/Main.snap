@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Left  string
-	Right []int
-	Tag   uint8
+	String string
+	Ints   []int
+	Tag    uint8
 }
 
 const (
@@ -22,8 +22,8 @@ type MainResult struct {
 	Snocs    []int
 }
 
-func Right(right []int) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(ints []int) Either {
+	return Either{Tag: EitherRight, Ints: ints}
 }
 
 // main.go

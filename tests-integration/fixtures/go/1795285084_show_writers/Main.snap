@@ -11,9 +11,9 @@ import (
 )
 
 type Either struct {
-	Right string
-	Left  int
-	Tag   uint8
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -26,12 +26,12 @@ type IntFailure struct {
 	Left   int
 }
 
-func Left(left int) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(int_ int) Either {
+	return Either{Tag: EitherLeft, Int: int_}
 }
 
-func Right(right string) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(string_ string) Either {
+	return Either{Tag: EitherRight, String: string_}
 }
 
 func AppendShowArrayEitherIntString(buffer []byte, array []Either) []byte {
@@ -44,7 +44,7 @@ func AppendShowArrayEitherIntString(buffer []byte, array []Either) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = AppendShowEitherIntString(buffer, element.Right, EitherFailure(element))
+		buffer = AppendShowEitherIntString(buffer, element.String, EitherFailure(element))
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -65,7 +65,7 @@ func AppendShowEitherIntString(buffer []byte, s string, err IntFailure) []byte {
 
 func EitherFailure(either Either) IntFailure {
 	if either.Tag == EitherLeft {
-		return IntFailure{Failed: true, Left: either.Left}
+		return IntFailure{Failed: true, Left: either.Int}
 	}
 	return IntFailure{}
 }
@@ -84,8 +84,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 type XY struct {
@@ -94,18 +94,18 @@ type XY struct {
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
 
 type Number struct {
-	Just float64
-	Tag  uint8
+	Number float64
+	Tag    uint8
 }
 
 func JustNumber(just float64) Number {
-	return Number{Tag: TagJust, Just: just}
+	return Number{Tag: TagJust, Number: just}
 }
 
 func AppendShowArrayMaybeNumber(buffer []byte, array []Number) []byte {
@@ -128,7 +128,7 @@ func AppendShowMaybeNumber(buffer []byte, maybe Number) []byte {
 	switch maybe.Tag {
 	case TagJust:
 		buffer = append(buffer, "(Just "...)
-		buffer = prim.AppendShowNumber(buffer, maybe.Just)
+		buffer = prim.AppendShowNumber(buffer, maybe.Number)
 		buffer = append(buffer, ')')
 	default: // TagNothing
 		buffer = append(buffer, "Nothing"...)
@@ -157,7 +157,7 @@ func AppendShowRecordXYConsMaybeIntConsMaybeIntNil(buffer []byte, record XY) []b
 	switch record.X.Tag {
 	case TagJust:
 		buffer = append(buffer, "(Just "...)
-		buffer = strconv.AppendInt(buffer, int64(record.X.Just), 10)
+		buffer = strconv.AppendInt(buffer, int64(record.X.Int), 10)
 		buffer = append(buffer, ')')
 	default: // TagNothing
 		buffer = append(buffer, "Nothing"...)
@@ -166,7 +166,7 @@ func AppendShowRecordXYConsMaybeIntConsMaybeIntNil(buffer []byte, record XY) []b
 	switch record.Y.Tag {
 	case TagJust:
 		buffer = append(buffer, "(Just "...)
-		buffer = strconv.AppendInt(buffer, int64(record.Y.Just), 10)
+		buffer = strconv.AppendInt(buffer, int64(record.Y.Int), 10)
 		buffer = append(buffer, ')')
 	default: // TagNothing
 		buffer = append(buffer, "Nothing"...)
@@ -261,11 +261,11 @@ import (
 )
 
 type Shape struct {
-	Circle float64
-	Rect   shared.HW
-	Pair0  int32
-	Pair1  maybe.Int
-	Tag    uint8
+	Number   float64
+	Rect     shared.HW
+	Int      int32
+	MaybeInt maybe.Int
+	Tag      uint8
 }
 
 const (
@@ -276,10 +276,10 @@ const (
 )
 
 type Colour struct {
-	Mixed0 *Colour
-	Mixed1 *Colour
-	Named  string
-	Tag    uint8
+	Colour1 *Colour
+	Colour2 *Colour
+	String  string
+	Tag     uint8
 }
 
 const (
@@ -295,28 +295,28 @@ type Wrapped struct {
 }
 
 type Point struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
-func Circle(circle float64) Shape {
-	return Shape{Tag: ShapeCircle, Circle: circle}
+func Circle(number float64) Shape {
+	return Shape{Tag: ShapeCircle, Number: number}
 }
 
 func Rect(rect shared.HW) Shape {
 	return Shape{Tag: ShapeRect, Rect: rect}
 }
 
-func Pair(pair0 int, pair1 maybe.Int) Shape {
-	return Shape{Tag: ShapePair, Pair0: int32(pair0), Pair1: pair1}
+func Pair(int_ int, maybeInt maybe.Int) Shape {
+	return Shape{Tag: ShapePair, Int: int32(int_), MaybeInt: maybeInt}
 }
 
-func Named(named string) *Colour {
-	return &Colour{Tag: ColourNamed, Named: named}
+func Named(string_ string) *Colour {
+	return &Colour{Tag: ColourNamed, String: string_}
 }
 
-func Mixed(mixed0 *Colour, mixed1 *Colour) *Colour {
-	return &Colour{Tag: ColourMixed, Mixed0: mixed0, Mixed1: mixed1}
+func Mixed(colour1 *Colour, colour2 *Colour) *Colour {
+	return &Colour{Tag: ColourMixed, Colour1: colour1, Colour2: colour2}
 }
 
 var main_ = initializeMain_()
@@ -330,10 +330,10 @@ func initializeMain_() []string {
 	text = show.AppendShowArrayNumber(text, []float64{1.5})
 	text = append(text, " }"...)
 	text2 := either.AppendShowArrayEitherIntString(nil, []either.Either{either.Left(1), either.Right("x")})
-	text2 = maybe_tuple.AppendShowArrayTupleCharArrayMaybeNumber(text2, []maybe_tuple.Tuple{{First: 'a', Second: []maybe.Number{maybe.JustNumber(2.5)}}})
+	text2 = maybe_tuple.AppendShowArrayTupleCharArrayMaybeNumber(text2, []maybe_tuple.Tuple{{Char: 'a', MaybeNumbers: []maybe.Number{maybe.JustNumber(2.5)}}})
 	text3 := appendShowArrayNumber(nil, []float64{1.0})
 	text3 = show.AppendShowArrayNumber(text3, []float64{1.0})
-	return []string{show.ArrayInt([]int{1, 2, 3}), show.ArrayInt([]int{}), show.ArrayArrayInt([][]int{{1}, {}, {-2, 3}}), string(text), maybe.ArrayXY([]maybe.XY{{X: maybe.JustInt(1), Y: maybe.NoInt}}), string(text2), arrayShape([]Shape{Circle(1.0), Rect(shared.HW{W: 1, H: -2}), {Tag: ShapeEmpty}, Pair(-3, maybe.JustInt(-4))}), arrayColour([]*Colour{sharedColourRed, Mixed(sharedColourRed, Named("x\"y"))}), string(text3), arrayWrapped([]Wrapped{{A: 1}}), arrayPoint([]Point{{First: 1, Second: 2}})}
+	return []string{show.ArrayInt([]int{1, 2, 3}), show.ArrayInt([]int{}), show.ArrayArrayInt([][]int{{1}, {}, {-2, 3}}), string(text), maybe.ArrayXY([]maybe.XY{{X: maybe.JustInt(1), Y: maybe.NoInt}}), string(text2), arrayShape([]Shape{Circle(1.0), Rect(shared.HW{W: 1, H: -2}), {Tag: ShapeEmpty}, Pair(-3, maybe.JustInt(-4))}), arrayColour([]*Colour{sharedColourRed, Mixed(sharedColourRed, Named("x\"y"))}), string(text3), arrayWrapped([]Wrapped{{A: 1}}), arrayPoint([]Point{{Int1: 1, Int2: 2}})}
 }
 
 func appendShowColour(buffer []byte, colour *Colour) []byte {
@@ -342,13 +342,13 @@ func appendShowColour(buffer []byte, colour *Colour) []byte {
 		buffer = append(buffer, "Red"...)
 	case ColourMixed:
 		buffer = append(buffer, "(Mixed "...)
-		buffer = appendShowColour(buffer, colour.Mixed0)
+		buffer = appendShowColour(buffer, colour.Colour1)
 		buffer = append(buffer, ' ')
-		buffer = appendShowColour(buffer, colour.Mixed1)
+		buffer = appendShowColour(buffer, colour.Colour2)
 		buffer = append(buffer, ')')
 	default: // ColourNamed
 		buffer = append(buffer, "(Named "...)
-		buffer = prim.AppendShowString(buffer, colour.Named)
+		buffer = prim.AppendShowString(buffer, colour.String)
 		buffer = append(buffer, ')')
 	}
 	return buffer
@@ -372,9 +372,9 @@ func appendShowArrayPoint(buffer []byte, array []Point) []byte {
 
 func appendShowPoint(buffer []byte, point Point) []byte {
 	buffer = append(buffer, '<')
-	buffer = strconv.AppendInt(buffer, int64(point.First), 10)
+	buffer = strconv.AppendInt(buffer, int64(point.Int1), 10)
 	buffer = append(buffer, ',')
-	buffer = strconv.AppendInt(buffer, int64(point.Second), 10)
+	buffer = strconv.AppendInt(buffer, int64(point.Int2), 10)
 	buffer = append(buffer, '>')
 	return buffer
 }
@@ -462,7 +462,7 @@ func appendShowShape(buffer []byte, shape Shape) []byte {
 	switch shape.Tag {
 	case ShapeCircle:
 		buffer = append(buffer, "(Circle "...)
-		buffer = prim.AppendShowNumber(buffer, shape.Circle)
+		buffer = prim.AppendShowNumber(buffer, shape.Number)
 		buffer = append(buffer, ')')
 	case ShapeRect:
 		hw := shape.Rect
@@ -475,12 +475,12 @@ func appendShowShape(buffer []byte, shape Shape) []byte {
 		buffer = append(buffer, "Empty"...)
 	default: // ShapePair
 		buffer = append(buffer, "(Pair "...)
-		buffer = strconv.AppendInt(buffer, int64(int(shape.Pair0)), 10)
+		buffer = strconv.AppendInt(buffer, int64(int(shape.Int)), 10)
 		buffer = append(buffer, ' ')
-		switch shape.Pair1.Tag {
+		switch shape.MaybeInt.Tag {
 		case maybe.TagJust:
 			buffer = append(buffer, "(Just "...)
-			buffer = strconv.AppendInt(buffer, int64(shape.Pair1.Just), 10)
+			buffer = strconv.AppendInt(buffer, int64(shape.MaybeInt.Int), 10)
 			buffer = append(buffer, ')')
 		default: // maybe.TagNothing
 			buffer = append(buffer, "Nothing"...)
@@ -520,8 +520,8 @@ import (
 )
 
 type Tuple struct {
-	Second []maybe.Number
-	First  rune
+	MaybeNumbers []maybe.Number
+	Char         rune
 }
 
 func AppendShowArrayTupleCharArrayMaybeNumber(buffer []byte, array []Tuple) []byte {
@@ -542,9 +542,9 @@ func AppendShowArrayTupleCharArrayMaybeNumber(buffer []byte, array []Tuple) []by
 
 func AppendShowTupleCharArrayMaybeNumber(buffer []byte, tuple Tuple) []byte {
 	buffer = append(buffer, "(Tuple "...)
-	buffer = prim.AppendShowChar(buffer, tuple.First)
+	buffer = prim.AppendShowChar(buffer, tuple.Char)
 	buffer = append(buffer, ' ')
-	buffer = maybe.AppendShowArrayMaybeNumber(buffer, tuple.Second)
+	buffer = maybe.AppendShowArrayMaybeNumber(buffer, tuple.MaybeNumbers)
 	buffer = append(buffer, ')')
 	return buffer
 }

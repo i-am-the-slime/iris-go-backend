@@ -9,14 +9,14 @@ const TagNothing = 0
 const TagJust = 1
 
 type String struct {
-	Just string
-	Tag  uint8
+	String string
+	Tag    uint8
 }
 
 var NoString = String{Tag: TagNothing}
 
 func JustString(just string) String {
-	return String{Tag: TagJust, Just: just}
+	return String{Tag: TagJust, String: just}
 }
 
 // main.go

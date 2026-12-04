@@ -9,12 +9,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -31,13 +31,13 @@ import (
 )
 
 type ForeignError struct {
-	Field0           string
-	Field1           string
-	ErrorAtIndex1    *ForeignError
-	ErrorAtProperty0 string
-	ErrorAtProperty1 *ForeignError
-	ErrorAtIndex0    int32
-	Tag              uint8
+	String1       string
+	String2       string
+	ForeignError1 *ForeignError
+	String3       string
+	ForeignError2 *ForeignError
+	Int           int32
+	Tag           uint8
 }
 
 const (
@@ -48,21 +48,21 @@ const (
 )
 
 type List struct {
-	Cons0 *ForeignError
-	Cons1 *List
+	ForeignError     *ForeignError
+	ListForeignError *List
 }
 
 var SharedListNil = &List{}
 
 type NonEmpty struct {
-	First  *ForeignError
-	Second *List
+	ForeignError     *ForeignError
+	ListForeignError *List
 }
 
 type Either struct {
-	Left  NonEmpty
-	Right int32
-	Tag   uint8
+	NonEmptyListForeignError NonEmpty
+	Int                      int32
+	Tag                      uint8
 }
 
 const (
@@ -71,14 +71,14 @@ const (
 )
 
 func ShowNonEmptyListForeignError(errors NonEmpty) string {
-	shown := []string{Show(errors.First)}
-	cell := errors.Second
+	shown := []string{Show(errors.ForeignError)}
+	cell := errors.ListForeignError
 	for {
 		if cell == SharedListNil {
 			break
 		}
-		shown = append(shown, Show(cell.Cons0))
-		cell = cell.Cons1
+		shown = append(shown, Show(cell.ForeignError))
+		cell = cell.ListForeignError
 	}
 	return foreignvalue.ShowErrors(shown)
 }
@@ -88,8 +88,8 @@ type NonEmptyFailure struct {
 	Left   NonEmpty
 }
 
-func TypeMismatch(field0 string, field1 string) *ForeignError {
-	return &ForeignError{Tag: ForeignErrorTypeMismatch, Field0: field0, Field1: field1}
+func TypeMismatch(string1 string, string2 string) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorTypeMismatch, String1: string1, String2: string2}
 }
 
 func ReadInt(value any) (int, NonEmptyFailure) {
@@ -103,12 +103,12 @@ func ReadInt(value any) (int, NonEmptyFailure) {
 		}
 		switch integer.Tag {
 		case maybe.TagNothing:
-			return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{First: TypeMismatch("Int", foreignvalue.TagOf(value)), Second: SharedListNil}}
+			return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: SharedListNil}}
 		default: // maybe.TagJust
-			return integer.Just, NonEmptyFailure{}
+			return integer.Int, NonEmptyFailure{}
 		}
 	}
-	return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{First: TypeMismatch("Int", foreignvalue.TagOf(value)), Second: SharedListNil}}
+	return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: SharedListNil}}
 }
 
 func Show(foreignError *ForeignError) string {
@@ -119,25 +119,25 @@ func AppendShow(buffer []byte, foreignError *ForeignError) []byte {
 	switch foreignError.Tag {
 	case ForeignErrorForeignError:
 		buffer = append(buffer, "(ForeignError "...)
-		buffer = prim.AppendShowString(buffer, foreignError.Field0)
+		buffer = prim.AppendShowString(buffer, foreignError.String1)
 		buffer = append(buffer, ')')
 	case ForeignErrorErrorAtIndex:
 		buffer = append(buffer, "(ErrorAtIndex "...)
-		buffer = strconv.AppendInt(buffer, int64(int(foreignError.ErrorAtIndex0)), 10)
+		buffer = strconv.AppendInt(buffer, int64(int(foreignError.Int)), 10)
 		buffer = append(buffer, ' ')
-		buffer = AppendShow(buffer, foreignError.ErrorAtIndex1)
+		buffer = AppendShow(buffer, foreignError.ForeignError1)
 		buffer = append(buffer, ')')
 	case ForeignErrorErrorAtProperty:
 		buffer = append(buffer, "(ErrorAtProperty "...)
-		buffer = prim.AppendShowString(buffer, foreignError.ErrorAtProperty0)
+		buffer = prim.AppendShowString(buffer, foreignError.String3)
 		buffer = append(buffer, ' ')
-		buffer = AppendShow(buffer, foreignError.ErrorAtProperty1)
+		buffer = AppendShow(buffer, foreignError.ForeignError2)
 		buffer = append(buffer, ')')
 	default: // ForeignErrorTypeMismatch
 		buffer = append(buffer, "(TypeMismatch "...)
-		buffer = prim.AppendShowString(buffer, foreignError.Field0)
+		buffer = prim.AppendShowString(buffer, foreignError.String1)
 		buffer = append(buffer, ' ')
-		buffer = prim.AppendShowString(buffer, foreignError.Field1)
+		buffer = prim.AppendShowString(buffer, foreignError.String2)
 		buffer = append(buffer, ')')
 	}
 	return buffer

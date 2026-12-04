@@ -7,9 +7,9 @@ package either
 import "fixture/Data/Maybe"
 
 type Either struct {
-	Right int32
-	Tag   uint8
-	Left  maybe.Boolean
+	Int          int32
+	Tag          uint8
+	MaybeBoolean maybe.Boolean
 }
 
 const (
@@ -17,8 +17,8 @@ const (
 	EitherRight
 )
 
-func Left(left maybe.Boolean) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(maybeBoolean maybe.Boolean) Either {
+	return Either{Tag: EitherLeft, MaybeBoolean: maybeBoolean}
 }
 
 // Data/Maybe/maybe.go
@@ -46,7 +46,7 @@ func main_() int {
 	var result bool
 	switch scrutinee.Tag {
 	case either.EitherLeft:
-		if scrutinee.Left == maybe.NoBoolean {
+		if scrutinee.MaybeBoolean == maybe.NoBoolean {
 			result = false
 		} else {
 			result = false

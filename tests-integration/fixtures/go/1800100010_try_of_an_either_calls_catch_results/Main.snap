@@ -7,9 +7,9 @@ package either
 import "github.com/i-am-the-slime/iris-go/exception"
 
 type EitherString struct {
-	Left  string
-	Right int
-	Tag   uint8
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -18,9 +18,9 @@ const (
 )
 
 type EitherError struct {
-	Left  exception.Error
-	Right EitherString
-	Tag   uint8
+	Error           exception.Error
+	EitherStringInt EitherString
+	Tag             uint8
 }
 
 const (
@@ -38,12 +38,12 @@ type StringFailure struct {
 	Left   string
 }
 
-func Left(left string) EitherString {
-	return EitherString{Tag: EitherStringLeft, Left: left}
+func Left(string_ string) EitherString {
+	return EitherString{Tag: EitherStringLeft, String: string_}
 }
 
-func Right(right int) EitherString {
-	return EitherString{Tag: EitherStringRight, Right: right}
+func Right(int_ int) EitherString {
+	return EitherString{Tag: EitherStringRight, Int: int_}
 }
 
 func EitherStringFromResults(value int, err StringFailure) EitherString {
@@ -77,9 +77,9 @@ func main() {
 		if err.Failed {
 			result = "threw " + exception.Message(err.Left)
 		} else if !err.Failed && either3.Tag == either.EitherStringLeft {
-			result = "failed " + either3.Left
+			result = "failed " + either3.String
 		} else {
-			result = "got " + strconv.Itoa(either3.Right)
+			result = "got " + strconv.Itoa(either3.Int)
 		}
 		journal.Log(result)
 		i2, err2 := internal.CatchResultsImpl(func(failure exception.Error) (int, either.StringFailure) {

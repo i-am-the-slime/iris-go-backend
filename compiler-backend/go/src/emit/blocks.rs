@@ -7,8 +7,8 @@
 //!
 //! ```go
 //! exprs := make([]Expr, 5)
-//! exprs[0] = Expr{Tag: ExprAdd, Field0: &exprs[1], Field1: &exprs[3]}
-//! exprs[1] = Expr{Tag: ExprMul, Field0: &exprs[2], Field1: x}
+//! exprs[0] = Expr{Tag: ExprAdd, Expr1: &exprs[1], Expr2: &exprs[3]}
+//! exprs[1] = Expr{Tag: ExprMul, Expr1: &exprs[2], Expr2: x}
 //! ...
 //! return &exprs[0]
 //! ```

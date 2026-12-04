@@ -24,8 +24,8 @@ import (
 )
 
 type Instruction struct {
-	Push int32
-	Tag  uint8
+	Int int32
+	Tag uint8
 }
 
 const (
@@ -37,8 +37,8 @@ const (
 	InstructionDrop
 )
 
-func Push(push int) Instruction {
-	return Instruction{Tag: InstructionPush, Push: int32(push)}
+func Push(int_ int) Instruction {
+	return Instruction{Tag: InstructionPush, Int: int32(int_)}
 }
 
 var main_ = initializeMain_()
@@ -76,7 +76,7 @@ func runContinue(program []Instruction, machine shared.Machine, counter int) sha
 			switch scrutinee.Tag {
 			case InstructionPush:
 				updated2 := updated
-				updated2.Stack = append(updated.Stack, int(scrutinee.Push))
+				updated2.Stack = append(updated.Stack, int(scrutinee.Int))
 				result = updated2
 			case InstructionAdd:
 				result = runContinueBinary(updated, semiring.Add)

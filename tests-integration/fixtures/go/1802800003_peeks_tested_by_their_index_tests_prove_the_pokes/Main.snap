@@ -9,14 +9,14 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 var NoInt = Int{Tag: TagNothing}
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 // main.go
@@ -54,11 +54,11 @@ func swapPairsUpTo(size int, cells []int) {
 		} else {
 			peeked2 = maybe.NoInt
 		}
-		if within && within2 && peeked.Just > peeked2.Just {
-			cells[position] = peeked2.Just
+		if within && within2 && peeked.Int > peeked2.Int {
+			cells[position] = peeked2.Int
 			index3 := position + 1
 			if index3 < len(cells) {
-				cells[index3] = peeked.Just
+				cells[index3] = peeked.Int
 			}
 		}
 	}

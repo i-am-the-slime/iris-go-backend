@@ -21,7 +21,7 @@ const (
 )
 
 type Shape struct {
-	Field0 float64
+	Number float64
 	Tag    uint8
 }
 
@@ -31,22 +31,22 @@ const (
 )
 
 type Chain struct {
-	Link1 *Chain
-	Link0 int32
+	Chain *Chain
+	Int   int32
 }
 
 var sharedChainEnd = &Chain{}
 
-func Circle(field0 float64) Shape {
-	return Shape{Tag: ShapeCircle, Field0: field0}
+func Circle(number float64) Shape {
+	return Shape{Tag: ShapeCircle, Number: number}
 }
 
-func Square(field0 float64) Shape {
-	return Shape{Tag: ShapeSquare, Field0: field0}
+func Square(number float64) Shape {
+	return Shape{Tag: ShapeSquare, Number: number}
 }
 
-func Link(link0 int, link1 *Chain) *Chain {
-	return &Chain{Link0: int32(link0), Link1: link1}
+func Link(int_ int, chain *Chain) *Chain {
+	return &Chain{Int: int32(int_), Chain: chain}
 }
 
 var main_ = initializeMain_()

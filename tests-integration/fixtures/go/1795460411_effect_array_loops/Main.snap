@@ -7,8 +7,8 @@ package either
 import "github.com/i-am-the-slime/iris-go/exception"
 
 type EitherUnit struct {
-	Right struct{}
-	Left  exception.Error
+	Unit  struct{}
+	Error exception.Error
 	Tag   uint8
 }
 
@@ -18,8 +18,8 @@ const (
 )
 
 type EitherArrayInt struct {
-	Left  exception.Error
-	Right []int
+	Error exception.Error
+	Ints  []int
 	Tag   uint8
 }
 
@@ -28,20 +28,20 @@ const (
 	EitherArrayIntRight
 )
 
-func LeftEitherUnit(left exception.Error) EitherUnit {
-	return EitherUnit{Tag: EitherUnitLeft, Left: left}
+func LeftEitherUnit(error_ exception.Error) EitherUnit {
+	return EitherUnit{Tag: EitherUnitLeft, Error: error_}
 }
 
-func RightEitherUnit(right struct{}) EitherUnit {
-	return EitherUnit{Tag: EitherUnitRight, Right: right}
+func RightEitherUnit(unit struct{}) EitherUnit {
+	return EitherUnit{Tag: EitherUnitRight, Unit: unit}
 }
 
-func LeftEitherArrayInt(left exception.Error) EitherArrayInt {
-	return EitherArrayInt{Tag: EitherArrayIntLeft, Left: left}
+func LeftEitherArrayInt(error_ exception.Error) EitherArrayInt {
+	return EitherArrayInt{Tag: EitherArrayIntLeft, Error: error_}
 }
 
-func RightEitherArrayInt(right []int) EitherArrayInt {
-	return EitherArrayInt{Tag: EitherArrayIntRight, Right: right}
+func RightEitherArrayInt(ints []int) EitherArrayInt {
+	return EitherArrayInt{Tag: EitherArrayIntRight, Ints: ints}
 }
 
 // Data/Maybe/maybe.go
@@ -52,8 +52,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 // Data/Show/show.go
@@ -109,8 +109,8 @@ func ArrayInt(array []int) string {
 package tuple
 
 type Tuple struct {
-	First  int32
-	Second int32
+	Int1 int32
+	Int2 int32
 }
 
 // Effect/Exception/exception.go
@@ -278,7 +278,7 @@ func failures() {
 	var text []byte
 	switch outcome.Tag {
 	case either.EitherUnitLeft:
-		text = prim.AppendString(text, exception.Message(outcome.Left))
+		text = prim.AppendString(text, exception.Message(outcome.Error))
 	default: // either.EitherUnitRight
 		text = append(text, "no error"...)
 	}
@@ -305,9 +305,9 @@ func failures() {
 	var text2 []byte
 	switch traverseOutcome.Tag {
 	case either.EitherArrayIntLeft:
-		text2 = prim.AppendString(text2, exception.Message(traverseOutcome.Left))
+		text2 = prim.AppendString(text2, exception.Message(traverseOutcome.Error))
 	default: // either.EitherArrayIntRight
-		text2 = show.AppendShowArrayInt(text2, traverseOutcome.Right)
+		text2 = show.AppendShowArrayInt(text2, traverseOutcome.Ints)
 	}
 	text2 = append(text2, " after "...)
 	text2 = show.AppendShowArrayInt(text2, traversedSeen)

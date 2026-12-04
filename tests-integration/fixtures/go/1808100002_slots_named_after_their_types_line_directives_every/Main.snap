@@ -1,0 +1,160 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/exception"
+)
+
+//line Main.purs:11:1
+type Shape struct {
+//line Main.purs:11:1
+	Number1 float64
+//line Main.purs:11:30
+	Number2 float64
+//line Main.purs:11:1
+	Tag     uint8
+//line Main.purs:11:1
+}
+
+//line Main.purs:11:1
+const (
+//line Main.purs:11:14
+	ShapeCircle = iota
+//line Main.purs:11:30
+	ShapeRect
+//line Main.purs:11:1
+)
+
+//line Main.purs:13:1
+type Chain struct {
+//line Main.purs:13:20
+	Chain *Chain
+//line Main.purs:13:20
+	Int   int
+//line Main.purs:13:1
+}
+
+//line Main.purs:13:14
+var sharedChainEnd = &Chain{}
+
+//line Main.purs:11:14
+func Circle(number1 float64) Shape {
+//line Main.purs:11:14
+	return Shape{Tag: ShapeCircle, Number1: number1}
+//line Main.purs:11:14
+}
+
+//line Main.purs:11:30
+func Rect(number1 float64, number2 float64) Shape {
+//line Main.purs:11:30
+	return Shape{Tag: ShapeRect, Number1: number1, Number2: number2}
+//line Main.purs:11:30
+}
+
+//line Main.purs:26:1
+func main() {
+//line Main.purs:27:14
+	counter := 4
+//line Main.purs:32:3
+	step, count := array.RangeSteps(1, counter)
+//line Main.purs:32:3
+	accumulator := 0.0
+//line Main.purs:32:3
+	for index2 := range count {
+//line Main.purs:32:3
+		index := 1 + index2*step
+//line Main.purs:29:50
+		var shape Shape
+//line Main.purs:29:53
+		if index&1 == 0 {
+//line Main.purs:29:77
+			shape = Circle(1.0)
+//line Main.purs:29:93
+		} else {
+//line Main.purs:29:93
+			shape = Rect(2.0, 3.0)
+//line Main.purs:29:53
+		}
+//line Main.purs:30:42
+		var result float64
+//line Main.purs:30:42
+		switch shape.Tag {
+//line Main.purs:17:3
+		case ShapeCircle:
+//line Main.purs:17:3
+			radius := shape.Number1
+//line Main.purs:17:20
+			result = 3.0 * radius * radius
+//line Main.purs:18:3
+		default: // ShapeRect
+//line Main.purs:18:24
+			result = shape.Number1 * shape.Number2
+//line Main.purs:30:42
+		}
+//line Main.purs:30:36
+		accumulator += result
+//line Main.purs:32:3
+	}
+//line Main.purs:32:3
+	accumulator2 := sharedChainEnd
+//line Main.purs:32:3
+	var chainCells alloc.Cells[Chain]
+//line Main.purs:32:3
+	for index := range count {
+//line Main.purs:32:3
+		value := 1 + index*step
+//line Main.purs:31:37
+		accumulator2 = chainCells.New(Chain{Int: value, Chain: accumulator2})
+//line Main.purs:32:3
+	}
+//line Main.purs:32:3
+	if /*line Main.purs:30:15*/ accumulator /*line Main.purs:32:3*/ < 0.0 || chainSum( /*line Main.purs:31:15*/ accumulator2 /*line Main.purs:32:3*/) != 10 {
+//line Main.purs:33:5
+		panic(exception.NewError("the shapes or the chain are wrong"))
+//line Main.purs:32:3
+	}
+//line Main.purs:26:1
+}
+
+//line Main.purs:21:1
+func chainSum(value *Chain) int {
+//line Main.purs:21:1
+	return chainSumAccumulated(value, 0)
+//line Main.purs:21:1
+}
+
+//line Main.purs:21:1
+func chainSumAccumulated(value *Chain, accumulator int) int {
+//line Main.purs:21:1
+	for {
+//line Main.purs:22:3
+		if value == sharedChainEnd {
+//line Main.purs:22:10
+			return accumulator
+//line Main.purs:22:3
+		}
+//line Main.purs:23:3
+		value2 := value.Int
+//line Main.purs:23:3
+		rest := value.Chain
+//line Main.purs:23:22
+		value, accumulator = rest, accumulator+value2
+//line Main.purs:21:1
+	}
+//line Main.purs:21:1
+}
+
+// shared/shared.go
+package shared
+
+//line shared.go:4
+type Ref[T any] struct {
+//line shared.go:6
+	Value T
+//line shared.go:8
+}

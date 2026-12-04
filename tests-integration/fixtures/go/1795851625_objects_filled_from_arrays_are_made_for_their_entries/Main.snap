@@ -9,8 +9,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 // Data/Show/show.go
@@ -72,8 +72,8 @@ import (
 )
 
 type Tuple struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 func AppendShowArrayTupleStringInt(buffer []byte, array []Tuple) []byte {
@@ -94,9 +94,9 @@ func AppendShowArrayTupleStringInt(buffer []byte, array []Tuple) []byte {
 
 func AppendShowTupleStringInt(buffer []byte, tuple Tuple) []byte {
 	buffer = append(buffer, "(Tuple "...)
-	buffer = prim.AppendShowString(buffer, tuple.First)
+	buffer = prim.AppendShowString(buffer, tuple.String)
 	buffer = append(buffer, ' ')
-	buffer = strconv.AppendInt(buffer, int64(tuple.Second), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.Int), 10)
 	buffer = append(buffer, ')')
 	return buffer
 }
@@ -121,7 +121,7 @@ func FromFoldable(l []tuple.Tuple) *struct {
 } {
 	object2 := object.NewWithCapacity[int](len(l))
 	for tupleIndex := range l {
-		object.Poke(l[tupleIndex].First, l[tupleIndex].Second, object2)
+		object.Poke(l[tupleIndex].String, l[tupleIndex].Int, object2)
 	}
 	return object2
 }
@@ -141,7 +141,7 @@ import (
 
 func main() {
 	mainffi.Log("-- array-index keys come first, the others in the order they were first set")
-	numbered := foreignobject.FromFoldable([]tuple.Tuple{{First: "b", Second: 0}, {First: "a", Second: 1}, {First: "2", Second: 2}, {First: "1", Second: 3}, {First: "b", Second: 4}, {First: "10", Second: 5}, {First: "c", Second: 6}})
+	numbered := foreignobject.FromFoldable([]tuple.Tuple{{String: "b", Int: 0}, {String: "a", Int: 1}, {String: "2", Int: 2}, {String: "1", Int: 3}, {String: "b", Int: 4}, {String: "10", Int: 5}, {String: "c", Int: 6}})
 	mainffi.Log(show.ArrayString(object.Keys(numbered)))
 	mainffi.Log(show.ArrayInt(object.ToArrayWithKey(func(_ string, v int) int {
 		return v
@@ -205,7 +205,7 @@ func main() {
 	}
 	object.Poke("c", lookupST7, object2)
 	xs := object.ToArrayWithKey(func(s string, i int) tuple.Tuple {
-		return tuple.Tuple{First: s, Second: i}
+		return tuple.Tuple{String: s, Int: i}
 	}, object2)
 	len_ := len(xs)
 	mainffi.Log(tuple.ArrayTupleStringInt(mainLoop(xs, len_, 0, []tuple.Tuple{})))
@@ -215,7 +215,7 @@ func main() {
 		object.Poke(strconv.Itoa(i%7), i, object3)
 	}
 	xs2 := object.ToArrayWithKey(func(s string, i int) tuple.Tuple {
-		return tuple.Tuple{First: s, Second: i}
+		return tuple.Tuple{String: s, Int: i}
 	}, object.Remove("3", object.Insert("x", 0, object3)))
 	len_2 := len(xs2)
 	mainffi.Log(tuple.ArrayTupleStringInt(mainLoop(xs2, len_2, 0, []tuple.Tuple{})))

@@ -36,11 +36,11 @@ const (
 //line Main.purs:13:1
 type Tree struct {
 //line Main.purs:13:20
-	Node0 *Tree
+	Tree1 *Tree
 //line Main.purs:13:20
-	Node2 *Tree
+	Tree2 *Tree
 //line Main.purs:13:20
-	Node1 int32
+	Int   int32
 //line Main.purs:13:1
 }
 
@@ -48,9 +48,9 @@ type Tree struct {
 var sharedTreeLeaf = &Tree{}
 
 //line Main.purs:13:20
-func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
+func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
 //line Main.purs:13:20
-	return &Tree{Node0: node0, Node1: int32(node1), Node2: node2}
+	return &Tree{Tree1: tree1, Int: int32(int_), Tree2: tree2}
 //line Main.purs:13:20
 }
 
@@ -178,9 +178,9 @@ func sizeAccumulated(value *Tree, accumulator int) int {
 //line Main.purs:31:3
 		}
 //line Main.purs:32:3
-		left := value.Node0
+		left := value.Tree1
 //line Main.purs:32:3
-		right := value.Node2
+		right := value.Tree2
 //line Main.purs:32:24
 		operand := size(left) + 1
 //line Main.purs:32:24
@@ -199,17 +199,17 @@ func insertReusing(x int, value *Tree) *Tree {
 //line Main.purs:23:3
 	}
 //line Main.purs:24:3
-	left := value.Node0
+	left := value.Tree1
 //line Main.purs:24:3
-	y := int(value.Node1)
+	y := int(value.Int)
 //line Main.purs:24:3
-	right := value.Node2
+	right := value.Tree2
 //line Main.purs:25:7
 	if x < y {
 //line Main.purs:25:16
 		field := insertReusing(x, left)
 //line Main.purs:25:16
-		value.Node0 = field
+		value.Tree1 = field
 //line Main.purs:25:16
 		return value
 //line Main.purs:25:7
@@ -219,7 +219,7 @@ func insertReusing(x int, value *Tree) *Tree {
 //line Main.purs:26:16
 		field := insertReusing(x, right)
 //line Main.purs:26:16
-		value.Node2 = field
+		value.Tree2 = field
 //line Main.purs:26:16
 		return value
 //line Main.purs:26:7

@@ -49,8 +49,8 @@ func ArrayInt(array []int) string {
 package tuple
 
 type Tuple struct {
-	First  []int
-	Second [][]int
+	Ints      []int
+	IntArrays [][]int
 }
 
 // main.go
@@ -98,10 +98,10 @@ func initializeMain_() []string {
 			accumulator2 = updated
 		}
 	}
-	accumulator3 := tuple.Tuple{First: shared, Second: [][]int{}}
-	accumulator3.Second = slices.Grow(slices.Clip(accumulator3.Second), 3)
+	accumulator3 := tuple.Tuple{Ints: shared, IntArrays: [][]int{}}
+	accumulator3.IntArrays = slices.Grow(slices.Clip(accumulator3.IntArrays), 3)
 	for position := 0; position < 3; position++ {
-		current := accumulator3.First
+		current := accumulator3.Ints
 		var result []int
 		if position < len(current) {
 			updated := slices.Clone(current)
@@ -110,12 +110,12 @@ func initializeMain_() []string {
 		} else {
 			result = current
 		}
-		accumulator3 = tuple.Tuple{First: result, Second: append(accumulator3.Second, current)}
+		accumulator3 = tuple.Tuple{Ints: result, IntArrays: append(accumulator3.IntArrays, current)}
 	}
 	text := []byte("(Tuple ")
-	text = show.AppendShowArrayInt(text, accumulator3.First)
+	text = show.AppendShowArrayInt(text, accumulator3.Ints)
 	text = append(text, ' ')
-	text = show.AppendShowArrayArrayInt(text, accumulator3.Second)
+	text = show.AppendShowArrayArrayInt(text, accumulator3.IntArrays)
 	text = append(text, ')')
 	return []string{show.ArrayInt(accumulator), show.ArrayInt(accumulator2), show.ArrayInt(countedUp(0, shared)), string(text), show.ArrayInt(shared)}
 }

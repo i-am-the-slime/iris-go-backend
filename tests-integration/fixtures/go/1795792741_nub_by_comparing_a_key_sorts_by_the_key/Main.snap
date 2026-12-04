@@ -16,8 +16,8 @@ const (
 package tuple
 
 type Tuple struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
 // main.go
@@ -43,10 +43,10 @@ func initializeMain_() []int {
 func firstOfEachLastDigit(xs []int) []int {
 	mapped := make([]tuple.Tuple, len(xs))
 	for slot, i := range xs {
-		mapped[slot] = tuple.Tuple{First: slot, Second: i}
+		mapped[slot] = tuple.Tuple{Int1: slot, Int2: i}
 	}
 	indexedAndSorted := shared.SortByKey(mapped, func(x tuple.Tuple) int {
-		return prim.IntModPositive(x.Second, 10)
+		return prim.IntModPositive(x.Int2, 10)
 	})
 	if len(indexedAndSorted) > 0 {
 		array2 := *arraypkg.UnsafeThaw([]tuple.Tuple{indexedAndSorted[0]})
@@ -59,8 +59,8 @@ func firstOfEachLastDigit(xs []int) []int {
 			} else {
 				panic("Failed pattern match")
 			}
-			lst := result.Second
-			if firstOfEachLastDigitComp(lst, pair.Second) != ordering.OrderingEQ {
+			lst := result.Int2
+			if firstOfEachLastDigitComp(lst, pair.Int2) != ordering.OrderingEQ {
 				if len(array2) == cap(array2) {
 					array2 = slices.Grow(array2, len(array2)+1)
 				}
@@ -70,11 +70,11 @@ func firstOfEachLastDigit(xs []int) []int {
 		}
 		performed := shared.Frozen(array2)
 		array := shared.SortByKey(performed, func(x tuple.Tuple) int {
-			return x.First
+			return x.Int1
 		})
 		mapped2 := make([]int, len(array))
 		for index := range array {
-			mapped2[index] = array[index].Second
+			mapped2[index] = array[index].Int2
 		}
 		return mapped2
 	}

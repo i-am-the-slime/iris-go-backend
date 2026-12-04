@@ -7,10 +7,10 @@ package variant
 import "fixture/shared"
 
 type InvalidLateMissing struct {
-	Missing string
-	Invalid int32
-	Late    shared.After
-	Tag     uint8
+	String string
+	Int    int32
+	Late   shared.After
+	Tag    uint8
 }
 
 const (
@@ -19,12 +19,12 @@ const (
 	InvalidLateMissingMissing
 )
 
-func Missing(missing string) InvalidLateMissing {
-	return InvalidLateMissing{Tag: InvalidLateMissingMissing, Missing: missing}
+func Missing(string_ string) InvalidLateMissing {
+	return InvalidLateMissing{Tag: InvalidLateMissingMissing, String: string_}
 }
 
-func Invalid(invalid int) InvalidLateMissing {
-	return InvalidLateMissing{Tag: InvalidLateMissingInvalid, Invalid: int32(invalid)}
+func Invalid(int_ int) InvalidLateMissing {
+	return InvalidLateMissing{Tag: InvalidLateMissingInvalid, Int: int32(int_)}
 }
 
 func Late(late shared.After) InvalidLateMissing {
@@ -67,11 +67,11 @@ func initializeMain_() []string {
 func byLabel(variant2 variant.InvalidLateMissing) string {
 	switch variant2.Tag {
 	case variant.InvalidLateMissingInvalid:
-		return "invalid " + strconv.Itoa(int(variant2.Invalid))
+		return "invalid " + strconv.Itoa(int(variant2.Int))
 	case variant.InvalidLateMissingLate:
 		return "late " + strconv.Itoa(variant2.Late.After)
 	default: // variant.InvalidLateMissingMissing
-		return "missing " + variant2.Missing
+		return "missing " + variant2.String
 	}
 }
 
@@ -80,18 +80,18 @@ var problems []variant.InvalidLateMissing = []variant.InvalidLateMissing{variant
 func byRecord(variant2 variant.InvalidLateMissing) string {
 	switch variant2.Tag {
 	case variant.InvalidLateMissingInvalid:
-		return "bad " + strconv.Itoa(int(variant2.Invalid)*2)
+		return "bad " + strconv.Itoa(int(variant2.Int)*2)
 	case variant.InvalidLateMissingLate:
 		return "after " + strconv.Itoa(variant2.Late.After)
 	default: // variant.InvalidLateMissingMissing
-		return "no " + variant2.Missing
+		return "no " + variant2.String
 	}
 }
 
 func someLabels(variant2 variant.InvalidLateMissing) string {
 	switch variant2.Tag {
 	case variant.InvalidLateMissingInvalid:
-		return strconv.Itoa(int(variant2.Invalid) + 1)
+		return strconv.Itoa(int(variant2.Int) + 1)
 	case variant.InvalidLateMissingLate:
 		return "unhandled"
 	default: // variant.InvalidLateMissingMissing

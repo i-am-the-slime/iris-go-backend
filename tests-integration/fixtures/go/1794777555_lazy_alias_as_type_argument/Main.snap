@@ -15,13 +15,13 @@ import (
 type Stream = *lazy.Lazy[Tuple]
 
 type Labelled struct {
-	First  string
-	Second Stream
+	String      string
+	MaybeStream Stream
 }
 
 type Tuple struct {
-	First  Labelled
-	Second *lazy.Lazy[*lazy.Lazy[Tuple]]
+	Labelled   Labelled
+	LazyStream *lazy.Lazy[*lazy.Lazy[Tuple]]
 }
 
 var main_ = initializeMain_()
@@ -36,13 +36,13 @@ func take(n int, cell Stream) []string {
 		return []string{}
 	default:
 		scrutinee := cell.Force()
-		return array.Append([]string{scrutinee.First.First}, take(n-1, scrutinee.Second.Force()))
+		return array.Append([]string{scrutinee.Labelled.String}, take(n-1, scrutinee.LazyStream.Force()))
 	}
 }
 
 func from(n int) *lazy.Lazy[Tuple] {
 	return lazy.Defer(func() Tuple {
-		return Tuple{First: Labelled{First: strconv.Itoa(n), Second: nil}, Second: lazy.Defer(func() Stream {
+		return Tuple{Labelled: Labelled{String: strconv.Itoa(n), MaybeStream: nil}, LazyStream: lazy.Defer(func() Stream {
 			return from(n + 1)
 		})}
 	})

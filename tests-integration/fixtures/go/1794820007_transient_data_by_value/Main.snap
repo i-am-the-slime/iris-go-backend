@@ -11,17 +11,17 @@ import (
 )
 
 type Outcome struct {
-	Found0 string
-	Found1 string
-	Found2 string
-	Found3 string
-	Found4 string
-	Found5 string
-	Found6 string
-	Found7 string
-	Found8 string
-	Found9 string
-	Tag    uint8
+	String1  string
+	String2  string
+	String3  string
+	String4  string
+	String5  string
+	String6  string
+	String7  string
+	String8  string
+	String9  string
+	String10 string
+	Tag      uint8
 }
 
 const (
@@ -30,37 +30,37 @@ const (
 )
 
 type Entry struct {
-	Entry0 string
-	Entry1 string
-	Entry2 string
-	Entry3 string
-	Entry4 string
-	Entry5 string
-	Entry6 string
-	Entry7 string
-	Entry8 string
-	Entry9 string
+	String1  string
+	String2  string
+	String3  string
+	String4  string
+	String5  string
+	String6  string
+	String7  string
+	String8  string
+	String9  string
+	String10 string
 }
 
 var sharedEntryBlank = &Entry{}
 
 type List struct {
-	Cons0 *Entry
-	Cons1 *List
+	Entry     *Entry
+	ListEntry *List
 }
 
 var sharedListNil = &List{}
 
-func Found(found0 string, found1 string, found2 string, found3 string, found4 string, found5 string, found6 string, found7 string, found8 string, found9 string) Outcome {
-	return Outcome{Tag: OutcomeFound, Found0: found0, Found1: found1, Found2: found2, Found3: found3, Found4: found4, Found5: found5, Found6: found6, Found7: found7, Found8: found8, Found9: found9}
+func Found(string1 string, string2 string, string3 string, string4 string, string5 string, string6 string, string7 string, string8 string, string9 string, string10 string) Outcome {
+	return Outcome{Tag: OutcomeFound, String1: string1, String2: string2, String3: string3, String4: string4, String5: string5, String6: string6, String7: string7, String8: string8, String9: string9, String10: string10}
 }
 
-func EntryEntry(entry0 string, entry1 string, entry2 string, entry3 string, entry4 string, entry5 string, entry6 string, entry7 string, entry8 string, entry9 string) *Entry {
-	return &Entry{Entry0: entry0, Entry1: entry1, Entry2: entry2, Entry3: entry3, Entry4: entry4, Entry5: entry5, Entry6: entry6, Entry7: entry7, Entry8: entry8, Entry9: entry9}
+func EntryEntry(string1 string, string2 string, string3 string, string4 string, string5 string, string6 string, string7 string, string8 string, string9 string, string10 string) *Entry {
+	return &Entry{String1: string1, String2: string2, String3: string3, String4: string4, String5: string5, String6: string6, String7: string7, String8: string8, String9: string9, String10: string10}
 }
 
-func Cons(cons0 *Entry, cons1 *List) *List {
-	return &List{Cons0: cons0, Cons1: cons1}
+func Cons(entry *Entry, listEntry *List) *List {
+	return &List{Entry: entry, ListEntry: listEntry}
 }
 
 var main_ = initializeMain_()
@@ -70,7 +70,7 @@ func initializeMain_() shared.MainResult {
 	var result string
 	switch scrutinee.Tag {
 	case OutcomeFound:
-		result = prim.Append(scrutinee.Found0, scrutinee.Found9)
+		result = prim.Append(scrutinee.String1, scrutinee.String10)
 	default: // OutcomeMissing
 		result = "missing"
 	}
@@ -78,7 +78,7 @@ func initializeMain_() shared.MainResult {
 	var result2 string
 	switch scrutinee2.Tag {
 	case OutcomeFound:
-		result2 = prim.Append(scrutinee2.Found0, scrutinee2.Found9)
+		result2 = prim.Append(scrutinee2.String1, scrutinee2.String10)
 	default: // OutcomeMissing
 		result2 = "missing"
 	}
@@ -105,12 +105,12 @@ var entries *List = Cons(EntryEntry("k", "l", "m", "n", "o", "p", "q", "r", "s",
 
 func appendFirsts(buffer []byte, list *List) []byte {
 	if list != sharedListNil {
-		if list.Cons0 != sharedEntryBlank {
-			buffer = prim.AppendString(buffer, list.Cons0.Entry0)
-			buffer = appendFirsts(buffer, list.Cons1)
+		if list.Entry != sharedEntryBlank {
+			buffer = prim.AppendString(buffer, list.Entry.String1)
+			buffer = appendFirsts(buffer, list.ListEntry)
 		} else {
 			buffer = append(buffer, '_')
-			buffer = appendFirsts(buffer, list.Cons1)
+			buffer = appendFirsts(buffer, list.ListEntry)
 		}
 	}
 	return buffer

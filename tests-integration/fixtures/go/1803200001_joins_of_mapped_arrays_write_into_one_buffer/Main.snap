@@ -13,10 +13,10 @@ import (
 )
 
 type Tree struct {
-	Leaf   string
-	Branch []*Tree
-	Record []Tuple
-	Tag    uint8
+	String           string
+	Trees            []*Tree
+	TupleStringTrees []Tuple
+	Tag              uint8
 }
 
 const (
@@ -26,16 +26,16 @@ const (
 )
 
 type Tuple struct {
-	First  string
-	Second *Tree
+	String string
+	Tree   *Tree
 }
 
-func Leaf(leaf string) *Tree {
-	return &Tree{Tag: TreeLeaf, Leaf: leaf}
+func Leaf(string_ string) *Tree {
+	return &Tree{Tag: TreeLeaf, String: string_}
 }
 
-func Record(record []Tuple) *Tree {
-	return &Tree{Tag: TreeRecord, Record: record}
+func Record(tupleStringTrees []Tuple) *Tree {
+	return &Tree{Tag: TreeRecord, TupleStringTrees: tupleStringTrees}
 }
 
 var main_ = initializeMain_()
@@ -85,10 +85,10 @@ func initializeMain_() []string {
 		}
 	}
 	trees := make([]Tree, 4)
-	trees[0] = Tree{Tag: TreeBranch, Branch: []*Tree{&trees[1], &trees[2]}}
-	trees[1] = Tree{Tag: TreeLeaf, Leaf: "a"}
-	trees[2] = Tree{Tag: TreeBranch, Branch: []*Tree{&trees[3]}}
-	trees[3] = Tree{Tag: TreeLeaf, Leaf: "b"}
+	trees[0] = Tree{Tag: TreeBranch, Trees: []*Tree{&trees[1], &trees[2]}}
+	trees[1] = Tree{Tag: TreeLeaf, String: "a"}
+	trees[2] = Tree{Tag: TreeBranch, Trees: []*Tree{&trees[3]}}
+	trees[3] = Tree{Tag: TreeLeaf, String: "b"}
 	value := &trees[0]
 	text3 := []byte("<")
 	array3 := []string{"x", "y"}
@@ -108,10 +108,10 @@ func initializeMain_() []string {
 	text4 := prim.AppendString(nil, argument)
 	text4 = appendTwice(text4, value)
 	trees2 := make([]Tree, 3)
-	trees2[0] = Tree{Tag: TreeBranch, Branch: []*Tree{&trees2[1], &trees2[2]}}
-	trees2[1] = Tree{Tag: TreeLeaf, Leaf: "α"}
-	trees2[2] = Tree{Tag: TreeBranch, Branch: []*Tree{}}
-	return []string{compactRecord([]Tuple{{First: "name", Second: Leaf("grün")}, {First: "items", Second: &trees2[0]}}), indentedBranch(0, []*Tree{Leaf("α"), Record([]Tuple{{First: "x", Second: Leaf("1")}})}), prim.StringJoinWith("; ", []string{"0:zero", "1:eins"}), string(text), prim.StringJoinWith(",", []string{"<0a>", "<1b>"}), string(text2), prim.StringJoinWith("\n", []string{string(text4), prim.Concat("<", prim.StringJoinWith(",", []string{"x", "y"}), ">", "z", "z")})}
+	trees2[0] = Tree{Tag: TreeBranch, Trees: []*Tree{&trees2[1], &trees2[2]}}
+	trees2[1] = Tree{Tag: TreeLeaf, String: "α"}
+	trees2[2] = Tree{Tag: TreeBranch, Trees: []*Tree{}}
+	return []string{compactRecord([]Tuple{{String: "name", Tree: Leaf("grün")}, {String: "items", Tree: &trees2[0]}}), indentedBranch(0, []*Tree{Leaf("α"), Record([]Tuple{{String: "x", Tree: Leaf("1")}})}), prim.StringJoinWith("; ", []string{"0:zero", "1:eins"}), string(text), prim.StringJoinWith(",", []string{"<0a>", "<1b>"}), string(text2), prim.StringJoinWith("\n", []string{string(text4), prim.Concat("<", prim.StringJoinWith(",", []string{"x", "y"}), ">", "z", "z")})}
 }
 
 func twice(value *Tree) string {
@@ -124,13 +124,13 @@ func compactRecord(fields []Tuple) string {
 		if index > 0 {
 			text = append(text, ", "...)
 		}
-		text = prim.AppendString(text, fields[index].First)
+		text = prim.AppendString(text, fields[index].String)
 		if len(text) == cap(text) {
 			text = slices.Grow(text, len(text)+128)
 		}
 		text = text[:len(text)+1]
 		text[len(text)-1] = '='
-		text = appendCompact(text, fields[index].Second)
+		text = appendCompact(text, fields[index].Tree)
 	}
 	text = append(text, '}')
 	return string(text)
@@ -183,14 +183,14 @@ func appendIndentedMarginGo(buffer []byte, p int) []byte {
 
 func appendIndented(buffer []byte, level int, value *Tree) []byte {
 	if value.Tag == TreeLeaf {
-		buffer = prim.AppendString(buffer, value.Leaf)
-	} else if value.Tag == TreeBranch && len(value.Branch) == 0 {
+		buffer = prim.AppendString(buffer, value.String)
+	} else if value.Tag == TreeBranch && len(value.Trees) == 0 {
 		buffer = append(buffer, "()"...)
-	} else if value.Tag == TreeRecord && len(value.Record) == 0 {
+	} else if value.Tag == TreeRecord && len(value.TupleStringTrees) == 0 {
 		buffer = append(buffer, "{}"...)
 	} else if value.Tag == TreeBranch {
 		buffer = append(buffer, "(\n"...)
-		for index, value2 := range value.Branch {
+		for index, value2 := range value.Trees {
 			if index > 0 {
 				buffer = append(buffer, ",\n"...)
 			}
@@ -202,14 +202,14 @@ func appendIndented(buffer []byte, level int, value *Tree) []byte {
 		buffer = append(buffer, ')')
 	} else {
 		buffer = append(buffer, "{\n"...)
-		for index, tuple := range value.Record {
+		for index, tuple := range value.TupleStringTrees {
 			if index > 0 {
 				buffer = append(buffer, ",\n"...)
 			}
 			buffer = appendIndentedMargin(buffer, level+1)
-			buffer = prim.AppendString(buffer, tuple.First)
+			buffer = prim.AppendString(buffer, tuple.String)
 			buffer = append(buffer, ": "...)
-			buffer = appendIndented(buffer, level+1, tuple.Second)
+			buffer = appendIndented(buffer, level+1, tuple.Tree)
 		}
 		buffer = append(buffer, '\n')
 		buffer = appendIndentedMargin(buffer, level)
@@ -223,7 +223,7 @@ func appendTwice(buffer []byte, value *Tree) []byte {
 	case TreeBranch:
 		buffer = append(buffer, '(')
 		separated := false
-		for _, child := range value.Branch {
+		for _, child := range value.Trees {
 			for _, part := range []string{twice(child), "|"} {
 				if separated {
 					if len(buffer) == cap(buffer) {
@@ -246,10 +246,10 @@ func appendTwice(buffer []byte, value *Tree) []byte {
 func appendCompact(buffer []byte, value *Tree) []byte {
 	switch value.Tag {
 	case TreeLeaf:
-		buffer = prim.AppendString(buffer, value.Leaf)
+		buffer = prim.AppendString(buffer, value.String)
 	case TreeBranch:
 		buffer = append(buffer, '(')
-		for index, element := range value.Branch {
+		for index, element := range value.Trees {
 			if index > 0 {
 				if len(buffer) == cap(buffer) {
 					buffer = slices.Grow(buffer, len(buffer)+128)
@@ -262,17 +262,17 @@ func appendCompact(buffer []byte, value *Tree) []byte {
 		buffer = append(buffer, ')')
 	default: // TreeRecord
 		buffer = append(buffer, '{')
-		for index, tuple := range value.Record {
+		for index, tuple := range value.TupleStringTrees {
 			if index > 0 {
 				buffer = append(buffer, ", "...)
 			}
-			buffer = prim.AppendString(buffer, tuple.First)
+			buffer = prim.AppendString(buffer, tuple.String)
 			if len(buffer) == cap(buffer) {
 				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = '='
-			buffer = appendCompact(buffer, tuple.Second)
+			buffer = appendCompact(buffer, tuple.Tree)
 		}
 		buffer = append(buffer, '}')
 	}

@@ -14,15 +14,15 @@ import (
 type StreamInt = *lazy.Lazy[TupleInt]
 
 type TupleInt struct {
-	Second StreamInt
-	First  int
+	MaybeStreamInt StreamInt
+	Int            int
 }
 
 type StreamStreamInt = *lazy.Lazy[TupleStreamInt]
 
 type TupleStreamInt struct {
-	First  StreamInt
-	Second StreamStreamInt
+	StreamInt            StreamInt
+	MaybeStreamStreamInt StreamStreamInt
 }
 
 var main_ = initializeMain_()
@@ -31,15 +31,15 @@ func initializeMain_() []string {
 	scrutinee := countdown(3).Force()
 	scrutinee2 := countdown(3).Force()
 	var result string
-	if scrutinee2.Second != nil {
-		scrutinee3 := scrutinee2.Second.Force()
-		result = "(Just " + strconv.Itoa(scrutinee3.First) + ")"
+	if scrutinee2.MaybeStreamInt != nil {
+		scrutinee3 := scrutinee2.MaybeStreamInt.Force()
+		result = "(Just " + strconv.Itoa(scrutinee3.Int) + ")"
 	} else {
 		result = "Nothing"
 	}
 	scrutinee4 := tails(countdown(2)).Force()
-	scrutinee5 := scrutinee4.First.Force()
-	return []string{strconv.Itoa(scrutinee.First), result, strconv.Itoa(scrutinee5.First)}
+	scrutinee5 := scrutinee4.StreamInt.Force()
+	return []string{strconv.Itoa(scrutinee.Int), result, strconv.Itoa(scrutinee5.Int)}
 }
 
 func countdown(n int) *lazy.Lazy[TupleInt] {
@@ -50,7 +50,7 @@ func countdown(n int) *lazy.Lazy[TupleInt] {
 		} else {
 			result = countdown(n - 1)
 		}
-		return TupleInt{First: n, Second: result}
+		return TupleInt{Int: n, MaybeStreamInt: result}
 	})
 }
 
@@ -58,12 +58,12 @@ func tails(stream StreamInt) *lazy.Lazy[TupleStreamInt] {
 	return lazy.Defer(func() TupleStreamInt {
 		scrutinee := stream.Force()
 		var result StreamStreamInt
-		if scrutinee.Second != nil {
-			result = tails(scrutinee.Second)
+		if scrutinee.MaybeStreamInt != nil {
+			result = tails(scrutinee.MaybeStreamInt)
 		} else {
 			result = nil
 		}
-		return TupleStreamInt{First: stream, Second: result}
+		return TupleStreamInt{StreamInt: stream, MaybeStreamStreamInt: result}
 	})
 }
 

@@ -7,7 +7,7 @@ package variant
 import "fixture/shared"
 
 type Clicked struct {
-	Clicked int
+	Int int
 }
 
 type Self struct {
@@ -74,7 +74,7 @@ func mounted() []string {
 	}}
 	count2 := scrutinee2.Props()
 	count := count2.Count
-	scrutinee2.Emit(variant.Clicked{Clicked: count})
+	scrutinee2.Emit(variant.Clicked{Int: count})
 	clicks := "clicked " + strconv.Itoa(count)
 	toggled := toggles
 	return []string{item, clicks, strconv.Itoa(toggled)}

@@ -16,14 +16,14 @@ func Identity2(x func(int) int) func(int) int {
 package tuple
 
 type TupleFnInt struct {
-	First  func(int) any
+	Tuple0 func(int) any
 	Origin any
-	Second int
+	Int    int
 }
 
 type Tuple struct {
-	First  any
-	Second any
+	Tuple0 any
+	Tuple1 any
 	Origin any
 }
 
@@ -34,9 +34,9 @@ func Convert(value *TupleFnInt) *Tuple {
 	if original, ok := value.Origin.(*Tuple); ok {
 		return original
 	}
-	return &Tuple{First: func(coerced any) any {
-		return value.First(coerced.(int))
-	}, Second: value.Second, Origin: value}
+	return &Tuple{Tuple0: func(coerced any) any {
+		return value.Tuple0(coerced.(int))
+	}, Tuple1: value.Int, Origin: value}
 }
 
 func Convert2(value []func(int) *TupleFnInt) []func(int) any {
@@ -56,10 +56,10 @@ func Convert3(value *Tuple) *TupleFnInt {
 	if original, ok := value.Origin.(*TupleFnInt); ok {
 		return original
 	}
-	original2 := value.First.(func(any) any)
-	return &TupleFnInt{First: func(coerced int) any {
+	original2 := value.Tuple0.(func(any) any)
+	return &TupleFnInt{Tuple0: func(coerced int) any {
 		return original2(coerced)
-	}, Second: value.Second.(int), Origin: value}
+	}, Int: value.Tuple1.(int), Origin: value}
 }
 
 func Convert4(value []any) []*TupleFnInt {
@@ -105,7 +105,7 @@ func initializeMain_() []int {
 		}
 		array2 := tuple.Convert2(arraypkg.Map(func(f func(int) any) func(int) *tuple.TupleFnInt {
 			return func(i int) *tuple.TupleFnInt {
-				return &tuple.TupleFnInt{First: f, Second: i}
+				return &tuple.TupleFnInt{Tuple0: f, Int: i}
 			}
 		}, questions))
 		mapped3 := make([]any, len(array2))
@@ -114,7 +114,7 @@ func initializeMain_() []int {
 		}
 		return arraypkg.Apply(arraypkg.Map(func(function func(int) int) func(*tuple.TupleFnInt) any {
 			return func(tuple *tuple.TupleFnInt) any {
-				return tuple.First(function(tuple.Second))
+				return tuple.Tuple0(function(tuple.Int))
 			}
 		}, shared.Convert2(mapped2)), tuple.Convert4(mapped3))
 	}(shared.Convert3([]func(int) int{category.Identity, func(value int) int {

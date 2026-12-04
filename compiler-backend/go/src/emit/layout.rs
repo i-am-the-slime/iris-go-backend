@@ -21,9 +21,12 @@ use std::rc::Rc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+mod keys;
+
 use super::Emitter;
 use crate::error::GoResult;
 use crate::monotype::{DataConstructor, DataType, Failure, Monotype, MonotypeId, Monotypes};
+use crate::naming::TypeNoun;
 use crate::syntax::GoType;
 
 /// The size and alignment Go gives a value, and whether the collector scans it.
@@ -146,24 +149,79 @@ where
         constructors: &[DataConstructor],
         tracked: bool,
     ) -> GoResult<SlotPlan> {
-        let reserved = Reserved { tagged: constructors.len() > 1, tracked };
-        let mut groups = groups_of_equal_fields(constructors, self.monotypes);
-        let mut named = NamedSlots::new(constructors, &groups, Naming::Readable);
-        if !named.are_distinct(reserved) {
-            // A constructor named like another's field or the tag, such as
-            // `Tag`, numbers its fields after itself.
-            named = NamedSlots::new(constructors, &groups, Naming::Positional);
+        let reserved = Reserved { tagged: constructors.len() > 1 };
+        let keys =
+            keys::keys(constructors, groups_of_equal_fields(constructors, self.monotypes), tracked);
+        let mut nouns = vec![];
+        for constructor in constructors {
+            let mut fields = vec![];
+            for &field in &constructor.fields {
+                fields.push(self.slot_noun(field)?);
+            }
+            nouns.push(fields);
         }
-        if !named.are_distinct(reserved) {
-            // A constructor named like a shared slot, such as `Field`, keeps its own slots.
-            groups = (0..constructors.len()).map(|index| vec![index]).collect();
-            named = NamedSlots::new(constructors, &groups, Naming::Positional);
-        }
-        if !named.are_distinct(reserved) {
-            // Labels with one Go spelling, such as a Variant's `a` and `A`, number their slots.
-            named.number_repeats(reserved);
-        }
+        let named = NamedSlots::new(constructors, &keys, &nouns, reserved);
         self.arrange_tracked_slots(constructors.len(), named.constructors, named.fields, tracked)
+    }
+
+    /// The name of a slot holding a value of the monotype, after its type, or `None` when no
+    /// name describes the type.
+    fn slot_noun(&mut self, monotype: MonotypeId) -> GoResult<Option<String>> {
+        Ok(self.type_noun(monotype)?.map(|noun| noun.slot_name()))
+    }
+
+    fn type_noun(&mut self, monotype: MonotypeId) -> GoResult<Option<TypeNoun>> {
+        let applied = |emitter: &mut Self, head: &str, arguments: &[MonotypeId]| {
+            let mut nouns = vec![];
+            for &argument in arguments {
+                nouns.push(emitter.type_noun(argument)?);
+            }
+            GoResult::Ok(Some(TypeNoun::applied(head, nouns)))
+        };
+        let plain = |name: &str| Ok(Some(TypeNoun::plain(name)));
+        match self.monotypes.get(monotype).clone() {
+            Monotype::Int => plain("Int"),
+            Monotype::Number => plain("Number"),
+            Monotype::Boolean => plain("Boolean"),
+            Monotype::Char => plain("Char"),
+            Monotype::String => plain("String"),
+            Monotype::Unit => plain("Unit"),
+            Monotype::Error => plain("Error"),
+            Monotype::Regex => plain("Regex"),
+            Monotype::Mutex => plain("Mutex"),
+            Monotype::BigInt => plain("BigInt"),
+            Monotype::Int64 => plain("Int64"),
+            Monotype::UInt64 => plain("UInt64"),
+            Monotype::Array(element) | Monotype::FixedArray(_, element) => {
+                Ok(Some(TypeNoun::array(self.type_noun(element)?)))
+            }
+            Monotype::MutableArray(element) => applied(self, "STArray", &[element]),
+            Monotype::Reference(element) => applied(self, "Ref", &[element]),
+            Monotype::Effect(element) => applied(self, "Effect", &[element]),
+            Monotype::Lazy(element) => applied(self, "Lazy", &[element]),
+            Monotype::ConsList(element) => applied(self, "List", &[element]),
+            Monotype::Object(element) => applied(self, "Object", &[element]),
+            Monotype::Nullable(element) => applied(self, "Nullable", &[element]),
+            Monotype::HashMap(key, value) | Monotype::OrderedMap(key, value) => {
+                applied(self, "Map", &[key, value])
+            }
+            Monotype::Data(data) | Monotype::ForeignData(data) | Monotype::Recursive(data) => {
+                let head = self.context.type_name(data.file_id, data.item)?;
+                let mut nouns = vec![];
+                for &argument in data.arguments.iter() {
+                    nouns.push(self.context.type_noun(argument)?);
+                }
+                Ok(Some(if nouns.is_empty() {
+                    TypeNoun::plain(&head)
+                } else {
+                    TypeNoun::applied(&head, nouns)
+                }))
+            }
+            Monotype::Record(_)
+            | Monotype::Function(..)
+            | Monotype::Erased(_)
+            | Monotype::Opaque => Ok(None),
+        }
     }
 
     pub(super) fn edge_bits(&mut self, data: &DataType) -> GoResult<Option<Rc<EdgeBits>>> {
@@ -482,120 +540,100 @@ struct NamedSlots {
     fields: Vec<(String, MonotypeId)>,
 }
 
-/// How the slots a constructor keeps to itself are named.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Naming {
-    /// After the constructor when it has one field, `Just`; by ordinal when
-    /// the type has one constructor, `First`, `Second`; else by position.
-    Readable,
-    /// After the constructor and the position, `Cons0`, `Cons1`.
-    Positional,
-}
-
 /// Field names a data type's struct declares beside its constructors' slots.
 const RESERVED_SLOTS: &[&str] = &["Tag", "Origin", "Unique"];
 
-const ORDINALS: &[&str] = &[
-    "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth",
-    "Eleventh", "Twelfth",
-];
-
 impl NamedSlots {
-    /// A constructor with slots of its own names them after itself;
-    /// constructors that share slots name them after the position, `Field0`.
-    fn new(constructors: &[DataConstructor], groups: &[Vec<usize>], naming: Naming) -> NamedSlots {
-        let shared_groups = groups.iter().filter(|group| group.len() > 1).count();
-        let constructor_slots = vec![vec![]; constructors.len()];
-        let mut named = NamedSlots { constructors: constructor_slots, fields: vec![] };
-        let mut shared_index = 0;
+    /// Every slot is named after the type it holds, `Number`, `Ints`, `MaybeString`, so that
+    /// constructors sharing a slot share its name too. A type no name describes, a record or a
+    /// function, names its slot after the constructor: `Link` for its only field, else `Link0`,
+    /// `Link1` by position. Names that several slots take, or that the struct declares besides,
+    /// such as `Tag`, are numbered from 1 in slot order: `Number1`, `Number2`, `Tag1`, and
+    /// `Int64_1` after a digit.
+    fn new(
+        constructors: &[DataConstructor],
+        keys: &keys::Keys,
+        nouns: &[Vec<Option<String>>],
+        reserved: Reserved,
+    ) -> NamedSlots {
+        let groups = &keys.groups;
+        let mut named =
+            NamedSlots { constructors: vec![vec![]; constructors.len()], fields: vec![] };
+        let mut bases = vec![];
         for group in groups {
             let first = &constructors[group[0]];
-            let names: Vec<String> = if group.len() > 1 {
-                shared_index += 1;
-                let prefix = shared_prefix(shared_index, shared_groups);
-                (0..first.fields.len()).map(|position| format!("{prefix}{position}")).collect()
-            } else {
-                own_slots(first, constructors.len(), naming)
-            };
+            for (position, &monotype) in first.fields.iter().enumerate() {
+                let base = match &nouns[group[0]][position] {
+                    Some(noun) => noun.clone(),
+                    None => constructor_slot(first, position),
+                };
+                bases.push(base.clone());
+                named.fields.push((base, monotype));
+            }
+        }
+        let mut counts: FxHashMap<&str, usize> = FxHashMap::default();
+        for base in &bases {
+            *counts.entry(base.as_str()).or_default() += 1;
+        }
+        let repeated = |base: &str| counts[base] > 1 || reserved.contains(base);
+        let mut taken: FxHashSet<String> =
+            bases.iter().filter(|base| !repeated(base)).cloned().collect();
+        taken.extend(
+            RESERVED_SLOTS
+                .iter()
+                .filter(|&&name| reserved.contains(name))
+                .map(|name| name.to_string()),
+        );
+        for (field, base) in named.fields.iter_mut().zip(&bases) {
+            if repeated(base) {
+                let separator = if base.ends_with(|character: char| character.is_ascii_digit()) {
+                    "_"
+                } else {
+                    ""
+                };
+                let mut number = 1;
+                while taken.contains(&format!("{base}{separator}{number}")) {
+                    number += 1;
+                }
+                field.0 = format!("{base}{separator}{number}");
+                taken.insert(field.0.clone());
+            }
+        }
+        for (field, key) in named.fields.iter_mut().zip(&keys.fields) {
+            field.0 = crate::naming::slot_name(key, &field.0);
+        }
+        let mut slot = 0;
+        for group in groups {
+            let width = constructors[group[0]].fields.len();
+            let names: Vec<String> =
+                named.fields[slot..slot + width].iter().map(|(name, _)| name.clone()).collect();
             for &constructor in group {
                 let count = constructors[constructor].fields.len();
                 named.constructors[constructor] = names[..count].to_vec();
             }
-            named.fields.extend(names.into_iter().zip(first.fields.iter().copied()));
+            slot += width;
         }
         named
-    }
-
-    /// Gives each slot that repeats an earlier slot's name, or a name the struct declares
-    /// besides, the lowest number that is free. Every constructor keeps slots of its own.
-    fn number_repeats(&mut self, reserved: Reserved) {
-        let mut taken: FxHashSet<String> = RESERVED_SLOTS
-            .iter()
-            .filter(|&&name| reserved.contains(name))
-            .map(|name| name.to_string())
-            .collect();
-        let mut field = 0;
-        for slots in &mut self.constructors {
-            for slot in slots.iter_mut() {
-                if taken.contains(slot.as_str()) {
-                    *slot = crate::naming::numbered(slot, |name| taken.contains(name));
-                }
-                taken.insert(slot.clone());
-                self.fields[field].0 = slot.clone();
-                field += 1;
-            }
-        }
-    }
-
-    /// Whether no two slots share a name, nor a slot a name the struct
-    /// declares besides, such as the tag of a type of several constructors.
-    fn are_distinct(&self, reserved: Reserved) -> bool {
-        let mut seen = FxHashSet::default();
-        self.fields.iter().all(|(name, _)| !reserved.contains(name) && seen.insert(name.as_str()))
     }
 }
 
 #[derive(Clone, Copy)]
 struct Reserved {
     tagged: bool,
-    tracked: bool,
 }
 
 impl Reserved {
     fn contains(self, name: &str) -> bool {
         match name {
             "Tag" => self.tagged,
-            "Unique" => self.tracked,
             name => RESERVED_SLOTS.contains(&name),
         }
     }
 }
 
-/// The slots of a constructor that shares them with no other.
-fn own_slots(constructor: &DataConstructor, constructors: usize, naming: Naming) -> Vec<String> {
+/// The slot of a field whose type no name describes, after its constructor: `Link` when it is
+/// the only field, else `Link0`, `Link1` by position.
+fn constructor_slot(constructor: &DataConstructor, position: usize) -> String {
     let name = crate::naming::go_field(&constructor.name);
-    let count = constructor.fields.len();
-    match naming {
-        Naming::Readable if count == 1 => vec![name],
-        Naming::Readable if constructors == 1 && count <= ORDINALS.len() => {
-            ORDINALS[..count].iter().map(|ordinal| ordinal.to_string()).collect()
-        }
-        _ => (0..count).map(|position| format!("{name}{position}")).collect(),
-    }
-}
-
-/// The prefix of the slots that several constructors share: `Field`, or
-/// `FieldA`, `FieldB` when a type has more than one set of shared slots.
-fn shared_prefix(index: usize, count: usize) -> String {
-    if count == 1 {
-        return "Field".into();
-    }
-    let mut letters = String::new();
-    let mut remaining = index;
-    while remaining > 0 {
-        remaining -= 1;
-        letters.insert(0, (b'A' + (remaining % 26) as u8) as char);
-        remaining /= 26;
-    }
-    format!("Field{letters}")
+    if constructor.fields.len() == 1 { name } else { format!("{name}{position}") }
 }

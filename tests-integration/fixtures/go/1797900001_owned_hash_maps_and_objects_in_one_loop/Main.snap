@@ -9,8 +9,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 // Data/Semiring/semiring.go
@@ -30,8 +30,8 @@ import (
 )
 
 type Tuple struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 func AppendShowArrayTupleStringInt(buffer []byte, array []Tuple) []byte {
@@ -52,9 +52,9 @@ func AppendShowArrayTupleStringInt(buffer []byte, array []Tuple) []byte {
 
 func AppendShowTupleStringInt(buffer []byte, tuple Tuple) []byte {
 	buffer = append(buffer, "(Tuple "...)
-	buffer = prim.AppendShowString(buffer, tuple.First)
+	buffer = prim.AppendShowString(buffer, tuple.String)
 	buffer = append(buffer, ' ')
-	buffer = strconv.AppendInt(buffer, int64(tuple.Second), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.Int), 10)
 	buffer = append(buffer, ')')
 	return buffer
 }
@@ -114,7 +114,7 @@ func initializeMain_() []string {
 	}
 	field := hashmap.NativeInsert(nil, nil, 2, 2, hashmap.NativeInsert(nil, nil, 1, 1, hashmap.NativeEmpty[int, int]()))
 	return []string{tuple.ArrayTupleStringInt(hashmap.NativeToArrayBy(func(s string, i int) tuple.Tuple {
-		return tuple.Tuple{First: s, Second: i}
+		return tuple.Tuple{String: s, Int: i}
 	}, accumulator.ByWord)), strconv.Itoa(accumulator.ByFirst.Len()), result2, strconv.Itoa(hashmap.Size(hashmap.Insert(eq, hash, Point{X: 4, Y: -4}, 4, hashmap.Delete(eq, Point{X: 3, Y: -3}, 0, hashmap.Insert(eq, hash, Point{X: 3, Y: -3}, 3, hashmap.Delete(eq, Point{X: 2, Y: -2}, 0, hashmap.Insert(eq, hash, Point{X: 2, Y: -2}, 2, hashmap.Delete(eq, Point{X: 1, Y: -1}, 0, hashmap.Insert(eq, hash, Point{X: 1, Y: -1}, 1, hashmap.Delete(eq, Point{X: 0, Y: 0}, 0, emptyHashMap)))))))))), "(Tuple " + strconv.Itoa(hashmap.NativeSize(hashmap.NativeInsert(nil, nil, 3, 3, field))) + " " + strconv.Itoa(hashmap.NativeSize(field)) + ")"}
 }
 

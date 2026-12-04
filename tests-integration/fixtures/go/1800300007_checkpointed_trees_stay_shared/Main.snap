@@ -12,30 +12,30 @@ import (
 )
 
 type Tree struct {
-	Node0 *Tree
-	Node2 *Tree
-	Node1 int32
+	Tree1 *Tree
+	Tree2 *Tree
+	Int   int32
 }
 
 var sharedTreeLeaf = &Tree{}
 
 type Tuple struct {
-	First  *Tree
-	Second []*Tree
+	Tree  *Tree
+	Trees []*Tree
 }
 
-func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
-	return &Tree{Node0: node0, Node1: int32(node1), Node2: node2}
+func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
+	return &Tree{Tree1: tree1, Int: int32(int_), Tree2: tree2}
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
 	scrutinee := mainGoReusing(sharedTreeLeaf, []*Tree{}, 9)
-	first := total(scrutinee.First)
-	built := make([]int, len(scrutinee.Second)+2)
+	first := total(scrutinee.Tree)
+	built := make([]int, len(scrutinee.Trees)+2)
 	built[0], built[1] = first, 45
-	for index, element := range scrutinee.Second {
+	for index, element := range scrutinee.Trees {
 		built[index+2] = total(element)
 	}
 	return built
@@ -49,9 +49,9 @@ func inserted(key int, value *Tree) *Tree {
 	if value == sharedTreeLeaf {
 		return Node(sharedTreeLeaf, key, sharedTreeLeaf)
 	}
-	left := value.Node0
-	here := int(value.Node1)
-	right := value.Node2
+	left := value.Tree1
+	here := int(value.Int)
+	right := value.Tree2
 	if key < here {
 		return Node(inserted(key, left), here, right)
 	}
@@ -64,7 +64,7 @@ func inserted(key int, value *Tree) *Tree {
 func mainGo(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
 	for {
 		if remaining <= 0 {
-			return Tuple{First: tree, Second: checkpoints}
+			return Tuple{Tree: tree, Trees: checkpoints}
 		}
 		next := inserted(remaining, tree)
 		var result []*Tree
@@ -82,9 +82,9 @@ func totalAccumulated(value *Tree, accumulator int) int {
 		if value == sharedTreeLeaf {
 			return accumulator
 		}
-		left := value.Node0
-		here := int(value.Node1)
-		right := value.Node2
+		left := value.Tree1
+		here := int(value.Int)
+		right := value.Tree2
 		operand := total(left) + here
 		value, accumulator = right, accumulator+operand
 	}
@@ -92,7 +92,7 @@ func totalAccumulated(value *Tree, accumulator int) int {
 
 func mainGoReusing(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
 	if remaining <= 0 {
-		return Tuple{First: tree, Second: checkpoints}
+		return Tuple{Tree: tree, Trees: checkpoints}
 	}
 	next := insertedReusing(remaining, tree)
 	var result []*Tree
@@ -108,20 +108,20 @@ func insertedReusing(key int, value *Tree) *Tree {
 	if value == sharedTreeLeaf {
 		return Node(sharedTreeLeaf, key, sharedTreeLeaf)
 	}
-	left := value.Node0
-	here := int(value.Node1)
-	right := value.Node2
+	left := value.Tree1
+	here := int(value.Int)
+	right := value.Tree2
 	if key < here {
 		field := insertedReusing(key, left)
-		value.Node0 = field
+		value.Tree1 = field
 		return value
 	}
 	if key > here {
 		field := insertedReusing(key, right)
-		value.Node2 = field
+		value.Tree2 = field
 		return value
 	}
-	value.Node1 = int32(key)
+	value.Int = int32(key)
 	return value
 }
 

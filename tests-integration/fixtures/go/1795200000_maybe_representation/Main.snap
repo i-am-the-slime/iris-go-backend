@@ -9,23 +9,23 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
 
 type MaybeInt struct {
-	Just Int
-	Tag  uint8
+	MaybeInt Int
+	Tag      uint8
 }
 
 func JustMaybeInt(just Int) MaybeInt {
-	return MaybeInt{Tag: TagJust, Just: just}
+	return MaybeInt{Tag: TagJust, MaybeInt: just}
 }
 
 var NoMaybeInt = MaybeInt{Tag: TagNothing}
@@ -57,17 +57,17 @@ import (
 )
 
 type Tree struct {
-	Node0 *Tree
-	Node2 *Tree
-	Node1 int32
+	Tree1 *Tree
+	Tree2 *Tree
+	Int   int32
 }
 
 var sharedTreeLeaf = &Tree{}
 
 type Shape struct {
-	Field0 int32
-	Field1 int32
-	Tag    uint8
+	Int1 int32
+	Int2 int32
+	Tag  uint8
 }
 
 const (
@@ -76,22 +76,22 @@ const (
 )
 
 type MaybeShape struct {
-	Just Shape
-	Tag  uint8
+	Shape Shape
+	Tag   uint8
 }
 
 func JustShape(just Shape) MaybeShape {
-	return MaybeShape{Tag: maybe.TagJust, Just: just}
+	return MaybeShape{Tag: maybe.TagJust, Shape: just}
 }
 
 var NoShape = MaybeShape{Tag: maybe.TagNothing}
 
-func Circle(field0 int) Shape {
-	return Shape{Tag: ShapeCircle, Field0: int32(field0)}
+func Circle(int1 int) Shape {
+	return Shape{Tag: ShapeCircle, Int1: int32(int1)}
 }
 
-func Square(field0 int, field1 int) Shape {
-	return Shape{Tag: ShapeSquare, Field0: int32(field0), Field1: int32(field1)}
+func Square(int1 int, int2 int) Shape {
+	return Shape{Tag: ShapeSquare, Int1: int32(int1), Int2: int32(int2)}
 }
 
 var main_ = initializeMain_()
@@ -116,7 +116,7 @@ func initializeMain_() []string {
 	if x3 > 0 {
 		switch left.Tag {
 		case maybe.TagJust:
-			result2 = left.Just == x3+1
+			result2 = left.Int == x3+1
 		default:
 			result2 = false
 		}
@@ -142,7 +142,7 @@ func initializeMain_() []string {
 		case maybe.TagNothing:
 			result3 = "LT"
 		default: // maybe.TagJust
-			left0 := left2.Just
+			left0 := left2.Int
 			field := x5 + 1
 			if left0 < field {
 				result3 = "LT"
@@ -221,14 +221,14 @@ func initializeMain_() []string {
 	if x12 > 0 {
 		switch left3.Tag {
 		case maybe.TagJust:
-			result11 = mainJoin(left3.Just, Circle(x12))
+			result11 = mainJoin(left3.Shape, Circle(x12))
 		default:
 			result11 = false
 		}
 	} else if x12 < -5 {
 		switch left3.Tag {
 		case maybe.TagJust:
-			result11 = mainJoin(left3.Just, Square(x12, x12))
+			result11 = mainJoin(left3.Shape, Square(x12, x12))
 		default:
 			result11 = false
 		}
@@ -256,9 +256,9 @@ func initializeMain_() []string {
 		case maybe.TagNothing:
 			result12 = "LT"
 		default: // maybe.TagJust
-			switch left4.Just.Tag {
+			switch left4.Shape.Tag {
 			case ShapeCircle:
-				left0 := int(left4.Just.Field0)
+				left0 := int(left4.Shape.Int1)
 				if left0 < x14 {
 					result12 = "LT"
 				} else if left0 == x14 {
@@ -275,12 +275,12 @@ func initializeMain_() []string {
 		case maybe.TagNothing:
 			result12 = "LT"
 		default: // maybe.TagJust
-			switch left4.Just.Tag {
+			switch left4.Shape.Tag {
 			case ShapeCircle:
 				result12 = "LT"
 			default: // ShapeSquare
-				left0 := int(left4.Just.Field0)
-				left1 := int(left4.Just.Field1)
+				left0 := int(left4.Shape.Int1)
+				left1 := int(left4.Shape.Int2)
 				if left0 < x14 {
 					result12 = "LT"
 				} else if left0 == x14 {
@@ -317,7 +317,7 @@ func initializeMain_() []string {
 	var result15 string
 	switch scrutinee.Tag {
 	case maybe.TagJust:
-		result15 = "(Just " + strconv.Itoa(scrutinee.Just) + ")"
+		result15 = "(Just " + strconv.Itoa(scrutinee.Int) + ")"
 	default: // maybe.TagNothing
 		result15 = "Nothing"
 	}
@@ -344,9 +344,9 @@ func initializeMain_() []string {
 		result17 = maybe.NoMaybeInt
 	}
 	var result18 string
-	if result17.Tag == maybe.TagJust && result17.Just.Tag == maybe.TagJust {
-		result18 = strconv.Itoa(result17.Just.Just)
-	} else if result17.Tag == maybe.TagJust && result17.Just.Tag == maybe.TagNothing {
+	if result17.Tag == maybe.TagJust && result17.MaybeInt.Tag == maybe.TagJust {
+		result18 = strconv.Itoa(result17.MaybeInt.Int)
+	} else if result17.Tag == maybe.TagJust && result17.MaybeInt.Tag == maybe.TagNothing {
 		result18 = "just nothing"
 	} else {
 		result18 = "nothing"
@@ -385,10 +385,10 @@ func sumTreeNode(l *Tree, x int, r *Tree) int {
 
 func mainJoin(left0 Shape, right0 Shape) bool {
 	if left0.Tag == ShapeCircle && right0.Tag == ShapeCircle {
-		return int(left0.Field0) == int(right0.Field0)
+		return int(left0.Int1) == int(right0.Int1)
 	}
 	if left0.Tag == ShapeSquare && right0.Tag == ShapeSquare {
-		return int(left0.Field0) == int(right0.Field0) && int(left0.Field1) == int(right0.Field1)
+		return int(left0.Int1) == int(right0.Int1) && int(left0.Int2) == int(right0.Int2)
 	}
 	return false
 }
@@ -398,9 +398,9 @@ func sumTreeAccumulated(tree *Tree, accumulator int) int {
 		if tree == sharedTreeLeaf {
 			return accumulator
 		}
-		l := tree.Node0
-		x := int(tree.Node1)
-		r := tree.Node2
+		l := tree.Tree1
+		x := int(tree.Int)
+		r := tree.Tree2
 		operand := sumTree(l) + x
 		tree, accumulator = r, accumulator+operand
 	}

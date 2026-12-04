@@ -9,8 +9,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 type MainResult struct {
@@ -22,7 +22,7 @@ type MainResult struct {
 var NoInt = Int{Tag: TagNothing}
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 // main.go

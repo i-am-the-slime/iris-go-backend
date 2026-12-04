@@ -6,13 +6,13 @@
 //! func rewrite(value *Expr) *Expr {
 //!     switch value.Tag {
 //!     case ExprLit:
-//!         return &Expr{Tag: ExprLit, FieldA0: value.FieldA0}
+//!         return &Expr{Tag: ExprLit, Int: value.Int}
 //!     case ExprNeg:
-//!         scrutinee := rewrite(value.FieldB0)
+//!         scrutinee := rewrite(value.Expr)
 //!         if scrutinee.Tag == ExprNeg {
-//!             return scrutinee.FieldB0
+//!             return scrutinee.Expr
 //!         }
-//!         return &Expr{Tag: ExprNeg, FieldB0: scrutinee}
+//!         return &Expr{Tag: ExprNeg, Expr: scrutinee}
 //!     ...
 //! ```
 //!

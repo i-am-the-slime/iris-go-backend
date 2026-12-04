@@ -14,9 +14,9 @@ import (
 )
 
 type Value struct {
-	Text   string
-	List   []*Value
-	Number int32
+	String string
+	Values []*Value
+	Int    int32
 	Tag    uint8
 }
 
@@ -26,16 +26,16 @@ const (
 	ValueList
 )
 
-func Number(number int) *Value {
-	return &Value{Tag: ValueNumber, Number: int32(number)}
+func Number(int_ int) *Value {
+	return &Value{Tag: ValueNumber, Int: int32(int_)}
 }
 
-func Text(text string) *Value {
-	return &Value{Tag: ValueText, Text: text}
+func Text(string_ string) *Value {
+	return &Value{Tag: ValueText, String: string_}
 }
 
-func List(list []*Value) *Value {
-	return &Value{Tag: ValueList, List: list}
+func List(values []*Value) *Value {
+	return &Value{Tag: ValueList, Values: values}
 }
 
 var main_ = initializeMain_()
@@ -96,7 +96,7 @@ func appendRender(buffer []byte, value *Value) []byte {
 	switch value.Tag {
 	case ValueList:
 		buffer = append(buffer, '[')
-		for index, element := range value.List {
+		for index, element := range value.Values {
 			if index > 0 {
 				if len(buffer) == cap(buffer) {
 					buffer = slices.Grow(buffer, len(buffer)+128)
@@ -116,10 +116,10 @@ func appendRender(buffer []byte, value *Value) []byte {
 func appendRenderScalar(buffer []byte, value *Value) []byte {
 	switch value.Tag {
 	case ValueNumber:
-		buffer = strconv.AppendInt(buffer, int64(int(value.Number)), 10)
+		buffer = strconv.AppendInt(buffer, int64(int(value.Int)), 10)
 	case ValueText:
 		buffer = append(buffer, '\'')
-		buffer = prim.AppendString(buffer, value.Text)
+		buffer = prim.AppendString(buffer, value.String)
 		buffer = append(buffer, '\'')
 	default:
 		buffer = appendRender(buffer, value)

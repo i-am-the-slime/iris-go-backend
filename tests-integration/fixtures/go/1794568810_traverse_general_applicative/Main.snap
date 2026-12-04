@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Left  string
-	Right []int
-	Tag   uint8
+	String string
+	Ints   []int
+	Tag    uint8
 }
 
 const (
@@ -15,12 +15,12 @@ const (
 	EitherRight
 )
 
-func Right(right []int) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(ints []int) Either {
+	return Either{Tag: EitherRight, Ints: ints}
 }
 
-func Left(left string) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(string_ string) Either {
+	return Either{Tag: EitherLeft, String: string_}
 }
 
 // Data/Traversable/traversable.go
@@ -64,7 +64,7 @@ func TraversePositive(array []int) either.Either {
 		if carried == nil {
 			carried = make([]int, length)
 		}
-		accumulator.Right = carried
+		accumulator.Ints = carried
 	}
 	return accumulator
 }

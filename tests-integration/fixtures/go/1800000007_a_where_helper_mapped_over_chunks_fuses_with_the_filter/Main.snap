@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Right struct{}
-	Left  string
-	Tag   uint8
+	Unit   struct{}
+	String string
+	Tag    uint8
 }
 
 const (
@@ -33,7 +33,7 @@ import (
 )
 
 type Step struct {
-	Emit []int
+	Ints []int
 	Tag  uint8
 }
 
@@ -43,9 +43,9 @@ const (
 )
 
 type Either struct {
-	Left  string
-	Right Step
-	Tag   uint8
+	String string
+	Step   Step
+	Tag    uint8
 }
 
 const (
@@ -53,8 +53,8 @@ const (
 	EitherRight
 )
 
-func Emit(emit []int) Step {
-	return Step{Tag: StepEmit, Emit: emit}
+func Emit(ints []int) Step {
+	return Step{Tag: StepEmit, Ints: ints}
 }
 
 func main() {
@@ -111,7 +111,7 @@ func foldPulledFPullFF(ref *shared.Ref[int], ref2 *shared.Ref[int], ref3 *shared
 			return struct{}{}, either.StringFailure{}
 		default: // StepEmit
 			var err2 either.StringFailure
-			var chunk []int = step2.Emit
+			var chunk []int = step2.Ints
 			index := 0
 		foldPulledFPullFFFrom:
 			for {

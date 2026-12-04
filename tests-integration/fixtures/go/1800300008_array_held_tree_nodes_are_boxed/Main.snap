@@ -12,36 +12,36 @@ import (
 )
 
 type Wide struct {
-	First  []int
-	Second []string
-	Third  []*Wide
+	Ints    []int
+	Strings []string
+	Wides   []*Wide
 }
 
 type Rose struct {
-	Second []Rose
-	First  int
+	Roses []Rose
+	Int   int
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	return []int{sizeWide([]int{5}, []*Wide{{First: []int{3}, Second: []string{"c"}, Third: []*Wide{}}, {First: []int{1, 2}, Second: []string{"a", "b"}, Third: []*Wide{}}}), roseTotalRose(1, []Rose{{First: 2, Second: []Rose{}}, {First: 3, Second: []Rose{{First: 4, Second: []Rose{}}}}}), 1}
+	return []int{sizeWide([]int{5}, []*Wide{{Ints: []int{3}, Strings: []string{"c"}, Wides: []*Wide{}}, {Ints: []int{1, 2}, Strings: []string{"a", "b"}, Wides: []*Wide{}}}), roseTotalRose(1, []Rose{{Int: 2, Roses: []Rose{}}, {Int: 3, Roses: []Rose{{Int: 4, Roses: []Rose{}}}}}), 1}
 }
 
 func size(wide *Wide) int {
 	accumulator := 0
-	for _, child := range wide.Third {
+	for _, child := range wide.Wides {
 		accumulator += size(child)
 	}
-	return len(wide.First) + accumulator
+	return len(wide.Ints) + accumulator
 }
 
 func roseTotal(rose Rose) int {
 	accumulator := 0
-	for _, child := range rose.Second {
+	for _, child := range rose.Roses {
 		accumulator += roseTotal(child)
 	}
-	return rose.First + accumulator
+	return rose.Int + accumulator
 }
 
 func roseTotalRose(here int, children []Rose) int {

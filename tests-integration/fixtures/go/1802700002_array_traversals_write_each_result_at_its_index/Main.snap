@@ -7,9 +7,9 @@ package either
 import "fixture/Data/Maybe"
 
 type Either struct {
-	Left  string
-	Right []int
-	Tag   uint8
+	String string
+	Ints   []int
+	Tag    uint8
 }
 
 const (
@@ -23,12 +23,12 @@ type MainResult struct {
 	Valid   []Either
 }
 
-func Right(right []int) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(ints []int) Either {
+	return Either{Tag: EitherRight, Ints: ints}
 }
 
-func Left(left string) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(string_ string) Either {
+	return Either{Tag: EitherLeft, String: string_}
 }
 
 // Data/Maybe/maybe.go
@@ -39,23 +39,23 @@ const TagNothing = 0
 const TagJust = 1
 
 type ArrayInt struct {
-	Just []int
+	Ints []int
 	Tag  uint8
 }
 
 func JustArrayInt(just []int) ArrayInt {
-	return ArrayInt{Tag: TagJust, Just: just}
+	return ArrayInt{Tag: TagJust, Ints: just}
 }
 
 var NoArrayInt = ArrayInt{Tag: TagNothing}
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 // main.go
@@ -103,7 +103,7 @@ func main_() either.MainResult {
 		if carried == nil {
 			carried = make([]int, length)
 		}
-		accumulator.Just = carried
+		accumulator.Ints = carried
 	}
 	accumulator2 := maybe.JustArrayInt([]int{})
 	length2 := len(numbers)
@@ -137,7 +137,7 @@ func main_() either.MainResult {
 		if carried2 == nil {
 			carried2 = make([]int, length2)
 		}
-		accumulator2.Just = carried2
+		accumulator2.Ints = carried2
 	}
 	accumulator3 := maybe.JustArrayInt([]int{})
 	length3 := len(numbers)
@@ -149,7 +149,7 @@ func main_() either.MainResult {
 			if carried3 == nil {
 				carried3 = make([]int, length3)
 			}
-			carried3[index] = element.Just
+			carried3[index] = element.Int
 			rest3 = index + 1
 			break
 		} else {
@@ -162,7 +162,7 @@ func main_() either.MainResult {
 			i := numbers[index]
 			element := maybe.JustInt(i)
 			if element.Tag == maybe.TagJust {
-				carried3[index] = element.Just
+				carried3[index] = element.Int
 			} else {
 				accumulator3 = maybe.NoArrayInt
 				break
@@ -173,7 +173,7 @@ func main_() either.MainResult {
 		if carried3 == nil {
 			carried3 = make([]int, length3)
 		}
-		accumulator3.Just = carried3
+		accumulator3.Ints = carried3
 	}
 	array2 := arraypkg.Slice(1, len(numbers), numbers)
 	accumulator4 := either.Right([]int{})
@@ -208,7 +208,7 @@ func main_() either.MainResult {
 		if carried4 == nil {
 			carried4 = make([]int, length4)
 		}
-		accumulator4.Right = carried4
+		accumulator4.Ints = carried4
 	}
 	accumulator5 := either.Right([]int{})
 	length5 := len(numbers)
@@ -242,7 +242,7 @@ func main_() either.MainResult {
 		if carried5 == nil {
 			carried5 = make([]int, length5)
 		}
-		accumulator5.Right = carried5
+		accumulator5.Ints = carried5
 	}
 	return either.MainResult{Doubled: []maybe.ArrayInt{accumulator, accumulator2}, Present: accumulator3, Valid: []either.Either{accumulator4, accumulator5}}
 }

@@ -9,12 +9,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 var NoInt = Int{Tag: TagNothing}
@@ -23,8 +23,8 @@ var NoInt = Int{Tag: TagNothing}
 package tuple
 
 type Tuple struct {
-	First  int32
-	Second int32
+	Int1 int32
+	Int2 int32
 }
 
 // main.go
@@ -47,8 +47,8 @@ func initializeMain_() int {
 	table.Insert(0, struct{}{})
 	accumulator := intmap.New[int, int]()
 	for task := 1; task < 6; task++ {
-		tuple2 := tuple.Tuple{First: int32(task), Second: 1}
-		accumulator.Insert(int(tuple2.First), int(tuple2.Second))
+		tuple2 := tuple.Tuple{Int1: int32(task), Int2: 1}
+		accumulator.Insert(int(tuple2.Int1), int(tuple2.Int2))
 	}
 	return len(mainLoopState(table, accumulator, []int{}))
 }
@@ -61,7 +61,7 @@ func release(state shared.Waiting, dependent int) shared.Waiting {
 	} else {
 		entry = maybe.NoInt
 	}
-	if found && entry.Just == 1 {
+	if found && entry.Int == 1 {
 		updated := state
 		state.WaitingOn.Delete(dependent)
 		updated.WaitingOn = state.WaitingOn
@@ -71,7 +71,7 @@ func release(state shared.Waiting, dependent int) shared.Waiting {
 	}
 	if found {
 		updated := state
-		state.WaitingOn.Insert(dependent, entry.Just-1)
+		state.WaitingOn.Insert(dependent, entry.Int-1)
 		updated.WaitingOn = state.WaitingOn
 		return updated
 	}

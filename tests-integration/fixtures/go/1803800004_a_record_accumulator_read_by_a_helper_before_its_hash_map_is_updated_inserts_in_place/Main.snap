@@ -9,8 +9,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 // Data/Ordering/ordering.go
@@ -33,8 +33,8 @@ import (
 )
 
 type Tuple struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 type MainResult struct {
@@ -45,10 +45,10 @@ type MainResult struct {
 }
 
 func Compare(left Tuple, right Tuple) ordering.Ordering {
-	left0 := left.First
-	left1 := left.Second
-	right0 := right.First
-	right1 := right.Second
+	left0 := left.String
+	left1 := left.Int
+	right0 := right.String
+	right1 := right.Int
 	compared := prim.CompareString(left0, right0)
 	if compared < 0 {
 		return ordering.OrderingLT
@@ -79,12 +79,12 @@ import (
 )
 
 type Entry struct {
-	Field0 string
-	Move0  string
-	Move1  string
-	Field1 int32
-	Move2  int32
-	Tag    uint8
+	String1 string
+	String2 string
+	String3 string
+	Int1    int32
+	Int2    int32
+	Tag     uint8
 }
 
 const (
@@ -93,16 +93,16 @@ const (
 	EntryMove
 )
 
-func Pay(field0 string, field1 int) Entry {
-	return Entry{Tag: EntryPay, Field0: field0, Field1: int32(field1)}
+func Pay(string1 string, int1 int) Entry {
+	return Entry{Tag: EntryPay, String1: string1, Int1: int32(int1)}
 }
 
-func Take(field0 string, field1 int) Entry {
-	return Entry{Tag: EntryTake, Field0: field0, Field1: int32(field1)}
+func Take(string1 string, int1 int) Entry {
+	return Entry{Tag: EntryTake, String1: string1, Int1: int32(int1)}
 }
 
-func Move(move0 string, move1 string, move2 int) Entry {
-	return Entry{Tag: EntryMove, Move0: move0, Move1: move1, Move2: int32(move2)}
+func Move(string2 string, string3 string, int2 int) Entry {
+	return Entry{Tag: EntryMove, String2: string2, String3: string3, Int2: int32(int2)}
 }
 
 var main_ = initializeMain_()
@@ -149,18 +149,18 @@ func initializeMain_() tuple.MainResult {
 
 func book(state shared.Book, entry *Entry) shared.Book {
 	if entry.Tag == EntryPay {
-		who := entry.Field0
+		who := entry.String1
 		updated := state
 		result, found := hashmap.NativeGet(nil, who, nil, state.Balances)
 		if !found {
 			result = 0
 		}
-		updated.Balances = hashmap.NativeInsertOwned(nil, nil, who, result+int(entry.Field1), state.Balances)
+		updated.Balances = hashmap.NativeInsertOwned(nil, nil, who, result+int(entry.Int1), state.Balances)
 		return updated
 	}
 	if entry.Tag == EntryTake {
-		who := entry.Field0
-		cents := int(entry.Field1)
+		who := entry.String1
+		cents := int(entry.Int1)
 		result, found := hashmap.NativeGet(nil, who, nil, state.Balances)
 		if !found {
 			result = 0
@@ -178,9 +178,9 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		updated2.Balances = hashmap.NativeInsertOwned(nil, nil, who, result2+-cents, state.Balances)
 		return updated2
 	}
-	from := entry.Move0
-	to := entry.Move1
-	cents2 := int(entry.Move2)
+	from := entry.String2
+	to := entry.String3
+	cents2 := int(entry.Int2)
 	result3, found3 := hashmap.NativeGet(nil, from, nil, state.Balances)
 	if !found3 {
 		result3 = 0
@@ -207,7 +207,7 @@ func book(state shared.Book, entry *Entry) shared.Book {
 
 func mainEntriesOf(balances hashmap.Native[string, int]) []tuple.Tuple {
 	return direct.SortBy(hashmap.NativeToArrayBy(func(s string, i int) tuple.Tuple {
-		return tuple.Tuple{First: s, Second: i}
+		return tuple.Tuple{String: s, Int: i}
 	}, balances), func(left tuple.Tuple, right tuple.Tuple) int {
 		switch tuple.Compare(left, right) {
 		case ordering.OrderingLT:
@@ -227,11 +227,11 @@ func auditInPlace(audit *shared.Audit, entry *Entry) {
 	current := audit.Current
 	refusals := audit.Refusals
 	if entry.Tag == EntryTake {
-		result, found := hashmap.NativeGet(nil, entry.Field0, nil, current.Balances)
+		result, found := hashmap.NativeGet(nil, entry.String1, nil, current.Balances)
 		if !found {
 			result = 0
 		}
-		if result < int(entry.Field1) {
+		if result < int(entry.Int1) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -239,11 +239,11 @@ func auditInPlace(audit *shared.Audit, entry *Entry) {
 		}
 	}
 	if entry.Tag == EntryMove {
-		result, found := hashmap.NativeGet(nil, entry.Move0, nil, current.Balances)
+		result, found := hashmap.NativeGet(nil, entry.String2, nil, current.Balances)
 		if !found {
 			result = 0
 		}
-		if result < int(entry.Move2) {
+		if result < int(entry.Int2) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -251,30 +251,30 @@ func auditInPlace(audit *shared.Audit, entry *Entry) {
 		}
 	}
 	if entry.Tag == EntryPay {
-		who := entry.Field0
+		who := entry.String1
 		updated := current
 		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
 		if !found {
 			result = 0
 		}
-		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+int(entry.Field1), current.Balances)
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+int(entry.Int1), current.Balances)
 		*audit = shared.Audit{Current: updated, Refusals: refusals}
 		return
 	}
 	if entry.Tag == EntryTake {
-		who := entry.Field0
+		who := entry.String1
 		updated := current
 		result, found := hashmap.NativeGet(nil, who, nil, current.Balances)
 		if !found {
 			result = 0
 		}
-		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-int(entry.Field1), current.Balances)
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-int(entry.Int1), current.Balances)
 		*audit = shared.Audit{Current: updated, Refusals: refusals}
 		return
 	}
-	from := entry.Move0
-	to := entry.Move1
-	cents := int(entry.Move2)
+	from := entry.String2
+	to := entry.String3
+	cents := int(entry.Int2)
 	updated2 := current
 	result2, found2 := hashmap.NativeGet(nil, from, nil, current.Balances)
 	if !found2 {

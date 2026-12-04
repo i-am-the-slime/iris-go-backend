@@ -11,12 +11,12 @@ import (
 )
 
 type Map struct {
-	Node3 struct{}
-	Node4 *Map
-	Node5 *Map
-	Node0 int
-	Node1 int
-	Node2 int
+	Unit        struct{}
+	MapIntUnit1 *Map
+	MapIntUnit2 *Map
+	Int1        int
+	Int2        int
+	Int3        int
 }
 
 var SharedMapLeaf = &Map{}
@@ -41,7 +41,7 @@ func TreeFromKeysChunked(keys []int, values []struct{}, low int, high int, cells
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+	return cells.New(Map{Int1: bits.Len(uint(count)), Int2: count, Int3: key, Unit: values[middle], MapIntUnit1: TreeFromKeysChunked(keys, values, low, middle, cells), MapIntUnit2: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable(table *intset.Set) *Map {
@@ -85,9 +85,9 @@ func mainGo(acc int, tree *internal.Map) int {
 		if tree == internal.SharedMapLeaf {
 			return acc
 		}
-		k := tree.Node2
-		l := tree.Node4
-		r := tree.Node5
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
 		acc, tree = mainGo(acc, l)+k, r
 	}
 }
@@ -97,9 +97,9 @@ func mainGo2(acc []int, tree *internal.Map) []int {
 		if tree == internal.SharedMapLeaf {
 			return acc
 		}
-		k := tree.Node2
-		l := tree.Node4
-		r := tree.Node5
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
 		acc, tree = array.Append([]int{k}, mainGo2(acc, l)), r
 	}
 }
@@ -109,9 +109,9 @@ func mainGo3(tree *internal.Map) bool {
 		if tree == internal.SharedMapLeaf {
 			return false
 		}
-		k := tree.Node2
-		l := tree.Node4
-		r := tree.Node5
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
 		if mainGo3(l) {
 			return true
 		}
@@ -127,9 +127,9 @@ func mainGo4(tree *internal.Map, acc string) string {
 		if tree == internal.SharedMapLeaf {
 			return acc
 		}
-		k := tree.Node2
-		l := tree.Node4
-		r := tree.Node5
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
 		tree, acc = l, strconv.Itoa(k)+","+mainGo4(r, acc)
 	}
 }

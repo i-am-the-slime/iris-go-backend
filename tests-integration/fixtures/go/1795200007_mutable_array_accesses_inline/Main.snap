@@ -9,25 +9,25 @@ const TagNothing = 0
 const TagJust = 1
 
 type String struct {
-	Just string
-	Tag  uint8
+	String string
+	Tag    uint8
 }
 
 func JustString(just string) String {
-	return String{Tag: TagJust, Just: just}
+	return String{Tag: TagJust, String: just}
 }
 
 var NoString = String{Tag: TagNothing}
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 var NoInt = Int{Tag: TagNothing}
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 // main.go
@@ -67,7 +67,7 @@ func initializeMain_() []int {
 	var result2 bool
 	switch left.Tag {
 	case maybe.TagJust:
-		result2 = left.Just == "#b"
+		result2 = left.String == "#b"
 	default:
 		result2 = false
 	}
@@ -90,7 +90,7 @@ func doubled(array []int) int {
 		case maybe.TagNothing:
 			result = 0
 		default: // maybe.TagJust
-			result = peeked.Just
+			result = peeked.Int
 		}
 		array[i] = 2 * result
 	}

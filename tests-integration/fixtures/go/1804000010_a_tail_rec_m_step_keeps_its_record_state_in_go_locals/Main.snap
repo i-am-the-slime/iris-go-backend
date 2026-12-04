@@ -10,8 +10,8 @@ import (
 )
 
 type Instruction struct {
-	Field0 int32
-	Tag    uint8
+	Int int32
+	Tag uint8
 }
 
 const (
@@ -22,20 +22,20 @@ const (
 	InstructionJumpUnlessZero
 )
 
-func Add(field0 int) Instruction {
-	return Instruction{Tag: InstructionAdd, Field0: int32(field0)}
+func Add(int_ int) Instruction {
+	return Instruction{Tag: InstructionAdd, Int: int32(int_)}
 }
 
-func JumpIfZero(field0 int) Instruction {
-	return Instruction{Tag: InstructionJumpIfZero, Field0: int32(field0)}
+func JumpIfZero(int_ int) Instruction {
+	return Instruction{Tag: InstructionJumpIfZero, Int: int32(int_)}
 }
 
-func Move(field0 int) Instruction {
-	return Instruction{Tag: InstructionMove, Field0: int32(field0)}
+func Move(int_ int) Instruction {
+	return Instruction{Tag: InstructionMove, Int: int32(int_)}
 }
 
-func JumpUnlessZero(field0 int) Instruction {
-	return Instruction{Tag: InstructionJumpUnlessZero, Field0: int32(field0)}
+func JumpUnlessZero(int_ int) Instruction {
+	return Instruction{Tag: InstructionJumpUnlessZero, Int: int32(int_)}
 }
 
 var main_ = initializeMain_()
@@ -72,12 +72,12 @@ func runLoop(program []Instruction, tape *[]int, machine shared.Machine) shared.
 				if within {
 					cell := tapeElements[machinePointer]
 					if uint(machinePointer) < uint(len(tapeElements)) {
-						tapeElements[machinePointer] = (cell + int(scrutinee.Field0)) & 255
+						tapeElements[machinePointer] = (cell + int(scrutinee.Int)) & 255
 					}
 				}
 				machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2 = machineChecksum, updatedCounter, updatedExecuted, machineOutputs, machinePointer
 			case InstructionMove:
-				updatedPointer := machinePointer + int(scrutinee.Field0)
+				updatedPointer := machinePointer + int(scrutinee.Int)
 				machineChecksum2, machineCounter2, machineExecuted2, machineOutputs2, machinePointer2 = machineChecksum, updatedCounter, updatedExecuted, machineOutputs, updatedPointer
 			case InstructionOutput:
 				within := uint(machinePointer) < uint(len(tapeElements))
@@ -104,7 +104,7 @@ func runLoop(program []Instruction, tape *[]int, machine shared.Machine) shared.
 				var resultOutputs int
 				var resultPointer int
 				if cell == 0 {
-					updatedCounter2 := int(scrutinee.Field0) + 1
+					updatedCounter2 := int(scrutinee.Int) + 1
 					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter2, updatedExecuted, machineOutputs, machinePointer
 				} else {
 					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter, updatedExecuted, machineOutputs, machinePointer
@@ -125,7 +125,7 @@ func runLoop(program []Instruction, tape *[]int, machine shared.Machine) shared.
 				var resultOutputs int
 				var resultPointer int
 				if cell != 0 {
-					updatedCounter2 := int(scrutinee.Field0) + 1
+					updatedCounter2 := int(scrutinee.Int) + 1
 					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter2, updatedExecuted, machineOutputs, machinePointer
 				} else {
 					resultCounter, resultExecuted, resultOutputs, resultPointer = updatedCounter, updatedExecuted, machineOutputs, machinePointer

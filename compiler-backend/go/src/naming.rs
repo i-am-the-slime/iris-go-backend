@@ -16,6 +16,40 @@ use crate::monotype::{Monotype, MonotypeId, Monotypes};
 /// the record's Go type. No PureScript identifier can spell it.
 pub const RECORD_VALUE: &str = "\u{1}record";
 
+/// A data type's slot is called `\u{2}key\u{3}Name` inside the compiler: the key that passes
+/// knowing struct fields by name alone tell it apart by ([`slot_key`]), then the name Go knows it
+/// by ([`go_spelling`]).
+pub const SLOT_KEY_START: char = '\u{2}';
+pub const SLOT_KEY_END: char = '\u{3}';
+
+/// A slot's internal name.
+pub fn slot_name(key: &str, go_name: &str) -> String {
+    format!("{SLOT_KEY_START}{key}{SLOT_KEY_END}{go_name}")
+}
+
+/// The key that tells a slot apart from other slots of its Go name; any other name is its own key.
+pub fn slot_key(name: &str) -> &str {
+    name.strip_prefix(SLOT_KEY_START)
+        .and_then(|rest| rest.split_once(SLOT_KEY_END))
+        .map_or(name, |(key, _)| key)
+}
+
+/// A name as Go spells it: without the keys of the slots it names or was made from, as
+/// `accumulatorInt` from `accumulator` and a slot `Int`.
+pub fn go_spelling(name: &str) -> std::borrow::Cow<'_, str> {
+    if !name.contains(SLOT_KEY_START) {
+        return std::borrow::Cow::Borrowed(name);
+    }
+    let mut spelled = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some((before, after)) = rest.split_once(SLOT_KEY_START) {
+        spelled.push_str(before);
+        rest = after.split_once(SLOT_KEY_END).map_or("", |(_, after)| after);
+    }
+    spelled.push_str(rest);
+    std::borrow::Cow::Owned(spelled)
+}
+
 /// The name of a value that nothing, not even its type, names.
 pub const UNNAMED_VALUE: &str = "argument";
 
@@ -265,6 +299,7 @@ pub fn identifier(name: &str) -> String {
 
 /// A name with each character a Go identifier cannot hold, as the prime of `xs'`, made `_`.
 pub fn identifier_characters(name: &str) -> String {
+    let name = go_spelling(name);
     let go_character = |character: char| {
         if character.is_alphanumeric() || character == '_' { character } else { '_' }
     };
@@ -338,6 +373,7 @@ pub fn renamed_label(label: &str, name: &str) -> Option<String> {
 
 /// The name with its first letter in upper case.
 pub fn capitalise(text: &str) -> String {
+    let text = go_spelling(text);
     let mut characters = text.chars();
     match characters.next() {
         Some(first) => first.to_uppercase().chain(characters).collect(),
@@ -347,6 +383,7 @@ pub fn capitalise(text: &str) -> String {
 
 /// The name with its first letter in lower case.
 pub fn lower_first(name: &str) -> String {
+    let name = go_spelling(name);
     let mut characters = name.chars();
     match characters.next() {
         Some(first) => first.to_lowercase().chain(characters).collect(),
@@ -480,8 +517,100 @@ pub fn ladder(candidates: impl IntoIterator<Item = String>) -> Vec<String> {
     ladder
 }
 
+/// The longest name a struct slot takes after the whole of its type; past it, the slot is named
+/// after the type's head alone.
+const LONGEST_TYPE_NAME: usize = 24;
+
+/// What a struct slot holding a value of a type is called: the type's head and arguments run
+/// together, `MaybeString`, `MapStringInt`, and an array is the plural of its element,
+/// `Ints`, `Shapes`, `MaybeInts`, `IntArrays`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeNoun {
+    /// The type constructor alone, `Maybe`, `Array`.
+    head: String,
+    /// One value of the type, as an array's element is spelled: `Int`, `IntArray`.
+    singular: String,
+    /// The slot's name in full: `Int`, `Ints`.
+    name: String,
+}
+
+impl TypeNoun {
+    /// A type without arguments, `Int`, `Shape`.
+    pub fn plain(name: &str) -> TypeNoun {
+        let name = go_field(name);
+        TypeNoun { head: name.clone(), singular: name.clone(), name }
+    }
+
+    /// A type constructor applied to arguments; to its head alone when one of them has no name.
+    pub fn applied(head: &str, arguments: Vec<Option<TypeNoun>>) -> TypeNoun {
+        let Some(arguments) = arguments.into_iter().collect::<Option<Vec<_>>>() else {
+            return TypeNoun::plain(head);
+        };
+        let mut name = go_field(head);
+        for argument in &arguments {
+            name.push_str(&argument.name);
+        }
+        TypeNoun { head: go_field(head), singular: name.clone(), name }
+    }
+
+    /// An array of the element, or `Array` when the element has no name.
+    pub fn array(element: Option<TypeNoun>) -> TypeNoun {
+        let Some(element) = element else { return TypeNoun::plain("Array") };
+        TypeNoun {
+            head: "Array".into(),
+            name: plural(&element.singular),
+            singular: format!("{}Array", element.singular),
+        }
+    }
+
+    /// The slot's name: in full, or the head alone when the full name grows too long.
+    pub fn slot_name(&self) -> String {
+        if self.name.len() <= LONGEST_TYPE_NAME { self.name.clone() } else { self.head.clone() }
+    }
+}
+
+/// The English plural of a noun: `Ints`, `Boxes`, `Entries`, `Keys`.
+fn plural(noun: &str) -> String {
+    let sibilant = ["s", "x", "z", "ch", "sh"].iter().any(|ending| noun.ends_with(ending));
+    let mut characters = noun.chars().rev();
+    let consonant_y = characters.next() == Some('y')
+        && characters.next().is_some_and(|before| !"aeiouAEIOU".contains(before));
+    if sibilant {
+        format!("{noun}es")
+    } else if consonant_y {
+        format!("{}ies", &noun[..noun.len() - 1])
+    } else {
+        format!("{noun}s")
+    }
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn slots_are_named_after_their_types() {
+        let int = || Some(TypeNoun::plain("Int"));
+        let string = || Some(TypeNoun::plain("String"));
+        assert_eq!(TypeNoun::plain("Number").slot_name(), "Number");
+        assert_eq!(TypeNoun::array(int()).slot_name(), "Ints");
+        assert_eq!(TypeNoun::array(Some(TypeNoun::plain("Box"))).slot_name(), "Boxes");
+        assert_eq!(TypeNoun::array(Some(TypeNoun::plain("Entry"))).slot_name(), "Entries");
+        assert_eq!(TypeNoun::array(Some(TypeNoun::plain("Key"))).slot_name(), "Keys");
+        assert_eq!(TypeNoun::array(Some(TypeNoun::array(int()))).slot_name(), "IntArrays");
+        let maybe_int = TypeNoun::applied("Maybe", vec![int()]);
+        assert_eq!(maybe_int.slot_name(), "MaybeInt");
+        assert_eq!(TypeNoun::array(Some(maybe_int)).slot_name(), "MaybeInts");
+        assert_eq!(TypeNoun::applied("Map", vec![string(), int()]).slot_name(), "MapStringInt");
+        assert_eq!(TypeNoun::applied("Maybe", vec![None]).slot_name(), "Maybe");
+        assert_eq!(TypeNoun::array(None).slot_name(), "Array");
+        let long = TypeNoun::applied("Either", vec![string(), Some(TypeNoun::plain("Expression"))]);
+        assert_eq!(long.slot_name(), "EitherStringExpression");
+        let longer = TypeNoun::applied(
+            "Either",
+            vec![Some(TypeNoun::plain("ParseError")), Some(TypeNoun::plain("Expression"))],
+        );
+        assert_eq!(longer.slot_name(), "Either");
+    }
 
     #[test]
     fn every_label_has_an_exported_go_name() {

@@ -14,7 +14,7 @@ func Foldr(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string
 	case maybe.TagNothing:
 		return z
 	default: // maybe.TagJust
-		return f(maybe2.Just)(z)
+		return f(maybe2.String)(z)
 	}
 }
 
@@ -22,32 +22,32 @@ func Foldr(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string
 package types
 
 type List struct {
-	Cons1 *List
-	Cons0 int32
+	ListInt *List
+	Int     int32
 }
 
 var SharedListNil = &List{}
 
-func Cons(cons0 int, cons1 *List) *List {
-	return &List{Cons0: int32(cons0), Cons1: cons1}
+func Cons(int_ int, listInt *List) *List {
+	return &List{Int: int32(int_), ListInt: listInt}
 }
 
 // Data/Map/Internal/internal.go
 package internal
 
 type Map struct {
-	Node3 struct{}
-	Node2 string
-	Node4 *Map
-	Node5 *Map
-	Node0 int
-	Node1 int
+	Unit           struct{}
+	String         string
+	MapStringUnit1 *Map
+	MapStringUnit2 *Map
+	Int1           int
+	Int2           int
 }
 
 var SharedMapLeaf = &Map{}
 
-func Node(node0 int, node1 int, node2 string, node3 struct{}, node4 *Map, node5 *Map) *Map {
-	return &Map{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
+func Node(int1 int, int2 int, string_ string, unit struct{}, mapStringUnit1 *Map, mapStringUnit2 *Map) *Map {
+	return &Map{Int1: int1, Int2: int2, String: string_, Unit: unit, MapStringUnit1: mapStringUnit1, MapStringUnit2: mapStringUnit2}
 }
 
 func UnsafeNodeUnit(k string, v struct{}, l *Map, r *Map) *Map {
@@ -55,49 +55,49 @@ func UnsafeNodeUnit(k string, v struct{}, l *Map, r *Map) *Map {
 		if r == SharedMapLeaf {
 			return Node(1, 1, k, v, l, r)
 		}
-		return Node(1+r.Node0, 1+r.Node1, k, v, l, r)
+		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
-	h1 := l.Node0
-	s1 := l.Node1
+	h1 := l.Int1
+	s1 := l.Int2
 	if r == SharedMapLeaf {
 		return Node(1+h1, 1+s1, k, v, l, r)
 	}
-	h2 := r.Node0
+	h2 := r.Int1
 	result := max(h1, h2)
-	return Node(1+result, 1+s1+r.Node1, k, v, l, r)
+	return Node(1+result, 1+s1+r.Int2, k, v, l, r)
 }
 
 func UnsafeBalancedNode(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
-			donor.Node0 = 1
-			donor.Node1 = 1
-			donor.Node2 = k
-			donor.Node3 = v
-			donor.Node4 = SharedMapLeaf
-			donor.Node5 = SharedMapLeaf
+			donor.Int1 = 1
+			donor.Int2 = 1
+			donor.String = k
+			donor.Unit = v
+			donor.MapStringUnit1 = SharedMapLeaf
+			donor.MapStringUnit2 = SharedMapLeaf
 			return donor
 		}
 		if r != SharedMapLeaf {
-			rh := r.Node0
-			rk := r.Node2
-			rl := r.Node4
-			rr := r.Node5
+			rh := r.Int1
+			rk := r.String
+			rl := r.MapStringUnit1
+			rr := r.MapStringUnit2
 			if rh > 1 {
 				return UnsafeBalancedNodeRotateLeft(k, v, l, rk, struct{}{}, rl, rr, donor)
 			}
 		}
 		return UnsafeNodeUnitReusing(k, v, l, r, donor)
 	}
-	lh := l.Node0
-	lk := l.Node2
-	ll := l.Node4
-	lr := l.Node5
+	lh := l.Int1
+	lk := l.String
+	ll := l.MapStringUnit1
+	lr := l.MapStringUnit2
 	if r != SharedMapLeaf {
-		rh := r.Node0
-		rk := r.Node2
-		rl := r.Node4
-		rr := r.Node5
+		rh := r.Int1
+		rk := r.String
+		rl := r.MapStringUnit1
+		rr := r.MapStringUnit2
 		if rh > lh+1 {
 			return UnsafeBalancedNodeRotateLeft(k, v, l, rk, struct{}{}, rl, rr, donor)
 		}
@@ -116,58 +116,58 @@ func UnsafeBalancedNode(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
 func UnsafeNodeUnitReusing(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
-			donor.Node0 = 1
-			donor.Node1 = 1
-			donor.Node2 = k
-			donor.Node3 = v
-			donor.Node4 = l
-			donor.Node5 = r
+			donor.Int1 = 1
+			donor.Int2 = 1
+			donor.String = k
+			donor.Unit = v
+			donor.MapStringUnit1 = l
+			donor.MapStringUnit2 = r
 			return donor
 		}
-		h2 := r.Node0
-		s2 := r.Node1
-		donor.Node0 = 1 + h2
-		donor.Node1 = 1 + s2
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
+		h2 := r.Int1
+		s2 := r.Int2
+		donor.Int1 = 1 + h2
+		donor.Int2 = 1 + s2
+		donor.String = k
+		donor.Unit = v
+		donor.MapStringUnit1 = l
+		donor.MapStringUnit2 = r
 		return donor
 	}
-	h1 := l.Node0
-	s1 := l.Node1
+	h1 := l.Int1
+	s1 := l.Int2
 	if r == SharedMapLeaf {
-		donor.Node0 = 1 + h1
-		donor.Node1 = 1 + s1
-		donor.Node2 = k
-		donor.Node3 = v
-		donor.Node4 = l
-		donor.Node5 = r
+		donor.Int1 = 1 + h1
+		donor.Int2 = 1 + s1
+		donor.String = k
+		donor.Unit = v
+		donor.MapStringUnit1 = l
+		donor.MapStringUnit2 = r
 		return donor
 	}
-	h22 := r.Node0
-	s22 := r.Node1
+	h22 := r.Int1
+	s22 := r.Int2
 	result := max(h1, h22)
-	donor.Node0 = 1 + result
-	donor.Node1 = 1 + s1 + s22
-	donor.Node2 = k
-	donor.Node3 = v
-	donor.Node4 = l
-	donor.Node5 = r
+	donor.Int1 = 1 + result
+	donor.Int2 = 1 + s1 + s22
+	donor.String = k
+	donor.Unit = v
+	donor.MapStringUnit1 = l
+	donor.MapStringUnit2 = r
 	return donor
 }
 
 func UnsafeBalancedNodeRotateLeft(k string, v struct{}, l *Map, rk string, rv struct{}, rl *Map, rr *Map, donor *Map) *Map {
 	if rl != SharedMapLeaf {
-		lh := rl.Node0
-		lk := rl.Node2
-		ll := rl.Node4
-		lr := rl.Node5
+		lh := rl.Int1
+		lk := rl.String
+		ll := rl.MapStringUnit1
+		lr := rl.MapStringUnit2
 		var result int
 		if rr == SharedMapLeaf {
 			result = 0
 		} else {
-			result = rr.Node0
+			result = rr.Int1
 		}
 		if lh > result {
 			return UnsafeNodeUnitReusing(lk, struct{}{}, UnsafeNodeUnit(k, v, l, ll), UnsafeNodeUnit(rk, rv, lr, rr), donor)
@@ -178,15 +178,15 @@ func UnsafeBalancedNodeRotateLeft(k string, v struct{}, l *Map, rk string, rv st
 
 func UnsafeBalancedNodeRotateRight(k string, v struct{}, lk string, lv struct{}, ll *Map, lr *Map, r *Map, donor *Map) *Map {
 	if lr != SharedMapLeaf {
-		rh := lr.Node0
-		rk := lr.Node2
-		rl := lr.Node4
-		rr := lr.Node5
+		rh := lr.Int1
+		rk := lr.String
+		rl := lr.MapStringUnit1
+		rr := lr.MapStringUnit2
 		var result int
 		if ll == SharedMapLeaf {
 			result = 0
 		} else {
-			result = ll.Node0
+			result = ll.Int1
 		}
 		if result <= rh {
 			return UnsafeNodeUnitReusing(rk, struct{}{}, UnsafeNodeUnit(lk, lv, ll, rl), UnsafeNodeUnit(k, v, rr, r), donor)
@@ -203,12 +203,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type String struct {
-	Just string
-	Tag  uint8
+	String string
+	Tag    uint8
 }
 
 func JustString(just string) String {
-	return String{Tag: TagJust, Just: just}
+	return String{Tag: TagJust, String: just}
 }
 
 // Data/Set/set.go
@@ -228,9 +228,9 @@ func FoldrGo(f func(string) func(*direct.ConsList[string]) *direct.ConsList[stri
 		if tree == m.SharedMapLeaf {
 			return acc
 		}
-		k := tree.Node2
-		l := tree.Node4
-		r := tree.Node5
+		k := tree.String
+		l := tree.MapStringUnit1
+		r := tree.MapStringUnit2
 		tree, acc = l, f(k)(FoldrGo(f, r, acc))
 	}
 }
@@ -263,8 +263,8 @@ func initializeMain_() int {
 			elements = slices.Grow(elements, len(elements)+16)
 		}
 		elements = elements[:len(elements)+1]
-		elements[len(elements)-1] = int(cell.Cons0)
-		cell = cell.Cons1
+		elements[len(elements)-1] = int(cell.Int)
+		cell = cell.ListInt
 	}
 	return len(elements) + len(direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(maybe.String) *direct.ConsList[string] {
 		return func(z *direct.ConsList[string]) func(maybe.String) *direct.ConsList[string] {
@@ -293,14 +293,14 @@ func wordsGoReusing(value *internal.Map) *internal.Map {
 	if value == internal.SharedMapLeaf {
 		return internal.Node(1, 1, "b", struct{}{}, internal.SharedMapLeaf, internal.SharedMapLeaf)
 	}
-	mk := value.Node2
-	ml := value.Node4
-	mr := value.Node5
+	mk := value.String
+	ml := value.MapStringUnit1
+	mr := value.MapStringUnit2
 	if "b" < mk {
 		return internal.UnsafeBalancedNode(mk, struct{}{}, wordsGoReusing(ml), mr, value)
 	}
 	if "b" == mk {
-		value.Node2 = "b"
+		value.String = "b"
 		return value
 	}
 	return internal.UnsafeBalancedNode(mk, struct{}{}, ml, wordsGoReusing(mr), value)
@@ -310,14 +310,14 @@ func wordsGoReusing2(value *internal.Map) *internal.Map {
 	if value == internal.SharedMapLeaf {
 		return internal.Node(1, 1, "a", struct{}{}, internal.SharedMapLeaf, internal.SharedMapLeaf)
 	}
-	mk := value.Node2
-	ml := value.Node4
-	mr := value.Node5
+	mk := value.String
+	ml := value.MapStringUnit1
+	mr := value.MapStringUnit2
 	if "a" < mk {
 		return internal.UnsafeBalancedNode(mk, struct{}{}, wordsGoReusing2(ml), mr, value)
 	}
 	if "a" == mk {
-		value.Node2 = "a"
+		value.String = "a"
 		return value
 	}
 	return internal.UnsafeBalancedNode(mk, struct{}{}, ml, wordsGoReusing2(mr), value)

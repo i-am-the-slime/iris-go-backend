@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Left  string
-	Right int
-	Tag   uint8
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -32,8 +32,8 @@ import (
 )
 
 type Step struct {
-	Emit int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 const (
@@ -42,9 +42,9 @@ const (
 )
 
 type Either struct {
-	Left  string
-	Right Step
-	Tag   uint8
+	String string
+	Step   Step
+	Tag    uint8
 }
 
 const (
@@ -52,8 +52,8 @@ const (
 	EitherRight
 )
 
-func Emit(emit int) Step {
-	return Step{Tag: StepEmit, Emit: emit}
+func Emit(int_ int) Step {
+	return Step{Tag: StepEmit, Int: int_}
 }
 
 func main() {
@@ -109,7 +109,7 @@ func mainGo(left *shared.Ref[int], current *shared.Ref[func(struct{}) (Step, eit
 		left.Value = i - 1
 		switch step.Tag {
 		case StepEmit:
-			total += step.Emit
+			total += step.Int
 			continue
 		default: // StepDone
 			return total, either.StringFailure{}

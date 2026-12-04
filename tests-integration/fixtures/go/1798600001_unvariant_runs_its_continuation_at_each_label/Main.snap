@@ -56,10 +56,10 @@ package variant
 import "fixture/Type/Proxy"
 
 type CaptionCircleSquare struct {
-	Caption string
-	Circle  float64
-	Square  int
-	Tag     uint8
+	String string
+	Number float64
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -80,16 +80,16 @@ type Unvariant struct {
 	ForVariantRecordCaptionCircleSquare func(Unvariant_) CaptionCircleSquare
 }
 
-func Circle(circle float64) CaptionCircleSquare {
-	return CaptionCircleSquare{Tag: CaptionCircleSquareCircle, Circle: circle}
+func Circle(number float64) CaptionCircleSquare {
+	return CaptionCircleSquare{Tag: CaptionCircleSquareCircle, Number: number}
 }
 
-func Square(square int) CaptionCircleSquare {
-	return CaptionCircleSquare{Tag: CaptionCircleSquareSquare, Square: square}
+func Square(int_ int) CaptionCircleSquare {
+	return CaptionCircleSquare{Tag: CaptionCircleSquareSquare, Int: int_}
 }
 
-func Caption(caption string) CaptionCircleSquare {
-	return CaptionCircleSquare{Tag: CaptionCircleSquareCaption, Caption: caption}
+func Caption(string_ string) CaptionCircleSquare {
+	return CaptionCircleSquare{Tag: CaptionCircleSquareCaption, String: string_}
 }
 
 // Type/Proxy/proxy.go
@@ -146,11 +146,11 @@ func initializeMain_() []string {
 		var result string
 		switch scrutinee.Tag {
 		case variant.CaptionCircleSquareCaption:
-			result = "caption " + scrutinee.Caption
+			result = "caption " + scrutinee.String
 		case variant.CaptionCircleSquareCircle:
-			result = "circle " + prim.ShowNumber(scrutinee.Circle)
+			result = "circle " + prim.ShowNumber(scrutinee.Number)
 		default: // variant.CaptionCircleSquareSquare
-			result = "square " + strconv.Itoa(scrutinee.Square)
+			result = "square " + strconv.Itoa(scrutinee.Int)
 		}
 		mapped3[index] = result
 	}
@@ -166,7 +166,7 @@ func labelOf(variant2 variant.CaptionCircleSquare) string {
 	var run variant.Unvariant
 	switch variant2.Tag {
 	case variant.CaptionCircleSquareCaption:
-		s := variant2.Caption
+		s := variant2.String
 		run = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForStringRecordCircleSquare(proxy.ProxyProxy, s)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -175,7 +175,7 @@ func labelOf(variant2 variant.CaptionCircleSquare) string {
 			return continuation.ForStringRecordCircleSquare(proxy.ProxyProxy, s)
 		}}
 	case variant.CaptionCircleSquareCircle:
-		number := variant2.Circle
+		number := variant2.Number
 		run = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForNumberRecordCaptionSquare(proxy.ProxyProxy, number)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -184,7 +184,7 @@ func labelOf(variant2 variant.CaptionCircleSquare) string {
 			return continuation.ForNumberRecordCaptionSquare(proxy.ProxyProxy, number)
 		}}
 	default: // variant.CaptionCircleSquareSquare
-		i := variant2.Square
+		i := variant2.Int
 		run = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForIntRecordCaptionCircle(proxy.ProxyProxy, i)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -208,7 +208,7 @@ func labelLength(variant2 variant.CaptionCircleSquare) int {
 	var run variant.Unvariant
 	switch variant2.Tag {
 	case variant.CaptionCircleSquareCaption:
-		s := variant2.Caption
+		s := variant2.String
 		run = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForStringRecordCircleSquare(proxy.ProxyProxy, s)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -217,7 +217,7 @@ func labelLength(variant2 variant.CaptionCircleSquare) int {
 			return continuation.ForStringRecordCircleSquare(proxy.ProxyProxy, s)
 		}}
 	case variant.CaptionCircleSquareCircle:
-		number := variant2.Circle
+		number := variant2.Number
 		run = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForNumberRecordCaptionSquare(proxy.ProxyProxy, number)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -226,7 +226,7 @@ func labelLength(variant2 variant.CaptionCircleSquare) int {
 			return continuation.ForNumberRecordCaptionSquare(proxy.ProxyProxy, number)
 		}}
 	default: // variant.CaptionCircleSquareSquare
-		i := variant2.Square
+		i := variant2.Int
 		run = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForIntRecordCaptionCircle(proxy.ProxyProxy, i)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -248,7 +248,7 @@ func roundTrip(x variant.CaptionCircleSquare) variant.CaptionCircleSquare {
 	var result variant.Unvariant
 	switch x.Tag {
 	case variant.CaptionCircleSquareCaption:
-		s := x.Caption
+		s := x.String
 		result = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForStringRecordCircleSquare(proxy.ProxyProxy, s)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -257,7 +257,7 @@ func roundTrip(x variant.CaptionCircleSquare) variant.CaptionCircleSquare {
 			return continuation.ForStringRecordCircleSquare(proxy.ProxyProxy, s)
 		}}
 	case variant.CaptionCircleSquareCircle:
-		number := x.Circle
+		number := x.Number
 		result = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForNumberRecordCaptionSquare(proxy.ProxyProxy, number)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {
@@ -266,7 +266,7 @@ func roundTrip(x variant.CaptionCircleSquare) variant.CaptionCircleSquare {
 			return continuation.ForNumberRecordCaptionSquare(proxy.ProxyProxy, number)
 		}}
 	default: // variant.CaptionCircleSquareSquare
-		i := x.Square
+		i := x.Int
 		result = variant.Unvariant{ForInt: func(continuation proxy.Unvariant_CaptionCircleSquareInt) int {
 			return continuation.ForIntRecordCaptionCircle(proxy.ProxyProxy, i)
 		}, ForString: func(continuation proxy.Unvariant_CaptionCircleSquareString) string {

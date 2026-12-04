@@ -7,8 +7,8 @@ package main
 import "github.com/i-am-the-slime/iris-go/alloc"
 
 type List struct {
-	Cons1 *List
-	Cons0 int32
+	ListInt *List
+	Int     int32
 }
 
 var sharedListNil = &List{}
@@ -20,8 +20,8 @@ type MainResult struct {
 	Total        int
 }
 
-func Cons(cons0 int, cons1 *List) *List {
-	return &List{Cons0: int32(cons0), Cons1: cons1}
+func Cons(int_ int, listInt *List) *List {
+	return &List{Int: int32(int_), ListInt: listInt}
 }
 
 var main_ = initializeMain_()
@@ -41,7 +41,7 @@ func mainGo(current int, accumulator *List) *List {
 		if current < 1 {
 			return accumulator
 		}
-		current, accumulator = current-1, listIntCells.New(List{Cons0: int32(current), Cons1: accumulator})
+		current, accumulator = current-1, listIntCells.New(List{Int: int32(current), ListInt: accumulator})
 	}
 }
 
@@ -50,10 +50,10 @@ func largestReplacesItsCellGo(best *List, list *List) *List {
 		if list == sharedListNil {
 			return best
 		}
-		value := int(list.Cons0)
-		rest := list.Cons1
+		value := int(list.Int)
+		rest := list.ListInt
 		if best != sharedListNil {
-			known := int(best.Cons0)
+			known := int(best.Int)
 			if known >= value {
 				list = rest
 				continue
@@ -72,16 +72,16 @@ func largestReplacesItsCellGoReusing(best *List, list *List) *List {
 		if list == sharedListNil {
 			return best
 		}
-		value := int(list.Cons0)
-		rest := list.Cons1
+		value := int(list.Int)
+		rest := list.ListInt
 		if best != sharedListNil {
-			known := int(best.Cons0)
+			known := int(best.Int)
 			if known >= value {
 				list = rest
 				continue
 			}
 		}
-		list.Cons1 = sharedListNil
+		list.ListInt = sharedListNil
 		best, list = list, rest
 	}
 }

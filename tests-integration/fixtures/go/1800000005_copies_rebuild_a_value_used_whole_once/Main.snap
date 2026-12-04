@@ -14,12 +14,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 func AppendShowArrayMaybeInt(buffer []byte, array []Int) []byte {
@@ -42,7 +42,7 @@ func AppendShowMaybeInt(buffer []byte, maybe Int) []byte {
 	switch maybe.Tag {
 	case TagJust:
 		buffer = append(buffer, "(Just "...)
-		buffer = strconv.AppendInt(buffer, int64(maybe.Just), 10)
+		buffer = strconv.AppendInt(buffer, int64(maybe.Int), 10)
 		buffer = append(buffer, ')')
 	default: // TagNothing
 		buffer = append(buffer, "Nothing"...)

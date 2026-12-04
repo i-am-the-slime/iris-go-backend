@@ -12,14 +12,14 @@ import (
 )
 
 type List struct {
-	Cons1 *List
-	Cons0 int32
+	ListInt *List
+	Int     int32
 }
 
 var sharedListNil = &List{}
 
-func Cons(cons0 int, cons1 *List) *List {
-	return &List{Cons0: int32(cons0), Cons1: cons1}
+func Cons(int_ int, listInt *List) *List {
+	return &List{Int: int32(int_), ListInt: listInt}
 }
 
 func main_() int {
@@ -42,9 +42,9 @@ func foldrGo(accumulator *List, list *List) *List {
 		if list == sharedListNil {
 			return accumulator
 		}
-		x := int(list.Cons0)
-		xs := list.Cons1
-		accumulator, list = listIntCells.New(List{Cons0: int32(x), Cons1: accumulator}), xs
+		x := int(list.Int)
+		xs := list.ListInt
+		accumulator, list = listIntCells.New(List{Int: int32(x), ListInt: accumulator}), xs
 	}
 }
 
@@ -53,8 +53,8 @@ func foldrGo2(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], acc
 		if list == sharedListNil {
 			return accumulator
 		}
-		x := int(list.Cons0)
-		xs := list.Cons1
+		x := int(list.Int)
+		xs := list.ListInt
 		accumulator, list = f(x)(accumulator), xs
 	}
 }

@@ -11,12 +11,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type ArrayEdge struct {
-	Just []shared.Edge
-	Tag  uint8
+	Array []shared.Edge
+	Tag   uint8
 }
 
 func JustArrayEdge(just []shared.Edge) ArrayEdge {
-	return ArrayEdge{Tag: TagJust, Just: just}
+	return ArrayEdge{Tag: TagJust, Array: just}
 }
 
 var NoArrayEdge = ArrayEdge{Tag: TagNothing}
@@ -123,7 +123,7 @@ func main_() []string {
 	case maybe.TagNothing:
 		result = []shared.Edge{}
 	default: // maybe.TagJust
-		result = fromOne.Just
+		result = fromOne.Array
 	}
 	mapped := make([]int, len(result))
 	for index := range result {

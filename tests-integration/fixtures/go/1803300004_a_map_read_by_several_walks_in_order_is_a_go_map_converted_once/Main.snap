@@ -11,23 +11,23 @@ import (
 )
 
 type MapUnit struct {
-	Node3 struct{}
-	Node2 string
-	Node4 *MapUnit
-	Node5 *MapUnit
-	Node0 int
-	Node1 int
+	Unit           struct{}
+	String         string
+	MapStringUnit1 *MapUnit
+	MapStringUnit2 *MapUnit
+	Int1           int
+	Int2           int
 }
 
 var SharedMapUnitLeaf = &MapUnit{}
 
 type MapInt struct {
-	Node2 string
-	Node4 *MapInt
-	Node5 *MapInt
-	Node0 int
-	Node1 int
-	Node3 int
+	String        string
+	MapStringInt1 *MapInt
+	MapStringInt2 *MapInt
+	Int1          int
+	Int2          int
+	Int3          int
 }
 
 var SharedMapIntLeaf = &MapInt{}
@@ -48,7 +48,7 @@ func VoidMapStringIntGoChunked(value *MapInt, cells *alloc.Cells[MapUnit]) *MapU
 	if value == SharedMapIntLeaf {
 		return SharedMapUnitLeaf
 	}
-	return cells.New(MapUnit{Node0: value.Node0, Node1: value.Node1, Node2: value.Node2, Node3: struct{}{}, Node4: VoidMapStringIntGoChunked(value.Node4, cells), Node5: VoidMapStringIntGoChunked(value.Node5, cells)})
+	return cells.New(MapUnit{Int1: value.Int1, Int2: value.Int2, String: value.String, Unit: struct{}{}, MapStringUnit1: VoidMapStringIntGoChunked(value.MapStringInt1, cells), MapStringUnit2: VoidMapStringIntGoChunked(value.MapStringInt2, cells)})
 }
 
 func TreeFromKeys(keys []string, values []int, low int, high int) *MapInt {
@@ -66,7 +66,7 @@ func TreeFromKeysChunked(keys []string, values []int, low int, high int, cells *
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(MapInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+	return cells.New(MapInt{Int1: bits.Len(uint(count)), Int2: count, String: key, Int3: values[middle], MapStringInt1: TreeFromKeysChunked(keys, values, low, middle, cells), MapStringInt2: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable(table *oamap.Map[string, int]) *MapInt {
@@ -97,9 +97,9 @@ func FoldrGo(f func(string) func(*direct.ConsList[string]) *direct.ConsList[stri
 		if tree == m.SharedMapUnitLeaf {
 			return acc
 		}
-		k := tree.Node2
-		l := tree.Node4
-		r := tree.Node5
+		k := tree.String
+		l := tree.MapStringUnit1
+		r := tree.MapStringUnit2
 		tree, acc = l, f(k)(FoldrGo(f, r, acc))
 	}
 }
@@ -108,8 +108,8 @@ func FoldrGo(f func(string) func(*direct.ConsList[string]) *direct.ConsList[stri
 package tuple
 
 type Tuple struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 type Read struct {
@@ -165,11 +165,11 @@ func initializeMain_() []tuple.Read {
 	if counts == internal.SharedMapIntLeaf {
 		result = 0
 	} else {
-		result = counts.Node1
+		result = counts.Int2
 	}
 	var result2 int
 	if counts != internal.SharedMapIntLeaf {
-		result2 = counts.Node1
+		result2 = counts.Int2
 	} else {
 		result2 = 0
 	}
@@ -185,11 +185,11 @@ func initializeMain_() []tuple.Read {
 	if none == internal.SharedMapIntLeaf {
 		result3 = 0
 	} else {
-		result3 = none.Node1
+		result3 = none.Int2
 	}
 	var result4 int
 	if none != internal.SharedMapIntLeaf {
-		result4 = none.Node1
+		result4 = none.Int2
 	} else {
 		result4 = 0
 	}
@@ -201,11 +201,11 @@ func mainGo(acc []tuple.Tuple, tree *internal.MapInt) []tuple.Tuple {
 		if tree == internal.SharedMapIntLeaf {
 			return acc
 		}
-		k := tree.Node2
-		v := tree.Node3
-		l := tree.Node4
-		r := tree.Node5
-		acc, tree = append(mainGo(acc, l), tuple.Tuple{First: k, Second: v}), r
+		k := tree.String
+		v := tree.Int3
+		l := tree.MapStringInt1
+		r := tree.MapStringInt2
+		acc, tree = append(mainGo(acc, l), tuple.Tuple{String: k, Int: v}), r
 	}
 }
 
@@ -214,9 +214,9 @@ func mainGoFolded(m_ *internal.MapInt, state int) int {
 		if m_ == internal.SharedMapIntLeaf {
 			return state
 		}
-		v := m_.Node3
-		l := m_.Node4
-		r := m_.Node5
+		v := m_.Int3
+		l := m_.MapStringInt1
+		r := m_.MapStringInt2
 		m_, state = r, mainGoFolded(l, state)+v
 	}
 }
@@ -226,9 +226,9 @@ func mainGoFolded2(m_ *internal.MapInt, state int) int {
 		if m_ == internal.SharedMapIntLeaf {
 			return state
 		}
-		v := m_.Node3
-		l := m_.Node4
-		r := m_.Node5
+		v := m_.Int3
+		l := m_.MapStringInt1
+		r := m_.MapStringInt2
 		m_, state = r, mainGoFolded2(l, state)+v
 	}
 }

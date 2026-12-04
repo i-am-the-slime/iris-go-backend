@@ -12,10 +12,10 @@ import (
 )
 
 type Expr struct {
-	Field0 *Expr
-	Field1 *Expr
-	Val    int
-	Tag    uint8
+	Expr1 *Expr
+	Expr2 *Expr
+	Int   int
+	Tag   uint8
 }
 
 const (
@@ -43,19 +43,19 @@ func expression(depth int) *Expr {
 
 func expressionChunked(depth int, cells *alloc.Cells[Expr]) *Expr {
 	if depth == 0 {
-		return cells.New(Expr{Tag: ExprVal, Val: 1})
+		return cells.New(Expr{Tag: ExprVal, Int: 1})
 	}
-	return cells.New(Expr{Tag: ExprAdd, Field0: expressionChunked(depth-1, cells), Field1: cells.New(Expr{Tag: ExprMul, Field0: cells.New(Expr{Tag: ExprVal, Val: depth}), Field1: expressionChunked(depth-1, cells)})})
+	return cells.New(Expr{Tag: ExprAdd, Expr1: expressionChunked(depth-1, cells), Expr2: cells.New(Expr{Tag: ExprMul, Expr1: cells.New(Expr{Tag: ExprVal, Int: depth}), Expr2: expressionChunked(depth-1, cells)})})
 }
 
 func evaluate(value *Expr) int {
 	switch value.Tag {
 	case ExprVal:
-		return value.Val
+		return value.Int
 	case ExprAdd:
-		return evaluate(value.Field0) + evaluate(value.Field1)
+		return evaluate(value.Expr1) + evaluate(value.Expr2)
 	default: // ExprMul
-		return evaluate(value.Field0) * evaluate(value.Field1)
+		return evaluate(value.Expr1) * evaluate(value.Expr2)
 	}
 }
 
@@ -67,31 +67,31 @@ func doubled(value *Expr) *Expr {
 func doubledChunked(value *Expr, cells *alloc.Cells[Expr]) *Expr {
 	switch value.Tag {
 	case ExprVal:
-		return cells.New(Expr{Tag: ExprVal, Val: value.Val * 2})
+		return cells.New(Expr{Tag: ExprVal, Int: value.Int * 2})
 	case ExprAdd:
-		return cells.New(Expr{Tag: ExprAdd, Field0: doubledChunked(value.Field0, cells), Field1: doubledChunked(value.Field1, cells)})
+		return cells.New(Expr{Tag: ExprAdd, Expr1: doubledChunked(value.Expr1, cells), Expr2: doubledChunked(value.Expr2, cells)})
 	default: // ExprMul
-		return cells.New(Expr{Tag: ExprMul, Field0: doubledChunked(value.Field0, cells), Field1: doubledChunked(value.Field1, cells)})
+		return cells.New(Expr{Tag: ExprMul, Expr1: doubledChunked(value.Expr1, cells), Expr2: doubledChunked(value.Expr2, cells)})
 	}
 }
 
 func swappedReusing(value *Expr) *Expr {
 	switch value.Tag {
 	case ExprAdd:
-		left := value.Field0
-		right := value.Field1
+		left := value.Expr1
+		right := value.Expr2
 		field := swappedReusing(right)
 		field2 := swappedReusing(left)
-		value.Field0 = field
-		value.Field1 = field2
+		value.Expr1 = field
+		value.Expr2 = field2
 		return value
 	case ExprMul:
-		left := value.Field0
-		right := value.Field1
+		left := value.Expr1
+		right := value.Expr2
 		field := swappedReusing(right)
 		field2 := swappedReusing(left)
-		value.Field0 = field
-		value.Field1 = field2
+		value.Expr1 = field
+		value.Expr2 = field2
 		return value
 	default:
 		return value
@@ -101,24 +101,24 @@ func swappedReusing(value *Expr) *Expr {
 func doubledReusing(value *Expr) *Expr {
 	switch value.Tag {
 	case ExprVal:
-		value2 := value.Val
-		value.Val = value2 * 2
+		value2 := value.Int
+		value.Int = value2 * 2
 		return value
 	case ExprAdd:
-		left := value.Field0
-		right := value.Field1
+		left := value.Expr1
+		right := value.Expr2
 		field := doubledReusing(left)
 		field2 := doubledReusing(right)
-		value.Field0 = field
-		value.Field1 = field2
+		value.Expr1 = field
+		value.Expr2 = field2
 		return value
 	default: // ExprMul
-		left := value.Field0
-		right := value.Field1
+		left := value.Expr1
+		right := value.Expr2
 		field := doubledReusing(left)
 		field2 := doubledReusing(right)
-		value.Field0 = field
-		value.Field1 = field2
+		value.Expr1 = field
+		value.Expr2 = field2
 		return value
 	}
 }

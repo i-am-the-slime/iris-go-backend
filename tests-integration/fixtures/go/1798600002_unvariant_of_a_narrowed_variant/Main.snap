@@ -5,14 +5,14 @@ source: tests-integration/src/fixtures/go_backend.rs
 package types
 
 type List struct {
-	Cons0 string
-	Cons1 *List
+	String     string
+	ListString *List
 }
 
 var SharedListNil = &List{}
 
-func Cons(cons0 string, cons1 *List) *List {
-	return &List{Cons0: cons0, Cons1: cons1}
+func Cons(string_ string, listString *List) *List {
+	return &List{String: string_, ListString: listString}
 }
 
 // Data/Maybe/maybe.go
@@ -28,12 +28,12 @@ const TagNothing = 0
 const TagJust = 1
 
 type String struct {
-	Just string
-	Tag  uint8
+	String string
+	Tag    uint8
 }
 
 func JustString(just string) String {
-	return String{Tag: TagJust, Just: just}
+	return String{Tag: TagJust, String: just}
 }
 
 var NoString = String{Tag: TagNothing}
@@ -58,7 +58,7 @@ func AppendShowMaybeString(buffer []byte, maybe String) []byte {
 	switch maybe.Tag {
 	case TagJust:
 		buffer = append(buffer, "(Just "...)
-		buffer = prim.AppendShowString(buffer, maybe.Just)
+		buffer = prim.AppendShowString(buffer, maybe.String)
 		buffer = append(buffer, ')')
 	default: // TagNothing
 		buffer = append(buffer, "Nothing"...)
@@ -328,8 +328,8 @@ func roundTripped(r shared.TypeValue) string {
 func mainGo(tag string, value *types.List) bool {
 	for {
 		if value != types.SharedListNil {
-			t := value.Cons0
-			ts := value.Cons1
+			t := value.String
+			ts := value.ListString
 			if t == tag {
 				return true
 			}

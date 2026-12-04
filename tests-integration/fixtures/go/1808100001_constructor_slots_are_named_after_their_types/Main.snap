@@ -1,0 +1,436 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+import "fixture/Data/Maybe"
+
+type Either struct {
+	MaybeString   maybe.String
+	MaybeBooleans []maybe.Boolean
+	Tag           uint8
+}
+
+const (
+	EitherLeft = iota
+	EitherRight
+)
+
+func Right(maybeBooleans []maybe.Boolean) Either {
+	return Either{Tag: EitherRight, MaybeBooleans: maybeBooleans}
+}
+
+func Left(maybeString maybe.String) Either {
+	return Either{Tag: EitherLeft, MaybeString: maybeString}
+}
+
+// Data/Foldable/foldable.go
+package foldable
+
+import "github.com/i-am-the-slime/iris-go/array"
+
+func Sum(array2 []int) int {
+	return array.SumInts(array2, 0)
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type String struct {
+	String string
+	Tag    uint8
+}
+
+type Int struct {
+	Int int
+	Tag uint8
+}
+
+type Boolean uint8
+
+const (
+	False Boolean = iota
+	True
+	NoBoolean
+)
+
+func JustString(just string) String {
+	return String{Tag: TagJust, String: just}
+}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Int: just}
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+func JustBoolean(just bool) Boolean {
+	if just {
+		return True
+	}
+	return False
+}
+
+var NoString = String{Tag: TagNothing}
+
+// main.go
+package main
+
+import (
+	dataeither "fixture/Data/Either"
+	"fixture/Data/Foldable"
+	"fixture/Data/Maybe"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/direct"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+type Shape struct {
+	Number1 float64
+	Number2 float64
+	Tag     uint8
+}
+
+const (
+	ShapeCircle = iota
+	ShapeSquare
+	ShapeRect
+)
+
+type Payload struct {
+	Ints        []int
+	IntArrays   [][]int
+	MaybeString maybe.String
+	MaybeInts   []maybe.Int
+	Either      dataeither.Either
+	Tag         uint8
+	Boolean     bool
+}
+
+const (
+	PayloadNumbers = iota
+	PayloadGrid
+	PayloadLabel
+	PayloadOptions
+	PayloadFlag
+	PayloadOutcome
+)
+
+type Handler struct {
+	Handler0 shared.NameWeight
+	Handler1 func(int) int
+}
+
+type Tag struct {
+	String string
+}
+
+type Tagged struct {
+	Tag1    Tag
+	Int1    int
+	Int2    int32
+	Int3    int
+	Tag     uint8
+	Boolean bool
+}
+
+const (
+	TaggedLabelled = iota
+	TaggedPair
+	TaggedMixed
+)
+
+type Chain struct {
+	Chain *Chain
+	Int   int
+}
+
+var sharedChainEnd = &Chain{}
+
+func Circle(number1 float64) Shape {
+	return Shape{Tag: ShapeCircle, Number1: number1}
+}
+
+func Square(number1 float64) Shape {
+	return Shape{Tag: ShapeSquare, Number1: number1}
+}
+
+func Rect(number1 float64, number2 float64) Shape {
+	return Shape{Tag: ShapeRect, Number1: number1, Number2: number2}
+}
+
+func Numbers(ints []int) *Payload {
+	return &Payload{Tag: PayloadNumbers, Ints: ints}
+}
+
+func Grid(intArrays [][]int) *Payload {
+	return &Payload{Tag: PayloadGrid, IntArrays: intArrays}
+}
+
+func Label(maybeString maybe.String) *Payload {
+	return &Payload{Tag: PayloadLabel, MaybeString: maybeString}
+}
+
+func Options(maybeInts []maybe.Int) *Payload {
+	return &Payload{Tag: PayloadOptions, MaybeInts: maybeInts}
+}
+
+func Flag(boolean bool) *Payload {
+	return &Payload{Tag: PayloadFlag, Boolean: boolean}
+}
+
+func Outcome(either dataeither.Either) *Payload {
+	return &Payload{Tag: PayloadOutcome, Either: either}
+}
+
+func Labelled(tag1 Tag) Tagged {
+	return Tagged{Tag: TaggedLabelled, Tag1: tag1}
+}
+
+func Pair(int1 int, int2 int) Tagged {
+	return Tagged{Tag: TaggedPair, Int1: int1, Int2: int32(int2)}
+}
+
+func Mixed(int3 int, boolean bool) Tagged {
+	return Tagged{Tag: TaggedMixed, Int3: int3, Boolean: boolean}
+}
+
+func main() {
+	counter := 7
+	step, count := arraypkg.RangeSteps(1, counter)
+	accumulator := 0.0
+	for index2 := range count {
+		index := 1 + index2*step
+		var size float64
+		if index > 6 {
+			size = 7.0
+		} else {
+			size = 1.0
+		}
+		intMod := prim.IntModPositive(index, 3)
+		var shape Shape
+		switch intMod {
+		case 0:
+			shape = Circle(size)
+		case 1:
+			shape = Square(size)
+		default:
+			shape = Rect(size, 2.0)
+		}
+		var result2 float64
+		switch shape.Tag {
+		case ShapeCircle:
+			radius := shape.Number1
+			result2 = 3.0 * radius * radius
+		case ShapeSquare:
+			side := shape.Number1
+			result2 = side * side
+		default: // ShapeRect
+			result2 = shape.Number1 * shape.Number2
+		}
+		accumulator += result2
+	}
+	var result int
+	if !(accumulator <= 1.0) {
+		result = 1
+	} else {
+		result = 0
+	}
+	mainCheck(result)
+	array := []*Payload{Numbers(arraypkg.Range(1, counter)), Grid([][]int{{counter}, {1, 2}}), Label(maybe.JustString("seven")), Options([]maybe.Int{maybe.JustInt(counter), maybe.NoInt}), Flag(counter > 3), Outcome(dataeither.Right([]maybe.Boolean{maybe.JustBoolean(true)})), Outcome(dataeither.Left(maybe.NoString))}
+	accumulator2 := 0
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(array) >> 3 {
+		base := round << 3
+		chunk := array[base:base+8]
+		value := size(chunk[0])
+		accumulatorLane += value
+		value2 := size(chunk[1])
+		accumulatorLane2 += value2
+		value3 := size(chunk[2])
+		accumulatorLane3 += value3
+		value4 := size(chunk[3])
+		accumulatorLane4 += value4
+		value5 := size(chunk[4])
+		accumulatorLane5 += value5
+		value6 := size(chunk[5])
+		accumulatorLane6 += value6
+		value7 := size(chunk[6])
+		accumulatorLane7 += value7
+		value8 := size(chunk[7])
+		accumulatorLane8 += value8
+	}
+	accumulator2 += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := len(array) >> 3 << 3; index < len(array); index++ {
+		value := size(array[index])
+		accumulator2 += value
+	}
+	mainCheck(accumulator2)
+	mapped := make([]Handler, count)
+	for index := range count {
+		index2 := 1 + index*step
+		mapped[index] = Handler{Handler0: shared.NameWeight{Name: "scaled", Weight: index2}, Handler1: func(value int) int {
+			return value * index2
+		}}
+	}
+	array2 := arraypkg.Reverse(mapped)
+	accumulator3 := 0
+	for index := range array2 {
+		value := array2[index].Handler0.Weight * array2[index].Handler1(index)
+		accumulator3 += value
+	}
+	mainCheck(accumulator3)
+	mapped2 := make([]Tagged, count)
+	for index := range count {
+		index2 := 1 + index*step
+		intMod := prim.IntModPositive(index2, 3)
+		var result2 Tagged
+		switch intMod {
+		case 0:
+			result2 = Labelled(Tag{String: strconv.Itoa(index2)})
+		case 1:
+			result2 = Pair(index2, 1)
+		default:
+			result2 = Mixed(index2, index2 > 4)
+		}
+		mapped2[index] = result2
+	}
+	array3 := arraypkg.Reverse(mapped2)
+	accumulator4 := 0
+	accumulatorLane9, accumulatorLane10, accumulatorLane11, accumulatorLane12, accumulatorLane13, accumulatorLane14, accumulatorLane15, accumulatorLane16 := 0, 0, 0, 0, 0, 0, 0, 0
+	for round := range len(array3) >> 3 {
+		base := round << 3
+		chunk := array3[base:base+8]
+		value := weigh(chunk[0])
+		accumulatorLane9 += value
+		value2 := weigh(chunk[1])
+		accumulatorLane10 += value2
+		value3 := weigh(chunk[2])
+		accumulatorLane11 += value3
+		value4 := weigh(chunk[3])
+		accumulatorLane12 += value4
+		value5 := weigh(chunk[4])
+		accumulatorLane13 += value5
+		value6 := weigh(chunk[5])
+		accumulatorLane14 += value6
+		value7 := weigh(chunk[6])
+		accumulatorLane15 += value7
+		value8 := weigh(chunk[7])
+		accumulatorLane16 += value8
+	}
+	accumulator4 += accumulatorLane9 + accumulatorLane10 + accumulatorLane11 + accumulatorLane12 + accumulatorLane13 + accumulatorLane14 + accumulatorLane15 + accumulatorLane16
+	for index := len(array3) >> 3 << 3; index < len(array3); index++ {
+		value := weigh(array3[index])
+		accumulator4 += value
+	}
+	mainCheck(accumulator4)
+	accumulator5 := sharedChainEnd
+	var chainCells alloc.Cells[Chain]
+	for index := range count {
+		value := 1 + index*step
+		accumulator5 = chainCells.New(Chain{Int: value, Chain: accumulator5})
+	}
+	mainCheck(chainSum(accumulator5))
+}
+
+func size(value *Payload) int {
+	switch value.Tag {
+	case PayloadNumbers:
+		return arraypkg.SumInts(value.Ints, 0)
+	case PayloadGrid:
+		accumulator := 0
+		for _, element := range value.IntArrays {
+			value2 := foldable.Sum(element)
+			accumulator += value2
+		}
+		return accumulator
+	case PayloadLabel:
+		switch value.MaybeString.Tag {
+		case maybe.TagJust:
+			return direct.CodePointLength(value.MaybeString.String)
+		default:
+			return 0
+		}
+	case PayloadOptions:
+		accumulator := 0
+		for _, maybe2 := range value.MaybeInts {
+			var value2 int
+			switch maybe2.Tag {
+			case maybe.TagNothing:
+				value2 = 1
+			default: // maybe.TagJust
+				value2 = maybe2.Int
+			}
+			accumulator += value2
+		}
+		return accumulator
+	case PayloadFlag:
+		if value.Boolean {
+			return 1
+		}
+		return 0
+	default: // PayloadOutcome
+		switch value.Either.Tag {
+		case dataeither.EitherLeft:
+			return 1
+		default: // dataeither.EitherRight
+			return len(value.Either.MaybeBooleans)
+		}
+	}
+}
+
+func weigh(value Tagged) int {
+	if value.Tag == TaggedLabelled {
+		return direct.CodePointLength(value.Tag1.String)
+	}
+	if value.Tag == TaggedPair {
+		return value.Int1 + int(value.Int2)
+	}
+	count := value.Int3
+	if value.Boolean {
+		return count
+	}
+	return -count
+}
+
+func chainSum(value *Chain) int {
+	return chainSumAccumulated(value, 0)
+}
+
+func mainCheck(value int) {
+	if value == 0 {
+		panic(exception.NewError("nothing"))
+	}
+}
+
+func chainSumAccumulated(value *Chain, accumulator int) int {
+	for {
+		if value == sharedChainEnd {
+			return accumulator
+		}
+		value2 := value.Int
+		rest := value.Chain
+		value, accumulator = rest, accumulator+value2
+	}
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}
+
+type NameWeight struct {
+	Name   string
+	Weight int
+}

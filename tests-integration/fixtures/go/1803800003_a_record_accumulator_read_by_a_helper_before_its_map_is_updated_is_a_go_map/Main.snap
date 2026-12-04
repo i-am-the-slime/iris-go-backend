@@ -1,6 +1,5 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
-assertion_line: 33
 ---
 // Data/Map/Internal/internal.go
 package internal
@@ -14,12 +13,12 @@ import (
 )
 
 type Map struct {
-	Node2 string
-	Node4 *Map
-	Node5 *Map
-	Node0 int
-	Node1 int
-	Node3 int
+	String        string
+	MapStringInt1 *Map
+	MapStringInt2 *Map
+	Int1          int
+	Int2          int
+	Int3          int
 }
 
 var SharedMapLeaf = &Map{}
@@ -39,8 +38,8 @@ type Entries struct {
 	Values []int
 }
 
-func Node(node0 int, node1 int, node2 string, node3 int, node4 *Map, node5 *Map) *Map {
-	return &Map{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
+func Node(int1 int, int2 int, string_ string, int3 int, mapStringInt1 *Map, mapStringInt2 *Map) *Map {
+	return &Map{Int1: int1, Int2: int2, String: string_, Int3: int3, MapStringInt1: mapStringInt1, MapStringInt2: mapStringInt2}
 }
 
 var Empty *Map = SharedMapLeaf
@@ -50,20 +49,20 @@ func UnsafeBalancedNode(k string, v int, l *Map, r *Map) *Map {
 		if r == SharedMapLeaf {
 			return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
 		}
-		if r.Node0 > 1 {
-			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+		if r.Int1 > 1 {
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.String, r.Int3, r.MapStringInt1, r.MapStringInt2)
 		}
 		return UnsafeNode(k, v, l, r)
 	}
-	lh := l.Node0
-	lk := l.Node2
-	lv := l.Node3
-	ll := l.Node4
-	lr := l.Node5
+	lh := l.Int1
+	lk := l.String
+	lv := l.Int3
+	ll := l.MapStringInt1
+	lr := l.MapStringInt2
 	if r != SharedMapLeaf {
-		rh := r.Node0
+		rh := r.Int1
 		if rh > lh+1 {
-			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.String, r.Int3, r.MapStringInt1, r.MapStringInt2)
 		}
 		if lh > rh+1 {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
@@ -82,32 +81,32 @@ func UnsafeNode(k string, v int, l *Map, r *Map) *Map {
 		if r == SharedMapLeaf {
 			return Node(1, 1, k, v, l, r)
 		}
-		return Node(1+r.Node0, 1+r.Node1, k, v, l, r)
+		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
-	h1 := l.Node0
-	s1 := l.Node1
+	h1 := l.Int1
+	s1 := l.Int2
 	if r == SharedMapLeaf {
 		return Node(1+h1, 1+s1, k, v, l, r)
 	}
-	h2 := r.Node0
+	h2 := r.Int1
 	result := max(h1, h2)
-	return Node(1+result, 1+s1+r.Node1, k, v, l, r)
+	return Node(1+result, 1+s1+r.Int2, k, v, l, r)
 }
 
 func InsertGo(k string, v int, value *Map) *Map {
 	if value == SharedMapLeaf {
 		return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
 	}
-	mk := value.Node2
-	mv := value.Node3
-	ml := value.Node4
-	mr := value.Node5
+	mk := value.String
+	mv := value.Int3
+	ml := value.MapStringInt1
+	mr := value.MapStringInt2
 	compared := prim.CompareString(k, mk)
 	if compared < 0 {
 		return UnsafeBalancedNode(mk, mv, InsertGo(k, v, ml), mr)
 	}
 	if compared == 0 {
-		return Node(value.Node0, value.Node1, k, v, ml, mr)
+		return Node(value.Int1, value.Int2, k, v, ml, mr)
 	}
 	return UnsafeBalancedNode(mk, mv, ml, InsertGo(k, v, mr))
 }
@@ -117,10 +116,10 @@ func LookupGo(k string, value *Map) maybe.Int {
 		if value == SharedMapLeaf {
 			return maybe.NoInt
 		}
-		mk := value.Node2
-		mv := value.Node3
-		ml := value.Node4
-		mr := value.Node5
+		mk := value.String
+		mv := value.Int3
+		ml := value.MapStringInt1
+		mr := value.MapStringInt2
 		compared := prim.CompareString(k, mk)
 		if compared < 0 {
 			value = ml
@@ -139,10 +138,10 @@ func UnsafeBalancedNodeRotateLeft(k string, v int, l *Map, rk string, rv int, rl
 		if rr == SharedMapLeaf {
 			result = 0
 		} else {
-			result = rr.Node0
+			result = rr.Int1
 		}
-		if rl.Node0 > result {
-			return UnsafeNode(rl.Node2, rl.Node3, UnsafeNode(k, v, l, rl.Node4), UnsafeNode(rk, rv, rl.Node5, rr))
+		if rl.Int1 > result {
+			return UnsafeNode(rl.String, rl.Int3, UnsafeNode(k, v, l, rl.MapStringInt1), UnsafeNode(rk, rv, rl.MapStringInt2, rr))
 		}
 	}
 	return UnsafeNode(rk, rv, UnsafeNode(k, v, l, rl), rr)
@@ -154,10 +153,10 @@ func UnsafeBalancedNodeRotateRight(k string, v int, lk string, lv int, ll *Map, 
 		if ll == SharedMapLeaf {
 			result = 0
 		} else {
-			result = ll.Node0
+			result = ll.Int1
 		}
-		if result <= lr.Node0 {
-			return UnsafeNode(lr.Node2, lr.Node3, UnsafeNode(lk, lv, ll, lr.Node4), UnsafeNode(k, v, lr.Node5, r))
+		if result <= lr.Int1 {
+			return UnsafeNode(lr.String, lr.Int3, UnsafeNode(lk, lv, ll, lr.MapStringInt1), UnsafeNode(k, v, lr.MapStringInt2, r))
 		}
 	}
 	return UnsafeNode(lk, lv, ll, UnsafeNode(k, v, lr, r))
@@ -178,7 +177,7 @@ func TreeFromKeysChunked(keys []string, values []int, low int, high int, cells *
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(Map{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+	return cells.New(Map{Int1: bits.Len(uint(count)), Int2: count, String: key, Int3: values[middle], MapStringInt1: TreeFromKeysChunked(keys, values, low, middle, cells), MapStringInt2: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable(table *oamap.Map[string, int]) *Map {
@@ -197,10 +196,10 @@ func TableFromTreeInto(node *Map, table2 *oamap.Map[string, int]) *oamap.Map[str
 		if node == SharedMapLeaf {
 			return table2
 		}
-		key := node.Node2
-		value := node.Node3
-		left := node.Node4
-		right := node.Node5
+		key := node.String
+		value := node.Int3
+		left := node.MapStringInt1
+		right := node.MapStringInt2
 		table := TableFromTreeInto(left, table2)
 		table.Insert(key, value)
 		node, table2 = right, table
@@ -212,7 +211,7 @@ func TableFromTree(tree *Map) *oamap.Map[string, int] {
 	if tree == SharedMapLeaf {
 		result = 0
 	} else {
-		result = tree.Node1
+		result = tree.Int2
 	}
 	return TableFromTreeInto(tree, oamap.NewStrings[int](result))
 }
@@ -225,22 +224,22 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 var NoInt = Int{Tag: TagNothing}
 
 func JustInt(just int) Int {
-	return Int{Tag: TagJust, Just: just}
+	return Int{Tag: TagJust, Int: just}
 }
 
 // Data/Tuple/tuple.go
 package tuple
 
 type Tuple struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 type MainResult struct {
@@ -264,12 +263,12 @@ import (
 )
 
 type Entry struct {
-	Field0 string
-	Move0  string
-	Move1  string
-	Field1 int32
-	Move2  int32
-	Tag    uint8
+	String1 string
+	String2 string
+	String3 string
+	Int1    int32
+	Int2    int32
+	Tag     uint8
 }
 
 const (
@@ -278,16 +277,16 @@ const (
 	EntryMove
 )
 
-func Pay(field0 string, field1 int) Entry {
-	return Entry{Tag: EntryPay, Field0: field0, Field1: int32(field1)}
+func Pay(string1 string, int1 int) Entry {
+	return Entry{Tag: EntryPay, String1: string1, Int1: int32(int1)}
 }
 
-func Take(field0 string, field1 int) Entry {
-	return Entry{Tag: EntryTake, Field0: field0, Field1: int32(field1)}
+func Take(string1 string, int1 int) Entry {
+	return Entry{Tag: EntryTake, String1: string1, Int1: int32(int1)}
 }
 
-func Move(move0 string, move1 string, move2 int) Entry {
-	return Entry{Tag: EntryMove, Move0: move0, Move1: move1, Move2: int32(move2)}
+func Move(string2 string, string3 string, int2 int) Entry {
+	return Entry{Tag: EntryMove, String2: string2, String3: string3, Int2: int32(int2)}
 }
 
 var main_ = initializeMain_()
@@ -333,13 +332,13 @@ func initializeMain_() tuple.MainResult {
 
 func book(state shared.Book, entry *Entry) shared.Book {
 	if entry.Tag == EntryPay {
-		who := entry.Field0
+		who := entry.String1
 		updated := state
 		result, found := state.Balances.Take(who)
 		if !found {
 			result = 0
 		}
-		value := result + int(entry.Field1)
+		value := result + int(entry.Int1)
 		if !state.Balances.PutBack(who, value) {
 			state.Balances.Insert(who, value)
 		}
@@ -347,8 +346,8 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		return updated
 	}
 	if entry.Tag == EntryTake {
-		who := entry.Field0
-		cents := int(entry.Field1)
+		who := entry.String1
+		cents := int(entry.Int1)
 		result, found := state.Balances.Lookup(who)
 		if !found {
 			result = 0
@@ -370,9 +369,9 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		updated2.Balances = state.Balances
 		return updated2
 	}
-	from := entry.Move0
-	to := entry.Move1
-	cents2 := int(entry.Move2)
+	from := entry.String2
+	to := entry.String3
+	cents2 := int(entry.Int2)
 	result3, found3 := state.Balances.Lookup(from)
 	if !found3 {
 		result3 = 0
@@ -408,7 +407,7 @@ func book(state shared.Book, entry *Entry) shared.Book {
 func mainEntriesOf(balances *internal.Map) []tuple.Tuple {
 	var result int
 	if balances != internal.SharedMapLeaf {
-		result = balances.Node1
+		result = balances.Int2
 	} else {
 		result = 0
 	}
@@ -420,11 +419,11 @@ func mainEntriesOfGo(acc []tuple.Tuple, tree *internal.Map) []tuple.Tuple {
 		if tree == internal.SharedMapLeaf {
 			return acc
 		}
-		k := tree.Node2
-		v := tree.Node3
-		l := tree.Node4
-		r := tree.Node5
-		acc, tree = append(mainEntriesOfGo(acc, l), tuple.Tuple{First: k, Second: v}), r
+		k := tree.String
+		v := tree.Int3
+		l := tree.MapStringInt1
+		r := tree.MapStringInt2
+		acc, tree = append(mainEntriesOfGo(acc, l), tuple.Tuple{String: k, Int: v}), r
 	}
 }
 
@@ -436,15 +435,15 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 	current := audit.Current
 	refusals := audit.Refusals
 	if entry.Tag == EntryTake {
-		scrutinee := internal.LookupGo(entry.Field0, current.Balances)
+		scrutinee := internal.LookupGo(entry.String1, current.Balances)
 		var result int
 		switch scrutinee.Tag {
 		case maybe.TagNothing:
 			result = 0
 		default: // maybe.TagJust
-			result = scrutinee.Just
+			result = scrutinee.Int
 		}
-		if result < int(entry.Field1) {
+		if result < int(entry.Int1) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -452,15 +451,15 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		}
 	}
 	if entry.Tag == EntryMove {
-		scrutinee := internal.LookupGo(entry.Move0, current.Balances)
+		scrutinee := internal.LookupGo(entry.String2, current.Balances)
 		var result int
 		switch scrutinee.Tag {
 		case maybe.TagNothing:
 			result = 0
 		default: // maybe.TagJust
-			result = scrutinee.Just
+			result = scrutinee.Int
 		}
-		if result < int(entry.Move2) {
+		if result < int(entry.Int2) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -468,7 +467,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		}
 	}
 	if entry.Tag == EntryPay {
-		who := entry.Field0
+		who := entry.String1
 		updated := current
 		scrutinee := internal.LookupGo(who, current.Balances)
 		var result int
@@ -476,14 +475,14 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		case maybe.TagNothing:
 			result = 0
 		default: // maybe.TagJust
-			result = scrutinee.Just
+			result = scrutinee.Int
 		}
-		updated.Balances = internal.InsertGo(who, result+int(entry.Field1), current.Balances)
+		updated.Balances = internal.InsertGo(who, result+int(entry.Int1), current.Balances)
 		*audit = internal.Audit{Current: updated, Refusals: refusals}
 		return
 	}
 	if entry.Tag == EntryTake {
-		who := entry.Field0
+		who := entry.String1
 		updated := current
 		scrutinee := internal.LookupGo(who, current.Balances)
 		var result int
@@ -491,15 +490,15 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		case maybe.TagNothing:
 			result = 0
 		default: // maybe.TagJust
-			result = scrutinee.Just
+			result = scrutinee.Int
 		}
-		updated.Balances = internal.InsertGo(who, result+-int(entry.Field1), current.Balances)
+		updated.Balances = internal.InsertGo(who, result+-int(entry.Int1), current.Balances)
 		*audit = internal.Audit{Current: updated, Refusals: refusals}
 		return
 	}
-	from := entry.Move0
-	to := entry.Move1
-	cents := int(entry.Move2)
+	from := entry.String2
+	to := entry.String3
+	cents := int(entry.Int2)
 	updated2 := current
 	scrutinee2 := internal.LookupGo(from, current.Balances)
 	var result2 int
@@ -507,7 +506,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 	case maybe.TagNothing:
 		result2 = 0
 	default: // maybe.TagJust
-		result2 = scrutinee2.Just
+		result2 = scrutinee2.Int
 	}
 	updated2.Balances = internal.InsertGo(from, result2+-cents, current.Balances)
 	updated3 := updated2
@@ -517,7 +516,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 	case maybe.TagNothing:
 		result3 = 0
 	default: // maybe.TagJust
-		result3 = scrutinee3.Just
+		result3 = scrutinee3.Int
 	}
 	updated3.Balances = internal.InsertGo(to, result3+cents, updated2.Balances)
 	*audit = internal.Audit{Current: updated3, Refusals: refusals}

@@ -38,6 +38,7 @@ mod names;
 mod program;
 mod syntax;
 
+use crate::naming::slot_key;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::headers::{Effects, Keeping};
@@ -129,9 +130,10 @@ fn each_field_write(
         fn expression(&mut self, value: &mut GoExpression) {
             if let GoExpression::Composite { fields, .. } = value {
                 for (label, field_value) in fields.iter() {
-                    let tracked = label.as_deref().filter(|label| self.fields.contains(*label));
+                    let tracked =
+                        label.as_deref().filter(|label| self.fields.contains(slot_key(label)));
                     if let Some(label) = tracked {
-                        (self.visit)(site_of(field_value), label);
+                        (self.visit)(site_of(field_value), slot_key(label));
                     }
                 }
             }
@@ -143,7 +145,7 @@ fn each_field_write(
 
 fn written_field<'v>(target: &'v GoExpression, fields: &FxHashSet<String>) -> Option<&'v str> {
     match target.unattributed() {
-        GoExpression::Field { name, .. } if fields.contains(name) => Some(name),
+        GoExpression::Field { name, .. } if fields.contains(slot_key(name)) => Some(slot_key(name)),
         _ => None,
     }
 }

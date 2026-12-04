@@ -10,9 +10,9 @@ import (
 )
 
 type OutcomeStringInt struct {
-	Failed    string
-	Succeeded int
-	Tag       uint8
+	String string
+	Int    int
+	Tag    uint8
 }
 
 const (
@@ -21,9 +21,9 @@ const (
 )
 
 type OutcomeStringBoolean struct {
-	Failed    string
-	Tag       uint8
-	Succeeded bool
+	String  string
+	Tag     uint8
+	Boolean bool
 }
 
 const (
@@ -32,9 +32,9 @@ const (
 )
 
 type OutcomeIntBoolean struct {
-	Failed    int
-	Tag       uint8
-	Succeeded bool
+	Int     int
+	Tag     uint8
+	Boolean bool
 }
 
 const (
@@ -42,28 +42,28 @@ const (
 	OutcomeIntBooleanSucceeded
 )
 
-func FailedOutcomeStringInt(failed string) OutcomeStringInt {
-	return OutcomeStringInt{Tag: OutcomeStringIntFailed, Failed: failed}
+func FailedOutcomeStringInt(string_ string) OutcomeStringInt {
+	return OutcomeStringInt{Tag: OutcomeStringIntFailed, String: string_}
 }
 
-func SucceededOutcomeStringInt(succeeded int) OutcomeStringInt {
-	return OutcomeStringInt{Tag: OutcomeStringIntSucceeded, Succeeded: succeeded}
+func SucceededOutcomeStringInt(int_ int) OutcomeStringInt {
+	return OutcomeStringInt{Tag: OutcomeStringIntSucceeded, Int: int_}
 }
 
-func SucceededOutcomeStringBoolean(succeeded bool) OutcomeStringBoolean {
-	return OutcomeStringBoolean{Tag: OutcomeStringBooleanSucceeded, Succeeded: succeeded}
+func SucceededOutcomeStringBoolean(boolean bool) OutcomeStringBoolean {
+	return OutcomeStringBoolean{Tag: OutcomeStringBooleanSucceeded, Boolean: boolean}
 }
 
-func FailedOutcomeStringBoolean(failed string) OutcomeStringBoolean {
-	return OutcomeStringBoolean{Tag: OutcomeStringBooleanFailed, Failed: failed}
+func FailedOutcomeStringBoolean(string_ string) OutcomeStringBoolean {
+	return OutcomeStringBoolean{Tag: OutcomeStringBooleanFailed, String: string_}
 }
 
-func FailedOutcomeIntBoolean(failed int) OutcomeIntBoolean {
-	return OutcomeIntBoolean{Tag: OutcomeIntBooleanFailed, Failed: failed}
+func FailedOutcomeIntBoolean(int_ int) OutcomeIntBoolean {
+	return OutcomeIntBoolean{Tag: OutcomeIntBooleanFailed, Int: int_}
 }
 
-func SucceededOutcomeIntBoolean(succeeded bool) OutcomeIntBoolean {
-	return OutcomeIntBoolean{Tag: OutcomeIntBooleanSucceeded, Succeeded: succeeded}
+func SucceededOutcomeIntBoolean(boolean bool) OutcomeIntBoolean {
+	return OutcomeIntBoolean{Tag: OutcomeIntBooleanSucceeded, Boolean: boolean}
 }
 
 func main_() []string {
@@ -78,10 +78,10 @@ func mainDescribeFrom(index int, text string) string {
 			switch scrutinee.Tag {
 			case OutcomeStringIntFailed:
 				textBytes = append(textBytes, "failed with "...)
-				textBytes = prim.AppendShowString(textBytes, scrutinee.Failed)
+				textBytes = prim.AppendShowString(textBytes, scrutinee.String)
 			default: // OutcomeStringIntSucceeded
 				textBytes = append(textBytes, "succeeded with "...)
-				textBytes = strconv.AppendInt(textBytes, int64(scrutinee.Succeeded), 10)
+				textBytes = strconv.AppendInt(textBytes, int64(scrutinee.Int), 10)
 			}
 			textBytes = append(textBytes, "; "...)
 			index += 1
@@ -99,10 +99,10 @@ func mainDescribeFrom2(index int, text string) string {
 			switch scrutinee.Tag {
 			case OutcomeStringBooleanFailed:
 				textBytes = append(textBytes, "failed with "...)
-				textBytes = prim.AppendShowString(textBytes, scrutinee.Failed)
+				textBytes = prim.AppendShowString(textBytes, scrutinee.String)
 			default: // OutcomeStringBooleanSucceeded
 				textBytes = append(textBytes, "succeeded with "...)
-				textBytes = strconv.AppendBool(textBytes, scrutinee.Succeeded)
+				textBytes = strconv.AppendBool(textBytes, scrutinee.Boolean)
 			}
 			textBytes = append(textBytes, "; "...)
 			index += 1
@@ -120,10 +120,10 @@ func mainDescribeFrom3(index int, text string) string {
 			switch scrutinee.Tag {
 			case OutcomeIntBooleanFailed:
 				textBytes = append(textBytes, "failed with "...)
-				textBytes = strconv.AppendInt(textBytes, int64(scrutinee.Failed), 10)
+				textBytes = strconv.AppendInt(textBytes, int64(scrutinee.Int), 10)
 			default: // OutcomeIntBooleanSucceeded
 				textBytes = append(textBytes, "succeeded with "...)
-				textBytes = strconv.AppendBool(textBytes, scrutinee.Succeeded)
+				textBytes = strconv.AppendBool(textBytes, scrutinee.Boolean)
 			}
 			textBytes = append(textBytes, "; "...)
 			index += 1

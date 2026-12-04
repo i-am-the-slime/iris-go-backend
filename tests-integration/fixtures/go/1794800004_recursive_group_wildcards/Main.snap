@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package tuple
 
 type Tuple struct {
-	First  string
-	Second int32
+	String string
+	Int    int32
 }
 
 // main.go
@@ -19,9 +19,9 @@ import (
 )
 
 type Tree struct {
-	Leaf tuple.Tuple
-	Node []*Tree
-	Tag  uint8
+	TupleStringInt      tuple.Tuple
+	TreeTupleStringInts []*Tree
+	Tag                 uint8
 }
 
 const (
@@ -29,18 +29,18 @@ const (
 	TreeNode
 )
 
-func Leaf(leaf tuple.Tuple) *Tree {
-	return &Tree{Tag: TreeLeaf, Leaf: leaf}
+func Leaf(tupleStringInt tuple.Tuple) *Tree {
+	return &Tree{Tag: TreeLeaf, TupleStringInt: tupleStringInt}
 }
 
-func Node(node []*Tree) *Tree {
-	return &Tree{Tag: TreeNode, Node: node}
+func Node(treeTupleStringInts []*Tree) *Tree {
+	return &Tree{Tag: TreeNode, TreeTupleStringInts: treeTupleStringInts}
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() int {
-	return count([]*Tree{Leaf(tuple.Tuple{First: "a", Second: 1}), Node([]*Tree{Leaf(tuple.Tuple{First: "b", Second: 2})})})
+	return count([]*Tree{Leaf(tuple.Tuple{String: "a", Int: 1}), Node([]*Tree{Leaf(tuple.Tuple{String: "b", Int: 2})})})
 }
 
 func count(trees []*Tree) int {
@@ -76,9 +76,9 @@ func count(trees []*Tree) int {
 
 func size(tree *Tree) int {
 	if tree.Tag == TreeLeaf {
-		return int(tree.Leaf.Second)
+		return int(tree.TupleStringInt.Int)
 	}
-	return count(tree.Node)
+	return count(tree.TreeTupleStringInts)
 }
 
 func main() {

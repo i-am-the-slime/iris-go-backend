@@ -41,9 +41,9 @@ import (
 )
 
 type Nested struct {
-	Flat any
-	Nest *Nested
-	Tag  uint8
+	Flat   any
+	Nested *Nested
+	Tag    uint8
 }
 
 const (
@@ -69,7 +69,7 @@ func appendShowNestedArrayIntShowDictionary(buffer []byte, show func(any) string
 		buffer = append(buffer, "Nest "...)
 		buffer = appendShowNestedArrayIntShowDictionary(buffer, func(coerced any) string {
 			return prim.ShowArray(show, coerced.([]any))
-		}, nested.Nest)
+		}, nested.Nested)
 	}
 	return buffer
 }

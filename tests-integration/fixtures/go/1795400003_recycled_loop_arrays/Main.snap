@@ -86,8 +86,8 @@ package tuple
 import "fixture/shared"
 
 type Tuple struct {
-	Second shared.Particle
-	First  int32
+	Tuple1 shared.Particle
+	Int    int32
 }
 
 // main.go

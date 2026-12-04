@@ -18,8 +18,8 @@ const TagNothing = 0
 const TagJust = 1
 
 type Int struct {
-	Just int
-	Tag  uint8
+	Int int
+	Tag uint8
 }
 
 func AppendShowArrayMaybeChar(buffer []byte, array []Char) []byte {

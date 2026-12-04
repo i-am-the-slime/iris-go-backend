@@ -11,8 +11,8 @@ import (
 )
 
 type ValidatedInt struct {
-	Field0 int
-	Tag    uint8
+	Int int
+	Tag uint8
 }
 
 const (
@@ -21,7 +21,7 @@ const (
 )
 
 type ValidatedString struct {
-	Field0 string
+	String string
 	Tag    uint8
 }
 
@@ -30,20 +30,20 @@ const (
 	ValidatedStringModified
 )
 
-func ModifiedValidatedInt(field0 int) ValidatedInt {
-	return ValidatedInt{Tag: ValidatedIntModified, Field0: field0}
+func ModifiedValidatedInt(int_ int) ValidatedInt {
+	return ValidatedInt{Tag: ValidatedIntModified, Int: int_}
 }
 
-func FreshValidatedInt(field0 int) ValidatedInt {
-	return ValidatedInt{Tag: ValidatedIntFresh, Field0: field0}
+func FreshValidatedInt(int_ int) ValidatedInt {
+	return ValidatedInt{Tag: ValidatedIntFresh, Int: int_}
 }
 
-func FreshValidatedString(field0 string) ValidatedString {
-	return ValidatedString{Tag: ValidatedStringFresh, Field0: field0}
+func FreshValidatedString(string_ string) ValidatedString {
+	return ValidatedString{Tag: ValidatedStringFresh, String: string_}
 }
 
-func ModifiedValidatedString(field0 string) ValidatedString {
-	return ValidatedString{Tag: ValidatedStringModified, Field0: field0}
+func ModifiedValidatedString(string_ string) ValidatedString {
+	return ValidatedString{Tag: ValidatedStringModified, String: string_}
 }
 
 var main_ = initializeMain_()
@@ -61,9 +61,9 @@ func initializeMain_() []string {
 		var result int
 		switch x.Tag {
 		case ValidatedIntFresh:
-			result = x.Field0
+			result = x.Int
 		default: // ValidatedIntModified
-			result = x.Field0
+			result = x.Int
 		}
 		x2 := result * 10
 		var touched ValidatedInt
@@ -84,16 +84,16 @@ func initializeMain_() []string {
 		var result2 int
 		switch touched.Tag {
 		case ValidatedIntFresh:
-			result2 = touched.Field0
+			result2 = touched.Int
 		default: // ValidatedIntModified
-			result2 = touched.Field0
+			result2 = touched.Int
 		}
 		var result3 string
 		switch renamed.Tag {
 		case ValidatedStringFresh:
-			result3 = renamed.Field0
+			result3 = renamed.String
 		default: // ValidatedStringModified
-			result3 = renamed.Field0
+			result3 = renamed.String
 		}
 		var result4 string
 		switch renamed.Tag {

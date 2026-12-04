@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package tuple
 
 type Tuple struct {
-	First  string
-	Second string
+	String1 string
+	String2 string
 }
 
 // main.go
@@ -21,7 +21,7 @@ func main_(text string) tuple.Tuple {
 	prefix := prim.CodeUnitCountPrefix(func(value rune) bool {
 		return value != ' '
 	}, text)
-	return tuple.Tuple{First: prim.CodeUnitTake(prefix, text), Second: prim.CodeUnitDrop(prefix, text)}
+	return tuple.Tuple{String1: prim.CodeUnitTake(prefix, text), String2: prim.CodeUnitDrop(prefix, text)}
 }
 
 func main() {

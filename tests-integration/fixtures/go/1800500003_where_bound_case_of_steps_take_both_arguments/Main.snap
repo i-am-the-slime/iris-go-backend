@@ -11,7 +11,7 @@ import (
 )
 
 type Operation struct {
-	Add int32
+	Int int32
 	Tag uint8
 }
 
@@ -20,8 +20,8 @@ const (
 	OperationSkip
 )
 
-func Add(add int) Operation {
-	return Operation{Tag: OperationAdd, Add: int32(add)}
+func Add(int_ int) Operation {
+	return Operation{Tag: OperationAdd, Int: int32(int_)}
 }
 
 var main_ = initializeMain_()
@@ -39,7 +39,7 @@ func initializeMain_() int {
 		steps := accumulator.Steps
 		switch value.Tag {
 		case OperationAdd:
-			accumulator = shared.Totals{Total: total + int(value.Add), Steps: steps + 1}
+			accumulator = shared.Totals{Total: total + int(value.Int), Steps: steps + 1}
 		default: // OperationSkip
 			accumulator = shared.Totals{Total: total, Steps: steps + 1}
 		}

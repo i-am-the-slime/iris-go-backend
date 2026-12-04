@@ -47,14 +47,14 @@ const TagNothing = 0
 const TagJust = 1
 
 type UInt64 struct {
-	Just uint64
-	Tag  uint8
+	UInt64 uint64
+	Tag    uint8
 }
 
 var NoUInt64 = UInt64{Tag: TagNothing}
 
 func JustUInt64(just uint64) UInt64 {
-	return UInt64{Tag: TagJust, Just: just}
+	return UInt64{Tag: TagJust, UInt64: just}
 }
 
 // Data/Show/show.go
@@ -168,7 +168,7 @@ func initializeMain_() []string {
 	var result5 string
 	switch nullable.Tag {
 	case maybe.TagJust:
-		result5 = "(Just " + strconv.FormatUint(nullable.Just, 10) + "ul)"
+		result5 = "(Just " + strconv.FormatUint(nullable.UInt64, 10) + "ul)"
 	default:
 		result5 = "Nothing"
 	}

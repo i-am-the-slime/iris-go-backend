@@ -40,8 +40,8 @@ func ArrayString(array []string) string {
 package tuple
 
 type Tuple struct {
-	First  any
-	Second any
+	Tuple0 any
+	Tuple1 any
 	Origin any
 }
 
@@ -58,11 +58,11 @@ import (
 )
 
 type TreeInt struct {
-	Leaf0 string
-	Leaf1 func(int) int
-	Node0 string
-	Node1 []*TreeInt
-	Tag   uint8
+	String1  string
+	Leaf1    func(int) int
+	String2  string
+	TreeInts []*TreeInt
+	Tag      uint8
 }
 
 const (
@@ -71,8 +71,8 @@ const (
 )
 
 type Tuple struct {
-	First  struct{}
-	Second []*TreeInt
+	Unit     struct{}
+	TreeInts []*TreeInt
 }
 
 func convert(value []*TreeInt) any {
@@ -80,7 +80,7 @@ func convert(value []*TreeInt) any {
 }
 
 func convert2(value Tuple) *tuple.Tuple {
-	return &tuple.Tuple{First: value.First, Second: convert(value.Second), Origin: value}
+	return &tuple.Tuple{Tuple0: value.Unit, Tuple1: convert(value.TreeInts), Origin: value}
 }
 
 func convert3(value any) []*TreeInt {
@@ -91,15 +91,15 @@ func convert4(value *tuple.Tuple) Tuple {
 	if original, ok := value.Origin.(Tuple); ok {
 		return original
 	}
-	return Tuple{First: value.First.(struct{}), Second: convert3(value.Second)}
+	return Tuple{Unit: value.Tuple0.(struct{}), TreeInts: convert3(value.Tuple1)}
 }
 
 type TreeString struct {
-	Leaf0 string
-	Leaf1 func(int) string
-	Node0 string
-	Node1 []*TreeString
-	Tag   uint8
+	String1     string
+	Leaf1       func(int) string
+	String2     string
+	TreeStrings []*TreeString
+	Tag         uint8
 }
 
 const (
@@ -107,61 +107,61 @@ const (
 	TreeStringNode
 )
 
-func LeafTreeInt(leaf0 string, leaf1 func(int) int) *TreeInt {
-	return &TreeInt{Tag: TreeIntLeaf, Leaf0: leaf0, Leaf1: leaf1}
+func LeafTreeInt(string1 string, leaf1 func(int) int) *TreeInt {
+	return &TreeInt{Tag: TreeIntLeaf, String1: string1, Leaf1: leaf1}
 }
 
-func NodeTreeInt(node0 string, node1 []*TreeInt) *TreeInt {
-	return &TreeInt{Tag: TreeIntNode, Node0: node0, Node1: node1}
+func NodeTreeInt(string2 string, treeInts []*TreeInt) *TreeInt {
+	return &TreeInt{Tag: TreeIntNode, String2: string2, TreeInts: treeInts}
 }
 
-func LeafTreeString(leaf0 string, leaf1 func(int) string) *TreeString {
-	return &TreeString{Tag: TreeStringLeaf, Leaf0: leaf0, Leaf1: leaf1}
+func LeafTreeString(string1 string, leaf1 func(int) string) *TreeString {
+	return &TreeString{Tag: TreeStringLeaf, String1: string1, Leaf1: leaf1}
 }
 
-func NodeTreeString(node0 string, node1 []*TreeString) *TreeString {
-	return &TreeString{Tag: TreeStringNode, Node0: node0, Node1: node1}
+func NodeTreeString(string2 string, treeStrings []*TreeString) *TreeString {
+	return &TreeString{Tag: TreeStringNode, String2: string2, TreeStrings: treeStrings}
 }
 
 func main() {
 	scrutinee := func(coerced Tuple) Tuple {
 		return convert4(category.Identity(convert2(coerced)).(*tuple.Tuple))
 	}(collected)
-	mapped := make([]string, len(scrutinee.Second))
-	for index, element := range scrutinee.Second {
+	mapped := make([]string, len(scrutinee.TreeInts))
+	for index, element := range scrutinee.TreeInts {
 		mapped[index] = mainRun(mapShow(element))
 	}
 	journal.Log(show.ArrayString(mapped))
 }
 
-var collected Tuple = Tuple{First: struct{}{}, Second: []*TreeInt{NodeTreeInt("around", []*TreeInt{LeafTreeInt("fixture", func(value int) int {
+var collected Tuple = Tuple{Unit: struct{}{}, TreeInts: []*TreeInt{NodeTreeInt("around", []*TreeInt{LeafTreeInt("fixture", func(value int) int {
 	return value + 1
 })})}}
 
 func mapShow(tree *TreeInt) *TreeString {
 	switch tree.Tag {
 	case TreeIntLeaf:
-		return LeafTreeString(tree.Leaf0, func(x int) string {
+		return LeafTreeString(tree.String1, func(x int) string {
 			return strconv.Itoa(tree.Leaf1(x))
 		})
 	default: // TreeIntNode
-		mapped := make([]*TreeString, len(tree.Node1))
-		for index, element := range tree.Node1 {
+		mapped := make([]*TreeString, len(tree.TreeInts))
+		for index, element := range tree.TreeInts {
 			mapped[index] = mapShow(element)
 		}
-		return NodeTreeString(tree.Node0, mapped)
+		return NodeTreeString(tree.String2, mapped)
 	}
 }
 
 func mainRun(tree *TreeString) string {
 	switch tree.Tag {
 	case TreeStringLeaf:
-		return tree.Leaf0 + " " + tree.Leaf1(41)
+		return tree.String1 + " " + tree.Leaf1(41)
 	default: // TreeStringNode
-		text := prim.AppendString(nil, tree.Node0)
+		text := prim.AppendString(nil, tree.String2)
 		text = append(text, ' ')
-		mapped := make([]string, len(tree.Node1))
-		for index, element := range tree.Node1 {
+		mapped := make([]string, len(tree.TreeStrings))
+		for index, element := range tree.TreeStrings {
 			mapped[index] = mainRun(element)
 		}
 		text = show.AppendShowArrayString(text, mapped)

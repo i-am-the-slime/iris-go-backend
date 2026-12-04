@@ -5,8 +5,8 @@ source: tests-integration/src/fixtures/go_backend.rs
 package tuple
 
 type Tuple struct {
-	First  struct{}
-	Second struct{}
+	Unit1 struct{}
+	Unit2 struct{}
 }
 
 // main.go
@@ -29,7 +29,7 @@ func main_() int {
 	return 100 + count*10 + accumulator
 }
 
-var units []tuple.Tuple = []tuple.Tuple{{First: struct{}{}, Second: struct{}{}}, {First: struct{}{}, Second: struct{}{}}}
+var units []tuple.Tuple = []tuple.Tuple{{Unit1: struct{}{}, Unit2: struct{}{}}, {Unit1: struct{}{}, Unit2: struct{}{}}}
 
 func main() {
 	os.Exit(main_())

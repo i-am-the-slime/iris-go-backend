@@ -22,9 +22,9 @@ import (
 )
 
 type TreeFnIntFnIntInt struct {
-	Leaf func(int) func(int) int
-	Tag  uint8
-	Pair exists.Exists
+	Leaf        func(int) func(int) int
+	Tag         uint8
+	ExistsPairE exists.Exists
 }
 
 const (
@@ -33,18 +33,18 @@ const (
 )
 
 type PairEFnIntInt struct {
-	First  TreeFnIntFnIntInt
-	Second *TreeInt
+	Tree    TreeFnIntFnIntInt
+	TreeInt *TreeInt
 }
 
 type ExistsPairEFnIntInt struct {
-	Int *PairEFnIntInt
+	PairE *PairEFnIntInt
 }
 
 type TreeFnIntInt struct {
-	Leaf func(int) int
-	Pair *ExistsPairEFnIntInt
-	Tag  uint8
+	Leaf        func(int) int
+	ExistsPairE *ExistsPairEFnIntInt
+	Tag         uint8
 }
 
 const (
@@ -53,18 +53,18 @@ const (
 )
 
 type PairEInt struct {
-	First  *TreeFnIntInt
-	Second *TreeInt
+	Tree    *TreeFnIntInt
+	TreeInt *TreeInt
 }
 
 type ExistsPairEInt struct {
-	Int *PairEInt
+	PairEIntInt *PairEInt
 }
 
 type TreeInt struct {
-	Pair *ExistsPairEInt
-	Leaf int
-	Tag  uint8
+	ExistsPairEInt *ExistsPairEInt
+	Int            int
+	Tag            uint8
 }
 
 const (
@@ -73,8 +73,8 @@ const (
 )
 
 type Tree struct {
-	Field0 any
-	Tag    uint8
+	Leaf any
+	Tag  uint8
 }
 
 const (
@@ -94,8 +94,8 @@ const (
 )
 
 type PairE struct {
-	First  *TreeFn
-	Second *Tree
+	Tree1 *TreeFn
+	Tree2 *Tree
 }
 
 func convert(value *TreeFn) *Tree {
@@ -104,9 +104,9 @@ func convert(value *TreeFn) *Tree {
 	}
 	switch value.Tag {
 	case TreeFnLeaf:
-		return &Tree{Tag: TreeLeaf, Field0: value.Leaf}
+		return &Tree{Tag: TreeLeaf, Leaf: value.Leaf}
 	default: // TreeFnPair
-		return &Tree{Tag: TreePair, Field0: value.Pair}
+		return &Tree{Tag: TreePair, Leaf: value.Pair}
 	}
 }
 
@@ -120,7 +120,7 @@ func convert2(value TreeFnIntFnIntInt) *TreeFn {
 			}
 		}}
 	default: // TreeFnIntFnIntIntPair
-		return &TreeFn{Tag: TreeFnPair, Pair: exists.Convert(value.Pair)}
+		return &TreeFn{Tag: TreeFnPair, Pair: exists.Convert(value.ExistsPairE)}
 	}
 }
 
@@ -134,7 +134,7 @@ func convert3(value *TreeFnIntInt) *TreeFn {
 			return value.Leaf(coerced.(int))
 		}}
 	default: // TreeFnIntIntPair
-		return &TreeFn{Tag: TreeFnPair, Pair: convert8(value.Pair)}
+		return &TreeFn{Tag: TreeFnPair, Pair: convert8(value.ExistsPairE)}
 	}
 }
 
@@ -142,11 +142,11 @@ func convert4(value *PairEInt) *PairE {
 	if value == nil {
 		return nil
 	}
-	return &PairE{First: convert3(value.First), Second: convert6(value.Second)}
+	return &PairE{Tree1: convert3(value.Tree), Tree2: convert6(value.TreeInt)}
 }
 
 func convert5(value *ExistsPairEInt) any {
-	return convert4(value.Int)
+	return convert4(value.PairEIntInt)
 }
 
 func convert6(value *TreeInt) *Tree {
@@ -155,9 +155,9 @@ func convert6(value *TreeInt) *Tree {
 	}
 	switch value.Tag {
 	case TreeIntLeaf:
-		return &Tree{Tag: TreeLeaf, Field0: value.Leaf}
+		return &Tree{Tag: TreeLeaf, Leaf: value.Int}
 	default: // TreeIntPair
-		return &Tree{Tag: TreePair, Field0: convert5(value.Pair)}
+		return &Tree{Tag: TreePair, Leaf: convert5(value.ExistsPairEInt)}
 	}
 }
 
@@ -165,11 +165,11 @@ func convert7(value *PairEFnIntInt) *PairE {
 	if value == nil {
 		return nil
 	}
-	return &PairE{First: convert2(value.First), Second: convert6(value.Second)}
+	return &PairE{Tree1: convert2(value.Tree), Tree2: convert6(value.TreeInt)}
 }
 
 func convert8(value *ExistsPairEFnIntInt) any {
-	return convert7(value.Int)
+	return convert7(value.PairE)
 }
 
 func convert9(value *TreeFnIntInt) *Tree {
@@ -178,11 +178,11 @@ func convert9(value *TreeFnIntInt) *Tree {
 	}
 	switch value.Tag {
 	case TreeFnIntIntLeaf:
-		return &Tree{Tag: TreeLeaf, Field0: func(coerced any) any {
+		return &Tree{Tag: TreeLeaf, Leaf: func(coerced any) any {
 			return value.Leaf(coerced.(int))
 		}}
 	default: // TreeFnIntIntPair
-		return &Tree{Tag: TreePair, Field0: convert8(value.Pair)}
+		return &Tree{Tag: TreePair, Leaf: convert8(value.ExistsPairE)}
 	}
 }
 
@@ -190,26 +190,26 @@ func LeafTreeFnIntFnIntInt(leaf func(int) func(int) int) TreeFnIntFnIntInt {
 	return TreeFnIntFnIntInt{Tag: TreeFnIntFnIntIntLeaf, Leaf: leaf}
 }
 
-func LeafTreeInt(leaf int) *TreeInt {
-	return &TreeInt{Tag: TreeIntLeaf, Leaf: leaf}
+func LeafTreeInt(int_ int) *TreeInt {
+	return &TreeInt{Tag: TreeIntLeaf, Int: int_}
 }
 
-func PairTreeFnIntInt(pair *ExistsPairEFnIntInt) *TreeFnIntInt {
-	return &TreeFnIntInt{Tag: TreeFnIntIntPair, Pair: pair}
+func PairTreeFnIntInt(existsPairE *ExistsPairEFnIntInt) *TreeFnIntInt {
+	return &TreeFnIntInt{Tag: TreeFnIntIntPair, ExistsPairE: existsPairE}
 }
 
-func PairTreeInt(pair *ExistsPairEInt) *TreeInt {
-	return &TreeInt{Tag: TreeIntPair, Pair: pair}
+func PairTreeInt(existsPairEInt *ExistsPairEInt) *TreeInt {
+	return &TreeInt{Tag: TreeIntPair, ExistsPairEInt: existsPairEInt}
 }
 
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	return []int{1, 4, leaves(PairTreeInt(&ExistsPairEInt{Int: &PairEInt{First: PairTreeFnIntInt(&ExistsPairEFnIntInt{Int: &PairEFnIntInt{First: LeafTreeFnIntFnIntInt(func(x int) func(int) int {
+	return []int{1, 4, leaves(PairTreeInt(&ExistsPairEInt{PairEIntInt: &PairEInt{Tree: PairTreeFnIntInt(&ExistsPairEFnIntInt{PairE: &PairEFnIntInt{Tree: LeafTreeFnIntFnIntInt(func(x int) func(int) int {
 		return func(y int) int {
 			return x + y
 		}
-	}), Second: LeafTreeInt(1)}}), Second: LeafTreeInt(2)}}))}
+	}), TreeInt: LeafTreeInt(1)}}), TreeInt: LeafTreeInt(2)}}))}
 }
 
 func leaves(tree *TreeInt) int {
@@ -225,13 +225,13 @@ func leavesGo2(depth int, tree *Tree) int {
 	case TreeLeaf:
 		return depth + 1
 	default: // TreePair
-		scrutinee := tree.Field0.(*PairE)
+		scrutinee := tree.Leaf.(*PairE)
 		original := func(depth2 int) func(*Tree) int {
 			return func(tree2 *Tree) int {
 				return leavesGo2(depth2, tree2)
 			}
 		}
-		return original(depth+1)(convert(scrutinee.First)) + leavesGo3(depth+1, scrutinee.Second)
+		return original(depth+1)(convert(scrutinee.Tree1)) + leavesGo3(depth+1, scrutinee.Tree2)
 	}
 }
 
@@ -245,14 +245,14 @@ func leavesIntGoAccumulated(depth int, tree *TreeInt, accumulator int) int {
 		case TreeIntLeaf:
 			return accumulator + (depth + 1)
 		default: // TreeIntPair
-			nested := tree.Pair
+			nested := tree.ExistsPairEInt
 			original := func(depth2 int) func(*Tree) int {
 				return func(tree2 *Tree) int {
 					return leavesGo2(depth2, tree2)
 				}
 			}
-			operand := original(depth + 1)(convert9(nested.Int.First))
-			depth, tree, accumulator = depth+1, nested.Int.Second, accumulator+operand
+			operand := original(depth + 1)(convert9(nested.PairEIntInt.Tree))
+			depth, tree, accumulator = depth+1, nested.PairEIntInt.TreeInt, accumulator+operand
 			continue
 		}
 	}
@@ -264,15 +264,15 @@ func leavesIntGoAccumulated2(depth int, tree *Tree, accumulator int) int {
 		case TreeLeaf:
 			return accumulator + (depth + 1)
 		default: // TreePair
-			nested := tree.Field0
+			nested := tree.Leaf
 			scrutinee := nested.(*PairE)
 			original := func(depth2 int) func(*Tree) int {
 				return func(tree2 *Tree) int {
 					return leavesGo2(depth2, tree2)
 				}
 			}
-			operand := original(depth + 1)(convert(scrutinee.First))
-			depth, tree, accumulator = depth+1, scrutinee.Second, accumulator+operand
+			operand := original(depth + 1)(convert(scrutinee.Tree1))
+			depth, tree, accumulator = depth+1, scrutinee.Tree2, accumulator+operand
 			continue
 		}
 	}

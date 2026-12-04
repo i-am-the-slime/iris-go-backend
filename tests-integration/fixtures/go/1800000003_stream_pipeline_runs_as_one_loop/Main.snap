@@ -5,9 +5,9 @@ source: tests-integration/src/fixtures/go_backend.rs
 package either
 
 type Either struct {
-	Right struct{}
-	Left  string
-	Tag   uint8
+	Unit   struct{}
+	String string
+	Tag    uint8
 }
 
 const (

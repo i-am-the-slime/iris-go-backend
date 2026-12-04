@@ -7,8 +7,8 @@ package either
 import "github.com/i-am-the-slime/iris-go/exception"
 
 type Either struct {
-	Right struct{}
-	Left  exception.Error
+	Unit  struct{}
+	Error exception.Error
 	Tag   uint8
 }
 
@@ -17,12 +17,12 @@ const (
 	EitherRight
 )
 
-func Left(left exception.Error) Either {
-	return Either{Tag: EitherLeft, Left: left}
+func Left(error_ exception.Error) Either {
+	return Either{Tag: EitherLeft, Error: error_}
 }
 
-func Right(right struct{}) Either {
-	return Either{Tag: EitherRight, Right: right}
+func Right(unit struct{}) Either {
+	return Either{Tag: EitherRight, Unit: unit}
 }
 
 // main.go

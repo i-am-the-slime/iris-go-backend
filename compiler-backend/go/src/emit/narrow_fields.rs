@@ -1,3 +1,4 @@
+use crate::naming::slot_key;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::headers::Effects;
@@ -75,10 +76,13 @@ impl Census {
                 GoType::Struct(fields) if data_structs.contains(name.as_str()) => {
                     for field in fields.iter() {
                         if field.type_ == GoType::Int {
-                            let structs = self.int_fields.entry(field.name.clone()).or_default();
+                            let structs = self
+                                .int_fields
+                                .entry(slot_key(&field.name).to_string())
+                                .or_default();
                             structs.insert(name.clone());
                         } else {
-                            self.other_fields.insert(field.name.clone());
+                            self.other_fields.insert(slot_key(&field.name).to_string());
                         }
                         self.type_(&field.type_);
                     }
@@ -107,7 +111,7 @@ impl Census {
         match type_ {
             GoType::Struct(fields) => {
                 for field in fields {
-                    self.other_fields.insert(field.name.clone());
+                    self.other_fields.insert(slot_key(&field.name).to_string());
                     self.type_(&field.type_);
                 }
             }
@@ -153,7 +157,7 @@ impl Walk for Census {
         match value {
             GoExpression::Address(inner) => {
                 if let GoExpression::Field { name, .. } = inner.unattributed() {
-                    self.excluded.insert(name.clone());
+                    self.excluded.insert(slot_key(name).to_string());
                 }
             }
             GoExpression::Composite { type_, fields } => {
@@ -194,7 +198,7 @@ fn narrow_declared_fields(
         return;
     }
     for StructField { name, type_, .. } in fields.iter_mut() {
-        if narrowed.contains(name.as_str()) {
+        if narrowed.contains(slot_key(name)) {
             *type_ = int32();
         }
     }
@@ -207,7 +211,7 @@ struct Storage<'n> {
 
 impl Storage<'_> {
     fn is_narrowed(&self, value: &GoExpression) -> bool {
-        matches!(value.unattributed(), GoExpression::Field { name, .. } if self.narrowed.contains(name))
+        matches!(value.unattributed(), GoExpression::Field { name, .. } if self.narrowed.contains(slot_key(name)))
     }
 
     fn stored(&self, value: GoExpression) -> GoExpression {
@@ -236,7 +240,7 @@ impl Walk for Storage<'_> {
         };
         for target in targets.iter_mut() {
             match target {
-                GoExpression::Field { value, name } if self.narrowed.contains(name.as_str()) => {
+                GoExpression::Field { value, name } if self.narrowed.contains(slot_key(name)) => {
                     self.expression(value)
                 }
                 target => self.expression(target),
@@ -255,7 +259,7 @@ impl Walk for Storage<'_> {
     fn expression(&mut self, value: &mut GoExpression) {
         go_traversal::expression(self, value);
         match value {
-            GoExpression::Field { name, .. } if self.narrowed.contains(name.as_str()) => {
+            GoExpression::Field { name, .. } if self.narrowed.contains(slot_key(name)) => {
                 let read = std::mem::replace(value, GoExpression::Integer(0));
                 *value = GoExpression::Conversion { type_: GoType::Int, value: Box::new(read) };
             }
@@ -264,7 +268,7 @@ impl Walk for Storage<'_> {
                 fields,
             } if self.data_structs.contains(name.as_str()) => {
                 for (label, field) in fields.iter_mut() {
-                    if label.as_ref().is_some_and(|label| self.narrowed.contains(label)) {
+                    if label.as_ref().is_some_and(|label| self.narrowed.contains(slot_key(label))) {
                         self.store(field);
                     }
                 }

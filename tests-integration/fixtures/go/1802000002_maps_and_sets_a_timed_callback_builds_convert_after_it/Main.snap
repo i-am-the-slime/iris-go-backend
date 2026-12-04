@@ -13,34 +13,34 @@ import (
 )
 
 type MapInt struct {
-	Node4 *MapInt
-	Node5 *MapInt
-	Node0 int
-	Node1 int
-	Node2 int
-	Node3 int
+	MapIntInt1 *MapInt
+	MapIntInt2 *MapInt
+	Int1       int
+	Int2       int
+	Int3       int
+	Int4       int
 }
 
 var SharedMapIntLeaf = &MapInt{}
 
 type MapTupleIntInt struct {
-	Node4 *MapTupleIntInt
-	Node5 *MapTupleIntInt
-	Node0 int
-	Node1 int
-	Node2 tuple.TupleInt
-	Node3 int
+	MapTupleIntIntInt1 *MapTupleIntInt
+	MapTupleIntIntInt2 *MapTupleIntInt
+	Int1               int
+	Int2               int
+	TupleIntInt        tuple.TupleInt
+	Int3               int
 }
 
 var SharedMapTupleIntIntLeaf = &MapTupleIntInt{}
 
 type MapString struct {
-	Node2 string
-	Node4 *MapString
-	Node5 *MapString
-	Node0 int
-	Node1 int
-	Node3 int
+	String        string
+	MapStringInt1 *MapString
+	MapStringInt2 *MapString
+	Int1          int
+	Int2          int
+	Int3          int
 }
 
 var SharedMapStringLeaf = &MapString{}
@@ -75,7 +75,7 @@ func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *all
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(MapInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeysChunked(keys, values, low, middle, cells), Node5: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+	return cells.New(MapInt{Int1: bits.Len(uint(count)), Int2: count, Int3: key, Int4: values[middle], MapIntInt1: TreeFromKeysChunked(keys, values, low, middle, cells), MapIntInt2: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable(table *intmap.Map[int, int]) *MapInt {
@@ -104,7 +104,7 @@ func TreeFromKeys2Chunked(keys []tuple.TupleInt, values []int, low int, high int
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(MapTupleIntInt{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys2Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys2Chunked(keys, values, middle+1, high, cells)})
+	return cells.New(MapTupleIntInt{Int1: bits.Len(uint(count)), Int2: count, TupleIntInt: key, Int3: values[middle], MapTupleIntIntInt1: TreeFromKeys2Chunked(keys, values, low, middle, cells), MapTupleIntIntInt2: TreeFromKeys2Chunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable2(table *oamap.Map[tuple.TupleInt, int]) *MapTupleIntInt {
@@ -133,7 +133,7 @@ func TreeFromKeys3Chunked(keys []string, values []int, low int, high int, cells 
 	middle = (low + high) >> 1
 	key = keys[middle]
 	count = high - low
-	return cells.New(MapString{Node0: bits.Len(uint(count)), Node1: count, Node2: key, Node3: values[middle], Node4: TreeFromKeys3Chunked(keys, values, low, middle, cells), Node5: TreeFromKeys3Chunked(keys, values, middle+1, high, cells)})
+	return cells.New(MapString{Int1: bits.Len(uint(count)), Int2: count, String: key, Int3: values[middle], MapStringInt1: TreeFromKeys3Chunked(keys, values, low, middle, cells), MapStringInt2: TreeFromKeys3Chunked(keys, values, middle+1, high, cells)})
 }
 
 func TreeFromTable3(table *oamap.Map[string, int]) *MapString {
@@ -208,30 +208,30 @@ import (
 )
 
 type TupleInt struct {
-	First  int
-	Second int
+	Int1 int
+	Int2 int
 }
 
 func CompareKeys(left TupleInt, right TupleInt) int {
-	order := cmp.Compare(left.First, right.First)
+	order := cmp.Compare(left.Int1, right.Int1)
 	if order != 0 {
 		return order
 	}
-	return cmp.Compare(left.Second, right.Second)
+	return cmp.Compare(left.Int2, right.Int2)
 }
 
 func HashKeys(key TupleInt) uint32 {
-	return oamap.Combine(oamap.Int(int(key.First)), oamap.Int(int(key.Second)))
+	return oamap.Combine(oamap.Int(int(key.Int1)), oamap.Int(int(key.Int2)))
 }
 
 type TupleTupleIntInt struct {
-	First  TupleInt
-	Second int
+	TupleIntInt TupleInt
+	Int         int
 }
 
 type TupleString struct {
-	First  string
-	Second int
+	String string
+	Int    int
 }
 
 func AppendShowArrayTupleStringInt(buffer []byte, array []TupleString) []byte {
@@ -252,9 +252,9 @@ func AppendShowArrayTupleStringInt(buffer []byte, array []TupleString) []byte {
 
 func AppendShowTupleStringInt(buffer []byte, tuple TupleString) []byte {
 	buffer = append(buffer, "(Tuple "...)
-	buffer = prim.AppendShowString(buffer, tuple.First)
+	buffer = prim.AppendShowString(buffer, tuple.String)
 	buffer = append(buffer, ' ')
-	buffer = strconv.AppendInt(buffer, int64(tuple.Second), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.Int), 10)
 	buffer = append(buffer, ')')
 	return buffer
 }
@@ -277,11 +277,11 @@ func AppendShowArrayTupleTupleIntIntInt(buffer []byte, array []TupleTupleIntInt)
 
 func AppendShowTupleTupleIntIntInt(buffer []byte, tuple TupleTupleIntInt) []byte {
 	buffer = append(buffer, "(Tuple (Tuple "...)
-	buffer = strconv.AppendInt(buffer, int64(tuple.First.First), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.TupleIntInt.Int1), 10)
 	buffer = append(buffer, ' ')
-	buffer = strconv.AppendInt(buffer, int64(tuple.First.Second), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.TupleIntInt.Int2), 10)
 	buffer = append(buffer, ") "...)
-	buffer = strconv.AppendInt(buffer, int64(tuple.Second), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.Int), 10)
 	buffer = append(buffer, ')')
 	return buffer
 }
@@ -304,9 +304,9 @@ func AppendShowArrayTupleIntInt(buffer []byte, array []TupleInt) []byte {
 
 func AppendShowTupleIntInt(buffer []byte, tuple TupleInt) []byte {
 	buffer = append(buffer, "(Tuple "...)
-	buffer = strconv.AppendInt(buffer, int64(tuple.First), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.Int1), 10)
 	buffer = append(buffer, ' ')
-	buffer = strconv.AppendInt(buffer, int64(tuple.Second), 10)
+	buffer = strconv.AppendInt(buffer, int64(tuple.Int2), 10)
 	buffer = append(buffer, ')')
 	return buffer
 }
@@ -355,33 +355,33 @@ func main() {
 	})
 	var result int
 	if ints != internal.SharedMapIntLeaf {
-		result = ints.Node1
+		result = ints.Int2
 	} else {
 		result = 0
 	}
 	mainffi.Log(tuple.ArrayTupleIntInt(mainGo(make([]tuple.TupleInt, 0, result), ints)))
 	pairs := mainffi.Timed(func(_ struct{}) *internal.MapTupleIntInt {
 		table := oamap.NewProducts[tuple.TupleInt, int](tuple.HashKeys, tuple.CompareKeys, nil, []func(tuple.TupleInt) int64{func(key tuple.TupleInt) int64 {
-			return int64(key.First)
+			return int64(key.Int1)
 		}, func(key tuple.TupleInt) int64 {
-			return int64(key.Second)
+			return int64(key.Int2)
 		}}, 0)
-		table.Insert(tuple.TupleInt{First: 2, Second: 5}, 17)
-		table.Insert(tuple.TupleInt{First: 0, Second: 1}, 3)
-		table.Insert(tuple.TupleInt{First: 2, Second: 3}, 11)
-		table.Insert(tuple.TupleInt{First: 0, Second: 1}, 3)
-		table.Insert(tuple.TupleInt{First: 2, Second: 9}, 29)
-		table.Insert(tuple.TupleInt{First: 0, Second: 0}, 0)
-		table.Insert(tuple.TupleInt{First: 2, Second: 2}, 8)
-		table.Insert(tuple.TupleInt{First: 2, Second: 5}, 17)
-		table.Insert(tuple.TupleInt{First: 1, Second: 7}, 22)
-		table.Insert(tuple.TupleInt{First: 2, Second: 1}, 5)
-		table.Insert(tuple.TupleInt{First: 2, Second: 4}, 14)
+		table.Insert(tuple.TupleInt{Int1: 2, Int2: 5}, 17)
+		table.Insert(tuple.TupleInt{Int1: 0, Int2: 1}, 3)
+		table.Insert(tuple.TupleInt{Int1: 2, Int2: 3}, 11)
+		table.Insert(tuple.TupleInt{Int1: 0, Int2: 1}, 3)
+		table.Insert(tuple.TupleInt{Int1: 2, Int2: 9}, 29)
+		table.Insert(tuple.TupleInt{Int1: 0, Int2: 0}, 0)
+		table.Insert(tuple.TupleInt{Int1: 2, Int2: 2}, 8)
+		table.Insert(tuple.TupleInt{Int1: 2, Int2: 5}, 17)
+		table.Insert(tuple.TupleInt{Int1: 1, Int2: 7}, 22)
+		table.Insert(tuple.TupleInt{Int1: 2, Int2: 1}, 5)
+		table.Insert(tuple.TupleInt{Int1: 2, Int2: 4}, 14)
 		return internal.TreeFromTable2(table)
 	})
 	var result2 int
 	if pairs != internal.SharedMapTupleIntIntLeaf {
-		result2 = pairs.Node1
+		result2 = pairs.Int2
 	} else {
 		result2 = 0
 	}
@@ -399,7 +399,7 @@ func main() {
 	})
 	var result3 int
 	if words != internal.SharedMapStringLeaf {
-		result3 = words.Node1
+		result3 = words.Int2
 	} else {
 		result3 = 0
 	}
@@ -455,11 +455,11 @@ func mainGo(acc []tuple.TupleInt, tree *internal.MapInt) []tuple.TupleInt {
 		if tree == internal.SharedMapIntLeaf {
 			return acc
 		}
-		k := tree.Node2
-		v := tree.Node3
-		l := tree.Node4
-		r := tree.Node5
-		acc, tree = append(mainGo(acc, l), tuple.TupleInt{First: k, Second: v}), r
+		k := tree.Int3
+		v := tree.Int4
+		l := tree.MapIntInt1
+		r := tree.MapIntInt2
+		acc, tree = append(mainGo(acc, l), tuple.TupleInt{Int1: k, Int2: v}), r
 	}
 }
 
@@ -468,11 +468,11 @@ func mainGo2(acc []tuple.TupleTupleIntInt, tree *internal.MapTupleIntInt) []tupl
 		if tree == internal.SharedMapTupleIntIntLeaf {
 			return acc
 		}
-		k := tree.Node2
-		v := tree.Node3
-		l := tree.Node4
-		r := tree.Node5
-		acc, tree = append(mainGo2(acc, l), tuple.TupleTupleIntInt{First: k, Second: v}), r
+		k := tree.TupleIntInt
+		v := tree.Int3
+		l := tree.MapTupleIntIntInt1
+		r := tree.MapTupleIntIntInt2
+		acc, tree = append(mainGo2(acc, l), tuple.TupleTupleIntInt{TupleIntInt: k, Int: v}), r
 	}
 }
 
@@ -481,10 +481,10 @@ func mainGo3(acc []tuple.TupleString, tree *internal.MapString) []tuple.TupleStr
 		if tree == internal.SharedMapStringLeaf {
 			return acc
 		}
-		k := tree.Node2
-		v := tree.Node3
-		l := tree.Node4
-		r := tree.Node5
-		acc, tree = append(mainGo3(acc, l), tuple.TupleString{First: k, Second: v}), r
+		k := tree.String
+		v := tree.Int3
+		l := tree.MapStringInt1
+		r := tree.MapStringInt2
+		acc, tree = append(mainGo3(acc, l), tuple.TupleString{String: k, Int: v}), r
 	}
 }

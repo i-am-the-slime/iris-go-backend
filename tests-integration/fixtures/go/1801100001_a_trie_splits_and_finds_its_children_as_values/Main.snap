@@ -11,12 +11,12 @@ import (
 )
 
 type Map struct {
-	Node3 Trie
-	Node4 *Map
-	Node5 *Map
-	Node0 int
-	Node1 int
-	Node2 int
+	Trie        Trie
+	MapIntTrie1 *Map
+	MapIntTrie2 *Map
+	Int1        int
+	Int2        int
+	Int3        int
 }
 
 var sharedMapLeaf = &Map{}
@@ -27,17 +27,17 @@ type Trie struct {
 }
 
 type Split struct {
-	First  *Trie
-	Second *Map
-	Third  *Map
+	MaybeTrie   *Trie
+	MapIntTrie1 *Map
+	MapIntTrie2 *Map
 }
 
 func JustTrie(just Trie) *Trie {
 	return &just
 }
 
-func Node(node0 int, node1 int, node2 int, node3 Trie, node4 *Map, node5 *Map) *Map {
-	return &Map{Node0: node0, Node1: node1, Node2: node2, Node3: node3, Node4: node4, Node5: node5}
+func Node(int1 int, int2 int, int3 int, trie Trie, mapIntTrie1 *Map, mapIntTrie2 *Map) *Map {
+	return &Map{Int1: int1, Int2: int2, Int3: int3, Trie: trie, MapIntTrie1: mapIntTrie1, MapIntTrie2: mapIntTrie2}
 }
 
 var main_ = initializeMain_()
@@ -89,13 +89,13 @@ func bump(trie Trie, key int) Trie {
 	updated := trie
 	scrutinee := unsafeSplitCompare(key, trie.Children)
 	var child Trie
-	if scrutinee.First == nil {
+	if scrutinee.MaybeTrie == nil {
 		child = emptyTrie
 	} else {
-		child = *scrutinee.First
+		child = *scrutinee.MaybeTrie
 	}
 	child.Passing += 1
-	updated.Children = unsafeBalancedNode(key, child, scrutinee.Second, scrutinee.Third)
+	updated.Children = unsafeBalancedNode(key, child, scrutinee.MapIntTrie1, scrutinee.MapIntTrie2)
 	return updated
 }
 
@@ -106,20 +106,20 @@ func unsafeBalancedNode(k int, v Trie, l *Map, r *Map) *Map {
 		if r == sharedMapLeaf {
 			return Node(1, 1, k, v, sharedMapLeaf, sharedMapLeaf)
 		}
-		if r.Node0 > 1 {
-			return unsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+		if r.Int1 > 1 {
+			return unsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.Trie, r.MapIntTrie1, r.MapIntTrie2)
 		}
 		return unsafeNode(k, v, l, r)
 	}
-	lh := l.Node0
-	lk := l.Node2
-	lv := l.Node3
-	ll := l.Node4
-	lr := l.Node5
+	lh := l.Int1
+	lk := l.Int3
+	lv := l.Trie
+	ll := l.MapIntTrie1
+	lr := l.MapIntTrie2
 	if r != sharedMapLeaf {
-		rh := r.Node0
+		rh := r.Int1
 		if rh > lh+1 {
-			return unsafeBalancedNodeRotateLeft(k, v, l, r.Node2, r.Node3, r.Node4, r.Node5)
+			return unsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.Trie, r.MapIntTrie1, r.MapIntTrie2)
 		}
 		if lh > rh+1 {
 			return unsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
@@ -138,35 +138,35 @@ func unsafeNode(k int, v Trie, l *Map, r *Map) *Map {
 		if r == sharedMapLeaf {
 			return Node(1, 1, k, v, l, r)
 		}
-		return Node(1+r.Node0, 1+r.Node1, k, v, l, r)
+		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
-	h1 := l.Node0
-	s1 := l.Node1
+	h1 := l.Int1
+	s1 := l.Int2
 	if r == sharedMapLeaf {
 		return Node(1+h1, 1+s1, k, v, l, r)
 	}
-	h2 := r.Node0
+	h2 := r.Int1
 	result := max(h1, h2)
-	return Node(1+result, 1+s1+r.Node1, k, v, l, r)
+	return Node(1+result, 1+s1+r.Int2, k, v, l, r)
 }
 
 func unsafeSplitCompare(k int, m *Map) Split {
 	if m == sharedMapLeaf {
-		return Split{First: nil, Second: sharedMapLeaf, Third: sharedMapLeaf}
+		return Split{MaybeTrie: nil, MapIntTrie1: sharedMapLeaf, MapIntTrie2: sharedMapLeaf}
 	}
-	mk := m.Node2
-	mv := m.Node3
-	ml := m.Node4
-	mr := m.Node5
+	mk := m.Int3
+	mv := m.Trie
+	ml := m.MapIntTrie1
+	mr := m.MapIntTrie2
 	if k < mk {
 		scrutinee := unsafeSplitCompare(k, ml)
-		return Split{First: scrutinee.First, Second: scrutinee.Second, Third: unsafeBalancedNode(mk, mv, scrutinee.Third, mr)}
+		return Split{MaybeTrie: scrutinee.MaybeTrie, MapIntTrie1: scrutinee.MapIntTrie1, MapIntTrie2: unsafeBalancedNode(mk, mv, scrutinee.MapIntTrie2, mr)}
 	}
 	if k == mk {
-		return Split{First: JustTrie(mv), Second: ml, Third: mr}
+		return Split{MaybeTrie: JustTrie(mv), MapIntTrie1: ml, MapIntTrie2: mr}
 	}
 	scrutinee2 := unsafeSplitCompare(k, mr)
-	return Split{First: scrutinee2.First, Second: unsafeBalancedNode(mk, mv, ml, scrutinee2.Second), Third: scrutinee2.Third}
+	return Split{MaybeTrie: scrutinee2.MaybeTrie, MapIntTrie1: unsafeBalancedNode(mk, mv, ml, scrutinee2.MapIntTrie1), MapIntTrie2: scrutinee2.MapIntTrie2}
 }
 
 func mainGo(value *Map) *Trie {
@@ -176,10 +176,10 @@ foundJust:
 		if value == sharedMapLeaf {
 			return nil
 		}
-		mk := value.Node2
-		mv := value.Node3
-		ml := value.Node4
-		mr := value.Node5
+		mk := value.Int3
+		mv := value.Trie
+		ml := value.MapIntTrie1
+		mr := value.MapIntTrie2
 		if 3 < mk {
 			value = ml
 			continue
@@ -201,10 +201,10 @@ foundJust:
 		if value == sharedMapLeaf {
 			return nil
 		}
-		mk := value.Node2
-		mv := value.Node3
-		ml := value.Node4
-		mr := value.Node5
+		mk := value.Int3
+		mv := value.Trie
+		ml := value.MapIntTrie1
+		mr := value.MapIntTrie2
 		if 30 < mk {
 			value = ml
 			continue
@@ -225,10 +225,10 @@ func unsafeBalancedNodeRotateLeft(k int, v Trie, l *Map, rk int, rv Trie, rl *Ma
 		if rr == sharedMapLeaf {
 			result = 0
 		} else {
-			result = rr.Node0
+			result = rr.Int1
 		}
-		if rl.Node0 > result {
-			return unsafeNode(rl.Node2, rl.Node3, unsafeNode(k, v, l, rl.Node4), unsafeNode(rk, rv, rl.Node5, rr))
+		if rl.Int1 > result {
+			return unsafeNode(rl.Int3, rl.Trie, unsafeNode(k, v, l, rl.MapIntTrie1), unsafeNode(rk, rv, rl.MapIntTrie2, rr))
 		}
 	}
 	return unsafeNode(rk, rv, unsafeNode(k, v, l, rl), rr)
@@ -240,10 +240,10 @@ func unsafeBalancedNodeRotateRight(k int, v Trie, lk int, lv Trie, ll *Map, lr *
 		if ll == sharedMapLeaf {
 			result = 0
 		} else {
-			result = ll.Node0
+			result = ll.Int1
 		}
-		if result <= lr.Node0 {
-			return unsafeNode(lr.Node2, lr.Node3, unsafeNode(lk, lv, ll, lr.Node4), unsafeNode(k, v, lr.Node5, r))
+		if result <= lr.Int1 {
+			return unsafeNode(lr.Int3, lr.Trie, unsafeNode(lk, lv, ll, lr.MapIntTrie1), unsafeNode(k, v, lr.MapIntTrie2, r))
 		}
 	}
 	return unsafeNode(lk, lv, ll, unsafeNode(k, v, lr, r))
