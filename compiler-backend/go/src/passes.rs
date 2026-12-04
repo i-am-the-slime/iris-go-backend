@@ -272,6 +272,8 @@ passes! {
     AppendBranchValues = "append-branch-values", Optional, Persistent;
     /// Calls the Go functions that foreign forwarders forward to directly.
     CallForwarded = "call-forwarded", Optional, Persistent;
+    /// Counts through a range that code only measures and walks instead of building its array.
+    CountUnbuiltRanges = "count-unbuilt-ranges", Optional, Persistent;
     /// Drops definitions left without a reference; required, as Go rejects an unused local.
     DropUnreferencedDefinitions = "drop-unreferenced-definitions", Required, Persistent;
     /// Returns an `Either` as Go's `(A, EFailure)` instead of a struct.

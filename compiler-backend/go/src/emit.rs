@@ -118,6 +118,7 @@ mod string_walks;
 mod strings;
 mod text;
 mod types;
+mod unbuilt_ranges;
 pub(crate) mod uniqueness;
 mod unit_apply;
 mod unit_effect_fold;

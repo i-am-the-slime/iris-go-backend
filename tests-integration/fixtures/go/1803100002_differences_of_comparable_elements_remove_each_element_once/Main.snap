@@ -24,13 +24,12 @@ func main_(grid []int, peers []int, words []string) shared.MainResult {
 			difference = slices.Delete(difference, position, position+1)
 		}
 	}
-	kept := arraypkg.Range(1, 100)
 	counts := make(map[int]int)
 	for _, element := range peers {
 		counts[element] += 1
 	}
-	difference2 := make([]int, 0, len(kept))
-	for _, element := range kept {
+	difference2 := make([]int, 0, 100)
+	for element := 1; element < 101; element++ {
 		if counts[element] > 0 {
 			counts[element] -= 1
 		} else {

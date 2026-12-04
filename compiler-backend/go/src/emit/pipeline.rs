@@ -15,8 +15,8 @@ use super::{
     inlining, intervals, joins, known, lanes, lengths, lines, maybe, merging, narrow_fields,
     prefix_counts, probes, range_steps, ranges, references, reserved_appends, returned_justs,
     reuse, scalars, scratch_keys, shorthands, singletons, sized_foreign_calls, stacks, streams,
-    string_comparisons, string_walks, text, unpacked, unreferenced, updates, upsert, vector,
-    wide_parameters, wrappers,
+    string_comparisons, string_walks, text, unbuilt_ranges, unpacked, unreferenced, updates,
+    upsert, vector, wide_parameters, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -390,6 +390,10 @@ where
         run(PassId::CallForwarded, &|d| forwarders.call_forwarded(d));
         run(PassId::DropUnreferencedDefinitions, &|d| {
             unreferenced::drop_unreferenced_definitions(d)
+        });
+        plan.run(PassId::CountUnbuiltRanges, declarations, |declarations| {
+            let support = &mut self.type_declarations;
+            unbuilt_ranges::count_unbuilt_ranges(declarations, support, &global)
         });
         plan.run(PassId::ReturnFailuresApart, declarations, |declarations| {
             self.return_failures_apart(declarations)

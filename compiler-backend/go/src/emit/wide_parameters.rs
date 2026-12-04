@@ -122,7 +122,7 @@ pub(super) fn words(type_: &GoType, structs: &Structs, depth: usize) -> usize {
 
 /// Functions that something other than a direct call mentions: their callers cannot all be
 /// changed.
-fn functions_not_only_called(declarations: &mut [GoDeclaration]) -> FxHashSet<String> {
+pub(super) fn functions_not_only_called(declarations: &mut [GoDeclaration]) -> FxHashSet<String> {
     let mut mentions = Mentions { names: FxHashSet::default() };
     for declaration in declarations.iter_mut() {
         match declaration {
@@ -134,7 +134,7 @@ fn functions_not_only_called(declarations: &mut [GoDeclaration]) -> FxHashSet<St
 }
 
 /// Every name the declarations mention, called or not.
-fn functions_mentioned(declarations: &mut [GoDeclaration]) -> FxHashSet<String> {
+pub(super) fn functions_mentioned(declarations: &mut [GoDeclaration]) -> FxHashSet<String> {
     let mut mentions = Mentions { names: FxHashSet::default() };
     for declaration in declarations.iter_mut() {
         match declaration {
