@@ -581,6 +581,10 @@ impl<'f> Counter<'f> {
         }
     }
 
+    /// The orders of a call. Where it hands on its locals last, its arguments are computed
+    /// first, and then the callee consumes what it is passed and reads what it borrows, or runs
+    /// the callbacks it runs now, in any order of its own: `both m m`, where `both` writes its
+    /// first map in place and reads its second, may read the map it wrote.
     fn call(
         &self,
         shapes: &mut impl Shapes,
@@ -589,7 +593,8 @@ impl<'f> Counter<'f> {
         mut paths: Paths,
         answer: Option<usize>,
     ) -> Paths {
-        let mut passed = Paths::empty();
+        let last = shapes.passes_locals_last();
+        let mut by_callee = Paths::empty();
         for argument in arguments {
             let followed = self.is_followed(shapes, argument);
             if followed && shapes.ignores(call, argument) {
@@ -599,34 +604,35 @@ impl<'f> Counter<'f> {
                 paths = paths.unordered(Paths::event(Event::Shared));
                 continue;
             }
-            if followed
-                && let Some(constructor) = answer
-                && shapes.borrows_answering(call, argument, constructor)
-            {
-                paths = paths.unordered(Paths::event(Event::Peek));
-                continue;
-            }
+            let borrowed = followed
+                && answer.is_some_and(|constructor| {
+                    shapes.borrows_answering(call, argument, constructor)
+                });
             let relative =
                 matches!(argument.kind, ExpressionKind::Local(id) if self.relatives.contains(&id));
-            if relative && shapes.relatives_may_be_inspected() && shapes.inspects(call, argument) {
-                paths = paths.unordered(Paths::event(Event::Peek));
-                continue;
-            }
-            let inspected = followed && shapes.inspects(call, argument);
-            if followed && !inspected && shapes.passes_locals_last() {
-                passed = passed.unordered(Paths::event(Event::Consume));
-                continue;
-            }
+            let relative_inspected = relative
+                && !borrowed
+                && shapes.relatives_may_be_inspected()
+                && shapes.inspects(call, argument);
+            let inspected = followed && !borrowed && shapes.inspects(call, argument);
+            let peeked = borrowed || relative_inspected || inspected;
+            let runs_now = !peeked
+                && matches!(argument.kind, ExpressionKind::Lambda { .. })
+                && shapes.runs_now(call, argument);
             let argument_paths = match &argument.kind {
-                _ if inspected => Paths::event(Event::Peek),
-                ExpressionKind::Lambda { body, .. } if shapes.runs_now(call, argument) => {
+                _ if peeked => Paths::event(Event::Peek),
+                _ if followed && last => Paths::event(Event::Consume),
+                ExpressionKind::Lambda { body, .. } if runs_now => {
                     self.count(shapes, body).repeated()
                 }
                 _ => self.count(shapes, argument),
             };
-            paths = paths.unordered(argument_paths);
+            match last && (followed || peeked || runs_now) {
+                true => by_callee = by_callee.unordered(argument_paths),
+                false => paths = paths.unordered(argument_paths),
+            }
         }
-        paths.then(passed)
+        paths.then(by_callee)
     }
 
     /// Whether a call's argument is the followed value: the target, the followed field of it,

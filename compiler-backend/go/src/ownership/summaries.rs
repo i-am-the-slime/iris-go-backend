@@ -677,6 +677,11 @@ impl Shapes for SummaryShapes<'_> {
         true
     }
 
+    /// A callee that never touches the place it is passed cannot see it changed.
+    fn ignores(&mut self, call: &Expression, argument: &Expression) -> bool {
+        self.passing(call, argument) == Use::Unused
+    }
+
     fn runs_now(&mut self, call: &Expression, callback: &Expression) -> bool {
         if !matches!(callback.kind, ExpressionKind::Lambda { .. }) {
             return false;

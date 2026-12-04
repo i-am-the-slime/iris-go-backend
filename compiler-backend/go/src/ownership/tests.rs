@@ -912,6 +912,33 @@ fn a_result_that_hands_on_a_kept_parameter_is_shared() {
     assert!(!ownership.writes_in_place(snoc_operand(&program, append)));
 }
 
+/// `f xs ys = { appended: snoc xs 1, length: length ys }` called `f a a`: `f` may read `ys`
+/// after it appended to `xs`, so the one array it is passed twice is not its alone.
+#[test]
+fn an_array_passed_to_a_writing_and_a_reading_parameter_of_one_call_is_not_written() {
+    let mut world = World::new();
+    let array = world.array();
+    let result = world.record(&[("appended", array), ("length", world.int)]);
+    let main = world.declare("main", vec![], result);
+    let xs = world.local("xs", array);
+    let ys = world.local("ys", array);
+    let appended = world.typed_foreign(&Foreign::Snoc, vec![xs.expression(), world.key()], array);
+    let length = world.typed_foreign(
+        &Foreign::Operator(foreign::Operator::ArrayLength),
+        vec![ys.expression()],
+        world.int,
+    );
+    let fields = vec![("appended".into(), appended), ("length".into(), length)];
+    let body = expression(ExpressionKind::Record(fields), result);
+    let f = world.function("f", vec![xs, ys], result, body);
+    let a = world.local("a", array);
+    let call = world.call(f, vec![a.expression(), a.expression()]);
+    world.define(main, binding(a, world.literal(array), call));
+    let program = world.program();
+    let ownership = Ownership::analyse(&program, &world.monotypes);
+    assert!(!ownership.writes_in_place(snoc_operand(&program, f)));
+}
+
 /// `foldl step [] xs` with `step acc x = snoc acc x`: each step gets the only accumulator.
 #[test]
 fn a_fold_whose_seed_is_fresh_hands_its_step_the_accumulator_unique() {
