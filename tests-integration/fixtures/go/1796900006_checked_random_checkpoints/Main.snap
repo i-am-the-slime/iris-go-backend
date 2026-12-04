@@ -11,10 +11,6 @@ type List struct {
 
 var SharedListNil = &List{}
 
-func Cons(cons0 int, cons1 *List) *List {
-	return &List{Cons0: cons0, Cons1: cons1}
-}
-
 func Sum(value *List) int {
 	return SumGo(0, value)
 }
@@ -611,7 +607,7 @@ func initializeMain_() []int {
 	array := []int{1, 2, 3, 42, 1234}
 	bound := make([]int, 0, 5*len(array))
 	for _, seed := range array {
-		scrutinee := mainGoReusing(redblack.SharedTreeLeaf, redblack_types.SharedListTreeNil, 0, seed, 3000)
+		scrutinee := mainGoReusing(redblack.SharedTreeLeaf, redblack_types.SharedListNil, 0, seed, 3000)
 		trees := scrutinee.Trees
 		argument := list_redblack.Length(trees)
 		argument2 := types.Sum(redblack_types.MapSize(trees))
@@ -621,9 +617,9 @@ func initializeMain_() []int {
 	return bound
 }
 
-func mainGoFolded(list *redblack_types.ListTree, state int) int {
+func mainGoFolded(list *redblack_types.List, state int) int {
 	for {
-		if list == redblack_types.SharedListTreeNil {
+		if list == redblack_types.SharedListNil {
 			return state
 		}
 		x := list.Cons0
@@ -636,7 +632,7 @@ func mainGoFolded(list *redblack_types.ListTree, state int) int {
 	}
 }
 
-func mainGoChecked(tree *redblack.Tree, kept *redblack_types.ListTree, folded int, state int, n int, treeOwned bool) redblack_types.Run {
+func mainGoChecked(tree *redblack.Tree, kept *redblack_types.List, folded int, state int, n int, treeOwned bool) redblack_types.Run {
 	for {
 		if n <= 0 {
 			return redblack_types.Run{Trees: redblack_types.Cons(tree, kept), Folded: folded}
@@ -659,7 +655,7 @@ func mainGoChecked(tree *redblack.Tree, kept *redblack_types.ListTree, folded in
 		} else {
 			grown = redblack.InsChecked(k, v, tree, treeOwned)
 		}
-		var result *redblack_types.ListTree
+		var result *redblack_types.List
 		if next%7 == 0 {
 			result = redblack_types.Cons(grown, kept)
 		} else {
@@ -675,7 +671,7 @@ func mainGoChecked(tree *redblack.Tree, kept *redblack_types.ListTree, folded in
 	}
 }
 
-func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, folded int, state int, n int) redblack_types.Run {
+func mainGoReusing(tree *redblack.Tree, kept *redblack_types.List, folded int, state int, n int) redblack_types.Run {
 	if n <= 0 {
 		return redblack_types.Run{Trees: redblack_types.Cons(tree, kept), Folded: folded}
 	}
@@ -695,7 +691,7 @@ func mainGoReusing(tree *redblack.Tree, kept *redblack_types.ListTree, folded in
 	} else {
 		grown = redblack.InsReusing(k, v, tree)
 	}
-	var result *redblack_types.ListTree
+	var result *redblack_types.List
 	if next%7 == 0 {
 		result = redblack_types.Cons(grown, kept)
 	} else {
@@ -730,17 +726,17 @@ import (
 	"github.com/i-am-the-slime/iris-go/alloc"
 )
 
-func Length(value *redblack_types.ListTree) int {
+func Length(value *redblack_types.List) int {
 	return LengthGo(0, value)
 }
 
-func Take(n int, list *redblack_types.ListTree) *redblack_types.ListTree {
-	return TakeGo(redblack_types.SharedListTreeNil, n, list)
+func Take(n int, list *redblack_types.List) *redblack_types.List {
+	return TakeGo(redblack_types.SharedListNil, n, list)
 }
 
-func LengthGo(b int, value *redblack_types.ListTree) int {
+func LengthGo(b int, value *redblack_types.List) int {
 	for {
-		if value == redblack_types.SharedListTreeNil {
+		if value == redblack_types.SharedListNil {
 			return b
 		}
 		as := value.Cons1
@@ -748,28 +744,28 @@ func LengthGo(b int, value *redblack_types.ListTree) int {
 	}
 }
 
-func TakeGo(acc *redblack_types.ListTree, n int, list *redblack_types.ListTree) *redblack_types.ListTree {
-	var listTreeCells alloc.Cells[redblack_types.ListTree]
+func TakeGo(acc *redblack_types.List, n int, list *redblack_types.List) *redblack_types.List {
+	var listTreeCells alloc.Cells[redblack_types.List]
 	for {
 		if n < 1 {
 			return Reverse(acc)
 		}
-		if list == redblack_types.SharedListTreeNil {
+		if list == redblack_types.SharedListNil {
 			return Reverse(acc)
 		}
 		x := list.Cons0
 		xs := list.Cons1
-		acc, n, list = listTreeCells.New(redblack_types.ListTree{Cons0: x, Cons1: acc}), n-1, xs
+		acc, n, list = listTreeCells.New(redblack_types.List{Cons0: x, Cons1: acc}), n-1, xs
 	}
 }
 
-func Reverse(list *redblack_types.ListTree) *redblack_types.ListTree {
-	return ReverseGo(redblack_types.SharedListTreeNil, list)
+func Reverse(list *redblack_types.List) *redblack_types.List {
+	return ReverseGo(redblack_types.SharedListNil, list)
 }
 
-func ReverseGo(acc *redblack_types.ListTree, list *redblack_types.ListTree) *redblack_types.ListTree {
+func ReverseGo(acc *redblack_types.List, list *redblack_types.List) *redblack_types.List {
 	for {
-		if list == redblack_types.SharedListTreeNil {
+		if list == redblack_types.SharedListNil {
 			return acc
 		}
 		xs := list.Cons1
@@ -787,105 +783,64 @@ import (
 	"github.com/i-am-the-slime/iris-go/alloc"
 )
 
-type ListTree struct {
+type List struct {
 	Cons0 *redblack.Tree
-	Cons1 *ListTree
+	Cons1 *List
 }
 
-var SharedListTreeNil = &ListTree{}
-
-type ListListTree struct {
-	Cons0 *ListTree
-	Cons1 *ListListTree
-}
-
-var SharedListListTreeNil = &ListListTree{}
+var SharedListNil = &List{}
 
 type Run struct {
-	Trees  *ListTree
+	Trees  *List
 	Folded int
 }
 
-func Cons(cons0 *redblack.Tree, cons1 *ListTree) *ListTree {
-	return &ListTree{Cons0: cons0, Cons1: cons1}
+func Cons(cons0 *redblack.Tree, cons1 *List) *List {
+	return &List{Cons0: cons0, Cons1: cons1}
 }
 
-func Map_(f func(*redblack.Tree) int, list *ListTree) *types.List {
-	return MapChunkedRevMap(f, SharedListListTreeNil, list)
-}
-
-func MapSize(list *ListTree) *types.List {
-	return MapSizeChunkedRevMap(SharedListListTreeNil, list)
-}
-
-func MapChunkedRevMap(f func(*redblack.Tree) int, chunksAcc *ListListTree, chunk *ListTree) *types.List {
-	var listListTreeCells alloc.Cells[ListListTree]
+func Map_(f func(*redblack.Tree) int, list *List) *types.List {
+	cell := list
+	head := types.SharedListNil
+	var last *types.List
+	var cells alloc.Cells[types.List]
 	for {
-		if chunk != SharedListTreeNil && chunk.Cons1 != SharedListTreeNil && chunk.Cons1.Cons1 != SharedListTreeNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListTreeCells.New(ListListTree{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
+		if cell == SharedListNil {
+			break
 		}
-		var result *types.List
-		if chunk != SharedListTreeNil && chunk.Cons1 != SharedListTreeNil && chunk.Cons1.Cons1 == SharedListTreeNil {
-			result = types.Cons(f(chunk.Cons0), types.Cons(f(chunk.Cons1.Cons0), types.SharedListNil))
-		} else if chunk != SharedListTreeNil && chunk.Cons1 == SharedListTreeNil {
-			result = types.Cons(f(chunk.Cons0), types.SharedListNil)
+		x1 := cell.Cons0
+		next := cells.New(types.List{Cons0: f(x1), Cons1: types.SharedListNil})
+		if last == nil {
+			head = next
 		} else {
-			result = types.SharedListNil
+			last.Cons1 = next
 		}
-		return MapChunkedRevMapReverseUnrolledMap(f, chunksAcc, result)
+		last = next
+		cell = cell.Cons1
 	}
+	return head
 }
 
-func MapChunkedRevMapReverseUnrolledMap(f func(*redblack.Tree) int, list *ListListTree, acc *types.List) *types.List {
-	var listIntCells alloc.Cells[types.List]
+func MapSize(list *List) *types.List {
+	cell := list
+	head := types.SharedListNil
+	var last *types.List
+	var cells alloc.Cells[types.List]
 	for {
-		if list != SharedListListTreeNil && list.Cons0 != SharedListTreeNil && list.Cons0.Cons1 != SharedListTreeNil && list.Cons0.Cons1.Cons1 != SharedListTreeNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listIntCells.New(types.List{Cons0: f(x1), Cons1: listIntCells.New(types.List{Cons0: f(x2), Cons1: listIntCells.New(types.List{Cons0: f(x3), Cons1: acc})})})
-			continue
+		if cell == SharedListNil {
+			break
 		}
-		return acc
-	}
-}
-
-func MapSizeChunkedRevMap(chunksAcc *ListListTree, chunk *ListTree) *types.List {
-	var listListTreeCells alloc.Cells[ListListTree]
-	for {
-		if chunk != SharedListTreeNil && chunk.Cons1 != SharedListTreeNil && chunk.Cons1.Cons1 != SharedListTreeNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListTreeCells.New(ListListTree{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
-		}
-		var result *types.List
-		if chunk != SharedListTreeNil && chunk.Cons1 != SharedListTreeNil && chunk.Cons1.Cons1 == SharedListTreeNil {
-			result = types.Cons(redblack.Size(chunk.Cons0), types.Cons(redblack.Size(chunk.Cons1.Cons0), types.SharedListNil))
-		} else if chunk != SharedListTreeNil && chunk.Cons1 == SharedListTreeNil {
-			result = types.Cons(redblack.Size(chunk.Cons0), types.SharedListNil)
+		x1 := cell.Cons0
+		next := cells.New(types.List{Cons0: redblack.Size(x1), Cons1: types.SharedListNil})
+		if last == nil {
+			head = next
 		} else {
-			result = types.SharedListNil
+			last.Cons1 = next
 		}
-		return MapSizeChunkedRevMapReverseUnrolledMap(chunksAcc, result)
+		last = next
+		cell = cell.Cons1
 	}
-}
-
-func MapSizeChunkedRevMapReverseUnrolledMap(list *ListListTree, acc *types.List) *types.List {
-	var listIntCells alloc.Cells[types.List]
-	for {
-		if list != SharedListListTreeNil && list.Cons0 != SharedListTreeNil && list.Cons0.Cons1 != SharedListTreeNil && list.Cons0.Cons1.Cons1 != SharedListTreeNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listIntCells.New(types.List{Cons0: redblack.Size(x1), Cons1: listIntCells.New(types.List{Cons0: redblack.Size(x2), Cons1: listIntCells.New(types.List{Cons0: redblack.Size(x3), Cons1: acc})})})
-			continue
-		}
-		return acc
-	}
+	return head
 }
 
 // shared/shared.go

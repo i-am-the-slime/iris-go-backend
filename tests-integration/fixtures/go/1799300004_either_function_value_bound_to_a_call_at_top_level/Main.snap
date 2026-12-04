@@ -68,13 +68,6 @@ type AccInit struct {
 	Init bool
 }
 
-type ListListInt struct {
-	Cons0 *ListInt
-	Cons1 *ListListInt
-}
-
-var SharedListListIntNil = &ListListInt{}
-
 type ListString struct {
 	Cons0 string
 	Cons1 *ListString
@@ -88,10 +81,6 @@ func ConsListEitherStringInt(cons0 dataeither.Either, cons1 *ListEitherStringInt
 
 func Right(right *ListInt) Either {
 	return Either{Tag: EitherRight, Right: right}
-}
-
-func ConsListString(cons0 string, cons1 *ListString) *ListString {
-	return &ListString{Cons0: cons0, Cons1: cons1}
 }
 
 func Left(left string) Either {
@@ -111,7 +100,25 @@ func Show(either Either) string {
 		if either.Right == SharedListIntNil {
 			result = "Nil"
 		} else {
-			result = "(" + ShowGo(AccInit{Init: true, Acc: ""}, ShowChunkedRevMap(SharedListListIntNil, either.Right)).Acc + " : Nil)"
+			cell := either.Right
+			head := SharedListStringNil
+			var last *ListString
+			var cells alloc.Cells[ListString]
+			for {
+				if cell == SharedListIntNil {
+					break
+				}
+				x1 := cell.Cons0
+				next := cells.New(ListString{Cons0: strconv.Itoa(x1), Cons1: SharedListStringNil})
+				if last == nil {
+					head = next
+				} else {
+					last.Cons1 = next
+				}
+				last = next
+				cell = cell.Cons1
+			}
+			result = "(" + ShowGo(AccInit{Init: true, Acc: ""}, head).Acc + " : Nil)"
 		}
 		return "(Right " + result + ")"
 	}
@@ -130,41 +137,6 @@ func InitializeSequence() func(*ListEitherStringInt) (*ListInt, dataeither.Strin
 			return nil, err
 		}
 		return SequenceGo(SharedListIntNil, list), dataeither.StringFailure{}
-	}
-}
-
-func ShowChunkedRevMap(chunksAcc *ListListInt, chunk *ListInt) *ListString {
-	var listListIntCells alloc.Cells[ListListInt]
-	for {
-		if chunk != SharedListIntNil && chunk.Cons1 != SharedListIntNil && chunk.Cons1.Cons1 != SharedListIntNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListIntCells.New(ListListInt{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
-		}
-		var result *ListString
-		if chunk != SharedListIntNil && chunk.Cons1 != SharedListIntNil && chunk.Cons1.Cons1 == SharedListIntNil {
-			result = ConsListString(strconv.Itoa(chunk.Cons0), ConsListString(strconv.Itoa(chunk.Cons1.Cons0), SharedListStringNil))
-		} else if chunk != SharedListIntNil && chunk.Cons1 == SharedListIntNil {
-			result = ConsListString(strconv.Itoa(chunk.Cons0), SharedListStringNil)
-		} else {
-			result = SharedListStringNil
-		}
-		return ShowChunkedRevMapReverseUnrolledMap(chunksAcc, result)
-	}
-}
-
-func ShowChunkedRevMapReverseUnrolledMap(list *ListListInt, acc *ListString) *ListString {
-	var listStringCells alloc.Cells[ListString]
-	for {
-		if list != SharedListListIntNil && list.Cons0 != SharedListIntNil && list.Cons0.Cons1 != SharedListIntNil && list.Cons0.Cons1.Cons1 != SharedListIntNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listStringCells.New(ListString{Cons0: strconv.Itoa(x1), Cons1: listStringCells.New(ListString{Cons0: strconv.Itoa(x2), Cons1: listStringCells.New(ListString{Cons0: strconv.Itoa(x3), Cons1: acc})})})
-			continue
-		}
-		return acc
 	}
 }
 

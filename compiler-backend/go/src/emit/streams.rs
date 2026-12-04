@@ -65,6 +65,10 @@
 //! one whose builder would recurse deeper as a fold from the left than it did building, as
 //! `List.range`'s would.
 //!
+//! Such a list, when it is `List.map`'s, `List.filter`'s or `List.zipWith`'s, is built front to back
+//! in one walk ([`super::forward_lists`]); when it is `List.sortBy`'s, it is the array of the list
+//! sorted and consed up from the last element, as for a consumer.
+//!
 //! # Why not earlier
 //!
 //! A fold of a map kept in order takes a step of any type only once `hash-maps` has made it a
@@ -86,12 +90,14 @@
 //! # Pays on
 //!
 //! <a reducer that renders a 100 000-entry map 80 times (go_style 1804900002 at scale), 95%>,
-//! <sweep set.toUnfoldable-int, 78%>, <sweep map.keys-values, 29%>.
+//! <sweep set.toUnfoldable-int, 78%>, <sweep map.keys-values, 29%>,
+//! <a 300 000-cell list mapped, filtered, zipped and sorted by `comparing f` and `flip compare`
+//! 30 times, 82%>, <the same without its sorts, 12%>.
 //!
 //! # Fires on
 //!
 //! go_style 1804900001 to 1804900004; go 1796900001 and the checked red-black fixtures,
-//! 1801500001, 1802000002, 1803300004, 1804500002.
+//! 1801500001, 1802000002, 1803300004, 1804500002; go_style 1807500001.
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
@@ -253,9 +259,11 @@ enum Shape {
         deepens: bool,
     },
     Walker(Box<Walker>),
-    /// `List.map`'s chunked walk, which maps by `mapped`, a function of `element`; its first
-    /// parameter gathers the chunks.
+    /// `List.map`'s chunked walk, which maps by `mapped`, a function of `element` and of the
+    /// `captures` its leading parameters pass along unchanged; the parameter after them gathers
+    /// the chunks.
     ChunkedMap {
+        captures: Vec<Local>,
         element: Local,
         mapped: Box<Expression>,
     },
@@ -326,6 +334,9 @@ impl Streams<'_> {
                 if let Some(sorted) = self.sorted_list(expression) {
                     let position = expression.position;
                     *expression = sorted.located(position);
+                } else if let Some(built) = self.forward_list(expression) {
+                    let position = expression.position;
+                    *expression = built.located(position);
                 }
             }
         }
@@ -377,7 +388,7 @@ impl Streams<'_> {
 
     fn shape_of(&self, id: FunctionId) -> Shape {
         let function = &self.functions[id.0 as usize];
-        if let Some(chunked) = self.chunked_map(function) {
+        if let Some(chunked) = self.chunked_map(id, function) {
             return chunked;
         }
         if let Some(walker) = self.walker(id, function) {
@@ -395,11 +406,16 @@ impl Streams<'_> {
 
     /// `chunkedRevMap`, with the function it maps by read off its last chunk of one element,
     /// `Cons (f x1) Nil`.
-    fn chunked_map(&self, function: &Function) -> Option<Shape> {
+    fn chunked_map(&self, id: FunctionId, function: &Function) -> Option<Shape> {
         let spelling = self.monotypes.function_spellings.get(&function.name);
         let chunked = matches!(spelling, Some(FunctionSpelling::Lifted { local, .. })
             if known_local(local) == Some(KnownLocal::MapChunks));
-        if !chunked || function.parameters.len() != 2 || !self.calls_unrolled_map(function) {
+        let gathered = function.parameters.len().checked_sub(2)?;
+        if !chunked || !self.calls_unrolled_map(function) {
+            return None;
+        }
+        let captures = function.parameters[..gathered].to_vec();
+        if !passes_unchanged(&function.body, id, &captures) {
             return None;
         }
         let mut found = None;
@@ -429,11 +445,13 @@ impl Streams<'_> {
                 };
                 if let [mapped, nil] = built.as_slice()
                     && matches!(nil.kind, ExpressionKind::Construct { constructor: 0, .. })
-                    && free_local_references(mapped)
-                        .iter()
-                        .all(|reference| matches!(reference.kind, ExpressionKind::Local(id) if id == element.id))
+                    && free_local_references(mapped).iter().all(|reference| {
+                        matches!(reference.kind, ExpressionKind::Local(id)
+                            if id == element.id || captures.iter().any(|capture| capture.id == id))
+                    })
                 {
                     found = Some(Shape::ChunkedMap {
+                        captures: captures.clone(),
                         element: element.clone(),
                         mapped: Box::new(mapped.clone()),
                     });
@@ -995,8 +1013,8 @@ impl Streams<'_> {
         let x = self.fresh("x", element_type);
         let y = self.fresh("y", element_type);
         let mut compared = match comparison {
-            Compared::Ordering(comparison) => comparison.clone(),
-            Compared::Greater(left, right) => self.three_way(left, right)?,
+            Compared::Ordering(comparison) => comparison,
+            Compared::Greater(left, right) => self.three_way(&left, &right)?,
         };
         self.freshen(&mut compared);
         let substitutions =
@@ -1070,6 +1088,247 @@ impl Streams<'_> {
         let foreign = foreign::array_fold_right();
         let arguments = vec![step, nil, sorted];
         Some(Expression::new(ExpressionKind::Foreign { foreign, arguments }, list.monotype))
+    }
+
+    /// The values a chunked map's captures are passed, each bound once, and the list it maps.
+    fn chunked_arguments<'a>(
+        &mut self,
+        captures: &[Local],
+        arguments: &'a [Expression],
+        hoisted: &mut Vec<Binding>,
+    ) -> Option<(FxHashMap<LocalId, Expression>, &'a Expression)> {
+        let (passed, [chunks, list]) = arguments.split_at_checked(captures.len())? else {
+            return None;
+        };
+        if !matches!(chunks.kind, ExpressionKind::Construct { constructor: 0, .. }) {
+            return None;
+        }
+        let mut substitutions = FxHashMap::default();
+        for (capture, argument) in captures.iter().zip(passed) {
+            let value = match argument.kind {
+                ExpressionKind::Local(_) | ExpressionKind::Literal(_) => argument.clone(),
+                _ => {
+                    let local = self.fresh("passed", argument.monotype);
+                    hoisted.push(Binding { local: local.clone(), value: argument.clone() });
+                    local.expression()
+                }
+            };
+            substitutions.insert(capture.id, value);
+        }
+        Some((substitutions, list))
+    }
+
+    /// A `List.map`, `List.filter` or `List.zipWith` that no consumer streams, built front to back
+    /// ([`super::forward_lists`]) rather than back to front and turned round.
+    fn forward_list(&mut self, expression: &Expression) -> Option<Expression> {
+        if !self.is_list(expression.monotype) {
+            return None;
+        }
+        let ExpressionKind::Apply { function, arguments } = &expression.kind else { return None };
+        let ExpressionKind::Function(id) = function.kind else { return None };
+        let mut hoisted = vec![];
+        let (foreign, arguments) = match self.shape(id).clone() {
+            Shape::ChunkedMap { captures, element, mapped } => {
+                let (passed, list) = self.chunked_arguments(&captures, arguments, &mut hoisted)?;
+                let input = self.fresh(&element.name, element.monotype);
+                let mut mapped = *mapped;
+                self.freshen(&mut mapped);
+                let mut substitutions = passed;
+                substitutions.insert(element.id, input.expression());
+                substitute_all(&mut mapped, &substitutions);
+                let mapper = self.lambda(vec![input], mapped);
+                (&Foreign::ListMap, vec![mapper, list.clone()])
+            }
+            Shape::Walker(walker) => {
+                let test = self.kept_test(&walker, arguments, &mut hoisted)?;
+                (&Foreign::ListFilter, vec![test, arguments[walker.list].clone()])
+            }
+            _ => {
+                let (zipper, left, right) = self.zipped(id, arguments, &mut hoisted)?;
+                (&Foreign::ListZipWith, vec![zipper, left, right])
+            }
+        };
+        let kind = ExpressionKind::Foreign { foreign, arguments };
+        Some(let_bindings(hoisted, Expression::new(kind, expression.monotype)))
+    }
+
+    /// `List.filter`'s walk from `Nil`, which conses the elements it keeps onto its state and
+    /// answers the state reversed: the test, a function of the element, that keeps one.
+    fn kept_test(
+        &mut self,
+        walker: &Walker,
+        arguments: &[Expression],
+        hoisted: &mut Vec<Binding>,
+    ) -> Option<Expression> {
+        let head = walker.head.clone()?;
+        let state = walker.parameters[walker.state].clone();
+        if walker.transforms != Some(Order::Kept)
+            || arguments.len() != walker.parameters.len()
+            || !matches!(
+                arguments[walker.state].kind,
+                ExpressionKind::Construct { constructor: 0, .. }
+            )
+        {
+            return None;
+        }
+        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let mut test = guarded_expression(walker.step.clone(), boolean);
+        let mut failed = false;
+        map_leaves(&mut test, boolean, &mut |leaf| {
+            let ExpressionKind::Apply { arguments, .. } = &leaf.kind else {
+                failed = true;
+                return leaf.clone();
+            };
+            let kept = match &arguments[walker.state].kind {
+                ExpressionKind::Local(local) if *local == state.id => false,
+                ExpressionKind::Construct { constructor: 1, arguments: cell, .. }
+                    if matches!(cell.as_slice(), [element, rest]
+                        if matches!(element.kind, ExpressionKind::Local(local) if local == head.id)
+                            && matches!(rest.kind, ExpressionKind::Local(local) if local == state.id)) =>
+                {
+                    true
+                }
+                _ => {
+                    failed = true;
+                    false
+                }
+            };
+            Expression::new(ExpressionKind::Literal(Literal::Boolean(kept)), boolean)
+        });
+        if failed || mentions_local(&test, state.id) {
+            return None;
+        }
+        self.freshen(&mut test);
+        let element = self.fresh(&head.name, head.monotype);
+        let mut substitutions = self.passed(walker, arguments, hoisted);
+        substitutions.insert(head.id, element.expression());
+        substitute_all(&mut test, &substitutions);
+        Some(self.lambda(vec![element], test))
+    }
+
+    /// `List.zipWith`'s walk of both lists from `Nil`, which conses `f a b` onto its accumulator
+    /// and answers it reversed: `f` as a function of both elements, and the lists.
+    fn zipped(
+        &mut self,
+        id: FunctionId,
+        arguments: &[Expression],
+        hoisted: &mut Vec<Binding>,
+    ) -> Option<(Expression, Expression, Expression)> {
+        let [reversed] = arguments else { return None };
+        if !self.reverses(id) {
+            return None;
+        }
+        let ExpressionKind::Apply { function, arguments } = &reversed.kind else { return None };
+        let ExpressionKind::Function(walk) = function.kind else { return None };
+        let function = &self.functions[walk.0 as usize];
+        let captured = function.parameters.len().checked_sub(3)?;
+        let (captures, [left, right, accumulator]) = function.parameters.split_at(captured) else {
+            return None;
+        };
+        let local = |expression: &Expression, local: &Local| matches!(expression.kind, ExpressionKind::Local(id) if id == local.id);
+        let from_nil = matches!(
+            arguments.get(captured + 2).map(|argument| &argument.kind),
+            Some(ExpressionKind::Construct { constructor: 0, .. })
+        );
+        if !from_nil
+            || arguments.len() != function.parameters.len()
+            || accumulator.monotype != function.result
+            || !self.is_list(left.monotype)
+            || !self.is_list(right.monotype)
+        {
+            return None;
+        }
+        let ExpressionKind::Case { scrutinees, alternatives } = &function.body.kind else {
+            return None;
+        };
+        if !matches!(scrutinees.as_slice(), [first, second] if local(first, left) && local(second, right))
+        {
+            return None;
+        }
+        let mut zipped = None;
+        for alternative in alternatives {
+            let [first, second] = alternative.patterns.as_slice() else { return None };
+            let Guarded::Unconditional(body) = &alternative.body else { return None };
+            let cells = (&first.kind, &second.kind);
+            if let (
+                PatternKind::Constructor { constructor: 1, arguments: first, .. },
+                PatternKind::Constructor { constructor: 1, arguments: second, .. },
+            ) = cells
+                && zipped.is_none()
+            {
+                let ([head, rest], [other_head, other_rest]) =
+                    (first.as_slice(), second.as_slice())
+                else {
+                    return None;
+                };
+                let (
+                    PatternKind::Variable(head),
+                    PatternKind::Variable(rest),
+                    PatternKind::Variable(other_head),
+                    PatternKind::Variable(other_rest),
+                ) = (&head.kind, &rest.kind, &other_head.kind, &other_rest.kind)
+                else {
+                    return None;
+                };
+                let ExpressionKind::Apply { function: called, arguments: next } = &body.kind else {
+                    return None;
+                };
+                let ExpressionKind::Construct { constructor: 1, arguments: cell, .. } =
+                    &next.get(captured + 2)?.kind
+                else {
+                    return None;
+                };
+                let [value, tail] = cell.as_slice() else { return None };
+                let walks_on = matches!(called.kind, ExpressionKind::Function(callee) if callee == walk)
+                    && next.len() == function.parameters.len()
+                    && captures
+                        .iter()
+                        .zip(next.iter())
+                        .all(|(capture, passed)| local(passed, capture))
+                    && local(&next[captured], rest)
+                    && local(&next[captured + 1], other_rest)
+                    && local(tail, accumulator);
+                let reads_only_heads = free_local_references(value).iter().all(|reference| {
+                    matches!(reference.kind, ExpressionKind::Local(id)
+                        if id == head.id || id == other_head.id || captures.iter().any(|capture| capture.id == id))
+                });
+                if !walks_on || !reads_only_heads {
+                    return None;
+                }
+                zipped = Some((head.clone(), other_head.clone(), value.clone()));
+                continue;
+            }
+            let either_nil = [first, second].iter().any(|pattern| {
+                matches!(pattern.kind, PatternKind::Constructor { constructor: 0, .. })
+            });
+            if !local(body, accumulator) || (zipped.is_none() && !either_nil) {
+                return None;
+            }
+        }
+        let (head, other_head, mut value) = zipped?;
+        let captures = captures.to_vec();
+        let lists = (arguments[captured].clone(), arguments[captured + 1].clone());
+        let passed: Vec<Expression> = arguments[..captured].to_vec();
+        self.freshen(&mut value);
+        let first = self.fresh(&head.name, head.monotype);
+        let second = self.fresh(&other_head.name, other_head.monotype);
+        let mut substitutions = FxHashMap::default();
+        substitutions.insert(head.id, first.expression());
+        substitutions.insert(other_head.id, second.expression());
+        for (capture, argument) in captures.iter().zip(passed) {
+            let value = match argument.kind {
+                ExpressionKind::Local(_) | ExpressionKind::Literal(_) => argument,
+                _ => {
+                    let local = self.fresh("passed", argument.monotype);
+                    hoisted.push(Binding { local: local.clone(), value: argument });
+                    local.expression()
+                }
+            };
+            substitutions.insert(capture.id, value);
+        }
+        substitute_all(&mut value, &substitutions);
+        let zipper = self.lambda(vec![first, second], value);
+        Some((zipper, lists.0, lists.1))
     }
 
     /// `Array.sortBy comparison elements`, its orderings read as `-1`, `0` and `1`.
@@ -1356,19 +1615,15 @@ impl Streams<'_> {
                 hoisted.truncate(mark);
                 self.accumulated(id, arguments, direction, seed, step)
             }
-            Shape::ChunkedMap { element, mapped } => {
-                let [chunks, list] = arguments else { return None };
-                if !matches!(chunks.kind, ExpressionKind::Construct { constructor: 0, .. }) {
-                    return None;
-                }
+            Shape::ChunkedMap { captures, element, mapped } => {
+                let (passed, list) = self.chunked_arguments(&captures, arguments, hoisted)?;
                 let state = self.fresh("state", step.state.monotype);
                 let input = self.fresh(&element.name, element.monotype);
                 let mut mapped = *mapped;
                 self.freshen(&mut mapped);
-                substitute_all(
-                    &mut mapped,
-                    &FxHashMap::from_iter([(element.id, input.expression())]),
-                );
+                let mut substitutions = passed;
+                substitutions.insert(element.id, input.expression());
+                substitute_all(&mut mapped, &substitutions);
                 let next = self.apply(step, state.expression(), mapped);
                 let inner = Step { state, element: input, next };
                 self.fold(list, direction, seed, &inner, hoisted)
@@ -2471,7 +2726,7 @@ fn consed_onto(list: &Expression, accumulator: LocalId) -> Option<Option<&Expres
 
 /// The alternative of `sequences` that tests its first two elements, `a : b : _`, by
 /// `cmp a b == GT`: the two and `cmp a b`.
-fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, Compared<'_>)> {
+fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, Compared)> {
     let [pattern] = alternative.patterns.as_slice() else { return None };
     let PatternKind::Constructor { constructor: 1, arguments, .. } = &pattern.kind else {
         return None;
@@ -2487,6 +2742,7 @@ fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, Compared<
     };
     let Guarded::Guards(branches) = &alternative.body else { return None };
     let [Guard::Boolean(test)] = branches.first()?.guards.as_slice() else { return None };
+    let test = &without_keys(test);
     let ExpressionKind::Foreign {
         foreign: Foreign::Operator(Operator::Compare(tested)),
         arguments,
@@ -2506,26 +2762,43 @@ fn compared_pair(alternative: &Alternative) -> Option<(&Local, &Local, Compared<
             (is_greater && reads_only(left, &[first.id, second.id])).then_some((
                 first,
                 second,
-                Compared::Ordering(left),
+                Compared::Ordering(left.clone()),
             ))
         }
-        Comparison::GreaterThan
-            if reads_only(left, &[first.id]) && reads_only(right, &[second.id]) =>
-        {
-            Some((first, second, Compared::Greater(left, right)))
-        }
-        Comparison::LessThan
-            if reads_only(left, &[second.id]) && reads_only(right, &[first.id]) =>
-        {
-            Some((first, second, Compared::Greater(right, left)))
+        Comparison::GreaterThan | Comparison::LessThan => {
+            let apart = |one: LocalId, other: LocalId| {
+                reads_only(left, &[one]) && reads_only(right, &[other])
+            };
+            if !apart(first.id, second.id) && !apart(second.id, first.id) {
+                return None;
+            }
+            let (greater, lesser) = match tested {
+                Comparison::GreaterThan => (left, right),
+                _ => (right, left),
+            };
+            Some((first, second, Compared::Greater(greater.clone(), lesser.clone())))
         }
         _ => None,
     }
 }
 
-enum Compared<'e> {
-    Ordering(&'e Expression),
-    Greater(&'e Expression, &'e Expression),
+enum Compared {
+    Ordering(Expression),
+    Greater(Expression, Expression),
+}
+
+/// The test with the keys a `let` binds for it, `let i = f a; j = f b in i > j`, read in place.
+fn without_keys(test: &Expression) -> Expression {
+    let ExpressionKind::Let { bindings, body } = &test.kind else { return test.clone() };
+    let mut keyed = (**body).clone();
+    for binding in bindings.iter().rev() {
+        if count_mentions(&keyed, binding.local.id) > 1 {
+            return test.clone();
+        }
+        let substitution = FxHashMap::from_iter([(binding.local.id, binding.value.clone())]);
+        substitute_all(&mut keyed, &substitution);
+    }
+    keyed
 }
 
 fn walks_each_once(
@@ -2556,4 +2829,20 @@ fn walks_each_once(
     walked.sort();
     walked.dedup();
     !stray && calls == mentions && walked.len() == visits
+}
+
+/// Whether every call of `function` in `body` passes each of `captures` on as it is.
+fn passes_unchanged(body: &Expression, function: FunctionId, captures: &[Local]) -> bool {
+    let mut unchanged = true;
+    visit(body, &mut |node| {
+        let ExpressionKind::Apply { function: called, arguments } = &node.kind else { return };
+        if !matches!(called.kind, ExpressionKind::Function(callee) if callee == function) {
+            return;
+        }
+        unchanged &= captures.iter().enumerate().all(|(position, capture)| {
+            matches!(arguments.get(position).map(|argument| &argument.kind),
+                Some(ExpressionKind::Local(local)) if *local == capture.id)
+        });
+    });
+    unchanged
 }

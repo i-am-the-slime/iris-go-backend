@@ -147,6 +147,12 @@ pub enum Foreign {
     ObjectFoldM,
     Unfoldr,
     Unfoldr1,
+    /// `List.map f list`, its cells built front to back: the function and the list.
+    ListMap,
+    /// `List.filter keep list`, the cells it keeps copied front to back: the test and the list.
+    ListFilter,
+    /// `List.zipWith f left right`, its cells built front to back: the function and both lists.
+    ListZipWith,
     ReferenceNew,
     ReferenceNewWithSelf,
     ReferenceRead,
@@ -554,6 +560,8 @@ impl Foreign {
             Foreign::HashMap(operation) => operation.arity(),
             Foreign::Record(operation) => operation.arity(),
             Foreign::Unfoldr | Foreign::Unfoldr1 => 6,
+            Foreign::ListMap | Foreign::ListFilter => 2,
+            Foreign::ListZipWith => 3,
             Foreign::ReferenceWrite | Foreign::ReferenceWriteThrough | Foreign::ReferenceModify => {
                 2
             }

@@ -89,14 +89,14 @@ const (
 	ForeignErrorErrorAtProperty
 )
 
-type ListForeignError struct {
+type List struct {
 	Cons0 *ForeignError
-	Cons1 *ListForeignError
+	Cons1 *List
 }
 
 type NonEmpty struct {
 	First  *ForeignError
-	Second *ListForeignError
+	Second *List
 }
 
 type EitherObjectInt struct {
@@ -131,11 +131,6 @@ type Tuple struct {
 	Second EitherInt
 }
 
-type ListListForeignError struct {
-	Cons0 *ListForeignError
-	Cons1 *ListListForeignError
-}
-
 type NonEmptyFailure struct {
 	Failed bool
 	Left   NonEmpty
@@ -161,8 +156,8 @@ func ErrorAtProperty(errorAtProperty0 string, errorAtProperty1 *ForeignError) *F
 	return &ForeignError{Tag: ForeignErrorErrorAtProperty, ErrorAtProperty0: errorAtProperty0, ErrorAtProperty1: errorAtProperty1}
 }
 
-func Cons(cons0 *ForeignError, cons1 *ListForeignError) *ListForeignError {
-	return &ListForeignError{Cons0: cons0, Cons1: cons1}
+func Cons(cons0 *ForeignError, cons1 *List) *List {
+	return &List{Cons0: cons0, Cons1: cons1}
 }
 
 // Yoga/JSON/json.go
@@ -182,7 +177,7 @@ import (
 	"slices"
 )
 
-var SharedListForeignErrorNil = &foreign.ListForeignError{}
+var SharedListNil = &foreign.List{}
 
 func DecodeJSONObjectInt(d *foreignvalue.Decoder) *struct {
 	Index object.Index
@@ -204,8 +199,6 @@ func DecodeJSONObjectInt(d *foreignvalue.Decoder) *struct {
 	return object.FromEntries(keys, values)
 }
 
-var SharedListListForeignErrorNil = &foreign.ListListForeignError{}
-
 func ReadJSON(text string) (*struct {
 	Index object.Index
 	Ints  int
@@ -224,7 +217,7 @@ func ReadJSON(text string) (*struct {
 	})
 	switch performed.Tag {
 	case either.EitherLeft:
-		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: SharedListForeignErrorNil}}
+		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: SharedListNil}}
 	default: // either.EitherRight
 		return ReadImpl(performed.Right)
 	}
@@ -246,7 +239,7 @@ func ReadImpl(a any) (*struct {
 		values := make([]foreign.EitherInt, len(source.Vals))
 		for slot, value := range source.Vals {
 			key := source.Keys[slot]
-			error_ := foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), Second: SharedListForeignErrorNil})
+			error_ := foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), Second: SharedListNil})
 			var result2 foreign.EitherInt
 			if foreignvalue.TagOf(value) == "Number" {
 				number := foreignvalue.Number(value)
@@ -268,7 +261,25 @@ func ReadImpl(a any) (*struct {
 			var result foreign.EitherInt
 			switch result2.Tag {
 			case foreign.EitherIntLeft:
-				result = foreign.Left(foreign.NonEmpty{First: foreign.ErrorAtProperty(key, result2.Left.First), Second: ReadImplChunkedRevMap(key, SharedListListForeignErrorNil, result2.Left.Second)})
+				cell := result2.Left.Second
+				head := SharedListNil
+				var last *foreign.List
+				var cells alloc.Cells[foreign.List]
+				for {
+					if cell == SharedListNil {
+						break
+					}
+					x1 := cell.Cons0
+					next := cells.New(foreign.List{Cons0: foreign.ErrorAtProperty(key, x1), Cons1: SharedListNil})
+					if last == nil {
+						head = next
+					} else {
+						last.Cons1 = next
+					}
+					last = next
+					cell = cell.Cons1
+				}
+				result = foreign.Left(foreign.NonEmpty{First: foreign.ErrorAtProperty(key, result2.Left.First), Second: head})
 			default: // foreign.EitherIntRight
 				result = foreign.Right(result2.Right)
 			}
@@ -285,7 +296,7 @@ func ReadImpl(a any) (*struct {
 		object_ = object.Lend(object_)
 		for tupleIndex := range array {
 			if err.Failed && array[tupleIndex].Second.Tag == foreign.EitherIntLeft {
-				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err.Left.First, Second: ReadImplGoIntReusing(foreign.Cons(array[tupleIndex].Second.Left.First, array[tupleIndex].Second.Left.Second), ReadImplGoInt(SharedListForeignErrorNil, err.Left.Second))}}
+				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err.Left.First, Second: ReadImplGoIntReusing(foreign.Cons(array[tupleIndex].Second.Left.First, array[tupleIndex].Second.Left.Second), ReadImplGoInt(SharedListNil, err.Left.Second))}}
 			} else if err.Failed && array[tupleIndex].Second.Tag == foreign.EitherIntRight {
 			} else if !err.Failed && array[tupleIndex].Second.Tag == foreign.EitherIntRight {
 				object_, err = object.InsertOwned(array[tupleIndex].First, array[tupleIndex].Second.Right, object_), foreign.NonEmptyFailure{}
@@ -295,54 +306,18 @@ func ReadImpl(a any) (*struct {
 		}
 		return object_, err
 	}
-	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Object", foreignvalue.TagOf(a)), Second: SharedListForeignErrorNil}}
+	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Object", foreignvalue.TagOf(a)), Second: SharedListNil}}
 }
 
-func ReadImplGoInt(acc *foreign.ListForeignError, list *foreign.ListForeignError) *foreign.ListForeignError {
-	var listForeignErrorCells alloc.Cells[foreign.ListForeignError]
+func ReadImplGoInt(acc *foreign.List, list *foreign.List) *foreign.List {
+	var listForeignErrorCells alloc.Cells[foreign.List]
 	for {
-		if list == SharedListForeignErrorNil {
+		if list == SharedListNil {
 			return acc
 		}
 		x := list.Cons0
 		xs := list.Cons1
-		acc, list = listForeignErrorCells.New(foreign.ListForeignError{Cons0: x, Cons1: acc}), xs
-	}
-}
-
-func ReadImplChunkedRevMap(key string, chunksAcc *foreign.ListListForeignError, chunk *foreign.ListForeignError) *foreign.ListForeignError {
-	var listListForeignErrorCells alloc.Cells[foreign.ListListForeignError]
-	for {
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 != SharedListForeignErrorNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListForeignErrorCells.New(foreign.ListListForeignError{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
-		}
-		var result *foreign.ListForeignError
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 == SharedListForeignErrorNil {
-			result = foreign.Cons(foreign.ErrorAtProperty(key, chunk.Cons0), foreign.Cons(foreign.ErrorAtProperty(key, chunk.Cons1.Cons0), SharedListForeignErrorNil))
-		} else if chunk != SharedListForeignErrorNil && chunk.Cons1 == SharedListForeignErrorNil {
-			result = foreign.Cons(foreign.ErrorAtProperty(key, chunk.Cons0), SharedListForeignErrorNil)
-		} else {
-			result = SharedListForeignErrorNil
-		}
-		return ReadImplChunkedRevMapReverseUnrolledMap(key, chunksAcc, result)
-	}
-}
-
-func ReadImplChunkedRevMapReverseUnrolledMap(key string, list *foreign.ListListForeignError, acc *foreign.ListForeignError) *foreign.ListForeignError {
-	var foreignErrorCells alloc.Cells[foreign.ForeignError]
-	var listForeignErrorCells alloc.Cells[foreign.ListForeignError]
-	for {
-		if list != SharedListListForeignErrorNil && list.Cons0 != SharedListForeignErrorNil && list.Cons0.Cons1 != SharedListForeignErrorNil && list.Cons0.Cons1.Cons1 != SharedListForeignErrorNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listForeignErrorCells.New(foreign.ListForeignError{Cons0: foreignErrorCells.New(foreign.ForeignError{Tag: foreign.ForeignErrorErrorAtProperty, ErrorAtProperty0: key, ErrorAtProperty1: x1}), Cons1: listForeignErrorCells.New(foreign.ListForeignError{Cons0: foreignErrorCells.New(foreign.ForeignError{Tag: foreign.ForeignErrorErrorAtProperty, ErrorAtProperty0: key, ErrorAtProperty1: x2}), Cons1: listForeignErrorCells.New(foreign.ListForeignError{Cons0: foreignErrorCells.New(foreign.ForeignError{Tag: foreign.ForeignErrorErrorAtProperty, ErrorAtProperty0: key, ErrorAtProperty1: x3}), Cons1: acc})})})
-			continue
-		}
-		return acc
+		acc, list = listForeignErrorCells.New(foreign.List{Cons0: x, Cons1: acc}), xs
 	}
 }
 
@@ -361,9 +336,9 @@ func ReadImplLoop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tu
 	}
 }
 
-func ReadImplGoIntReusing(acc *foreign.ListForeignError, list *foreign.ListForeignError) *foreign.ListForeignError {
+func ReadImplGoIntReusing(acc *foreign.List, list *foreign.List) *foreign.List {
 	for {
-		if list == SharedListForeignErrorNil {
+		if list == SharedListNil {
 			return acc
 		}
 		xs := list.Cons1

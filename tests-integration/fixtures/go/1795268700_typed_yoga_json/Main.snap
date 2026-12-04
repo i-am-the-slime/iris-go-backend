@@ -216,16 +216,16 @@ const (
 	ForeignErrorErrorAtProperty
 )
 
-type ListForeignError struct {
+type List struct {
 	Cons0 *ForeignError
-	Cons1 *ListForeignError
+	Cons1 *List
 }
 
-var SharedListForeignErrorNil = &ListForeignError{}
+var SharedListNil = &List{}
 
 type NonEmpty struct {
 	First  *ForeignError
-	Second *ListForeignError
+	Second *List
 }
 
 type EitherArrayItem struct {
@@ -403,13 +403,6 @@ type Tuple struct {
 	Second EitherInt
 }
 
-type ListListForeignError struct {
-	Cons0 *ListForeignError
-	Cons1 *ListListForeignError
-}
-
-var SharedListListForeignErrorNil = &ListListForeignError{}
-
 type NonEmptyFailure struct {
 	Failed bool
 	Left   NonEmpty
@@ -419,8 +412,8 @@ func ForeignErrorForeignError(field0 string) *ForeignError {
 	return &ForeignError{Tag: ForeignErrorForeignError2, Field0: field0}
 }
 
-func Cons(cons0 *ForeignError, cons1 *ListForeignError) *ListForeignError {
-	return &ListForeignError{Cons0: cons0, Cons1: cons1}
+func Cons(cons0 *ForeignError, cons1 *List) *List {
+	return &List{Cons0: cons0, Cons1: cons1}
 }
 
 func TypeMismatch(field0 string, field1 string) *ForeignError {
@@ -468,7 +461,25 @@ func Pure(x any) EitherForeign {
 }
 
 func MapFunction(s string, value NonEmpty) NonEmpty {
-	return NonEmpty{First: ErrorAtProperty(s, value.First), Second: MapFunctionChunkedRevMap(s, SharedListListForeignErrorNil, value.Second)}
+	cell := value.Second
+	head := SharedListNil
+	var last *List
+	var cells alloc.Cells[List]
+	for {
+		if cell == SharedListNil {
+			break
+		}
+		x1 := cell.Cons0
+		next := cells.New(List{Cons0: ErrorAtProperty(s, x1), Cons1: SharedListNil})
+		if last == nil {
+			head = next
+		} else {
+			last.Cons1 = next
+		}
+		last = next
+		cell = cell.Cons1
+	}
+	return NonEmpty{First: ErrorAtProperty(s, value.First), Second: head}
 }
 
 func MapFunction2(value NonEmpty) NonEmpty {
@@ -480,163 +491,54 @@ func MapFunction2(value NonEmpty) NonEmpty {
 	default:
 		result = field0
 	}
-	return NonEmpty{First: result, Second: MapFunctionChunkedRevMap2(SharedListListForeignErrorNil, value.Second)}
+	cell := value.Second
+	head := SharedListNil
+	var last *List
+	var cells alloc.Cells[List]
+	for {
+		if cell == SharedListNil {
+			break
+		}
+		x1 := cell.Cons0
+		var result2 *ForeignError
+		switch x1.Tag {
+		case ForeignErrorTypeMismatch:
+			result2 = TypeMismatch("Nullable "+x1.Field0, x1.Field1)
+		default:
+			result2 = x1
+		}
+		next := cells.New(List{Cons0: result2, Cons1: SharedListNil})
+		if last == nil {
+			head = next
+		} else {
+			last.Cons1 = next
+		}
+		last = next
+		cell = cell.Cons1
+	}
+	return NonEmpty{First: result, Second: head}
 }
 
 func MapFunction3(i int, value NonEmpty) NonEmpty {
-	return NonEmpty{First: ErrorAtIndex(i, value.First), Second: MapFunctionChunkedRevMap3(i, SharedListListForeignErrorNil, value.Second)}
-}
-
-func MapFunctionChunkedRevMap(s string, chunksAcc *ListListForeignError, chunk *ListForeignError) *ListForeignError {
-	var listListForeignErrorCells alloc.Cells[ListListForeignError]
+	cell := value.Second
+	head := SharedListNil
+	var last *List
+	var cells alloc.Cells[List]
 	for {
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 != SharedListForeignErrorNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListForeignErrorCells.New(ListListForeignError{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
+		if cell == SharedListNil {
+			break
 		}
-		var result *ListForeignError
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 == SharedListForeignErrorNil {
-			result = Cons(ErrorAtProperty(s, chunk.Cons0), Cons(ErrorAtProperty(s, chunk.Cons1.Cons0), SharedListForeignErrorNil))
-		} else if chunk != SharedListForeignErrorNil && chunk.Cons1 == SharedListForeignErrorNil {
-			result = Cons(ErrorAtProperty(s, chunk.Cons0), SharedListForeignErrorNil)
+		x1 := cell.Cons0
+		next := cells.New(List{Cons0: ErrorAtIndex(i, x1), Cons1: SharedListNil})
+		if last == nil {
+			head = next
 		} else {
-			result = SharedListForeignErrorNil
+			last.Cons1 = next
 		}
-		return MapFunctionChunkedRevMapReverseUnrolledMap(s, chunksAcc, result)
+		last = next
+		cell = cell.Cons1
 	}
-}
-
-func MapFunctionChunkedRevMapReverseUnrolledMap(s string, list *ListListForeignError, acc *ListForeignError) *ListForeignError {
-	var foreignErrorCells alloc.Cells[ForeignError]
-	var listForeignErrorCells alloc.Cells[ListForeignError]
-	for {
-		if list != SharedListListForeignErrorNil && list.Cons0 != SharedListForeignErrorNil && list.Cons0.Cons1 != SharedListForeignErrorNil && list.Cons0.Cons1.Cons1 != SharedListForeignErrorNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtProperty, ErrorAtProperty0: s, ErrorAtProperty1: x1}), Cons1: listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtProperty, ErrorAtProperty0: s, ErrorAtProperty1: x2}), Cons1: listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtProperty, ErrorAtProperty0: s, ErrorAtProperty1: x3}), Cons1: acc})})})
-			continue
-		}
-		return acc
-	}
-}
-
-func MapFunctionChunkedRevMap2(chunksAcc *ListListForeignError, chunk *ListForeignError) *ListForeignError {
-	var listListForeignErrorCells alloc.Cells[ListListForeignError]
-	for {
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 != SharedListForeignErrorNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListForeignErrorCells.New(ListListForeignError{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
-		}
-		var result *ListForeignError
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 == SharedListForeignErrorNil {
-			x1 := chunk.Cons0
-			x2 := chunk.Cons1.Cons0
-			var result2 *ForeignError
-			switch x1.Tag {
-			case ForeignErrorTypeMismatch:
-				result2 = TypeMismatch("Nullable "+x1.Field0, x1.Field1)
-			default:
-				result2 = x1
-			}
-			var result3 *ForeignError
-			switch x2.Tag {
-			case ForeignErrorTypeMismatch:
-				result3 = TypeMismatch("Nullable "+x2.Field0, x2.Field1)
-			default:
-				result3 = x2
-			}
-			result = Cons(result2, Cons(result3, SharedListForeignErrorNil))
-		} else if chunk != SharedListForeignErrorNil && chunk.Cons1 == SharedListForeignErrorNil {
-			x1 := chunk.Cons0
-			var result2 *ForeignError
-			switch x1.Tag {
-			case ForeignErrorTypeMismatch:
-				result2 = TypeMismatch("Nullable "+x1.Field0, x1.Field1)
-			default:
-				result2 = x1
-			}
-			result = Cons(result2, SharedListForeignErrorNil)
-		} else {
-			result = SharedListForeignErrorNil
-		}
-		return MapFunctionChunkedRevMapReverseUnrolledMap2(chunksAcc, result)
-	}
-}
-
-func MapFunctionChunkedRevMapReverseUnrolledMap2(list *ListListForeignError, acc *ListForeignError) *ListForeignError {
-	var listForeignErrorCells alloc.Cells[ListForeignError]
-	for {
-		if list != SharedListListForeignErrorNil && list.Cons0 != SharedListForeignErrorNil && list.Cons0.Cons1 != SharedListForeignErrorNil && list.Cons0.Cons1.Cons1 != SharedListForeignErrorNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			var result *ForeignError
-			switch x1.Tag {
-			case ForeignErrorTypeMismatch:
-				result = TypeMismatch("Nullable "+x1.Field0, x1.Field1)
-			default:
-				result = x1
-			}
-			var result2 *ForeignError
-			switch x2.Tag {
-			case ForeignErrorTypeMismatch:
-				result2 = TypeMismatch("Nullable "+x2.Field0, x2.Field1)
-			default:
-				result2 = x2
-			}
-			var result3 *ForeignError
-			switch x3.Tag {
-			case ForeignErrorTypeMismatch:
-				result3 = TypeMismatch("Nullable "+x3.Field0, x3.Field1)
-			default:
-				result3 = x3
-			}
-			list, acc = cs, listForeignErrorCells.New(ListForeignError{Cons0: result, Cons1: listForeignErrorCells.New(ListForeignError{Cons0: result2, Cons1: listForeignErrorCells.New(ListForeignError{Cons0: result3, Cons1: acc})})})
-			continue
-		}
-		return acc
-	}
-}
-
-func MapFunctionChunkedRevMap3(i int, chunksAcc *ListListForeignError, chunk *ListForeignError) *ListForeignError {
-	var listListForeignErrorCells alloc.Cells[ListListForeignError]
-	for {
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 != SharedListForeignErrorNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListForeignErrorCells.New(ListListForeignError{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
-		}
-		var result *ListForeignError
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 == SharedListForeignErrorNil {
-			result = Cons(ErrorAtIndex(i, chunk.Cons0), Cons(ErrorAtIndex(i, chunk.Cons1.Cons0), SharedListForeignErrorNil))
-		} else if chunk != SharedListForeignErrorNil && chunk.Cons1 == SharedListForeignErrorNil {
-			result = Cons(ErrorAtIndex(i, chunk.Cons0), SharedListForeignErrorNil)
-		} else {
-			result = SharedListForeignErrorNil
-		}
-		return MapFunctionChunkedRevMapReverseUnrolledMap3(i, chunksAcc, result)
-	}
-}
-
-func MapFunctionChunkedRevMapReverseUnrolledMap3(i int, list *ListListForeignError, acc *ListForeignError) *ListForeignError {
-	var foreignErrorCells alloc.Cells[ForeignError]
-	var listForeignErrorCells alloc.Cells[ListForeignError]
-	for {
-		if list != SharedListListForeignErrorNil && list.Cons0 != SharedListForeignErrorNil && list.Cons0.Cons1 != SharedListForeignErrorNil && list.Cons0.Cons1.Cons1 != SharedListForeignErrorNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtIndex, ErrorAtIndex0: i, ErrorAtIndex1: x1}), Cons1: listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtIndex, ErrorAtIndex0: i, ErrorAtIndex1: x2}), Cons1: listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtIndex, ErrorAtIndex0: i, ErrorAtIndex1: x3}), Cons1: acc})})})
-			continue
-		}
-		return acc
-	}
+	return NonEmpty{First: ErrorAtIndex(i, value.First), Second: head}
 }
 
 func EitherMaybeBooleanFromResults(value maybe.Boolean, err NonEmptyFailure) EitherMaybeBoolean {
@@ -797,7 +699,7 @@ func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
 	})
 	switch performed.Tag {
 	case either.EitherLeft:
-		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListForeignErrorNil}}
+		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListNil}}
 	default: // either.EitherRight
 		r := performed.Right
 		if foreignvalue.IsArray(r) {
@@ -808,7 +710,7 @@ func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
 			for index, element := range array {
 				elem := foreign.EitherItemFromResults(ReadAtIdxItem(index, element))
 				if err.Failed && elem.Tag == foreign.EitherItemLeft {
-					err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(elem.Left.First, elem.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, err.Left.Second))}}
+					err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(elem.Left.First, elem.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, err.Left.Second))}}
 				} else if err.Failed && elem.Tag == foreign.EitherItemRight {
 				} else if !err.Failed && elem.Tag == foreign.EitherItemRight {
 					if len(array_) == cap(array_) {
@@ -823,7 +725,7 @@ func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
 			}
 			return array_, err
 		}
-		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("array", foreignvalue.TagOf(r)), Second: foreign.SharedListForeignErrorNil}}
+		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("array", foreignvalue.TagOf(r)), Second: foreign.SharedListNil}}
 	}
 }
 
@@ -837,7 +739,7 @@ func ReadAtIdxItem(i int, f any) (maybe.Item, foreign.NonEmptyFailure) {
 
 func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeStringConsArrayMaybeBooleanNil(o any) (maybe.Item, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "tags", o)
 	var f func(shared.Empty) maybe.Tags
 	var err foreign.NonEmptyFailure
@@ -854,7 +756,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 			for index, element := range array {
 				elem := foreign.EitherMaybeBooleanFromResults(ReadAtIdxMaybeBoolean(index, element))
 				if err2.Failed && elem.Tag == foreign.EitherMaybeBooleanLeft {
-					err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err2.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(elem.Left.First, elem.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, err2.Left.Second))}}
+					err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err2.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(elem.Left.First, elem.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, err2.Left.Second))}}
 				} else if err2.Failed && elem.Tag == foreign.EitherMaybeBooleanRight {
 				} else if !err2.Failed && elem.Tag == foreign.EitherMaybeBooleanRight {
 					if len(array_) == cap(array_) {
@@ -875,11 +777,11 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 				}, foreign.NonEmptyFailure{}
 			}
 		} else {
-			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("tags", foreign.NonEmpty{First: foreign.TypeMismatch("array", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil})}
+			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("tags", foreign.NonEmpty{First: foreign.TypeMismatch("array", foreignvalue.TagOf(b)), Second: foreign.SharedListNil})}
 		}
 	}
 	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "note", o)
 	var maybe2 maybe.String
 	var err3 foreign.NonEmptyFailure
@@ -893,7 +795,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 		} else if foreignvalue.TagOf(b) == "String" {
 			maybe2, err3 = maybe.JustString(b.(string)), foreign.NonEmptyFailure{}
 		} else {
-			err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("note", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil})}
+			err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("note", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListNil})}
 		}
 	}
 	var f2 func(shared.Empty) maybe.NoteTags
@@ -901,7 +803,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	if err3.Failed {
 		field0 := err3.Left
 		if err.Failed {
-			err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, field0.Second))}}
+			err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, field0.Second))}}
 		} else {
 			err4 = foreign.NonEmptyFailure{Failed: true, Left: field0}
 		}
@@ -913,7 +815,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "name", o)
 	var s string
 	var err5 foreign.NonEmptyFailure
@@ -925,7 +827,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 		if foreignvalue.TagOf(b) == "String" {
 			s, err5 = b.(string), foreign.NonEmptyFailure{}
 		} else {
-			err5 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("name", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil})}
+			err5 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("name", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListNil})}
 		}
 	}
 	var f3 func(shared.Empty) maybe.NameNoteTags
@@ -933,7 +835,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	if err5.Failed {
 		field0 := err5.Left
 		if err4.Failed {
-			err6 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err4.Left.First, err4.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, field0.Second))}}
+			err6 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err4.Left.First, err4.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, field0.Second))}}
 		} else {
 			err6 = foreign.NonEmptyFailure{Failed: true, Left: field0}
 		}
@@ -946,7 +848,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl4 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "label", o)
 	var nullable_ *float64
 	var err7 foreign.NonEmptyFailure
@@ -973,7 +875,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	if err7.Failed {
 		field0 := err7.Left
 		if err6.Failed {
-			err8 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err6.Left.First, err6.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, field0.Second))}}
+			err8 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err6.Left.First, err6.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, field0.Second))}}
 		} else {
 			err8 = foreign.NonEmptyFailure{Failed: true, Left: field0}
 		}
@@ -986,7 +888,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl5 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "id", o)
 	var i int
 	var err9 foreign.NonEmptyFailure
@@ -1005,12 +907,12 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 			}
 			switch integer.Tag {
 			case maybe.TagNothing:
-				err9 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+				err9 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 			default: // maybe.TagJust
 				i, err9 = integer.Just, foreign.NonEmptyFailure{}
 			}
 		} else {
-			err9 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+			err9 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 		}
 	}
 	var f5 func(shared.Empty) maybe.IdLabelNameNoteTags
@@ -1018,7 +920,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	if err9.Failed {
 		field := foreign.MapFunction("id", err9.Left)
 		if err8.Failed {
-			err10 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err8.Left.First, err8.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, field.Second))}}
+			err10 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err8.Left.First, err8.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, field.Second))}}
 		} else {
 			err10 = foreign.NonEmptyFailure{Failed: true, Left: field}
 		}
@@ -1031,7 +933,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl6 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.LeftEitherForeign(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "extra", o)
 	switch unsafeReadPropImpl6.Tag {
 	case foreign.EitherForeignLeft:
@@ -1065,7 +967,7 @@ func ReadImplObject(a any) (*struct {
 		values := make([]foreign.EitherInt, len(source.Vals))
 		for slot, value := range source.Vals {
 			key := source.Keys[slot]
-			error_ := foreign.LeftEitherInt(foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), Second: foreign.SharedListForeignErrorNil})
+			error_ := foreign.LeftEitherInt(foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), Second: foreign.SharedListNil})
 			var result2 foreign.EitherInt
 			if foreignvalue.TagOf(value) == "Number" {
 				number := foreignvalue.Number(value)
@@ -1104,7 +1006,7 @@ func ReadImplObject(a any) (*struct {
 		object_ = object.Lend(object_)
 		for tupleIndex := range array {
 			if err.Failed && array[tupleIndex].Second.Tag == foreign.EitherIntLeft {
-				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(array[tupleIndex].Second.Left.First, array[tupleIndex].Second.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, err.Left.Second))}}
+				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err.Left.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(array[tupleIndex].Second.Left.First, array[tupleIndex].Second.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, err.Left.Second))}}
 			} else if err.Failed && array[tupleIndex].Second.Tag == foreign.EitherIntRight {
 			} else if !err.Failed && array[tupleIndex].Second.Tag == foreign.EitherIntRight {
 				object_, err = object.InsertOwned(array[tupleIndex].First, array[tupleIndex].Second.Right, object_), foreign.NonEmptyFailure{}
@@ -1114,7 +1016,7 @@ func ReadImplObject(a any) (*struct {
 		}
 		return object_, err
 	}
-	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Object", foreignvalue.TagOf(a)), Second: foreign.SharedListForeignErrorNil}}
+	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Object", foreignvalue.TagOf(a)), Second: foreign.SharedListNil}}
 }
 
 func ReadAtIdxMaybeBoolean(i int, f any) (maybe.Boolean, foreign.NonEmptyFailure) {
@@ -1124,18 +1026,18 @@ func ReadAtIdxMaybeBoolean(i int, f any) (maybe.Boolean, foreign.NonEmptyFailure
 	if foreignvalue.TagOf(f) == "Boolean" {
 		return maybe.JustBoolean(f.(bool)), foreign.NonEmptyFailure{}
 	}
-	return 0, foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction3(i, foreign.NonEmpty{First: foreign.TypeMismatch("Boolean", foreignvalue.TagOf(f)), Second: foreign.SharedListForeignErrorNil})}
+	return 0, foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction3(i, foreign.NonEmpty{First: foreign.TypeMismatch("Boolean", foreignvalue.TagOf(f)), Second: foreign.SharedListNil})}
 }
 
-func ReadJSONGoArrayItem(acc *foreign.ListForeignError, list *foreign.ListForeignError) *foreign.ListForeignError {
-	var listForeignErrorCells alloc.Cells[foreign.ListForeignError]
+func ReadJSONGoArrayItem(acc *foreign.List, list *foreign.List) *foreign.List {
+	var listForeignErrorCells alloc.Cells[foreign.List]
 	for {
-		if list == foreign.SharedListForeignErrorNil {
+		if list == foreign.SharedListNil {
 			return acc
 		}
 		x := list.Cons0
 		xs := list.Cons1
-		acc, list = listForeignErrorCells.New(foreign.ListForeignError{Cons0: x, Cons1: acc}), xs
+		acc, list = listForeignErrorCells.New(foreign.List{Cons0: x, Cons1: acc}), xs
 	}
 }
 
@@ -1148,13 +1050,13 @@ func ReadImplB(x maybe.Foreign) (*float64, foreign.NonEmptyFailure) {
 		if foreignvalue.TagOf(x2) == "Number" {
 			return nullable.NotNull(foreignvalue.Number(x2)), foreign.NonEmptyFailure{}
 		}
-		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Number", foreignvalue.TagOf(x2)), Second: foreign.SharedListForeignErrorNil}}
+		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Number", foreignvalue.TagOf(x2)), Second: foreign.SharedListNil}}
 	}
 }
 
 func ReadImplJoin(f func(shared.Empty) maybe.IdLabelNameNoteTags, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (maybe.Item, foreign.NonEmptyFailure) {
 	if err.Failed {
-		return maybe.Item{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadJSONGoArrayItem(foreign.SharedListForeignErrorNil, field0.Second))}}
+		return maybe.Item{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadJSONGoArrayItemReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadJSONGoArrayItem(foreign.SharedListNil, field0.Second))}}
 	}
 	return maybe.Item{}, foreign.NonEmptyFailure{Failed: true, Left: field0}
 }
@@ -1174,9 +1076,9 @@ func ReadImplLoop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tu
 	}
 }
 
-func ReadJSONGoArrayItemReusing(acc *foreign.ListForeignError, list *foreign.ListForeignError) *foreign.ListForeignError {
+func ReadJSONGoArrayItemReusing(acc *foreign.List, list *foreign.List) *foreign.List {
 	for {
-		if list == foreign.SharedListForeignErrorNil {
+		if list == foreign.SharedListNil {
 			return acc
 		}
 		xs := list.Cons1

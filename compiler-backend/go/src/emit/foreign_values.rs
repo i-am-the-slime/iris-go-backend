@@ -754,6 +754,9 @@ where
         {
             return Ok(value);
         }
+        if let Some(built) = self.forward_list(foreign, arguments, monotype, out)? {
+            return Ok(built);
+        }
         if foreign.calls(crate::foreign::ARRAY_FROM_LIST)
             && let Some(listed) = self.array_from_list(&arguments[0], monotype, out)?
         {

@@ -64,16 +64,16 @@ const (
 	ForeignErrorErrorAtProperty
 )
 
-type ListForeignError struct {
+type List struct {
 	Cons0 *ForeignError
-	Cons1 *ListForeignError
+	Cons1 *List
 }
 
-var SharedListForeignErrorNil = &ListForeignError{}
+var SharedListNil = &List{}
 
 type NonEmpty struct {
 	First  *ForeignError
-	Second *ListForeignError
+	Second *List
 }
 
 type EitherPair struct {
@@ -186,13 +186,6 @@ const (
 	EitherFnEmptyContent_typeRight
 )
 
-type ListListForeignError struct {
-	Cons0 *ListForeignError
-	Cons1 *ListListForeignError
-}
-
-var SharedListListForeignErrorNil = &ListListForeignError{}
-
 type NonEmptyFailure struct {
 	Failed bool
 	Left   NonEmpty
@@ -210,8 +203,8 @@ func Left(left NonEmpty) EitherForeign {
 	return EitherForeign{Tag: EitherForeignLeft, Left: left}
 }
 
-func Cons(cons0 *ForeignError, cons1 *ListForeignError) *ListForeignError {
-	return &ListForeignError{Cons0: cons0, Cons1: cons1}
+func Cons(cons0 *ForeignError, cons1 *List) *List {
+	return &List{Cons0: cons0, Cons1: cons1}
 }
 
 func ErrorAtProperty(errorAtProperty0 string, errorAtProperty1 *ForeignError) *ForeignError {
@@ -223,43 +216,25 @@ func Pure(x any) EitherForeign {
 }
 
 func MapFunction(s string, value NonEmpty) NonEmpty {
-	return NonEmpty{First: ErrorAtProperty(s, value.First), Second: MapFunctionChunkedRevMap(s, SharedListListForeignErrorNil, value.Second)}
-}
-
-func MapFunctionChunkedRevMap(s string, chunksAcc *ListListForeignError, chunk *ListForeignError) *ListForeignError {
-	var listListForeignErrorCells alloc.Cells[ListListForeignError]
+	cell := value.Second
+	head := SharedListNil
+	var last *List
+	var cells alloc.Cells[List]
 	for {
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 != SharedListForeignErrorNil {
-			xs := chunk.Cons1.Cons1.Cons1
-			chunksAcc, chunk = listListForeignErrorCells.New(ListListForeignError{Cons0: chunk, Cons1: chunksAcc}), xs
-			continue
+		if cell == SharedListNil {
+			break
 		}
-		var result *ListForeignError
-		if chunk != SharedListForeignErrorNil && chunk.Cons1 != SharedListForeignErrorNil && chunk.Cons1.Cons1 == SharedListForeignErrorNil {
-			result = Cons(ErrorAtProperty(s, chunk.Cons0), Cons(ErrorAtProperty(s, chunk.Cons1.Cons0), SharedListForeignErrorNil))
-		} else if chunk != SharedListForeignErrorNil && chunk.Cons1 == SharedListForeignErrorNil {
-			result = Cons(ErrorAtProperty(s, chunk.Cons0), SharedListForeignErrorNil)
+		x1 := cell.Cons0
+		next := cells.New(List{Cons0: ErrorAtProperty(s, x1), Cons1: SharedListNil})
+		if last == nil {
+			head = next
 		} else {
-			result = SharedListForeignErrorNil
+			last.Cons1 = next
 		}
-		return MapFunctionChunkedRevMapReverseUnrolledMap(s, chunksAcc, result)
+		last = next
+		cell = cell.Cons1
 	}
-}
-
-func MapFunctionChunkedRevMapReverseUnrolledMap(s string, list *ListListForeignError, acc *ListForeignError) *ListForeignError {
-	var foreignErrorCells alloc.Cells[ForeignError]
-	var listForeignErrorCells alloc.Cells[ListForeignError]
-	for {
-		if list != SharedListListForeignErrorNil && list.Cons0 != SharedListForeignErrorNil && list.Cons0.Cons1 != SharedListForeignErrorNil && list.Cons0.Cons1.Cons1 != SharedListForeignErrorNil {
-			x1 := list.Cons0.Cons0
-			x2 := list.Cons0.Cons1.Cons0
-			x3 := list.Cons0.Cons1.Cons1.Cons0
-			cs := list.Cons1
-			list, acc = cs, listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtProperty, ErrorAtProperty0: s, ErrorAtProperty1: x1}), Cons1: listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtProperty, ErrorAtProperty0: s, ErrorAtProperty1: x2}), Cons1: listForeignErrorCells.New(ListForeignError{Cons0: foreignErrorCells.New(ForeignError{Tag: ForeignErrorErrorAtProperty, ErrorAtProperty0: s, ErrorAtProperty1: x3}), Cons1: acc})})})
-			continue
-		}
-		return acc
-	}
+	return NonEmpty{First: ErrorAtProperty(s, value.First), Second: head}
 }
 
 // Yoga/JSON/json.go
@@ -379,7 +354,7 @@ func ReadJSONPair(text string) (shared.Pair, foreign.NonEmptyFailure) {
 	})
 	switch performed.Tag {
 	case either.EitherLeft:
-		return shared.Pair{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListForeignErrorNil}}
+		return shared.Pair{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListNil}}
 	default: // either.EitherRight
 		return ReadImplPair(performed.Right)
 	}
@@ -398,7 +373,7 @@ func ReadJSONTriple(text string) (shared.Triple, foreign.NonEmptyFailure) {
 	})
 	switch performed.Tag {
 	case either.EitherLeft:
-		return shared.Triple{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListForeignErrorNil}}
+		return shared.Triple{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListNil}}
 	default: // either.EitherRight
 		return ReadImplTriple(performed.Right)
 	}
@@ -417,7 +392,7 @@ func ReadJSONHeader(text string) (shared.Header, foreign.NonEmptyFailure) {
 	})
 	switch performed.Tag {
 	case either.EitherLeft:
-		return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListForeignErrorNil}}
+		return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.ForeignErrorForeignError(exception.Message(performed.Left)), Second: foreign.SharedListNil}}
 	default: // either.EitherRight
 		return ReadImplHeader(performed.Right)
 	}
@@ -425,7 +400,7 @@ func ReadJSONHeader(text string) (shared.Header, foreign.NonEmptyFailure) {
 
 func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "A", o)
 	var i int
 	var err foreign.NonEmptyFailure
@@ -444,12 +419,12 @@ func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
 			}
 			switch integer.Tag {
 			case maybe.TagNothing:
-				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 			default: // maybe.TagJust
 				i, err = integer.Just, foreign.NonEmptyFailure{}
 			}
 		} else {
-			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 		}
 	}
 	var f func(shared.AOfInt) shared.Pair
@@ -462,7 +437,7 @@ func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "a", o)
 	var i2 int
 	var err3 foreign.NonEmptyFailure
@@ -481,18 +456,18 @@ func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
 			}
 			switch integer.Tag {
 			case maybe.TagNothing:
-				err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+				err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 			default: // maybe.TagJust
 				i2, err3 = integer.Just, foreign.NonEmptyFailure{}
 			}
 		} else {
-			err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+			err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 		}
 	}
 	if err3.Failed {
 		field := foreign.MapFunction("a", err3.Left)
 		if err2.Failed {
-			return shared.Pair{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err2.Left.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(field.First, field.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListForeignErrorNil, err2.Left.Second))}}
+			return shared.Pair{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: err2.Left.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(field.First, field.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListNil, err2.Left.Second))}}
 		}
 		return shared.Pair{}, foreign.NonEmptyFailure{Failed: true, Left: field}
 	}
@@ -504,7 +479,7 @@ func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
 
 func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "a", o)
 	var f func(shared.Empty) shared.AOfString
 	var err foreign.NonEmptyFailure
@@ -518,11 +493,11 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 				return shared.AOfString{A: b.(string)}
 			}, foreign.NonEmptyFailure{}
 		} else {
-			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("a", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil})}
+			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("a", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListNil})}
 		}
 	}
 	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "A2", o)
 	var number2 float64
 	var err2 foreign.NonEmptyFailure
@@ -534,7 +509,7 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 		if foreignvalue.TagOf(b) == "Number" {
 			number2, err2 = foreignvalue.Number(b), foreign.NonEmptyFailure{}
 		} else {
-			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("A2", foreign.NonEmpty{First: foreign.TypeMismatch("Number", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil})}
+			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("A2", foreign.NonEmpty{First: foreign.TypeMismatch("Number", foreignvalue.TagOf(b)), Second: foreign.SharedListNil})}
 		}
 	}
 	var f2 func(shared.Empty) shared.A2A
@@ -542,7 +517,7 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 	if err2.Failed {
 		field0 := err2.Left
 		if err.Failed {
-			err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListForeignErrorNil, field0.Second))}}
+			err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListNil, field0.Second))}}
 		} else {
 			err3 = foreign.NonEmptyFailure{Failed: true, Left: field0}
 		}
@@ -554,7 +529,7 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "A", o)
 	var i int
 	var err4 foreign.NonEmptyFailure
@@ -573,18 +548,18 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 			}
 			switch integer.Tag {
 			case maybe.TagNothing:
-				err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+				err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 			default: // maybe.TagJust
 				i, err4 = integer.Just, foreign.NonEmptyFailure{}
 			}
 		} else {
-			err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}}
+			err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}}
 		}
 	}
 	if err4.Failed {
 		field := foreign.MapFunction("A", err4.Left)
 		if err3.Failed {
-			return shared.Triple{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(err3.Left.First, err3.Left.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListForeignErrorNil, field.Second))}}
+			return shared.Triple{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(err3.Left.First, err3.Left.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListNil, field.Second))}}
 		}
 		return shared.Triple{}, foreign.NonEmptyFailure{Failed: true, Left: field}
 	}
@@ -597,7 +572,7 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 
 func ReadImplHeader(o any) (shared.Header, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "content_type", o)
 	var f func(shared.Empty) shared.Content_type
 	var err foreign.NonEmptyFailure
@@ -611,11 +586,11 @@ func ReadImplHeader(o any) (shared.Header, foreign.NonEmptyFailure) {
 				return shared.Content_type{Content_type: b.(string)}
 			}, foreign.NonEmptyFailure{}
 		} else {
-			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("content_type", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil})}
+			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("content_type", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListNil})}
 		}
 	}
 	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListForeignErrorNil})
+		return foreign.Left(foreign.NonEmpty{First: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), Second: foreign.SharedListNil})
 	}, foreign.Pure, "content-type", o)
 	switch unsafeReadPropImpl2.Tag {
 	case foreign.EitherForeignLeft:
@@ -628,32 +603,32 @@ func ReadImplHeader(o any) (shared.Header, foreign.NonEmptyFailure) {
 			}
 			return shared.Header{Content_type: f(shared.Empty{}).Content_type, Content_type2: b.(string)}, foreign.NonEmptyFailure{}
 		}
-		return ReadImplJoin(f, err, foreign.MapFunction("content-type", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListForeignErrorNil}))
+		return ReadImplJoin(f, err, foreign.MapFunction("content-type", foreign.NonEmpty{First: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), Second: foreign.SharedListNil}))
 	}
 }
 
-func ReadImplGoConsIntConsIntNil(acc *foreign.ListForeignError, list *foreign.ListForeignError) *foreign.ListForeignError {
-	var listForeignErrorCells alloc.Cells[foreign.ListForeignError]
+func ReadImplGoConsIntConsIntNil(acc *foreign.List, list *foreign.List) *foreign.List {
+	var listForeignErrorCells alloc.Cells[foreign.List]
 	for {
-		if list == foreign.SharedListForeignErrorNil {
+		if list == foreign.SharedListNil {
 			return acc
 		}
 		x := list.Cons0
 		xs := list.Cons1
-		acc, list = listForeignErrorCells.New(foreign.ListForeignError{Cons0: x, Cons1: acc}), xs
+		acc, list = listForeignErrorCells.New(foreign.List{Cons0: x, Cons1: acc}), xs
 	}
 }
 
 func ReadImplJoin(f func(shared.Empty) shared.Content_type, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (shared.Header, foreign.NonEmptyFailure) {
 	if err.Failed {
-		return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListForeignErrorNil, field0.Second))}}
+		return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{First: field0.First, Second: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(err.Left.First, err.Left.Second), ReadImplGoConsIntConsIntNil(foreign.SharedListNil, field0.Second))}}
 	}
 	return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: field0}
 }
 
-func ReadImplGoConsIntConsIntNilReusing(acc *foreign.ListForeignError, list *foreign.ListForeignError) *foreign.ListForeignError {
+func ReadImplGoConsIntConsIntNilReusing(acc *foreign.List, list *foreign.List) *foreign.List {
 	for {
-		if list == foreign.SharedListForeignErrorNil {
+		if list == foreign.SharedListNil {
 			return acc
 		}
 		xs := list.Cons1
