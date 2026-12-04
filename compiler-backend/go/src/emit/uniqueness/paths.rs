@@ -89,10 +89,24 @@ impl Paths {
     }
 
     fn paths(self) -> impl Iterator<Item = Path> {
-        (0..24).filter(move |index| self.0 & (1 << index) != 0).map(Path::from_index)
+        let mut remaining = self.0;
+        std::iter::from_fn(move || {
+            if remaining == 0 {
+                return None;
+            }
+            let index = remaining.trailing_zeros();
+            remaining &= remaining - 1;
+            Some(Path::from_index(index))
+        })
     }
 
     pub(crate) fn then(self, next: Paths) -> Paths {
+        if self == Paths::empty() {
+            return next;
+        }
+        if next == Paths::empty() {
+            return self;
+        }
         let mut combined = 0;
         for first in self.paths() {
             for second in next.paths() {
