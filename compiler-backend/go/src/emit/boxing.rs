@@ -5,11 +5,17 @@
 //! way in and again on the way out. An array crosses as itself instead when
 //! every array type that crosses into or out of erased positions, and might be
 //! the same PureScript type, has one Go type: then no reader expects another
-//! form than the one its writers store. Foreign values hold arrays that
-//! JavaScript built in the canonical form, so once foreign values enter erased
-//! positions every array keeps it, and once erased values leave for foreign
-//! ones, so does every array type that might be one that crosses into or out
-//! of a foreign value.
+//! form than the one its writers store. When such arrays have several Go
+//! types, an array still crosses as itself: its reader takes it as it is when
+//! it was stored at the reader's own Go type, and through the canonical form
+//! otherwise, so a fold whose results pass through a generic `Free` copies
+//! nothing as long as its writers and readers agree. Foreign values hold
+//! arrays that JavaScript built in the canonical form, so once foreign values
+//! enter erased positions every array keeps it, and once erased values leave
+//! for foreign ones, so does every array type that might be one that crosses
+//! into or out of a foreign value, and no array of several Go types crosses
+//! as itself. Nor does one whose family holds `[]any`, which its readers
+//! assert where they read it.
 
 use rustc_hash::FxHashMap;
 
@@ -20,6 +26,20 @@ use crate::erasure::Erasure;
 use crate::error::GoResult;
 use crate::monotype::{Monotype, MonotypeId};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType};
+
+/// How the arrays of a family of crossings cross.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Form {
+    /// As themselves: the family has one Go type.
+    Direct,
+    /// As `[]any` of canonical elements.
+    Canonical,
+    /// As themselves, though the family has several Go types: a reader takes an
+    /// array stored at its own Go type as it is and one stored at another through
+    /// the canonical form, so an array crosses without a copy wherever its writer
+    /// and reader agree.
+    Typed,
+}
 
 #[derive(Default)]
 pub(super) struct ArrayBoxes {
@@ -52,6 +72,37 @@ impl ArrayBoxes {
             self.crossings.push(crossing);
         }
         index
+    }
+}
+
+/// A Go type an array of a `Form::Typed` family is stored at, and the function
+/// that turns such an array into the canonical form.
+struct StoredArray {
+    family: usize,
+    resolved: GoType,
+    type_: GoType,
+    canonical: String,
+}
+
+impl StoredArray {
+    /// `if typed, ok := value.(T); ok { ... }`: an array stored at the reader's
+    /// own Go type is returned, one stored at another is made canonical.
+    fn read(&self, own: &GoType) -> GoStatement {
+        let typed = identifier_expression("typed");
+        let then = match self.resolved == *own {
+            true => GoStatement::Return(Some(typed)),
+            false => GoStatement::Assign {
+                targets: vec![identifier_expression("value")],
+                values: vec![call(identifier_expression(&self.canonical), vec![typed])],
+            },
+        };
+        let value = identifier_expression("value");
+        GoStatement::IfAssert {
+            name: "typed".into(),
+            value,
+            type_: self.type_.clone(),
+            then: vec![then],
+        }
     }
 }
 
@@ -107,15 +158,17 @@ where
         let unwritten = |crossing: &Crossing, direction: usize| {
             crossing.functions[direction].filter(|_| !crossing.written[direction])
         };
-        let canonical = loop {
-            let canonical = self.canonical_crossings();
-            let changed = (0..canonical.len()).filter(|&index| canonical[index]).filter(|&index| {
-                let crossing = &self.array_boxes.crossings[index];
-                (0..2).any(|direction| unwritten(crossing, direction).is_some())
-            });
-            let changed: Vec<usize> = changed.collect();
+        let (forms, families) = loop {
+            let (forms, families) = self.crossing_forms();
+            let changed = (0..forms.len()).filter(|&index| forms[index] != Form::Direct);
+            let changed: Vec<usize> = changed
+                .filter(|&index| {
+                    let crossing = &self.array_boxes.crossings[index];
+                    (0..2).any(|direction| unwritten(crossing, direction).is_some())
+                })
+                .collect();
             if changed.is_empty() {
-                break canonical;
+                break (forms, families);
             }
             for index in changed {
                 self.canonical_bodies(index)?;
@@ -123,7 +176,9 @@ where
         };
         let value = identifier_expression("value");
         let mut direct = vec![];
-        for (crossing, _) in self.array_boxes.crossings.iter().zip(canonical).filter(|(_, c)| !c) {
+        for (crossing, _) in
+            self.array_boxes.crossings.iter().zip(&forms).filter(|(_, form)| **form == Form::Direct)
+        {
             let type_ = crossing.go_type.clone();
             let unboxed = GoExpression::TypeAssertion { value: Box::new(value.clone()), type_ };
             for (direction, returned) in [value.clone(), unboxed].into_iter().enumerate() {
@@ -133,7 +188,51 @@ where
         for (position, returned) in direct {
             self.set_body(position, vec![GoStatement::Return(Some(returned))]);
         }
+        self.store_typed_arrays(&forms, &families);
         Ok(())
+    }
+
+    /// Lets the arrays of `Form::Typed` crossings cross as themselves: each
+    /// writer stores its array as it is, and each reader takes an array stored
+    /// at its own Go type as it is, and one stored at another Go type of its
+    /// family through the canonical boxing body that type's writer was given.
+    fn store_typed_arrays(&mut self, forms: &[Form], families: &[usize]) {
+        let typed = (0..forms.len()).filter(|&index| forms[index] == Form::Typed);
+        let typed: Vec<usize> = typed.collect();
+        let mut stored: Vec<StoredArray> = vec![];
+        for &index in &typed {
+            let Some(position) = self.array_boxes.crossings[index].functions[0] else { continue };
+            let canonical_body = self.take_body(position);
+            let as_it_is = identifier_expression("value");
+            self.set_body(position, vec![GoStatement::Return(Some(as_it_is))]);
+            let type_ = self.array_boxes.crossings[index].go_type.clone();
+            let mut resolved = type_.clone();
+            self.resolve_aliases(&mut resolved);
+            let family = families[index];
+            if stored.iter().any(|known| known.family == family && known.resolved == resolved) {
+                continue;
+            }
+            let canonical = self.global_name(Spelling::Base("convert".into()));
+            self.type_declarations.push(GoDeclaration::Function {
+                name: canonical.clone(),
+                parameters: vec![("value".into(), type_.clone())],
+                result: Some(GoType::Erased(Erasure::Boxing)),
+                body: canonical_body,
+            });
+            stored.push(StoredArray { family, resolved, type_, canonical });
+        }
+        for &index in &typed {
+            let Some(position) = self.array_boxes.crossings[index].functions[1] else { continue };
+            let mut own = self.array_boxes.crossings[index].go_type.clone();
+            self.resolve_aliases(&mut own);
+            let family = stored.iter().filter(|known| known.family == families[index]);
+            let (own_type, other_types): (Vec<_>, Vec<_>) =
+                family.partition(|known| known.resolved == own);
+            let mut body: Vec<GoStatement> =
+                own_type.into_iter().chain(other_types).map(|known| known.read(&own)).collect();
+            body.extend(self.take_body(position));
+            self.set_body(position, body);
+        }
     }
 
     fn canonical_bodies(&mut self, index: usize) -> GoResult<()> {
@@ -173,10 +272,19 @@ where
         }
     }
 
-    /// Whether each crossing array keeps the canonical form: its family, the
-    /// crossings whose types may be views of one type, has more than one Go
-    /// type or meets foreign values.
-    fn canonical_crossings(&self) -> Vec<bool> {
+    fn take_body(&mut self, position: usize) -> Vec<GoStatement> {
+        match &mut self.type_declarations[position] {
+            GoDeclaration::Function { body, .. } => std::mem::take(body),
+            _ => vec![],
+        }
+    }
+
+    /// The form each crossing array takes and the family it belongs to: the
+    /// crossings whose types may be views of one type. A family of one Go type
+    /// crosses directly; one that meets foreign values, or holds `[]any`
+    /// itself, crosses in the canonical form; any other family of several Go
+    /// types crosses typed.
+    fn crossing_forms(&self) -> (Vec<Form>, Vec<usize>) {
         let boxes = &self.array_boxes;
         let types = boxes.crossings.iter().map(|crossing| crossing.go_type.clone());
         let mut types: Vec<GoType> = types.collect();
@@ -199,14 +307,24 @@ where
                 }
             }
         }
-        let mut canonical = vec![boxes.foreign_values_enter; types.len()];
+        let families: Vec<usize> = (0..types.len()).map(|index| root(&family, index)).collect();
+        let canonical_array = GoType::Slice(Box::new(GoType::Any));
+        let mut meets_foreign = vec![boxes.foreign_values_enter; types.len()];
+        let mut several_types = vec![false; types.len()];
+        let mut holds_canonical = vec![false; types.len()];
         for (index, crossing) in boxes.crossings.iter().enumerate() {
-            let representative = root(&family, index);
-            if crossing.foreign || types[index] != types[representative] {
-                canonical[representative] = true;
-            }
+            let representative = families[index];
+            meets_foreign[representative] |= crossing.foreign;
+            several_types[representative] |= types[index] != types[representative];
+            holds_canonical[representative] |= types[index] == canonical_array;
         }
-        (0..types.len()).map(|index| canonical[root(&family, index)]).collect()
+        let form = |representative: usize| match several_types[representative] {
+            _ if meets_foreign[representative] => Form::Canonical,
+            false => Form::Direct,
+            true if holds_canonical[representative] || boxes.erased_values_leave => Form::Canonical,
+            true => Form::Typed,
+        };
+        (families.iter().map(|&representative| form(representative)).collect(), families)
     }
 }
 

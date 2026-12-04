@@ -1,0 +1,12 @@
+three@3 fix: drop it
+five@5
+again@5
+three@6 fix: drop it
+three@9 fix: drop it
+five@10
+again@10
+three@12 fix: drop it
+three@15 fix: drop it
+n4,n8,n12,n16
+d1:1,d2:2,d2:2,d4:4,d5:5,d5:5,d7:7,d8:8,d8:8,d10:10,d11:11,d11:11,d13:13,d14:14,d14:14,d16:16
+-,2,-,4,-,6,-,8,-,10,-,12,-,14,-,16
