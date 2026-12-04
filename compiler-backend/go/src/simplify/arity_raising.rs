@@ -1,5 +1,5 @@
 use crate::monomorphic::traversal::{
-    for_each_child_mut_unguarded, for_each_child_unguarded, rename_local,
+    for_each_child_mut_unguarded, for_each_child_unguarded, reference_graph, rename_local,
 };
 use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId, Guarded, Local};
 use crate::monotype::{MonotypeId, Monotypes};
@@ -9,17 +9,19 @@ pub(super) fn take_answered_lambdas_parameter(
     monotypes: &Monotypes,
     next_local: &mut u32,
 ) {
+    let referrers = referrers(functions);
     for index in 0..functions.len() {
         let id = FunctionId(index as u32);
         let function = &functions[index];
         let Some((argument, result)) = monotypes.function_parts(function.result) else {
             continue;
         };
+        let arity = function.parameters.len();
         if function.parameters.is_empty()
             || !answers_lambdas(&function.body)
-            || functions
+            || referrers[index]
                 .iter()
-                .any(|other| refers_unapplied(&other.body, id, function.parameters.len()))
+                .any(|&other| refers_unapplied(&functions[other].body, id, arity))
         {
             continue;
         }
@@ -29,11 +31,20 @@ pub(super) fn take_answered_lambdas_parameter(
         take_parameter(&mut function.body, &taken, result);
         function.parameters.push(taken);
         function.result = result;
-        let arity = function.parameters.len() - 1;
-        for function in functions.iter_mut() {
-            saturate(&mut function.body, id, arity);
+        for &referrer in &referrers[index] {
+            saturate(&mut functions[referrer].body, id, arity);
         }
     }
+}
+
+fn referrers(functions: &[Function]) -> Vec<Vec<usize>> {
+    let mut referrers = vec![vec![]; functions.len()];
+    for (referrer, references) in reference_graph(functions).into_iter().enumerate() {
+        for reference in references {
+            referrers[reference].push(referrer);
+        }
+    }
+    referrers
 }
 
 fn answers_lambdas(expression: &Expression) -> bool {
