@@ -39,6 +39,7 @@ mod program;
 mod syntax;
 
 use crate::naming::slot_key;
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::headers::{Effects, Keeping};
@@ -57,16 +58,19 @@ pub(super) fn prove_bounds(
     let plans = declarations.iter_mut().map(|declaration| program.plan(declaration));
     let plans: Vec<Plan> = plans.collect();
     let (entries, mut rewritten) = program.entries(declarations, &plans, &keeping);
-    for (position, (declaration, plan)) in declarations.iter_mut().zip(&plans).enumerate() {
+    let copies: Vec<_> =
+        (0..declarations.len()).map(|position| rewritten.remove(&position)).collect();
+    let rewrites = declarations.par_iter_mut().zip(&plans).zip(copies);
+    rewrites.for_each(|((declaration, plan), copy)| {
         if plan.rewrites
             && let Some(entry) = program.entry_of(declaration, &entries)
         {
-            match rewritten.remove(&position) {
+            match copy {
                 Some((used, copy)) if used == entry => *declaration = copy,
                 _ => Analysis::new(&program, &keeping, true).declaration(declaration, entry),
             }
         }
-    }
+    });
 }
 
 pub(super) fn fields_that_fit(
@@ -82,22 +86,25 @@ pub(super) fn fields_that_fit(
         let plans = declarations.iter_mut().map(|declaration| program.plan(declaration));
         let plans: Vec<Plan> = plans.collect();
         let (entries, _) = program.entries(declarations, &plans, &keeping);
-        let mut proven: FxHashMap<usize, bool> = FxHashMap::default();
-        let mut unfit: FxHashSet<String> = FxHashSet::default();
-        for (declaration, plan) in declarations.iter_mut().zip(&plans) {
-            let entry = program.entry_of(declaration, &entries).unwrap_or(None);
+        let unfit = declarations.par_iter_mut().zip(&plans).map(|(declaration, plan)| {
+            let mut proven: FxHashMap<usize, bool> = FxHashMap::default();
             if plan.interpret {
+                let entry = program.entry_of(declaration, &entries).unwrap_or(None);
                 let mut analysis = Analysis::new(&program, &keeping, false);
                 analysis.observations = Some(FxHashMap::default());
                 analysis.declaration(declaration, entry);
-                proven.extend(analysis.observations.unwrap_or_default());
+                proven = analysis.observations.unwrap_or_default();
             }
+            let mut unfit: FxHashSet<String> = FxHashSet::default();
             each_field_write(declaration, &assumed, &mut |site, field| {
                 if proven.get(&site) != Some(&true) {
                     unfit.insert(field.to_string());
                 }
             });
-        }
+            unfit
+        });
+        let unfit: Vec<FxHashSet<String>> = unfit.collect();
+        let unfit: FxHashSet<String> = unfit.into_iter().flatten().collect();
         if unfit.is_empty() {
             break;
         }
