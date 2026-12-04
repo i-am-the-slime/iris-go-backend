@@ -40,6 +40,7 @@
 //!   1803800003_a_record_accumulator_read_by_a_helper_before_its_map_is_updated_is_a_go_map,
 //!   1803800004_a_record_accumulator_read_by_a_helper_before_its_hash_map_is_updated_inserts_in_place.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::build::{call, identifier_expression};
@@ -48,9 +49,9 @@ use crate::syntax::{GoBinaryOperator, GoDeclaration, GoExpression, GoPackage, Go
 
 pub(super) fn compare_strings_once(
     declarations: &mut [GoDeclaration],
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.declared_names().names;
         each_block_in_declaration(declaration, |block| {
             let mut position = 0;
@@ -61,7 +62,7 @@ pub(super) fn compare_strings_once(
                 position += 1;
             }
         });
-    }
+    });
 }
 
 /// The two Strings a test compares by `prim.CompareString`.
@@ -75,7 +76,7 @@ fn compare_once_at(
     block: &mut Vec<GoStatement>,
     position: usize,
     names: &mut FxHashSet<String>,
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) -> bool {
     let GoStatement::If { condition, .. } = &block[position] else { return false };
     let Some(compared) = three_way(condition) else { return false };
@@ -247,7 +248,11 @@ fn is_plain(value: &GoExpression) -> bool {
     }
 }
 
-fn fresh_name(base: &str, names: &mut FxHashSet<String>, taken: &dyn Fn(&str) -> bool) -> String {
+fn fresh_name(
+    base: &str,
+    names: &mut FxHashSet<String>,
+    taken: &(dyn Fn(&str) -> bool + Sync),
+) -> String {
     let mut candidate = base.to_string();
     let mut suffix = 2;
     while names.contains(&candidate) || taken(&candidate) {

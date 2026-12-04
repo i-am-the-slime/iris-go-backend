@@ -1,10 +1,11 @@
 use crate::go_traversal;
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType, Name, statements_names};
+use rayon::prelude::*;
 
 const COPIED_BODIES: usize = 2;
 
 pub(super) fn run_bodies_of_chosen_singletons(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
             while position + 2 < block.len() {
@@ -14,7 +15,7 @@ pub(super) fn run_bodies_of_chosen_singletons(declarations: &mut [GoDeclaration]
                 position += 1;
             }
         });
-    }
+    });
 }
 
 fn run_body_in_branches(block: &mut Vec<GoStatement>, position: usize) -> bool {

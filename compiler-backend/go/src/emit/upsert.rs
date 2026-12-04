@@ -24,6 +24,7 @@
 //! it was found, and it may not be read after the write. A poked table is never one that `Lend`
 //! made, so writing its `Vals` is what `Poke` does with a key it holds.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::go_traversal::{self, Walk, each_block_in_declaration};
@@ -33,16 +34,16 @@ use super::aliases::{mentions, writes};
 
 pub(super) fn look_up_and_write_once(
     declarations: &mut [GoDeclaration],
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.declared_names().names;
         each_block_in_declaration(declaration, |block| {
             for position in 0..block.len() {
                 write_once_at(block, position, &mut names, taken);
             }
         });
-    }
+    });
 }
 
 /// A lookup of a key in an object, by the names of its two answers.
@@ -58,7 +59,7 @@ fn write_once_at(
     block: &mut [GoStatement],
     position: usize,
     names: &mut FxHashSet<String>,
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
     let Some(lookup) = lookup(&block[position]) else { return };
     let Some(write) = poke_after(block, position, &lookup) else { return };
@@ -220,7 +221,11 @@ fn vals_at(object: &str, slot: &str) -> GoExpression {
     }
 }
 
-fn fresh_name(base: &str, names: &mut FxHashSet<String>, taken: &dyn Fn(&str) -> bool) -> String {
+fn fresh_name(
+    base: &str,
+    names: &mut FxHashSet<String>,
+    taken: &(dyn Fn(&str) -> bool + Sync),
+) -> String {
     let mut candidate = base.to_string();
     let mut suffix = 2;
     while names.contains(&candidate) || taken(&candidate) {

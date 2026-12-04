@@ -14,11 +14,12 @@
 //! it must start at a constant and end at its length.
 
 use crate::syntax::{GoBuiltin, GoDeclaration, GoExpression, GoStatement, GoType};
+use rayon::prelude::*;
 
 use super::aliases::{mentions, writes};
 
 pub(super) fn count_instead_of_listing_indices(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         crate::go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
             while position < block.len() {
@@ -27,7 +28,7 @@ pub(super) fn count_instead_of_listing_indices(declarations: &mut [GoDeclaration
                 }
             }
         });
-    }
+    });
 }
 
 /// `positions := make([]int, len(cells))` and the loop that fills it with its indices.

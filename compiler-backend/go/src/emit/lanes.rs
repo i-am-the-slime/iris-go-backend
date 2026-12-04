@@ -42,6 +42,7 @@
 //! or minus one, so the rounds are written once for each, and a lane adds a constant, as gopurs's
 //! emitRangeLanes32 does (see iris-go's THIRD_PARTY_NOTICES).
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::go_traversal::{self, Walk};
@@ -61,7 +62,7 @@ pub(super) fn add_in_lanes(
     declarations: &mut Vec<GoDeclaration>,
     arrays: &FxHashSet<(String, String)>,
 ) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.all_names();
         let slices = match &*declaration {
             GoDeclaration::Function { parameters, .. } => parameters
@@ -74,7 +75,7 @@ pub(super) fn add_in_lanes(
         let ints = ints_defined_in(declaration);
         let mut blocks = Blocks { names: &mut names, arrays, slices, ints };
         go_traversal::declaration(&mut blocks, declaration);
-    }
+    });
 }
 
 struct Blocks<'n> {

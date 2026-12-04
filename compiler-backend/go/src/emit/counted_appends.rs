@@ -61,6 +61,7 @@
 //!   1805920202_a_loop_that_pushes_once_per_step_up_to_a_bound_makes_room_once_and_writes_eight_a_round,
 //!   1805920203_a_counted_loop_that_pushes_at_every_step_makes_room_once_and_writes_eight_a_round.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::build::{binary, call, length};
@@ -83,18 +84,17 @@ const FEWEST_ELEMENTS: i64 = 16;
 
 /// Whether any loop was filled ahead, which needs `slices` imported.
 pub(super) fn fill_counted_appends(declarations: &mut [GoDeclaration], structs: &Structs) -> bool {
-    let mut filled = false;
-    for declaration in declarations {
+    let filled = declarations.par_iter_mut().map(|declaration| {
         if !matches!(declaration, GoDeclaration::Function { .. }) {
-            continue;
+            return false;
         }
         let types = local_types(declaration, structs);
         let names = declaration.all_names();
         let mut filling = Filling { types, names, filled: false };
         go_traversal::declaration(&mut filling, declaration);
-        filled |= filling.filled;
-    }
-    filled
+        filling.filled
+    });
+    filled.reduce(|| false, |one, other| one || other)
 }
 
 struct Filling {

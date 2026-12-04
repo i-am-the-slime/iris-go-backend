@@ -4,11 +4,12 @@ use crate::go_traversal::{self, Walk};
 use crate::syntax::{
     GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement, GoType,
 };
+use rayon::prelude::*;
 
 pub fn count_ascii_prefixes_in_place(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::declaration(&mut InPlace, declaration);
-    }
+    });
 }
 
 struct InPlace;

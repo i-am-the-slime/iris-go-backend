@@ -6,15 +6,16 @@
 
 use crate::go_traversal::each_block_in_declaration;
 use crate::syntax::{GoDeclaration, GoStatement};
+use rayon::prelude::*;
 
 pub(super) fn end_blocks_at_divergence(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         each_block_in_declaration(declaration, |block| {
             if let Some(end) = block.iter().position(diverges) {
                 block.truncate(end + 1);
             }
         });
-    }
+    });
 }
 
 fn diverges(statement: &GoStatement) -> bool {

@@ -34,6 +34,7 @@
 //! - **Pays on**: no benchmark measurably; it reads as a Go programmer writes it.
 //! - **Fires on**: 1806800000.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::go_traversal::Walk;
@@ -42,13 +43,13 @@ use crate::syntax::{
 };
 
 pub(super) fn count_ranges_once(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
-        let GoDeclaration::Function { body, .. } = declaration else { continue };
+    declarations.par_iter_mut().for_each(|declaration| {
+        let GoDeclaration::Function { body, .. } = declaration else { return };
         let defined_once = defined_once(body);
         let written = written_names(body);
         let mut ranges = Ranges { defined_once, written };
         ranges.block(body);
-    }
+    });
 }
 
 struct Ranges {

@@ -8,17 +8,18 @@
 //! - a non-negative constant divided by a local that the enclosing branch shows is not zero:
 //!   `/` and `%`, as truncation agrees with Euclidean division for a non-negative dividend.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoBinaryOperator, GoDeclaration, GoExpression, GoPackage, GoStatement};
 
 pub(super) fn reduce_constant_divisions(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let changing = changing_names(declaration);
         let mut divisions = ConstantDivisions { changing, nonzero: vec![] };
         go_traversal::declaration(&mut divisions, declaration);
-    }
+    });
 }
 
 struct ConstantDivisions {

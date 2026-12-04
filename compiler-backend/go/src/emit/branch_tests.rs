@@ -3,6 +3,7 @@ use crate::go_traversal;
 use crate::syntax::{
     GoCase, GoDeclaration, GoDefault, GoExpression, GoStatement, GoType, Name, statements_names,
 };
+use rayon::prelude::*;
 
 const COPIED_TESTS: usize = 3;
 
@@ -11,7 +12,7 @@ const TEST_STATEMENTS: usize = 5;
 const CHOSEN_CASE_STATEMENTS: usize = 48;
 
 pub(super) fn test_in_each_branch(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut tested = false;
         go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
@@ -32,7 +33,7 @@ pub(super) fn test_in_each_branch(declarations: &mut [GoDeclaration]) {
             branches::simplify_branches(std::slice::from_mut(declaration));
             go_traversal::each_block_in_declaration(declaration, define_assigned_variables);
         }
-    }
+    });
 }
 
 fn test_after_declarations(block: &mut Vec<GoStatement>, position: usize) -> bool {

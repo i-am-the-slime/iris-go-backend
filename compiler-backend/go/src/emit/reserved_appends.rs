@@ -37,6 +37,7 @@
 //! - **Fires on**:
 //!   1805921301_a_counted_loop_that_pushes_once_per_step_among_effects_makes_room_once.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::build::{binary, call};
@@ -57,16 +58,15 @@ pub(super) fn reserve_counted_appends(
     declarations: &mut [GoDeclaration],
     structs: &Structs,
 ) -> bool {
-    let mut reserved = false;
-    for declaration in declarations {
+    let reserved = declarations.par_iter_mut().map(|declaration| {
         let types = local_types(declaration, structs);
-        let GoDeclaration::Function { body, .. } = declaration else { continue };
+        let GoDeclaration::Function { body, .. } = declaration else { return false };
         let reassigned = reassigned(body);
         let mut reserving = Reserving { types, reassigned, reserved: false };
         reserving.block(body);
-        reserved |= reserving.reserved;
-    }
-    reserved
+        reserving.reserved
+    });
+    reserved.reduce(|| false, |one, other| one || other)
 }
 
 struct Reserving {

@@ -4,11 +4,12 @@ use crate::go_traversal::{self, Walk, each_expression_in_statement};
 use crate::syntax::{
     GoBinaryOperator, GoCase, GoDeclaration, GoDefault, GoExpression, GoStatement, GoUnaryOperator,
 };
+use rayon::prelude::*;
 
 pub(super) fn simplify_branches(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::declaration(&mut Branches, declaration);
-    }
+    });
 }
 
 struct Branches;

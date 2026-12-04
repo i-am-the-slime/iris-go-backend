@@ -32,6 +32,7 @@
 //! scope, where it stays on the stack when nothing keeps the pointer. Only the loop a function
 //! ends with is changed, whose every `Just` is of one record type: leaving it leaves the function.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::carried_maybes::Justs;
@@ -45,11 +46,11 @@ pub(super) fn build_returned_justs_outside_loops(
     if justs.is_empty() {
         return;
     }
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.all_names();
-        let GoDeclaration::Function { body, .. } = declaration else { continue };
+        let GoDeclaration::Function { body, .. } = declaration else { return };
         carry_out_of_final_loop(body, justs, &mut names);
-    }
+    });
 }
 
 fn carry_out_of_final_loop(

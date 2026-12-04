@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::go_traversal::{self, Walk, each_block_in_declaration};
@@ -33,7 +34,7 @@ fn without_lines(statements: &[GoStatement]) -> Vec<GoStatement> {
 /// reads, and must not leave the block on either branch; the variables declared between the
 /// two move up.
 pub(super) fn join_repeated_tests(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let strings = super::known::unchanging_strings(declaration);
         each_block_in_declaration(declaration, |block| {
             let mut position = 0;
@@ -43,7 +44,7 @@ pub(super) fn join_repeated_tests(declarations: &mut [GoDeclaration]) {
                 }
             }
         });
-    }
+    });
 }
 
 fn join_next_test(
@@ -109,7 +110,7 @@ fn leaves(branch: &[GoStatement]) -> bool {
 }
 
 pub(super) fn join_identical_cases(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         each_block_in_declaration(declaration, |block| {
             for statement in block.iter_mut() {
                 if let GoStatement::Switch { value: Some(_), cases, .. } = statement {
@@ -117,7 +118,7 @@ pub(super) fn join_identical_cases(declarations: &mut [GoDeclaration]) {
                 }
             }
         });
-    }
+    });
 }
 
 fn join_cases_of_same_code(cases: &mut Vec<GoCase>) {

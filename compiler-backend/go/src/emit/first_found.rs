@@ -14,11 +14,12 @@
 
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoBinaryOperator, GoDeclaration, GoExpression, GoStatement};
+use rayon::prelude::*;
 
 pub(super) fn stop_at_first_found(declarations: &mut Vec<GoDeclaration>) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::declaration(&mut Loops, declaration);
-    }
+    });
 }
 
 struct Loops;

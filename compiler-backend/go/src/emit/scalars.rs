@@ -17,6 +17,7 @@
 //! once, or when its value comes from an expression that would have to be
 //! evaluated once per field.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::aliases::{mentions, target_root};
@@ -41,15 +42,15 @@ pub(super) fn structs_of(declarations: &[GoDeclaration]) -> Structs {
 }
 
 pub(super) fn split_struct_locals(declarations: &mut [GoDeclaration], structs: &Structs) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         if !matches!(declaration, GoDeclaration::Function { .. }) {
-            continue;
+            return;
         }
         let mut names = declaration.all_names();
         while let Some(split) = next_split(declaration, structs) {
             apply(declaration, &split, &mut names);
         }
-    }
+    });
 }
 
 /// A local to split, with the fields that need a local of their own.

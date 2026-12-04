@@ -12,14 +12,15 @@ use crate::go_traversal::{self, Walk};
 use crate::syntax::{
     GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoStatement, GoType,
 };
+use rayon::prelude::*;
 
 pub(super) fn use_shorthands(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::declaration(&mut Shorthands, declaration);
         if let GoDeclaration::Function { result: Some(result), body, .. } = declaration {
             ReturnedConstants { result }.block(body);
         }
-    }
+    });
 }
 
 /// `return int64(1)` from a function whose result is an `int64` is `return 1`: the result gives

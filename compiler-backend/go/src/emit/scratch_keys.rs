@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::aliases::mentions;
@@ -8,17 +9,17 @@ const SCRATCH: &str = "scratch";
 
 pub(super) fn build_looked_up_keys_in_scratch(
     declarations: &mut [GoDeclaration],
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.all_names();
-        let GoDeclaration::Function { body, .. } = declaration else { continue };
+        let GoDeclaration::Function { body, .. } = declaration else { return };
         let mut scratch = None;
         statements(body, false, &mut scratch, &mut names, taken);
         if let Some(scratch) = scratch {
             body.insert(0, GoStatement::Variable { name: scratch, type_: bytes(), value: None });
         }
-    }
+    });
 }
 
 fn statements(
@@ -26,7 +27,7 @@ fn statements(
     looping: bool,
     scratch: &mut Option<String>,
     names: &mut FxHashSet<String>,
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
     let mut position = 0;
     while position < block.len() {
@@ -67,7 +68,7 @@ fn build_in_scratch_at(
     position: usize,
     scratch: &mut Option<String>,
     names: &mut FxHashSet<String>,
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
     let Some((key, parts)) = concatenation(&block[position]) else { return };
     let Some(lookup) = next_statement(block, position) else { return };
@@ -168,7 +169,7 @@ fn bytes() -> GoType {
     GoType::Slice(Box::new(GoType::Named("byte".into())))
 }
 
-fn fresh_name(names: &mut FxHashSet<String>, taken: &dyn Fn(&str) -> bool) -> String {
+fn fresh_name(names: &mut FxHashSet<String>, taken: &(dyn Fn(&str) -> bool + Sync)) -> String {
     let mut candidate = SCRATCH.to_string();
     let mut suffix = 2;
     while names.contains(&candidate) || taken(&candidate) {

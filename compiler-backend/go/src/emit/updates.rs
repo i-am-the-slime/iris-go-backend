@@ -1,9 +1,10 @@
 use super::aliases::{Guarded, is_named, mentions};
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement};
+use rayon::prelude::*;
 
 pub(super) fn update_in_place(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let guarded = Guarded::of(declaration);
         go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
@@ -14,7 +15,7 @@ pub(super) fn update_in_place(declarations: &mut [GoDeclaration]) {
                 }
             }
         });
-    }
+    });
 }
 
 fn update_at(block: &mut Vec<GoStatement>, position: usize, guarded: &Guarded) -> bool {

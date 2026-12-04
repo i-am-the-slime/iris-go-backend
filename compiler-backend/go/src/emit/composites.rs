@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::aliases::{Guarded, calls, is_named, target_root, writes};
@@ -5,7 +6,7 @@ use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement};
 
 pub(super) fn take_composites_apart(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let guarded = Guarded::of(declaration);
         let mentions = mentions_in(declaration);
         go_traversal::each_block_in_declaration(declaration, |block| {
@@ -16,7 +17,7 @@ pub(super) fn take_composites_apart(declarations: &mut [GoDeclaration]) {
                 }
             }
         });
-    }
+    });
 }
 
 fn take_apart_at(

@@ -6,9 +6,10 @@
 
 use crate::go_traversal::each_block_in_declaration;
 use crate::syntax::{GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement, GoType};
+use rayon::prelude::*;
 
 pub(super) fn drop_clips_of_fresh_slices(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         each_block_in_declaration(declaration, |block| {
             let mut position = 0;
             while position < block.len() {
@@ -38,7 +39,7 @@ pub(super) fn drop_clips_of_fresh_slices(declarations: &mut [GoDeclaration]) {
                 }
             }
         });
-    }
+    });
 }
 
 fn fresh_slice(statement: &GoStatement) -> Option<(&str, &GoType)> {

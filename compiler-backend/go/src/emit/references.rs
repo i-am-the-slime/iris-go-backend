@@ -1,6 +1,7 @@
 use super::aliases::is_named;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoDeclaration, GoExpression, GoPackage, GoStatement, GoType, GoUnaryOperator};
+use rayon::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Cell {
@@ -9,13 +10,13 @@ enum Cell {
 }
 
 pub(super) fn promote_references(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::each_block_in_declaration(declaration, |block| {
             for position in 0..block.len() {
                 promote_at(block, position);
             }
         });
-    }
+    });
 }
 
 fn promote_at(block: &mut [GoStatement], position: usize) {

@@ -15,21 +15,25 @@
 //! `found := counts.Member(key)` and `counts.Get(key)`: `old, found := counts.Lookup(key)`.
 //! Nothing between the test and the read may change the map or the key.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::aliases::writes;
 use crate::go_traversal::{self, Walk, each_block_in_declaration};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement};
 
-pub(super) fn probe_once(declarations: &mut [GoDeclaration], taken: &dyn Fn(&str) -> bool) {
-    for declaration in declarations {
+pub(super) fn probe_once(
+    declarations: &mut [GoDeclaration],
+    taken: &(dyn Fn(&str) -> bool + Sync),
+) {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.declared_names().names;
         each_block_in_declaration(declaration, |block| {
             for position in 0..block.len() {
                 probe_once_at(block, position, &mut names, taken);
             }
         });
-    }
+    });
 }
 
 /// `_, found := table[key]`, or `found := table.Member(key)`, of a variable table and a variable or
@@ -48,7 +52,7 @@ fn probe_once_at(
     block: &mut [GoStatement],
     position: usize,
     names: &mut FxHashSet<String>,
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
     let Some(test) = test(&block[position]) else { return };
     let Some(branch) = branch_after(block, position, &test) else { return };
@@ -176,7 +180,11 @@ fn builds_function(statement: &mut GoStatement) -> bool {
     builds
 }
 
-fn fresh_name(base: &str, names: &mut FxHashSet<String>, taken: &dyn Fn(&str) -> bool) -> String {
+fn fresh_name(
+    base: &str,
+    names: &mut FxHashSet<String>,
+    taken: &(dyn Fn(&str) -> bool + Sync),
+) -> String {
     let mut candidate = base.to_string();
     let mut suffix = 2;
     while names.contains(&candidate) || taken(&candidate) {

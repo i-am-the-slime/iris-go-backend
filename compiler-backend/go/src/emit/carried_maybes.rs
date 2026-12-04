@@ -23,6 +23,7 @@
 //! closure mentions it, its address is taken, it is compared with another pointer, or what it
 //! points to is written.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::conditions::is_pure;
@@ -39,12 +40,12 @@ pub(super) fn carry_maybes_apart(declarations: &mut [GoDeclaration], justs: &Jus
     if justs.is_empty() {
         return;
     }
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.all_names();
         if let GoDeclaration::Function { parameters, body, .. } = declaration {
             carry_apart_in(parameters, body, justs, &mut names);
         }
-    }
+    });
 }
 
 /// Carries apart the Maybes of one function's body, and of the function literals in it.

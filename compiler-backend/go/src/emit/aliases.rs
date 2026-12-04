@@ -1,10 +1,11 @@
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoBuiltin, GoDeclaration, GoExpression, GoStatement, GoType};
 
 pub(super) fn substitute_aliases(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let guarded = Guarded::of(declaration);
         go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
@@ -18,7 +19,7 @@ pub(super) fn substitute_aliases(declarations: &mut [GoDeclaration]) {
             name_values_after_their_aliases(block);
             return_directly(block);
         });
-    }
+    });
 }
 
 /// `alias := value` for `original := value` followed by `alias := original`, where nothing else

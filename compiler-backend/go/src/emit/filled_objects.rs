@@ -1,8 +1,9 @@
 use crate::go_traversal::{each_block_in_declaration, each_expression_in_statement};
 use crate::syntax::{GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement};
+use rayon::prelude::*;
 
 pub(super) fn presize_filled_objects(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         each_block_in_declaration(declaration, |block| {
             for position in 0..block.len() {
                 let Some(name) = new_object(&block[position]).map(str::to_string) else {
@@ -17,7 +18,7 @@ pub(super) fn presize_filled_objects(declarations: &mut [GoDeclaration]) {
                 presize(&mut block[position], capacity);
             }
         });
-    }
+    });
 }
 
 fn new_object(statement: &GoStatement) -> Option<&str> {

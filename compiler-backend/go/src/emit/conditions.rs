@@ -2,6 +2,7 @@ use crate::go_traversal;
 use crate::syntax::{
     GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator,
 };
+use rayon::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Arms {
@@ -10,7 +11,7 @@ pub(super) enum Arms {
 }
 
 pub(super) fn assign_conditions(declarations: &mut [GoDeclaration], arms: Arms) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
             while position + 1 < block.len() {
@@ -22,7 +23,7 @@ pub(super) fn assign_conditions(declarations: &mut [GoDeclaration], arms: Arms) 
                 position += 1;
             }
         });
-    }
+    });
 }
 
 /// `result := c; if result {` is `if c {` when nothing else reads `result`.
@@ -168,9 +169,9 @@ fn binary(operator: GoBinaryOperator, left: GoExpression, right: GoExpression) -
 }
 
 pub(super) fn test_bounds_unsigned(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         go_traversal::declaration(&mut UnsignedBounds, declaration);
-    }
+    });
 }
 
 struct UnsignedBounds;

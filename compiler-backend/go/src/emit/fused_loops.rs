@@ -20,6 +20,7 @@
 //! loop writes a variable the other one reads, and the statements between them, which move up
 //! before the first loop, only define variables from values that need no work.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::go_traversal::{each_block_in_declaration, each_expression_in_statement};
@@ -29,9 +30,9 @@ use crate::syntax::{
 };
 
 pub(super) fn fuse_filled_array_loops(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         each_block_in_declaration(declaration, |block| while fuse_one(block) {});
-    }
+    });
 }
 
 /// Fuses the first fill and read in the block, telling whether it found one.

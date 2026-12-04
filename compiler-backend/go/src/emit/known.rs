@@ -5,6 +5,7 @@
 //! A test is known inside the branch it guards and, when the other branch leaves the block, after
 //! the `if`; a known conjunct is dropped, and a conjunct known to fail decides the whole test.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::conditions::{is_pure, negated};
@@ -15,10 +16,10 @@ use crate::syntax::{
 };
 
 pub(super) fn drop_known_tests(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let strings = unchanging_strings(declaration);
         go_traversal::declaration(&mut Literals(&strings), declaration);
-    }
+    });
 }
 
 pub(super) fn unchanging_strings(declaration: &mut GoDeclaration) -> FxHashSet<String> {

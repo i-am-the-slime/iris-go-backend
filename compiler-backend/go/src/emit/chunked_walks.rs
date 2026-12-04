@@ -56,6 +56,7 @@
 //!   chunk's length dropping the bounds tests.
 //! - **Fires on**: 1806300000, 1795500002, 1796000001, 1802800001.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::build::{binary, builtin_call, identifier_expression, length};
@@ -76,14 +77,14 @@ const STEPS: i64 = 4;
 const MOST_STATEMENTS: usize = 12;
 
 pub(super) fn walk_indices_in_chunks(declarations: &mut [GoDeclaration], structs: &Structs) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut types = local_types(declaration, structs);
         add_slices_and_lengths(declaration, &mut types);
         let names = declaration.all_names();
         let captured = captured_names(declaration);
         let mut chunks = Chunks { names, types, captured };
         go_traversal::declaration(&mut chunks, declaration);
-    }
+    });
 }
 
 struct Chunks {

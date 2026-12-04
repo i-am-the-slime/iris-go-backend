@@ -3,9 +3,10 @@ use crate::go_traversal::{each_block_in_declaration, each_expression_in_statemen
 use crate::syntax::{
     GoBinaryOperator, GoDeclaration, GoExpression, GoPackage, GoStatement, Name, statements_names,
 };
+use rayon::prelude::*;
 
 pub(super) fn read_code_points_once(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         each_block_in_declaration(declaration, |block| {
             let mut position = 0;
             while position < block.len() {
@@ -19,7 +20,7 @@ pub(super) fn read_code_points_once(declarations: &mut [GoDeclaration]) {
                 }
             }
         });
-    }
+    });
 }
 
 fn answered_by_read(chain: &GoStatement) -> Option<Vec<GoStatement>> {

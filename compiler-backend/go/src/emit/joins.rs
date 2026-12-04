@@ -1,9 +1,10 @@
 use super::aliases::{Guarded, writes};
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement};
+use rayon::prelude::*;
 
 pub(super) fn join_shared_updates(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let guarded = Guarded::of(declaration);
         go_traversal::each_block_in_declaration(declaration, |block| {
             let mut position = 0;
@@ -14,7 +15,7 @@ pub(super) fn join_shared_updates(declarations: &mut [GoDeclaration]) {
                 position += 1;
             }
         });
-    }
+    });
 }
 
 fn shared_update(statement: &mut GoStatement, guarded: &Guarded) -> Option<GoStatement> {
