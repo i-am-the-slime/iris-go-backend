@@ -21,14 +21,14 @@ func main_(own []string, inherited []string) []string {
 			if !seen[added] {
 				seen[added] = true
 				if len(union) == cap(union) {
-					union = slices.Grow(union, len(union)+16)
+					union = slices.Grow(union, len(union)+1)
 				}
 				union = union[:len(union)+1]
 				union[len(union)-1] = added
 			}
 		} else if !slices.Contains(union, added) {
 			if len(union) == cap(union) {
-				union = slices.Grow(union, len(union)+16)
+				union = slices.Grow(union, len(union)+1)
 			}
 			union = union[:len(union)+1]
 			union[len(union)-1] = added

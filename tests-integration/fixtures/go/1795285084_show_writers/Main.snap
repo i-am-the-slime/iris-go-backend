@@ -39,7 +39,7 @@ func AppendShowArrayEitherIntString(buffer []byte, array []Either) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -113,7 +113,7 @@ func AppendShowArrayMaybeNumber(buffer []byte, array []Number) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -141,7 +141,7 @@ func AppendShowArrayXY(buffer []byte, array []XY) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -193,7 +193,7 @@ func AppendShowArrayNumber(buffer []byte, array []float64) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -209,7 +209,7 @@ func AppendShowArrayArrayInt(buffer []byte, array [][]int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -225,7 +225,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -359,7 +359,7 @@ func appendShowArrayPoint(buffer []byte, array []Point) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -384,7 +384,7 @@ func appendShowArrayWrapped(buffer []byte, array []Wrapped) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -407,7 +407,7 @@ func appendShowArrayNumber(buffer []byte, array []float64) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -430,7 +430,7 @@ func appendShowArrayColour(buffer []byte, array []*Colour) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -447,7 +447,7 @@ func appendShowArrayShape(buffer []byte, array []Shape) []byte {
 		element := &array[index]
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -529,7 +529,7 @@ func AppendShowArrayTupleCharArrayMaybeNumber(buffer []byte, array []Tuple) []by
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','

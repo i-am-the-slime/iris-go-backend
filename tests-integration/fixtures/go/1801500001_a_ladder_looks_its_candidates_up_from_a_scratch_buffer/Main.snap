@@ -122,7 +122,7 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited *oamap.M
 		accumulator2 := make([]string, 0, accumulator.Len())
 		for key := range accumulator.All() {
 			if len(accumulator2) == cap(accumulator2) {
-				accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
+				accumulator2 = slices.Grow(accumulator2, len(accumulator2)+8)
 			}
 			accumulator2 = accumulator2[:len(accumulator2)+1]
 			accumulator2[len(accumulator2)-1] = key

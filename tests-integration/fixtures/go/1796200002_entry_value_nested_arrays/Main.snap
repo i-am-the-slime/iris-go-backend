@@ -19,13 +19,13 @@ func main() {
 		texts2 := make([]string, 0, len(element))
 		for _, element2 := range element {
 			if len(texts2) == cap(texts2) {
-				texts2 = slices.Grow(texts2, len(texts2)+16)
+				texts2 = slices.Grow(texts2, len(texts2)+8)
 			}
 			texts2 = texts2[:len(texts2)+1]
 			texts2[len(texts2)-1] = strconv.FormatBool(element2)
 		}
 		if len(texts) == cap(texts) {
-			texts = slices.Grow(texts, len(texts)+16)
+			texts = slices.Grow(texts, len(texts)+8)
 		}
 		texts = texts[:len(texts)+1]
 		texts[len(texts)-1] = "[" + strings.Join(texts2, " ") + "]"

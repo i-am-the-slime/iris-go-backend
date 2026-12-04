@@ -25,7 +25,7 @@ func initializeMain_() []string {
 	for i := 1; i < 13; i++ {
 		accumulator2 = strconv.AppendInt(accumulator2, int64(i), 10)
 		if len(accumulator2) == cap(accumulator2) {
-			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
+			accumulator2 = slices.Grow(accumulator2, len(accumulator2)+128)
 		}
 		accumulator2 = accumulator2[:len(accumulator2)+1]
 		accumulator2[len(accumulator2)-1] = ','
@@ -34,13 +34,13 @@ func initializeMain_() []string {
 	accumulator3 := []byte(nil)
 	for i := 1; i < 6; i++ {
 		if len(accumulator3) == cap(accumulator3) {
-			accumulator3 = slices.Grow(accumulator3, len(accumulator3)+16)
+			accumulator3 = slices.Grow(accumulator3, len(accumulator3)+128)
 		}
 		accumulator3 = accumulator3[:len(accumulator3)+1]
 		accumulator3[len(accumulator3)-1] = '<'
 		accumulator3 = strconv.AppendInt(accumulator3, int64(i), 10)
 		if len(accumulator3) == cap(accumulator3) {
-			accumulator3 = slices.Grow(accumulator3, len(accumulator3)+16)
+			accumulator3 = slices.Grow(accumulator3, len(accumulator3)+128)
 		}
 		accumulator3 = accumulator3[:len(accumulator3)+1]
 		accumulator3[len(accumulator3)-1] = '>'
@@ -101,7 +101,7 @@ func mainGo3(i int, acc string) string {
 		}
 		accBytes = strconv.AppendInt(accBytes, int64(i), 10)
 		if len(accBytes) == cap(accBytes) {
-			accBytes = slices.Grow(accBytes, len(accBytes)+16)
+			accBytes = slices.Grow(accBytes, len(accBytes)+128)
 		}
 		accBytes = accBytes[:len(accBytes)+1]
 		accBytes[len(accBytes)-1] = ';'

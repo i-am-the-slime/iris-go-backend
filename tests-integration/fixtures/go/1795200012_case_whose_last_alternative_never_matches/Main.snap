@@ -116,7 +116,7 @@ func main() {
 	texts := make([]string, 0, len(main_))
 	for _, element := range main_ {
 		if len(texts) == cap(texts) {
-			texts = slices.Grow(texts, len(texts)+16)
+			texts = slices.Grow(texts, len(texts)+8)
 		}
 		texts = texts[:len(texts)+1]
 		texts[len(texts)-1] = prim.ShowInt(element)

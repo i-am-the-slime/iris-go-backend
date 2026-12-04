@@ -44,7 +44,7 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -60,7 +60,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -146,7 +146,7 @@ func initializeMain_() []string {
 		for _, rule := range array {
 			if rule.Check(n) {
 				if len(bound) == cap(bound) {
-					bound = slices.Grow(bound, len(bound)+16)
+					bound = slices.Grow(bound, len(bound)+8)
 				}
 				bound = bound[:len(bound)+1]
 				bound[len(bound)-1] = rule.Name

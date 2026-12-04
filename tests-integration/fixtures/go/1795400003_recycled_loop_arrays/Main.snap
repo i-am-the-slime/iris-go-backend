@@ -16,7 +16,7 @@ func AppendShowArrayArrayInt(buffer []byte, array [][]int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -32,7 +32,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -48,7 +48,7 @@ func AppendShowArrayParticle(buffer []byte, array []shared.Particle) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -183,7 +183,7 @@ func shrinkGo(values []int) []int {
 		for _, value := range values {
 			if value > 2 {
 				if len(mapped) == cap(mapped) {
-					mapped = slices.Grow(mapped, len(mapped)+16)
+					mapped = slices.Grow(mapped, len(mapped)+1)
 				}
 				mapped = mapped[:len(mapped)+1]
 				mapped[len(mapped)-1] = value - 1

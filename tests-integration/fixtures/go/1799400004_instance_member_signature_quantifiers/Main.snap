@@ -44,7 +44,7 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -60,7 +60,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -113,7 +113,7 @@ func main() {
 		case maybe.TagNothing:
 		default: // maybe.TagJust
 			if len(bound2) == cap(bound2) {
-				bound2 = slices.Grow(bound2, len(bound2)+16)
+				bound2 = slices.Grow(bound2, len(bound2)+8)
 			}
 			bound2 = bound2[:len(bound2)+1]
 			bound2[len(bound2)-1] = array2[xIndex].Just
@@ -125,7 +125,7 @@ func main() {
 	for _, value := range array3 {
 		for leftRightIndex := range value {
 			if len(mapped) == cap(mapped) {
-				mapped = slices.Grow(mapped, len(mapped)+16)
+				mapped = slices.Grow(mapped, len(mapped)+8)
 			}
 			mapped = mapped[:len(mapped)+1]
 			mapped[len(mapped)-1] = strconv.Itoa(value[leftRightIndex].Left) + value[leftRightIndex].Right

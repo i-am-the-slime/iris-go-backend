@@ -43,7 +43,7 @@ func initializeMain_() maybe.MainResult {
 		x := value * 2
 		accumulator = strconv.AppendInt(accumulator, int64(x), 10)
 		if len(accumulator) == cap(accumulator) {
-			accumulator = slices.Grow(accumulator, len(accumulator)+16)
+			accumulator = slices.Grow(accumulator, len(accumulator)+128)
 		}
 		accumulator = accumulator[:len(accumulator)+1]
 		accumulator[len(accumulator)-1] = ','
@@ -54,7 +54,7 @@ func initializeMain_() maybe.MainResult {
 		if value > 2 {
 			accumulator2 = strconv.AppendInt(accumulator2, int64(value), 10)
 			if len(accumulator2) == cap(accumulator2) {
-				accumulator2 = slices.Grow(accumulator2, len(accumulator2)+16)
+				accumulator2 = slices.Grow(accumulator2, len(accumulator2)+128)
 			}
 			accumulator2 = accumulator2[:len(accumulator2)+1]
 			accumulator2[len(accumulator2)-1] = ';'

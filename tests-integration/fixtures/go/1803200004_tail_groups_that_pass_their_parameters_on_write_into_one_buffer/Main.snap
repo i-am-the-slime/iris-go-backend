@@ -54,7 +54,7 @@ func evenStepsOrOddSteps(step int, count int, steps string) string {
 			}
 			step, count = shared.OddStepsStep, count-1
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = 'e'
@@ -64,7 +64,7 @@ func evenStepsOrOddSteps(step int, count int, steps string) string {
 			}
 			step, count = shared.EvenStepsStep, count-1
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = 'o'
@@ -81,7 +81,7 @@ func renderList(items []*Value) string {
 	for index, element := range items {
 		if index > 0 {
 			if len(text) == cap(text) {
-				text = slices.Grow(text, len(text)+16)
+				text = slices.Grow(text, len(text)+128)
 			}
 			text = text[:len(text)+1]
 			text[len(text)-1] = ','
@@ -99,7 +99,7 @@ func appendRender(buffer []byte, value *Value) []byte {
 		for index, element := range value.List {
 			if index > 0 {
 				if len(buffer) == cap(buffer) {
-					buffer = slices.Grow(buffer, len(buffer)+16)
+					buffer = slices.Grow(buffer, len(buffer)+128)
 				}
 				buffer = buffer[:len(buffer)+1]
 				buffer[len(buffer)-1] = ','

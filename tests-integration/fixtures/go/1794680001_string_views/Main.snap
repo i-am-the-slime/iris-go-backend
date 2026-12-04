@@ -33,7 +33,7 @@ func AppendShowArrayMaybeChar(buffer []byte, array []Char) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -72,7 +72,7 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','

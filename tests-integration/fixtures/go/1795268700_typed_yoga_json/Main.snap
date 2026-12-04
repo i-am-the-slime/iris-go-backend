@@ -812,7 +812,7 @@ func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
 				} else if err.Failed && elem.Tag == foreign.EitherItemRight {
 				} else if !err.Failed && elem.Tag == foreign.EitherItemRight {
 					if len(array_) == cap(array_) {
-						array_ = slices.Grow(array_, len(array_)+16)
+						array_ = slices.Grow(array_, len(array_)+1)
 					}
 					array_ = array_[:len(array_)+1]
 					array_[len(array_)-1] = elem.Right
@@ -858,7 +858,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 				} else if err2.Failed && elem.Tag == foreign.EitherMaybeBooleanRight {
 				} else if !err2.Failed && elem.Tag == foreign.EitherMaybeBooleanRight {
 					if len(array_) == cap(array_) {
-						array_ = slices.Grow(array_, len(array_)+16)
+						array_ = slices.Grow(array_, len(array_)+1)
 					}
 					array_ = array_[:len(array_)+1]
 					array_[len(array_)-1] = elem.Right
@@ -1163,7 +1163,7 @@ func ReadImplLoop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tu
 	for {
 		if state < len_ {
 			if len(produced) == cap(produced) {
-				produced = slices.Grow(produced, len(produced)+16)
+				produced = slices.Grow(produced, len(produced)+1)
 			}
 			produced = produced[:len(produced)+1]
 			produced[len(produced)-1] = xs[state]

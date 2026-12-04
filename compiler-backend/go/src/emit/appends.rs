@@ -1,4 +1,5 @@
-//! An element a loop appends to a slice is written by index into room the slice doubles:
+//! An element a loop appends to a slice, here of ints, is written by index into room the slice
+//! doubles:
 //!
 //! ```go
 //! if len(xs) == cap(xs) {
@@ -14,24 +15,40 @@
 //! into the same array whenever there is room, so a slice that shares its array with another one
 //! sees the same writes either way.
 //!
+//! The room a slice first gets is [`FIRST_ROOM_BYTES`] of its elements, sixteen ints or a hundred
+//! and twenty-eight bytes, so that a short slice is not copied at every element; a slice of
+//! structs, or of elements whose size the declaration does not tell, gets room for one more. A
+//! short slice of large elements that ends up in a long-lived value then keeps little room: a
+//! lexer that collects the one or two comments after each token into its tokens held room for
+//! sixteen with each.
+//!
 //! An `append` that one assignment makes together with others, `state, xs = state+1, append(xs,
 //! state)`, is written first and the others after it, when they do not read the slice: the
 //! element is still taken before any of them is assigned.
 
+use rustc_hash::FxHashMap;
+
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{
-    GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement,
+    GoBinaryOperator, GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement, GoType,
+    GoUnaryOperator,
 };
 
 use super::build::{binary, builtin_call, call, length};
 
-/// The room a slice without any gets, so that a short one is not copied at every element.
-const FIRST_ROOM: i64 = 16;
+/// The bytes of room a slice without any gets, so that a short one is not copied at every
+/// element.
+const FIRST_ROOM_BYTES: usize = 128;
 
 /// Whether any append was written by index, which needs `slices` imported.
 pub(super) fn write_appends_in_loops_by_index(declarations: &mut [GoDeclaration]) -> bool {
-    let mut loops = Loops { depth: 0, written: false };
+    let mut loops = Loops { depth: 0, written: false, types: FxHashMap::default() };
     for declaration in declarations {
+        if let GoDeclaration::Function { parameters, .. } = declaration {
+            for (name, type_) in parameters.iter() {
+                loops.declare(name, type_);
+            }
+        }
         go_traversal::declaration(&mut loops, declaration);
     }
     loops.written
@@ -40,11 +57,77 @@ pub(super) fn write_appends_in_loops_by_index(declarations: &mut [GoDeclaration]
 struct Loops {
     depth: usize,
     written: bool,
+    /// The type a declaration spells for each name.
+    types: FxHashMap<String, GoType>,
+}
+
+impl Loops {
+    fn declare(&mut self, name: &str, type_: &GoType) {
+        self.types.insert(name.to_string(), type_.clone());
+    }
+
+    /// The type a defined value spells: a literal's, a conversion's, a `make`'s, or that of
+    /// a name it copies or a pointer it reads through.
+    fn spelled_type(&self, value: &GoExpression) -> Option<GoType> {
+        match value {
+            GoExpression::Composite { type_, .. } | GoExpression::Conversion { type_, .. } => {
+                Some(type_.clone())
+            }
+            GoExpression::Call { function, arguments } if function.is_builtin(GoBuiltin::Make) => {
+                match arguments.first() {
+                    Some(GoExpression::Type(type_)) => Some(type_.clone()),
+                    _ => None,
+                }
+            }
+            GoExpression::Identifier(name) => self.types.get(name).cloned(),
+            GoExpression::Unary { operator: GoUnaryOperator::Dereference, operand } => {
+                match self.spelled_type(operand)? {
+                    GoType::Pointer(pointed) => Some(*pointed),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The room a full slice named `slice` gains beyond its length.
+    fn room(&self, slice: &str) -> i64 {
+        let size = match self.types.get(slice) {
+            Some(GoType::Slice(element)) => element_size(element),
+            _ => None,
+        };
+        let room = size.map_or(1, |size| (FIRST_ROOM_BYTES / size.max(1)).max(1));
+        room as i64
+    }
+}
+
+/// The bytes Go gives an element of the type, when the type tells.
+fn element_size(type_: &GoType) -> Option<usize> {
+    match type_ {
+        GoType::Bool => Some(1),
+        GoType::Rune => Some(4),
+        GoType::Int | GoType::Float64 | GoType::Pointer(_) | GoType::Map(..) => Some(8),
+        GoType::Function { .. } => Some(8),
+        GoType::String | GoType::Any | GoType::Erased(_) => Some(16),
+        GoType::Slice(_) => Some(24),
+        GoType::EmptyStruct => Some(0),
+        GoType::Named(name) => match name.as_str() {
+            "byte" | "uint8" | "int8" => Some(1),
+            "int16" | "uint16" => Some(2),
+            "int32" | "uint32" | "float32" => Some(4),
+            "int64" | "uint64" | "uintptr" | "complex64" => Some(8),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 impl Walk for Loops {
     fn expression(&mut self, value: &mut GoExpression) {
-        if matches!(value, GoExpression::Function { .. }) {
+        if let GoExpression::Function { parameters, .. } = value {
+            for (name, type_) in parameters.iter() {
+                self.declare(name, type_);
+            }
             let outer = std::mem::replace(&mut self.depth, 0);
             go_traversal::expression(self, value);
             self.depth = outer;
@@ -54,6 +137,18 @@ impl Walk for Loops {
     }
 
     fn statement(&mut self, statement: &mut GoStatement) {
+        match statement {
+            GoStatement::Variable { name, type_, .. } => self.declare(name, type_),
+            GoStatement::Define { names, values } if names.len() == values.len() => {
+                for (name, value) in names.iter().zip(values.iter()) {
+                    match self.spelled_type(value) {
+                        Some(type_) => self.declare(name, &type_),
+                        None => _ = self.types.remove(name),
+                    }
+                }
+            }
+            _ => {}
+        }
         let is_loop = matches!(
             statement,
             GoStatement::Loop(_)
@@ -70,21 +165,24 @@ impl Walk for Loops {
     fn block(&mut self, body: &mut Vec<GoStatement>) {
         body.iter_mut().for_each(|statement| self.statement(statement));
         if self.depth > 0 && body.iter().any(|statement| appended(statement).is_some()) {
-            *body = std::mem::take(body).into_iter().flat_map(written_by_index).collect();
+            *body = std::mem::take(body)
+                .into_iter()
+                .flat_map(|statement| written_by_index(statement, |slice| self.room(slice)))
+                .collect();
             self.written = true;
         }
     }
 }
 
 /// The statements that write a looped append by index, else the statement itself.
-fn written_by_index(statement: GoStatement) -> Vec<GoStatement> {
+fn written_by_index(statement: GoStatement, room: impl Fn(&str) -> i64) -> Vec<GoStatement> {
     let Some(position) = appended(&statement) else { return vec![statement] };
     let GoStatement::Assign { mut targets, mut values } = statement else { unreachable!() };
     let target = targets.remove(position);
     let GoExpression::Call { mut arguments, .. } = values.remove(position) else { unreachable!() };
     let element = arguments.pop().expect("an append of one element");
     let GoExpression::Identifier(slice) = target else { unreachable!() };
-    let mut statements = pushed(&slice, element);
+    let mut statements = pushed(&slice, element, room(&slice));
     if !targets.is_empty() {
         statements.push(GoStatement::Assign { targets, values });
     }
@@ -124,11 +222,11 @@ fn appends_one_to(value: &GoExpression, slice: &str) -> bool {
                 if onto == slice && !matches!(element, GoExpression::Spread(_)))
 }
 
-fn pushed(slice: &str, element: GoExpression) -> Vec<GoStatement> {
+fn pushed(slice: &str, element: GoExpression, room: i64) -> Vec<GoStatement> {
     let named = || GoExpression::Identifier(slice.to_string());
-    let room = builtin_call(GoBuiltin::Cap, vec![named()]);
-    let full = binary(GoBinaryOperator::Equal, length(named()), room);
-    let more = binary(GoBinaryOperator::Add, length(named()), GoExpression::Integer(FIRST_ROOM));
+    let capacity = builtin_call(GoBuiltin::Cap, vec![named()]);
+    let full = binary(GoBinaryOperator::Equal, length(named()), capacity);
+    let more = binary(GoBinaryOperator::Add, length(named()), GoExpression::Integer(room));
     let grown = call(GoExpression::qualified(GoPackage::Slices, "Grow"), vec![named(), more]);
     let grow = GoStatement::Assign { targets: vec![named()], values: vec![grown] };
     let longer = binary(GoBinaryOperator::Add, length(named()), GoExpression::Integer(1));

@@ -14,7 +14,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -99,7 +99,7 @@ func mainGo2(index int, walker shared.Walker, lines []string) []string {
 				next = updated
 			}
 			if len(lines) == cap(lines) {
-				lines = slices.Grow(lines, len(lines)+16)
+				lines = slices.Grow(lines, len(lines)+8)
 			}
 			lines = lines[:len(lines)+1]
 			lines[len(lines)-1] = strconv.Itoa(walker.Position) + "->" + strconv.Itoa(next.Position)

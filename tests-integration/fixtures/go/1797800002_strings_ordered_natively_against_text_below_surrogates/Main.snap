@@ -19,7 +19,7 @@ func initializeMain_() [][]string {
 	for _, value := range words {
 		if value < "w2" {
 			if len(kept) == cap(kept) {
-				kept = slices.Grow(kept, len(kept)+16)
+				kept = slices.Grow(kept, len(kept)+8)
 			}
 			kept = kept[:len(kept)+1]
 			kept[len(kept)-1] = value
@@ -29,7 +29,7 @@ func initializeMain_() [][]string {
 	for _, value := range words {
 		if "é" < value {
 			if len(kept2) == cap(kept2) {
-				kept2 = slices.Grow(kept2, len(kept2)+16)
+				kept2 = slices.Grow(kept2, len(kept2)+8)
 			}
 			kept2 = kept2[:len(kept2)+1]
 			kept2[len(kept2)-1] = value
@@ -39,7 +39,7 @@ func initializeMain_() [][]string {
 	for _, value := range words {
 		if prim.CompareString(value, "") < 0 {
 			if len(kept3) == cap(kept3) {
-				kept3 = slices.Grow(kept3, len(kept3)+16)
+				kept3 = slices.Grow(kept3, len(kept3)+8)
 			}
 			kept3 = kept3[:len(kept3)+1]
 			kept3[len(kept3)-1] = value
@@ -52,7 +52,7 @@ func main() {
 	texts := make([]string, 0, len(main_))
 	for _, element := range main_ {
 		if len(texts) == cap(texts) {
-			texts = slices.Grow(texts, len(texts)+16)
+			texts = slices.Grow(texts, len(texts)+8)
 		}
 		texts = texts[:len(texts)+1]
 		texts[len(texts)-1] = "[" + strings.Join(element, " ") + "]"

@@ -27,7 +27,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -43,7 +43,7 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -81,7 +81,7 @@ func AppendShowArrayTupleStringInt(buffer []byte, array []Tuple) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -235,7 +235,7 @@ func mainLoop(xs []tuple.Tuple, len_ int, state int, produced []tuple.Tuple) []t
 	for {
 		if state < len_ {
 			if len(produced) == cap(produced) {
-				produced = slices.Grow(produced, len(produced)+16)
+				produced = slices.Grow(produced, len(produced)+1)
 			}
 			produced = produced[:len(produced)+1]
 			produced[len(produced)-1] = xs[state]

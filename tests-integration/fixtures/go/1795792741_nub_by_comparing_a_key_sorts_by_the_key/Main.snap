@@ -62,7 +62,7 @@ func firstOfEachLastDigit(xs []int) []int {
 			lst := result.Second
 			if firstOfEachLastDigitComp(lst, pair.Second) != ordering.OrderingEQ {
 				if len(array2) == cap(array2) {
-					array2 = slices.Grow(array2, len(array2)+16)
+					array2 = slices.Grow(array2, len(array2)+1)
 				}
 				array2 = array2[:len(array2)+1]
 				array2[len(array2)-1] = pair
@@ -99,7 +99,7 @@ func main() {
 	texts := make([]string, 0, len(main_))
 	for _, element := range main_ {
 		if len(texts) == cap(texts) {
-			texts = slices.Grow(texts, len(texts)+16)
+			texts = slices.Grow(texts, len(texts)+8)
 		}
 		texts = texts[:len(texts)+1]
 		texts[len(texts)-1] = prim.ShowInt(element)

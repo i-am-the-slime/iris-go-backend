@@ -27,7 +27,7 @@ func initializeMain_() []string {
 		}
 		if keep(character) {
 			if len(kept) == cap(kept) {
-				kept = slices.Grow(kept, len(kept)+16)
+				kept = slices.Grow(kept, len(kept)+128)
 			}
 			kept = kept[:len(kept)+1]
 			kept[len(kept)-1] = byte(character)
@@ -48,7 +48,7 @@ func initializeMain_() []string {
 		}
 		if keep2(character) {
 			if len(kept2) == cap(kept2) {
-				kept2 = slices.Grow(kept2, len(kept2)+16)
+				kept2 = slices.Grow(kept2, len(kept2)+128)
 			}
 			kept2 = kept2[:len(kept2)+1]
 			kept2[len(kept2)-1] = byte(character)
@@ -66,7 +66,7 @@ func initializeMain_() []string {
 		}
 		if keep3(character) {
 			if len(kept3) == cap(kept3) {
-				kept3 = slices.Grow(kept3, len(kept3)+16)
+				kept3 = slices.Grow(kept3, len(kept3)+128)
 			}
 			kept3 = kept3[:len(kept3)+1]
 			kept3[len(kept3)-1] = byte(character)

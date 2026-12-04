@@ -52,13 +52,13 @@ func Nub(xs []float64) []float64 {
 			lst := result.Second
 			if lst < x_ {
 				if len(array2) == cap(array2) {
-					array2 = slices.Grow(array2, len(array2)+16)
+					array2 = slices.Grow(array2, len(array2)+1)
 				}
 				array2 = array2[:len(array2)+1]
 				array2[len(array2)-1] = pair
 			} else if lst != x_ {
 				if len(array2) == cap(array2) {
-					array2 = slices.Grow(array2, len(array2)+16)
+					array2 = slices.Grow(array2, len(array2)+1)
 				}
 				array2 = array2[:len(array2)+1]
 				array2[len(array2)-1] = pair
@@ -109,7 +109,7 @@ func AppendShowArrayArrayInt(buffer []byte, array [][]int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -125,7 +125,7 @@ func AppendShowArrayNumber(buffer []byte, array []float64) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -141,7 +141,7 @@ func AppendShowArrayBoolean(buffer []byte, array []bool) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -157,7 +157,7 @@ func AppendShowArrayChar(buffer []byte, array []rune) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -173,7 +173,7 @@ func AppendShowArrayString(buffer []byte, array []string) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -189,7 +189,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -277,7 +277,7 @@ func main() {
 			lst := result2.Second
 			if mainComp(lst, pair.Second) != ordering.OrderingEQ {
 				if len(array2) == cap(array2) {
-					array2 = slices.Grow(array2, len(array2)+16)
+					array2 = slices.Grow(array2, len(array2)+1)
 				}
 				array2 = array2[:len(array2)+1]
 				array2[len(array2)-1] = pair

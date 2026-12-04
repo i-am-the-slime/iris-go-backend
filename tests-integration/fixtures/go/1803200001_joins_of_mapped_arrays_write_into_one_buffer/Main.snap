@@ -48,7 +48,7 @@ func initializeMain_() []string {
 		if number&1 == 0 {
 			if separated {
 				if len(text) == cap(text) {
-					text = slices.Grow(text, len(text)+16)
+					text = slices.Grow(text, len(text)+128)
 				}
 				text = text[:len(text)+1]
 				text[len(text)-1] = '|'
@@ -65,20 +65,20 @@ func initializeMain_() []string {
 		if number&1 == 0 {
 			if separated2 {
 				if len(text2) == cap(text2) {
-					text2 = slices.Grow(text2, len(text2)+16)
+					text2 = slices.Grow(text2, len(text2)+128)
 				}
 				text2 = text2[:len(text2)+1]
 				text2[len(text2)-1] = '+'
 			}
 			separated2 = true
 			if len(text2) == cap(text2) {
-				text2 = slices.Grow(text2, len(text2)+16)
+				text2 = slices.Grow(text2, len(text2)+128)
 			}
 			text2 = text2[:len(text2)+1]
 			text2[len(text2)-1] = '('
 			text2 = strconv.AppendInt(text2, int64(number*number), 10)
 			if len(text2) == cap(text2) {
-				text2 = slices.Grow(text2, len(text2)+16)
+				text2 = slices.Grow(text2, len(text2)+128)
 			}
 			text2 = text2[:len(text2)+1]
 			text2[len(text2)-1] = ')'
@@ -95,7 +95,7 @@ func initializeMain_() []string {
 	for index, element := range array3 {
 		if index > 0 {
 			if len(text3) == cap(text3) {
-				text3 = slices.Grow(text3, len(text3)+16)
+				text3 = slices.Grow(text3, len(text3)+128)
 			}
 			text3 = text3[:len(text3)+1]
 			text3[len(text3)-1] = ','
@@ -126,7 +126,7 @@ func compactRecord(fields []Tuple) string {
 		}
 		text = prim.AppendString(text, fields[index].First)
 		if len(text) == cap(text) {
-			text = slices.Grow(text, len(text)+16)
+			text = slices.Grow(text, len(text)+128)
 		}
 		text = text[:len(text)+1]
 		text[len(text)-1] = '='
@@ -227,7 +227,7 @@ func appendTwice(buffer []byte, value *Tree) []byte {
 			for _, part := range []string{twice(child), "|"} {
 				if separated {
 					if len(buffer) == cap(buffer) {
-						buffer = slices.Grow(buffer, len(buffer)+16)
+						buffer = slices.Grow(buffer, len(buffer)+128)
 					}
 					buffer = buffer[:len(buffer)+1]
 					buffer[len(buffer)-1] = ' '
@@ -252,7 +252,7 @@ func appendCompact(buffer []byte, value *Tree) []byte {
 		for index, element := range value.Branch {
 			if index > 0 {
 				if len(buffer) == cap(buffer) {
-					buffer = slices.Grow(buffer, len(buffer)+16)
+					buffer = slices.Grow(buffer, len(buffer)+128)
 				}
 				buffer = buffer[:len(buffer)+1]
 				buffer[len(buffer)-1] = ' '
@@ -268,7 +268,7 @@ func appendCompact(buffer []byte, value *Tree) []byte {
 			}
 			buffer = prim.AppendString(buffer, tuple.First)
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = '='

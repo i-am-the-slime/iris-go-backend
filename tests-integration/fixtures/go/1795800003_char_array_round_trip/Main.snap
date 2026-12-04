@@ -23,7 +23,7 @@ func initializeMain_() []string {
 			result = c
 		}
 		if len(mapped) == cap(mapped) {
-			mapped = slices.Grow(mapped, len(mapped)+16)
+			mapped = slices.Grow(mapped, len(mapped)+32)
 		}
 		mapped = mapped[:len(mapped)+1]
 		mapped[len(mapped)-1] = result

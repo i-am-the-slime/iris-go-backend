@@ -19,7 +19,7 @@ func initializeMain_() shared.MainResult {
 			for _, value2 := range numbers {
 				if value2 > value {
 					if len(bound) == cap(bound) {
-						bound = slices.Grow(bound, len(bound)+16)
+						bound = slices.Grow(bound, len(bound)+8)
 					}
 					bound = bound[:len(bound)+1]
 					bound[len(bound)-1] = strconv.Itoa(value) + ":" + strconv.Itoa(value2)
@@ -62,7 +62,7 @@ func initializeMain_() shared.MainResult {
 		x := value + 1
 		if x&1 == 0 {
 			if len(mapped2) == cap(mapped2) {
-				mapped2 = slices.Grow(mapped2, len(mapped2)+16)
+				mapped2 = slices.Grow(mapped2, len(mapped2)+8)
 			}
 			mapped2 = mapped2[:len(mapped2)+1]
 			mapped2[len(mapped2)-1] = strconv.Itoa(x)

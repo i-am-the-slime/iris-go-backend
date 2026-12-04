@@ -20,7 +20,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 //line show.go:17
 			if len(buffer) == cap(buffer) {
 //line show.go:19
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 //line show.go:21
 			}
 //line show.go:23

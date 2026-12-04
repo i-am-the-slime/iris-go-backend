@@ -169,7 +169,7 @@ func foldStep(initial string, run func(struct{}) StepString) string {
 			for _, tick := range scrutinee.Emit0 {
 				accumulator = prim.AppendString(accumulator, tick)
 				if len(accumulator) == cap(accumulator) {
-					accumulator = slices.Grow(accumulator, len(accumulator)+16)
+					accumulator = slices.Grow(accumulator, len(accumulator)+128)
 				}
 				accumulator = accumulator[:len(accumulator)+1]
 				accumulator[len(accumulator)-1] = ';'

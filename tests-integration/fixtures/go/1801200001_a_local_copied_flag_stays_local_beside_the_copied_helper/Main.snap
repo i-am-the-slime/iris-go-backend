@@ -14,7 +14,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -67,7 +67,7 @@ func pushedCopies(times int, values []int) []int {
 		}
 		cells := *array.Thaw(values)
 		if len(cells) == cap(cells) {
-			cells = slices.Grow(cells, len(cells)+16)
+			cells = slices.Grow(cells, len(cells)+1)
 		}
 		cells = cells[:len(cells)+1]
 		cells[len(cells)-1] = times

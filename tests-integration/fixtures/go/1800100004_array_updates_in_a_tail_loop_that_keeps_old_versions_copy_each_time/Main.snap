@@ -14,7 +14,7 @@ func AppendShowArrayInt(buffer []byte, array []int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -30,7 +30,7 @@ func AppendShowArrayArrayInt(buffer []byte, array [][]int) []byte {
 	for index, element := range array {
 		if index > 0 {
 			if len(buffer) == cap(buffer) {
-				buffer = slices.Grow(buffer, len(buffer)+16)
+				buffer = slices.Grow(buffer, len(buffer)+128)
 			}
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
@@ -76,7 +76,7 @@ func versions(position int, values []int, history [][]int) [][]int {
 		updated[position] = 1
 		result = updated
 		if len(history) == cap(history) {
-			history = slices.Grow(history, len(history)+16)
+			history = slices.Grow(history, len(history)+5)
 		}
 		history = history[:len(history)+1]
 		history[len(history)-1] = values

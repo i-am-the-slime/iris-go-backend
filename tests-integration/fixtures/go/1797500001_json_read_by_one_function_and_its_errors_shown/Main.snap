@@ -433,7 +433,7 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 				} else if err3.Failed && elem.Tag == foreign.EitherStringRight {
 				} else if !err3.Failed && elem.Tag == foreign.EitherStringRight {
 					if len(array_2) == cap(array_2) {
-						array_2 = slices.Grow(array_2, len(array_2)+16)
+						array_2 = slices.Grow(array_2, len(array_2)+1)
 					}
 					array_2 = array_2[:len(array_2)+1]
 					array_2[len(array_2)-1] = elem.Right
