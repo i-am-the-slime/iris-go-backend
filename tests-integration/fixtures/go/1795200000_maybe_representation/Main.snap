@@ -376,10 +376,7 @@ func initializeMain_() []string {
 }
 
 func sumTree(tree *Tree) int {
-	if tree == sharedTreeLeaf {
-		return 0
-	}
-	return sumTree(tree.Node0) + int(tree.Node1) + sumTree(tree.Node2)
+	return sumTreeAccumulated(tree, 0)
 }
 
 func sumTreeNode(l *Tree, x int, r *Tree) int {
@@ -394,6 +391,19 @@ func mainJoin(left0 Shape, right0 Shape) bool {
 		return int(left0.Field0) == int(right0.Field0) && int(left0.Field1) == int(right0.Field1)
 	}
 	return false
+}
+
+func sumTreeAccumulated(tree *Tree, accumulator int) int {
+	for {
+		if tree == sharedTreeLeaf {
+			return accumulator
+		}
+		l := tree.Node0
+		x := int(tree.Node1)
+		r := tree.Node2
+		operand := sumTree(l) + x
+		tree, accumulator = r, accumulator+operand
+	}
 }
 
 func main() {

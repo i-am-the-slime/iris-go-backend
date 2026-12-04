@@ -155,14 +155,8 @@ func main() {
 
 //line Main.purs:30:1
 func size(value *Tree) int {
-//line Main.purs:31:3
-	if value == sharedTreeLeaf {
-//line Main.purs:31:11
-		return 0
-//line Main.purs:31:3
-	}
-//line Main.purs:32:24
-	return size(value.Node0) + 1 + size(value.Node2)
+//line Main.purs:30:1
+	return sizeAccumulated(value, 0)
 //line Main.purs:30:1
 }
 
@@ -171,6 +165,29 @@ func insertLeaf(x int) *Tree {
 //line Main.purs:23:11
 	return Node(sharedTreeLeaf, x, sharedTreeLeaf)
 //line Main.purs:22:1
+}
+
+//line Main.purs:30:1
+func sizeAccumulated(value *Tree, accumulator int) int {
+//line Main.purs:30:1
+	for {
+//line Main.purs:31:3
+		if value == sharedTreeLeaf {
+//line Main.purs:31:11
+			return accumulator
+//line Main.purs:31:3
+		}
+//line Main.purs:32:3
+		left := value.Node0
+//line Main.purs:32:3
+		right := value.Node2
+//line Main.purs:32:24
+		operand := size(left) + 1
+//line Main.purs:32:24
+		value, accumulator = right, accumulator+operand
+//line Main.purs:30:1
+	}
+//line Main.purs:30:1
 }
 
 //line Main.purs:22:1

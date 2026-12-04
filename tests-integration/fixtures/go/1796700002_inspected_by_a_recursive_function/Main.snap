@@ -45,10 +45,19 @@ func deepest(depth int, value *Tree) int {
 }
 
 func size(value *Tree) int {
-	if value == sharedTreeLeaf {
-		return 0
+	return sizeAccumulated(value, 0)
+}
+
+func sizeAccumulated(value *Tree, accumulator int) int {
+	for {
+		if value == sharedTreeLeaf {
+			return accumulator
+		}
+		left := value.Node0
+		right := value.Node2
+		operand := size(left) + 1
+		value, accumulator = right, accumulator+operand
 	}
-	return size(value.Node0) + 1 + size(value.Node2)
 }
 
 func grownReusing(limit int, tree *Tree) *Tree {

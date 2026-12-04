@@ -58,10 +58,7 @@ func evaluate(expr *Expr) int {
 }
 
 func total(list *List) int {
-	if list == sharedListNil {
-		return 0
-	}
-	return int(list.Cons0) + total(list.Cons1)
+	return totalAccumulated(list, 0)
 }
 
 func evaluateAdd(left *Expr, right *Expr) int {
@@ -70,6 +67,17 @@ func evaluateAdd(left *Expr, right *Expr) int {
 
 func totalCons(value int, rest *List) int {
 	return value + total(rest)
+}
+
+func totalAccumulated(list *List, accumulator int) int {
+	for {
+		if list == sharedListNil {
+			return accumulator
+		}
+		value := int(list.Cons0)
+		rest := list.Cons1
+		list, accumulator = rest, accumulator+value
+	}
 }
 
 func main() {

@@ -24,7 +24,7 @@ var main_ = initializeMain_()
 
 func initializeMain_() []int {
 	trie := insertWord("b", insertWord("a", insertWord("ab", Trie{Passing: 0, Children: [26]*Trie{}})))
-	return []int{scoreAlongBorrowed("ab", &trie), scoreAlongBorrowed("a", &trie), scoreAlongBorrowed("b", &trie)}
+	return []int{scoreAlong("ab", trie), scoreAlong("a", trie), scoreAlong("b", trie)}
 }
 
 func insertWord(word string, trie Trie) Trie {
@@ -70,6 +70,10 @@ func insertWord(word string, trie Trie) Trie {
 	}
 }
 
+func scoreAlong(word string, trie Trie) int {
+	return scoreAlongAccumulated(word, trie, 0)
+}
+
 func insertWordPassedThrough(existing *Trie) Trie {
 	var child Trie
 	if existing == nil {
@@ -79,6 +83,56 @@ func insertWordPassedThrough(existing *Trie) Trie {
 	}
 	child.Passing += 1
 	return child
+}
+
+func scoreAlongAccumulated(word string, trie Trie, accumulator int) int {
+	return scoreAlongAccumulatedAt(word, 0, trie, accumulator)
+}
+
+func scoreAlongAccumulatedAt(word string, wordAt int, trie Trie, accumulator int) int {
+	for {
+		children := trie.Children
+		if uint(wordAt) >= uint(len(word)) {
+			return accumulator
+		} else {
+			if word[wordAt] >= 128 {
+				return scoreAlongAccumulatedWide(word[wordAt:], trie, accumulator)
+			}
+			scrutinee := children[prim.IntModPositive(prim.ToCharCode(rune(word[wordAt]))-prim.ToCharCode('a'), 26)]
+			if scrutinee == nil {
+				return accumulator
+			}
+			child := *scrutinee
+			passing := (*scrutinee).Passing
+			wordAt, trie, accumulator = wordAt+1, child, accumulator+passing
+			continue
+		}
+	}
+}
+
+func scoreAlongAccumulatedWide(word string, trie Trie, accumulator int) int {
+	for {
+		children := trie.Children
+		switch word {
+		case "":
+			return accumulator
+		default:
+			scrutinee := children[prim.IntModPositive(prim.ToCharCode(prim.CharAt(0, word))-prim.ToCharCode('a'), 26)]
+			if scrutinee == nil {
+				return accumulator
+			}
+			child := *scrutinee
+			passing := (*scrutinee).Passing
+			var wordRest string
+			if len(word) > 0 && word[0] < 128 {
+				wordRest = word[1:]
+			} else {
+				wordRest = prim.CodeUnitDrop(1, word)
+			}
+			word, trie, accumulator = wordRest, child, accumulator+passing
+			continue
+		}
+	}
 }
 
 func main() {
@@ -161,34 +215,4 @@ func insertWordInPlaceAt(word string, wordAt int, trie *Trie) {
 
 func insertWordPassedThroughInPlace(existing *Trie) {
 	existing.Passing += 1
-}
-
-func scoreAlongBorrowed(word string, trie *Trie) int {
-	switch word {
-	case "":
-		return 0
-	default:
-		scrutinee := trie.Children[prim.IntModPositive(prim.ToCharCode(prim.CharAt(0, word))-prim.ToCharCode('a'), 26)]
-		if scrutinee == nil {
-			return 0
-		}
-		passing := (*scrutinee).Passing
-		return passing + scoreAlongBorrowedAt(prim.CodeUnitDrop(1, word), 0, scrutinee)
-	}
-}
-
-func scoreAlongBorrowedAt(word string, wordAt int, trie *Trie) int {
-	if uint(wordAt) >= uint(len(word)) {
-		return 0
-	} else {
-		if word[wordAt] >= 128 {
-			return scoreAlongBorrowed(word[wordAt:], trie)
-		}
-		scrutinee := trie.Children[prim.IntModPositive(prim.ToCharCode(rune(word[wordAt]))-prim.ToCharCode('a'), 26)]
-		if scrutinee == nil {
-			return 0
-		}
-		passing := (*scrutinee).Passing
-		return passing + scoreAlongBorrowedAt(word, wordAt+1, scrutinee)
-	}
 }

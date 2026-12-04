@@ -42,10 +42,7 @@ func initializeMain_() []int {
 }
 
 func total(value *Tree) int {
-	if value == sharedTreeLeaf {
-		return 0
-	}
-	return total(value.Node0) + int(value.Node1) + total(value.Node2)
+	return totalAccumulated(value, 0)
 }
 
 func inserted(key int, value *Tree) *Tree {
@@ -77,6 +74,19 @@ func mainGo(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
 			result = checkpoints
 		}
 		tree, checkpoints, remaining = next, result, remaining-1
+	}
+}
+
+func totalAccumulated(value *Tree, accumulator int) int {
+	for {
+		if value == sharedTreeLeaf {
+			return accumulator
+		}
+		left := value.Node0
+		here := int(value.Node1)
+		right := value.Node2
+		operand := total(left) + here
+		value, accumulator = right, accumulator+operand
 	}
 }
 

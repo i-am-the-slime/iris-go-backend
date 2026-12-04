@@ -72,33 +72,61 @@ func insertWordAt(word string, wordAt int, trie Trie) Trie {
 }
 
 func scoreAlong(word string, trie Trie) int {
-	switch word {
-	case "":
-		return 0
-	default:
-		child, found := trie.Children.Lookup(prim.CharAt(0, word))
-		if found {
-			passing := child.Passing
-			return passing + scoreAlongAt(prim.CodeUnitDrop(1, word), 0, child)
+	return scoreAlongAccumulated(word, trie, 0)
+}
+
+func scoreAlongAccumulated(word string, trie Trie, accumulator int) int {
+	return scoreAlongAccumulatedAt(word, 0, trie, accumulator)
+}
+
+func scoreAlongAccumulatedAt(word string, wordAt int, trie Trie, accumulator int) int {
+	for {
+		children := trie.Children
+		if uint(wordAt) >= uint(len(word)) {
+			return accumulator
 		} else {
-			return 0
+			if word[wordAt] >= 128 {
+				return scoreAlongAccumulatedWide(word[wordAt:], trie, accumulator)
+			}
+			child, found := children.Lookup(rune(word[wordAt]))
+			if found {
+				passing := child.Passing
+				wordAt, trie, accumulator = wordAt+1, child, accumulator+passing
+				continue
+			} else {
+				return accumulator
+			}
 		}
 	}
 }
 
-func scoreAlongAt(word string, wordAt int, trie Trie) int {
-	if uint(wordAt) >= uint(len(word)) {
-		return 0
-	} else {
-		if word[wordAt] >= 128 {
-			return scoreAlong(word[wordAt:], trie)
-		}
-		child, found := trie.Children.Lookup(rune(word[wordAt]))
-		if found {
-			passing := child.Passing
-			return passing + scoreAlongAt(word, wordAt+1, child)
-		} else {
-			return 0
+func scoreAlongAccumulatedWide(word string, trie Trie, accumulator int) int {
+	for {
+		children := trie.Children
+		switch word {
+		case "":
+			return accumulator
+		default:
+			var wordUnit rune
+			if len(word) > 0 && word[0] < 128 {
+				wordUnit = rune(word[0])
+			} else {
+				wordUnit = prim.CharAt(0, word)
+			}
+			child, found := children.Lookup(wordUnit)
+			if found {
+				passing := child.Passing
+				var wordRest string
+				if len(word) > 0 && word[0] < 128 {
+					wordRest = word[1:]
+				} else {
+					wordRest = prim.CodeUnitDrop(1, word)
+				}
+				word, trie, accumulator = wordRest, child, accumulator+passing
+				continue
+			} else {
+				return accumulator
+			}
 		}
 	}
 }

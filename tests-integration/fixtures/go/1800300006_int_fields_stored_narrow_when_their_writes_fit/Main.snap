@@ -70,10 +70,7 @@ func swappedChunked(value *Ladder, cells *alloc.Cells[Ladder]) *Ladder {
 }
 
 func counted(value *Tally) int {
-	if value != sharedTallyDone {
-		return value.Tally0 + counted(value.Tally1)
-	}
-	return 0
+	return countedAccumulated(value, 0)
 }
 
 func measured(value *Span) int {
@@ -126,5 +123,17 @@ func stretchedGo(span *Span, n int) *Span {
 			return span
 		}
 		span, n = spanCells.New(Span{Span0: n * 100000000, Span1: span}), n-1
+	}
+}
+
+func countedAccumulated(value *Tally, accumulator int) int {
+	for {
+		if value != sharedTallyDone {
+			count := value.Tally0
+			rest := value.Tally1
+			value, accumulator = rest, accumulator+count
+			continue
+		}
+		return accumulator
 	}
 }

@@ -37,11 +37,19 @@ func initializeMain_() [][]int {
 var numbers []int = []int{0, 1, 2, 3, 255, 256, 1000, 123456789, 2147483647}
 
 func pairsOfBits(number int) int {
-	switch number {
-	case 0:
-		return 0
-	default:
-		return number&3 + pairsOfBits(int(uint(number)>>2))
+	return pairsOfBitsAccumulated(number, 0)
+}
+
+func pairsOfBitsAccumulated(number int, accumulator int) int {
+	for {
+		switch number {
+		case 0:
+			return accumulator
+		default:
+			operand := number & 3
+			number, accumulator = int(uint(number)>>2), accumulator+operand
+			continue
+		}
 	}
 }
 

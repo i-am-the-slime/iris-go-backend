@@ -35,6 +35,7 @@ use self::fold::shares_branch_with_next;
 use self::lengths::count_lengths_at_source;
 use self::record::updated_record;
 
+pub(crate) mod accumulators;
 mod argonaut;
 mod arguments;
 mod arity_raising;

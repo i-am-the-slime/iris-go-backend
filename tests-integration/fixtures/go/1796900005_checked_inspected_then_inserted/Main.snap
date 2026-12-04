@@ -54,10 +54,7 @@ func Node(node0 Color, node1 *Tree, node2 int, node3 bool, node4 *Tree) *Tree {
 }
 
 func Size(value *Tree) int {
-	if value == SharedTreeLeaf {
-		return 0
-	}
-	return Size(value.Node1) + 1 + Size(value.Node4)
+	return SizeAccumulated(value, 0)
 }
 
 func Checksum(value *Tree) int {
@@ -202,6 +199,18 @@ func ChecksumGo(acc int, value *Tree) int {
 			result = 1
 		}
 		acc, value = ChecksumGo(acc, l)+result, r
+	}
+}
+
+func SizeAccumulated(value *Tree, accumulator int) int {
+	for {
+		if value == SharedTreeLeaf {
+			return accumulator
+		}
+		l := value.Node1
+		r := value.Node4
+		operand := Size(l) + 1
+		value, accumulator = r, accumulator+operand
 	}
 }
 

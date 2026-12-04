@@ -155,6 +155,9 @@ passes! {
     LiftClosedValues = "lift-closed-values", Optional, Persistent;
     /// Merges monomorphic functions with identical bodies.
     MergeFunctions = "merge-functions", Optional, Persistent;
+    /// Runs an Int function that answers an associative operator applied to a call of itself as a
+    /// loop that carries the value so far.
+    AccumulateRecursions = "accumulate-recursions", Optional, Persistent;
     /// Streams a list a known producer builds into the one consumer that reads it, unbuilt.
     StreamLists = "stream-lists", Optional, InPlace;
     /// Keeps arrays the program only uses as stacks newest last, so a push appends.

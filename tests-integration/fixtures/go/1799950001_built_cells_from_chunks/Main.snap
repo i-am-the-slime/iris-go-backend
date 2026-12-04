@@ -45,10 +45,7 @@ func fullTreeIsBuiltFromOneChunkChunked(depth int, cells *alloc.Cells[Tree]) *Tr
 }
 
 func total(value *Tree) int {
-	if value == sharedTreeLeaf {
-		return 0
-	}
-	return total(value.Node0) + value.Node1 + total(value.Node2)
+	return totalAccumulated(value, 0)
 }
 
 func insertCopiesItsPathCellByCell(value int, value2 *Tree) *Tree {
@@ -65,10 +62,32 @@ func insertCopiesItsPathCellByCell(value int, value2 *Tree) *Tree {
 }
 
 func cells2(value *Tree) int {
-	if value == sharedTreeLeaf {
-		return 0
+	return cellsAccumulated(value, 0)
+}
+
+func totalAccumulated(value *Tree, accumulator int) int {
+	for {
+		if value == sharedTreeLeaf {
+			return accumulator
+		}
+		left := value.Node0
+		value2 := value.Node1
+		right := value.Node2
+		operand := total(left) + value2
+		value, accumulator = right, accumulator+operand
 	}
-	return cells2(value.Node0) + 1 + cells2(value.Node2)
+}
+
+func cellsAccumulated(value *Tree, accumulator int) int {
+	for {
+		if value == sharedTreeLeaf {
+			return accumulator
+		}
+		left := value.Node0
+		right := value.Node2
+		operand := cells2(left) + 1
+		value, accumulator = right, accumulator+operand
+	}
 }
 
 func main() {

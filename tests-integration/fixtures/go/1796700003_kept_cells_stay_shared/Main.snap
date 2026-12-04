@@ -65,10 +65,7 @@ func initializeStashed() *shared.Ref[*Tree] {
 }
 
 func total(value *Tree) int {
-	if value == sharedTreeLeaf {
-		return 0
-	}
-	return total(value.Node0) + value.Node1 + total(value.Node2)
+	return totalAccumulated(value, 0)
 }
 
 func sample(depth int) *Tree {
@@ -115,6 +112,19 @@ func keptAfter(countdown int, tree *Tree) int {
 			return keeper.Keep(tree)
 		}
 		countdown -= 1
+	}
+}
+
+func totalAccumulated(value *Tree, accumulator int) int {
+	for {
+		if value == sharedTreeLeaf {
+			return accumulator
+		}
+		left := value.Node0
+		value2 := value.Node1
+		right := value.Node2
+		operand := total(left) + value2
+		value, accumulator = right, accumulator+operand
 	}
 }
 

@@ -81,23 +81,7 @@ func countVowelsWide(count int, word string) int {
 }
 
 func sumOfCodes(word string) int {
-	switch word {
-	case "":
-		return 0
-	default:
-		return prim.ToCharCode(prim.CharAt(0, word)) + sumOfCodesAt(prim.CodeUnitDrop(1, word), 0)
-	}
-}
-
-func sumOfCodesAt(word string, wordAt int) int {
-	if uint(wordAt) >= uint(len(word)) {
-		return 0
-	} else {
-		if word[wordAt] >= 128 {
-			return sumOfCodes(word[wordAt:])
-		}
-		return prim.ToCharCode(rune(word[wordAt])) + sumOfCodesAt(word, wordAt+1)
-	}
+	return sumOfCodesAccumulated(word, 0)
 }
 
 func afterFirstDash(word string) string {
@@ -141,6 +125,50 @@ func afterFirstDashWide(word string) string {
 				return fieldTail
 			}
 			word = fieldTail
+			continue
+		}
+	}
+}
+
+func sumOfCodesAccumulated(word string, accumulator int) int {
+	return sumOfCodesAccumulatedAt(word, 0, accumulator)
+}
+
+func sumOfCodesAccumulatedAt(word string, wordAt int, accumulator int) int {
+	for {
+		if uint(wordAt) >= uint(len(word)) {
+			return accumulator
+		} else {
+			if word[wordAt] >= 128 {
+				return sumOfCodesAccumulatedWide(word[wordAt:], accumulator)
+			}
+			operand := prim.ToCharCode(rune(word[wordAt]))
+			wordAt, accumulator = wordAt+1, accumulator+operand
+			continue
+		}
+	}
+}
+
+func sumOfCodesAccumulatedWide(word string, accumulator int) int {
+	for {
+		switch word {
+		case "":
+			return accumulator
+		default:
+			var wordUnit rune
+			if len(word) > 0 && word[0] < 128 {
+				wordUnit = rune(word[0])
+			} else {
+				wordUnit = prim.CharAt(0, word)
+			}
+			operand := prim.ToCharCode(wordUnit)
+			var wordRest string
+			if len(word) > 0 && word[0] < 128 {
+				wordRest = word[1:]
+			} else {
+				wordRest = prim.CodeUnitDrop(1, word)
+			}
+			word, accumulator = wordRest, accumulator+operand
 			continue
 		}
 	}

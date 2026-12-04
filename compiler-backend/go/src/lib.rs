@@ -287,9 +287,13 @@ impl Simplification<'_> {
                 &self.tree_operations,
             )
         });
-        self.plan.transform(PassId::MergeFunctions, program, |program| {
+        let mut program = self.plan.transform(PassId::MergeFunctions, program, |program| {
             merge::merge_identical_functions(program, self.modules, monotypes, kept)
-        })
+        });
+        self.plan.run(PassId::AccumulateRecursions, &mut program, |program| {
+            simplify::accumulators::accumulate_associative_recursions(program, monotypes)
+        });
+        program
     }
 }
 
