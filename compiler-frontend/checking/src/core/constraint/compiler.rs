@@ -10,6 +10,7 @@ pub mod prim_type_error;
 use std::sync::Arc;
 
 use lowering::StringLiteral;
+use num_bigint::BigInt;
 
 use crate::context::CheckContext;
 use crate::core::fold::{FoldAction, TypeFold, fold_type};
@@ -138,18 +139,18 @@ where
     }
 }
 
-pub fn extract_integer<Q>(
+pub fn extract_integer<'q, Q>(
     state: &mut CheckState,
-    context: &CheckContext<Q>,
+    context: &CheckContext<'q, Q>,
     id: TypeId,
-) -> QueryResult<Option<i128>>
+) -> QueryResult<Option<&'q BigInt>>
 where
     Q: ExternalQueries,
 {
     // Only the head is inspected, so expanding it is enough.
     let id = normalise::expand(state, context, id)?;
     match *context.lookup_type(id) {
-        Type::Integer(value) => Ok(Some(value)),
+        Type::Integer(value) => Ok(Some(context.queries.lookup_integer(value))),
         _ => Ok(None),
     }
 }
@@ -203,10 +204,11 @@ where
     context.queries.intern_type(Type::String(lowering::StringKind::String, value))
 }
 
-pub fn intern_integer<Q>(context: &CheckContext<Q>, value: i128) -> TypeId
+pub fn intern_integer<Q>(context: &CheckContext<Q>, value: BigInt) -> TypeId
 where
     Q: ExternalQueries,
 {
+    let value = context.queries.intern_integer(value);
     context.queries.intern_type(Type::Integer(value))
 }
 
@@ -268,12 +270,12 @@ where
             let Some(arguments) = canonical.expect_type_arguments::<3>() else {
                 return Ok(None);
             };
-            return prim_int::match_add(state, context, &arguments);
+            prim_int::match_add(state, context, &arguments)?
         } else if item_id == context.prim_int.mul {
             let Some(arguments) = canonical.expect_type_arguments::<3>() else {
                 return Ok(None);
             };
-            return prim_int::match_mul(state, context, &arguments);
+            prim_int::match_mul(state, context, &arguments)?
         } else if item_id == context.prim_int.compare {
             let Some(arguments) = canonical.expect_type_arguments::<3>() else {
                 return Ok(None);

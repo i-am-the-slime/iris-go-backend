@@ -3,7 +3,7 @@ use rustc_hash::FxHashSet;
 
 use crate::context::CheckContext;
 use crate::core::Type;
-use crate::error::{ErrorCrumb, ErrorKind};
+use crate::error::{DeriveErrorKind, ErrorCrumb};
 use crate::evidence::{Evidence, EvidenceState, InstanceCandidateOrigin};
 use crate::state::CheckState;
 use crate::{ExternalQueries, tree};
@@ -108,7 +108,7 @@ where
             && let Some(declaration) = declaration
         {
             if delegates_to_itself(state, context, result, &declaration) {
-                state.insert_error(ErrorKind::DeriveNewtypeCycle);
+                state.insert_error(DeriveErrorKind::DeriveNewtypeCycle);
             }
             state.checked.tree.insert_derive(result.item_id, declaration);
         }

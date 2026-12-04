@@ -9,7 +9,7 @@ use path_absolutize::Absolutize;
 use thiserror::Error;
 use url::Url;
 
-use super::compile::{self, BuildStage, CompileError};
+use super::compile::{self, BuildStage, CompileError, Teardown};
 use super::events::{BuildEvent, BuildEventSink, ProgressEventSink, SilentBuildEvents};
 use super::fetch::{FetchStamp, ManifestContents};
 use super::output::BuildOutput;
@@ -26,6 +26,7 @@ pub struct BuildConfig {
     pub color: bool,
     pub diagnostics: bool,
     pub version: String,
+    pub teardown: Teardown,
 }
 
 pub struct ProjectConfig {
@@ -198,6 +199,7 @@ fn compile_project(
         packages: project.packages,
         color: config.color,
         diagnostics: config.diagnostics,
+        teardown: config.teardown,
         events: &events,
     })?;
     Ok(compiled)
@@ -292,6 +294,7 @@ fn execution_build_config(project: ProjectConfig, color: bool, version: String) 
         color,
         diagnostics: true,
         version,
+        teardown: Teardown::Release,
     }
 }
 

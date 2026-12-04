@@ -1,5 +1,4 @@
 pub mod events;
-pub mod executor;
 pub mod plan;
 
 pub mod compilation;
@@ -7,14 +6,16 @@ pub mod compile;
 pub mod packages;
 
 mod fetch;
+mod modules;
 mod output;
 mod ownership;
 mod project;
+mod schedule;
 mod session;
 mod walk;
 mod workspace;
 
-pub use compile::BuildStage;
+pub use compile::{BuildStage, Teardown};
 pub use packages::{DiscoveredPackage, DiscoveredPackages, PackagesError, discover_packages};
 pub use workspace::{Workspace, WorkspaceError, WorkspacePackage};
 

@@ -59,7 +59,7 @@ jobs:
           save-if: "false"
 
       - name: Install tools
-        uses: taiki-e/install-action@v2.88.0
+        uses: taiki-e/install-action@v2.90.11
         with:
           tool: cargo-nextest,just
 

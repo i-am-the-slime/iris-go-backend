@@ -98,6 +98,7 @@ where
     let [length, _] = arguments else { return None };
     let length = context.types.strip_annotations(*length);
     let Type::Integer(length) = *context.types.lookup(length) else { return None };
+    let length = i128::try_from(context.queries.lookup_integer(length)).ok()?;
     let within = (0..=crate::primitives::FIXED_ARRAY_LIMIT).contains(&length);
     within.then(|| usize::try_from(length).ok()).flatten()
 }
