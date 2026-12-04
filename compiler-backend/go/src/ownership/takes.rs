@@ -5,8 +5,9 @@
 //!
 //! The map holds each of its values alone: every value stored in a map of its type is fresh
 //! where it is stored, and the map hands a value out only by a take. A map type whose values
-//! are walked, searched, filtered, mapped, copied or compared, or that is filled from a tree
-//! that is not empty, shares them, and none of its lookups take.
+//! are searched, filtered, mapped, copied or compared, or that is filled from a tree that is not
+//! empty, shares them, and none of its lookups take; so does one whose values are walked, unless
+//! past the walk the map is only read, as a map a fold builds and then lists is.
 //!
 //! The lookup takes the value: the version of the map it reads is, past the lookup, only asked
 //! whether it holds a key or how many, and written at the same key or not at all, directly or by
@@ -63,7 +64,9 @@ use smol_str::SmolStr;
 use super::places::Layout;
 use crate::foreign::Foreign;
 use crate::maps::HashMapOperation;
-use crate::monomorphic::traversal::{for_each_alternative_child, for_each_child};
+use crate::monomorphic::traversal::{
+    for_each_alternative_child, for_each_child, free_local_references,
+};
 use crate::monomorphic::{
     Alternative, Expression, ExpressionKind, Function, FunctionId, Guard, Guarded, LocalId,
     Pattern, PatternKind, Program, RecordUpdate,
@@ -98,6 +101,7 @@ impl<'p> Takes<'p> {
             program,
             monotypes,
             lookups: vec![],
+            walks: vec![],
             stored: vec![],
             sharing: FxHashSet::default(),
         };
@@ -121,6 +125,11 @@ impl<'p> Takes<'p> {
             put_back.extend(inserts);
             if census.holds_containers(map) {
                 taking.entry(map).or_default().push(lookup);
+            }
+        }
+        for (map, function, walk) in std::mem::take(&mut census.walks) {
+            if !summaries.walks_last(program.function(function), walk) {
+                census.sharing.insert(map);
             }
         }
         taking.retain(|map, _| !census.sharing.contains(map));
@@ -177,6 +186,9 @@ struct Census<'p> {
     monotypes: &'p Monotypes,
     /// The lookups that could take, with the map type and the function they are in.
     lookups: Vec<(MonotypeId, FunctionId, &'p Expression)>,
+    /// The walks over the values of maps whose values hold containers, with the map type and the
+    /// function they are in, which share the values unless nothing takes from the map after them.
+    walks: Vec<(MonotypeId, FunctionId, &'p Expression)>,
     stored: Vec<Stored<'p>>,
     /// The map types that hand their values out other than by a lookup.
     sharing: FxHashSet<MonotypeId>,
@@ -252,6 +264,11 @@ impl<'p> Census<'p> {
             HashMapOperation::Insert | HashMapOperation::Singleton => {
                 let value = &arguments[1];
                 self.stored.push(Stored { map, function, value });
+            }
+            HashMapOperation::SortedEntries
+            | HashMapOperation::FoldedLeft { .. }
+            | HashMapOperation::FoldedRight { .. } => {
+                self.walks.push((map, function, expression));
             }
             _ => self.share(map),
         }
@@ -469,6 +486,21 @@ impl Summaries<'_> {
         }
     }
 
+    /// Whether nothing takes from the map once a walk has handed its values out: past the walk the
+    /// map is only read, by lookups that answer for themselves, walks and its conversion to a
+    /// tree, and never written, passed to what may write it, or kept.
+    fn walks_last(&self, function: &Function, walk: &Expression) -> bool {
+        let ExpressionKind::Foreign { arguments, .. } = &walk.kind else { return false };
+        let Some(walked) = arguments.last() else { return false };
+        let Some(map) = Path::of(walked) else { return false };
+        let Some(scope) = scope_of(self.monotypes, function, map.root, walked.monotype) else {
+            return false;
+        };
+        let mut scan = Scan::new(self, &map, Some(walk), None);
+        scan.walk = true;
+        scan.expression(scope)
+    }
+
     /// What the function does with the map at `labels` of its parameter at `position`.
     fn overwrite(&self, callee: FunctionId, position: usize, labels: &[SmolStr]) -> Overwrite {
         let entry = (callee, position, labels.to_vec());
@@ -548,9 +580,10 @@ fn scope_of<'f>(
 }
 
 /// Whether an alternative binds the local to a field of a record or a product that one of the
-/// scrutinees is, and nothing else names what the local holds: the scrutinee is a field of a
-/// local seen nowhere else, which is itself a local a scope is known of, and every other local
-/// the pattern binds of it is of a type that cannot hold a map of this type.
+/// scrutinees is, and nothing else names what the local holds: the scrutinee is computed there from
+/// no local that may hold the map, or is a field of a local seen nowhere else, which is itself a local a scope
+/// is known of; and every other local the pattern binds of it is of a type that cannot hold a
+/// map of this type.
 ///
 /// ```purescript
 /// step (ledger /\ seed) event = ...
@@ -575,20 +608,28 @@ fn takes_apart_alone(
         Some((&alternative.patterns[position], position))
     });
     let Some((pattern, position)) = found else { return false };
-    let Some(scrutinee) = scrutinees.get(position).and_then(Path::of) else { return false };
     let mut others_apart = true;
     pattern.for_each_local(&mut |other| {
         others_apart &= other.id == local || !may_hold(monotypes, other.monotype, map);
     });
+    if !others_apart || !bound_alone(monotypes, pattern, local) {
+        return false;
+    }
+    let Some(scrutinee) = scrutinees.get(position) else { return false };
+    let Some(path) = Path::of(scrutinee) else {
+        // What the case computes is named by its pattern alone, unless it holds a local that
+        // may hold the map.
+        let references = free_local_references(scrutinee);
+        return !references.iter().any(|local| may_hold(monotypes, local.monotype, map));
+    };
+    let scrutinee = path;
     let mut mentions = 0;
     visit_ref(&function.body, &mut |expression| {
         mentions += usize::from(
             matches!(expression.kind, ExpressionKind::Local(id) if id == scrutinee.root),
         );
     });
-    others_apart
-        && bound_alone(monotypes, pattern, local)
-        && mentions == 1
+    mentions == 1
         && scrutinee.root != local
         && scope_of(monotypes, function, scrutinee.root, map).is_some()
 }
@@ -684,6 +725,8 @@ struct Scan<'s, 'p> {
     map: &'s Path,
     /// The take, which reads the map; every other lookup of it after it is an error.
     lookup: Option<&'s Expression>,
+    /// Whether `lookup` is a walk over the map's values instead, past which the map is only read.
+    walk: bool,
     /// The expression past whose end a peek is gone.
     boundary: Option<*const Expression>,
     phase: Phase,
@@ -701,7 +744,8 @@ impl<'s, 'p> Scan<'s, 'p> {
         boundary: Option<*const Expression>,
     ) -> Self {
         let phase = if lookup.is_some() { Phase::Before } else { Phase::Holding };
-        Scan { summaries, map, lookup, boundary, phase, keys: vec![], inserts: vec![] }
+        let (keys, inserts) = (vec![], vec![]);
+        Scan { summaries, map, lookup, walk: false, boundary, phase, keys, inserts }
     }
 
     fn expression(&mut self, expression: &Expression) -> bool {
@@ -842,6 +886,16 @@ impl<'s, 'p> Scan<'s, 'p> {
         if self.gone() {
             return true;
         }
+        if self.lookup.is_some_and(|lookup| std::ptr::eq(lookup, expression)) {
+            self.phase = Phase::Holding;
+            return true;
+        }
+        if self.walk {
+            return match self.phase {
+                Phase::Before => true,
+                _ => only_reads(operation),
+            };
+        }
         match operation {
             HashMapOperation::Member | HashMapOperation::Size | HashMapOperation::IsEmpty => true,
             HashMapOperation::Insert | HashMapOperation::Delete => match Path::of(&others[0]) {
@@ -854,15 +908,7 @@ impl<'s, 'p> Scan<'s, 'p> {
                 }
                 None => false,
             },
-            HashMapOperation::Lookup | HashMapOperation::Get => {
-                match self.lookup.is_some_and(|lookup| std::ptr::eq(lookup, expression)) {
-                    true => {
-                        self.phase = Phase::Holding;
-                        true
-                    }
-                    false => self.phase == Phase::Before,
-                }
-            }
+            HashMapOperation::Lookup | HashMapOperation::Get => self.phase == Phase::Before,
             _ => false,
         }
     }
@@ -876,6 +922,14 @@ impl<'s, 'p> Scan<'s, 'p> {
         rest: &[SmolStr],
         arguments: &[Expression],
     ) -> bool {
+        if self.walk && self.phase == Phase::Holding {
+            // Past a walk the map is only read: turned into its tree, or passed to a function
+            // that never writes it.
+            let conversion = Conversion::of(self.summaries.program.function(callee));
+            let unwritten = |overwrite| matches!(overwrite, Overwrite::At { key: None, ref inserts } if inserts.is_empty());
+            return conversion == Some(Conversion::ToTree)
+                || unwritten(self.summaries.overwrite(callee, position, rest));
+        }
         match self.summaries.overwrite(callee, position, rest) {
             Overwrite::At { key: None, inserts } => {
                 self.inserts.extend(inserts);
@@ -975,4 +1029,26 @@ fn may_hold(monotypes: &Monotypes, outer: MonotypeId, inner: MonotypeId) -> bool
         }
     }
     false
+}
+
+/// Whether an operation only reads the map, handing out at most its values, never a map that
+/// holds them.
+fn only_reads(operation: HashMapOperation) -> bool {
+    matches!(
+        operation,
+        HashMapOperation::Member
+            | HashMapOperation::Size
+            | HashMapOperation::IsEmpty
+            | HashMapOperation::Lookup
+            | HashMapOperation::Get
+            | HashMapOperation::SortedEntries
+            | HashMapOperation::FoldedLeft { .. }
+            | HashMapOperation::FoldedRight { .. }
+            | HashMapOperation::Min
+            | HashMapOperation::Max
+            | HashMapOperation::AtMost
+            | HashMapOperation::Below
+            | HashMapOperation::AtLeast
+            | HashMapOperation::Above
+    )
 }
