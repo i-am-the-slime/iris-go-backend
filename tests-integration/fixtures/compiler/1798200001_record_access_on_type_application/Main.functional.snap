@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures.rs
+assertion_line: 353
 ---
 @export describe = \dictionary%0 -> dictionary%0.describe
 
@@ -13,4 +14,4 @@ source: tests-integration/src/fixtures.rs
 
 @export accessAfterTypeApplication = (defaulted describeInt).name
 
-@export accessNested = { outer: defaulted describeInt }.outer.name
+@export accessNested = (defaulted describeInt).name

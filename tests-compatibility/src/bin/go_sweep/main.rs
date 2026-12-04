@@ -1113,7 +1113,8 @@ impl<'a> Renderer<'a> {
                 Some(format!("{module}.{name}"))
             }
             Type::Integer(value) => {
-                Some(if value < 0 { format!("({value})") } else { value.to_string() })
+                let value = engine.lookup_integer(value).to_string();
+                Some(if value.starts_with('-') { format!("({value})") } else { value })
             }
             Type::String(_, literal) => {
                 let literal = engine.lookup_string_literal(literal);

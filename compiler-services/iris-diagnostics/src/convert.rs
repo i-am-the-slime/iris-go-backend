@@ -1263,11 +1263,12 @@ where
         }
         ConstraintErrorKind::ReflectedIntegerOutOfRange { integer } => {
             let integer = context.queries.lookup_integer(*integer);
-            let message = format!(
-                "Type-level integer '{integer}' cannot be reflected as an 'Int' because it is \
-                 outside the range -2147483648 to 2147483647"
-            );
-            checking_diagnostic(context, error, span, "ReflectedIntegerOutOfRange", message)
+            let message = format!("Type-level integer '{integer}' cannot be reflected as an 'Int'");
+            let diagnostic =
+                checking_diagnostic(context, error, span, "ReflectedIntegerOutOfRange", message)?;
+            Ok(diagnostic
+                .with_context("'Int' is a signed 32-bit integer")
+                .with_hint("Use a type-level integer between -2147483648 and 2147483647."))
         }
     }
 }

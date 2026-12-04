@@ -58,22 +58,20 @@ export function recordGuard(section136) {
 }
 export function refutableGuard(partialDict) {
   return (section163) => {
-    return /* @__PURE__ */ ((partialDict$1) => {
-      if (section163.tag === "Just") {
-        const { _1: n } = section163;
-        const $scrutinee = {
-          tag: "Just",
-          _1: n
-        };
-        if ($scrutinee.tag === "Just") {
-          const { _1: m } = $scrutinee;
-          return m;
-        }
+    if (section163.tag === "Just") {
+      const { _1: n } = section163;
+      const $scrutinee = {
+        tag: "Just",
+        _1: n
+      };
+      if ($scrutinee.tag === "Just") {
+        const { _1: m } = $scrutinee;
+        return m;
       }
-      if (section163 === "Nothing") {
-        return 0 | 0;
-      }
-      throw new Error("Pattern match failure");
-    })(partialDict);
+    }
+    if (section163 === "Nothing") {
+      return 0 | 0;
+    }
+    throw new Error("Pattern match failure");
   };
 }

@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures.rs
+assertion_line: 353
 ---
 @export constructor Just/1
 
@@ -31,10 +32,8 @@ source: tests-integration/src/fixtures.rs
 
 @export refutableOperatorGuard = \partialDict%11 ->
   \section163%10 ->
-    (\partialDict%12 ->
-      case section163%10 of
-        Just n%13 ->
-          | Pair _ (Just b%14) <- { tag: "Pair", _1: n%13, _2: { tag: "Just", _1: n%13 } } -> b%14
-        Nothing ->
-          0)
-      partialDict%11
+    case section163%10 of
+      Just n%13 ->
+        | Pair _ (Just b%14) <- { tag: "Pair", _1: n%13, _2: { tag: "Just", _1: n%13 } } -> b%14
+      Nothing ->
+        0
