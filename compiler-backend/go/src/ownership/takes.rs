@@ -22,6 +22,27 @@
 //!
 //! takes `entry` out of `entries`, so that the `snoc` appends to its logs in place.
 //!
+//! Only the code that may run in one go with the lookup counts, in the order it runs: of a `case`
+//! or an `if` the lookup is inside of, the guards tried before it and its own branch, never the
+//! body of another branch, which runs instead. A lookup that runs before the take answers for
+//! itself. The version may be named by a parameter, by a let, or by a pattern that takes it alone
+//! out of a record or a product nothing else names, as a fold's step takes its ledger out of the
+//! tuple it is passed.
+//!
+//! A lookup whose value ends inside a plain value, as `(Map.lookup key items).units < wanted`
+//! does, peeks: past that value nothing holds what it found, and the map type still takes
+//! everywhere else.
+//!
+//! ```purescript
+//! record event ledger = case event of
+//!   Sale sku units
+//!     | (itemOf sku).units < units -> ledger { backOrders = ledger.backOrders + 1 }
+//!     | otherwise -> store sku (sell units (itemOf sku))
+//!   Receipt sku lot -> store sku (receive lot (itemOf sku))
+//! ```
+//!
+//! peeks in the guard and takes in each body.
+//!
 //! Whatever its map holds, a lookup whose value goes back under its key or is dropped with the
 //! map searches once: on an open-addressed map it is `Take`, which keeps where it found the key,
 //! and the inserts that put the value back are `PutBack`, which stores there.
@@ -42,9 +63,10 @@ use smol_str::SmolStr;
 use super::places::Layout;
 use crate::foreign::Foreign;
 use crate::maps::HashMapOperation;
-use crate::monomorphic::traversal::for_each_child;
+use crate::monomorphic::traversal::{for_each_alternative_child, for_each_child};
 use crate::monomorphic::{
-    Expression, ExpressionKind, Function, FunctionId, LocalId, Program, RecordUpdate,
+    Alternative, Expression, ExpressionKind, Function, FunctionId, Guard, Guarded, LocalId,
+    Pattern, PatternKind, Program, RecordUpdate,
 };
 use crate::monotype::{Monotype, MonotypeId, Monotypes};
 
@@ -82,14 +104,18 @@ impl<'p> Takes<'p> {
         for (index, function) in program.functions.iter().enumerate() {
             census.function(FunctionId(index as u32), function);
         }
-        let summaries = Summaries { program, overwrites: RefCell::default() };
+        let summaries = Summaries { program, monotypes, overwrites: RefCell::default() };
         let mut written_back = vec![];
         let mut put_back = FxHashSet::default();
         let mut taking: FxHashMap<MonotypeId, Vec<&'p Expression>> = FxHashMap::default();
         for (map, function, lookup) in std::mem::take(&mut census.lookups) {
-            let Some(inserts) = summaries.writes_back(program.function(function), lookup) else {
-                census.sharing.insert(map);
-                continue;
+            let inserts = match summaries.reading(program.function(function), lookup) {
+                Reading::Taken(inserts) => inserts,
+                Reading::Peeked => continue,
+                Reading::Shared => {
+                    census.sharing.insert(map);
+                    continue;
+                }
             };
             written_back.push(lookup);
             put_back.extend(inserts);
@@ -398,25 +424,49 @@ type ParameterPlace = (FunctionId, usize, Vec<SmolStr>);
 
 struct Summaries<'p> {
     program: &'p Program,
+    monotypes: &'p Monotypes,
     /// What each function does with the map at a place of a parameter, `None` while it is found.
     overwrites: RefCell<FxHashMap<ParameterPlace, Option<Overwrite>>>,
 }
 
+/// What a lookup does with the value it finds.
+enum Reading {
+    /// It takes it: the value goes back under its key or is dropped with the map; the keys of the
+    /// inserts that put it back, as the emitter sees them.
+    Taken(Vec<*const Expression>),
+    /// It peeks at it: the value is gone before anything else reads or writes the map.
+    Peeked,
+    /// Anything else: the value may be seen beside the map's.
+    Shared,
+}
+
 impl Summaries<'_> {
-    /// Whether the value the lookup reads goes back under its key or is dropped with the map: the
-    /// keys of the inserts that put it back, as the emitter sees them, when it does.
-    fn writes_back(
-        &self,
-        function: &Function,
-        lookup: &Expression,
-    ) -> Option<Vec<*const Expression>> {
-        let ExpressionKind::Foreign { arguments, .. } = &lookup.kind else { return None };
-        let [key, map] = arguments.as_slice() else { return None };
-        let (Some(key), Some(map)) = (Path::of(key), Path::of(map)) else { return None };
-        let scope = scope_of(function, map.root)?;
-        let mut scan = Scan::new(self, &map, Some(lookup));
-        let back = scan.expression(scope) && scan.keys.iter().all(|written| *written == key);
-        back.then_some(scan.inserts)
+    /// Whether the lookup takes the value it reads, peeks at it, or shares it.
+    fn reading(&self, function: &Function, lookup: &Expression) -> Reading {
+        let ExpressionKind::Foreign { arguments, .. } = &lookup.kind else {
+            return Reading::Shared;
+        };
+        let [key, map] = arguments.as_slice() else { return Reading::Shared };
+        let (Some(key), Some(map)) = (Path::of(key), Path::of(map)) else {
+            return Reading::Shared;
+        };
+        let held = arguments[1].monotype;
+        let Some(scope) = scope_of(self.monotypes, function, map.root, held) else {
+            return Reading::Shared;
+        };
+        let at_key = |scan: &Scan| scan.keys.iter().all(|written| *written == key);
+        let mut scan = Scan::new(self, &map, Some(lookup), None);
+        if scan.expression(scope) && at_key(&scan) {
+            return Reading::Taken(scan.inserts);
+        }
+        let Some(boundary) = peek_boundary(self.monotypes, scope, lookup) else {
+            return Reading::Shared;
+        };
+        let mut scan = Scan::new(self, &map, Some(lookup), Some(boundary));
+        match scan.expression(scope) && at_key(&scan) {
+            true => Reading::Peeked,
+            false => Reading::Shared,
+        }
     }
 
     /// What the function does with the map at `labels` of its parameter at `position`.
@@ -431,7 +481,7 @@ impl Summaries<'_> {
         let found = match function.parameters.get(position) {
             Some(parameter) => {
                 let map = Path { root: parameter.id, labels: labels.to_vec() };
-                let mut scan = Scan::new(self, &map, None);
+                let mut scan = Scan::new(self, &map, None, None);
                 match scan.expression(&function.body) {
                     true => parameter_key(function, &scan.keys, scan.inserts),
                     false => Overwrite::Anything,
@@ -461,9 +511,15 @@ fn parameter_key(function: &Function, keys: &[Path], inserts: Vec<*const Express
 }
 
 /// The expression a local is seen in: the body of the function or lambda it is a parameter of,
-/// or the let that binds it to something that is not another local's field. Locals bound by
-/// patterns, and lets that only name a field, may share the map with another name.
-fn scope_of(function: &Function, local: LocalId) -> Option<&Expression> {
+/// the let that binds it to something that is not another local's field, or the `case` whose
+/// pattern takes it alone out of a record or a product that nothing else names. Lets that only
+/// name a field, and other patterns, may share the map with another name.
+fn scope_of<'f>(
+    monotypes: &Monotypes,
+    function: &'f Function,
+    local: LocalId,
+    map: MonotypeId,
+) -> Option<&'f Expression> {
     if function.parameters.iter().any(|parameter| parameter.id == local) {
         return Some(&function.body);
     }
@@ -481,17 +537,156 @@ fn scope_of(function: &Function, local: LocalId) -> Option<&Expression> {
         {
             scope = Some(body.as_ref());
         }
+        ExpressionKind::Case { scrutinees, alternatives }
+            if takes_apart_alone(monotypes, function, scrutinees, alternatives, local, map) =>
+        {
+            scope = Some(expression);
+        }
         _ => {}
     });
     scope
 }
 
-/// A walk of a local's scope that checks every mention of the map's version.
+/// Whether an alternative binds the local to a field of a record or a product that one of the
+/// scrutinees is, and nothing else names what the local holds: the scrutinee is a field of a
+/// local seen nowhere else, which is itself a local a scope is known of, and every other local
+/// the pattern binds of it is of a type that cannot hold a map of this type.
+///
+/// ```purescript
+/// step (ledger /\ seed) event = ...
+/// ```
+///
+/// binds `ledger` alone of the accumulator a fold passes, which only the pattern names.
+fn takes_apart_alone(
+    monotypes: &Monotypes,
+    function: &Function,
+    scrutinees: &[Expression],
+    alternatives: &[Alternative],
+    local: LocalId,
+    map: MonotypeId,
+) -> bool {
+    let bound_here = |pattern: &Pattern| {
+        let mut bound = false;
+        pattern.for_each_local(&mut |other| bound |= other.id == local);
+        bound
+    };
+    let found = alternatives.iter().find_map(|alternative| {
+        let position = alternative.patterns.iter().position(bound_here)?;
+        Some((&alternative.patterns[position], position))
+    });
+    let Some((pattern, position)) = found else { return false };
+    let Some(scrutinee) = scrutinees.get(position).and_then(Path::of) else { return false };
+    let mut others_apart = true;
+    pattern.for_each_local(&mut |other| {
+        others_apart &= other.id == local || !may_hold(monotypes, other.monotype, map);
+    });
+    let mut mentions = 0;
+    visit_ref(&function.body, &mut |expression| {
+        mentions += usize::from(
+            matches!(expression.kind, ExpressionKind::Local(id) if id == scrutinee.root),
+        );
+    });
+    others_apart
+        && bound_alone(monotypes, pattern, local)
+        && mentions == 1
+        && scrutinee.root != local
+        && scope_of(monotypes, function, scrutinee.root, map).is_some()
+}
+
+/// Whether the pattern reaches the local through fields of records and of constructors that
+/// are alone in their type, naming nothing on the way.
+fn bound_alone(monotypes: &Monotypes, pattern: &Pattern, local: LocalId) -> bool {
+    match &pattern.kind {
+        PatternKind::Variable(bound) | PatternKind::Named { local: bound, .. } => bound.id == local,
+        PatternKind::Record(fields) => {
+            fields.iter().any(|(_, field)| bound_alone(monotypes, field, local))
+        }
+        PatternKind::Constructor { data, arguments, .. } => {
+            monotypes.known_constructors(data).is_some_and(|all| all.len() == 1)
+                && arguments.iter().any(|argument| bound_alone(monotypes, argument, local))
+        }
+        _ => false,
+    }
+}
+
+/// Whether a value of the type holds no reference at all.
+fn is_plain(monotypes: &Monotypes, monotype: MonotypeId) -> bool {
+    matches!(
+        monotypes.get(monotype),
+        Monotype::Int
+            | Monotype::Number
+            | Monotype::Boolean
+            | Monotype::Char
+            | Monotype::String
+            | Monotype::Unit
+            | Monotype::Int64
+            | Monotype::UInt64
+    )
+}
+
+/// The smallest expression of the scope around the lookup that answers a plain value: past its
+/// end nothing holds what the lookup found, as in `(Map.lookup key items).units < wanted`.
+fn peek_boundary(
+    monotypes: &Monotypes,
+    scope: &Expression,
+    lookup: &Expression,
+) -> Option<*const Expression> {
+    let mut around = vec![];
+    if !enclosing(scope, lookup, &mut around) {
+        return None;
+    }
+    let plain = around.iter().rev().skip(1).find(|outer| is_plain(monotypes, outer.monotype));
+    plain.map(|outer| std::ptr::from_ref(*outer))
+}
+
+/// Whether `target` is `expression` or inside it, with the expressions from `expression` down to
+/// it pushed onto `around`.
+fn enclosing<'e>(
+    expression: &'e Expression,
+    target: &Expression,
+    around: &mut Vec<&'e Expression>,
+) -> bool {
+    around.push(expression);
+    if std::ptr::eq(expression, target) {
+        return true;
+    }
+    let mut found = false;
+    for_each_child(expression, &mut |child| found = found || enclosing(child, target, around));
+    if !found {
+        around.pop();
+    }
+    found
+}
+
+fn contains(expression: &Expression, target: &Expression) -> bool {
+    let mut found = false;
+    visit_ref(expression, &mut |inner| found |= std::ptr::eq(inner, target));
+    found
+}
+
+/// Where a walk of a scope is, in the order the code runs, against the lookup it is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    /// The lookup has not run. Another lookup of the map here answers for itself: it is a take,
+    /// whose walk meets this lookup after it and fails, or a peek gone before this one runs.
+    Before,
+    /// What the lookup found is held.
+    Holding,
+    /// Past the end of a peek: nothing holds what it found any more.
+    Gone,
+}
+
+/// A walk of a local's scope, in the order the code runs, that checks every mention of the map's
+/// version. Of a `case` or an `if` that the lookup is inside of, it walks the code that may run
+/// in one go with the lookup: never another branch's body, which runs instead.
 struct Scan<'s, 'p> {
     summaries: &'s Summaries<'p>,
     map: &'s Path,
-    /// The take, which reads the map; every other lookup of it is an error.
+    /// The take, which reads the map; every other lookup of it after it is an error.
     lookup: Option<&'s Expression>,
+    /// The expression past whose end a peek is gone.
+    boundary: Option<*const Expression>,
+    phase: Phase,
     /// The keys the map is written at, as paths of this function's locals.
     keys: Vec<Path>,
     /// The key arguments of the inserts that write it, here and in the functions it is passed to.
@@ -499,10 +694,28 @@ struct Scan<'s, 'p> {
 }
 
 impl<'s, 'p> Scan<'s, 'p> {
-    fn new(summaries: &'s Summaries<'p>, map: &'s Path, lookup: Option<&'s Expression>) -> Self {
-        Scan { summaries, map, lookup, keys: vec![], inserts: vec![] }
+    fn new(
+        summaries: &'s Summaries<'p>,
+        map: &'s Path,
+        lookup: Option<&'s Expression>,
+        boundary: Option<*const Expression>,
+    ) -> Self {
+        let phase = if lookup.is_some() { Phase::Before } else { Phase::Holding };
+        Scan { summaries, map, lookup, boundary, phase, keys: vec![], inserts: vec![] }
     }
+
     fn expression(&mut self, expression: &Expression) -> bool {
+        if self.phase == Phase::Gone {
+            return true;
+        }
+        let holds = self.visit(expression);
+        if self.boundary == Some(std::ptr::from_ref(expression)) && self.phase == Phase::Holding {
+            self.phase = Phase::Gone;
+        }
+        holds
+    }
+
+    fn visit(&mut self, expression: &Expression) -> bool {
         if let Some(path) = Path::of(expression) {
             return matches!(path.towards(self.map), Towards::Apart);
         }
@@ -511,19 +724,21 @@ impl<'s, 'p> Scan<'s, 'p> {
                 if arguments.last().and_then(Path::of).as_ref() == Some(self.map) =>
             {
                 let [others @ .., _] = arguments.as_slice() else { return false };
-                self.operation(*operation, others, expression)
-                    && others.iter().all(|other| self.expression(other))
+                others.iter().all(|other| self.expression(other))
+                    && self.operation(*operation, others, expression)
             }
             ExpressionKind::Update { record, updates } => {
-                let carried = match Path::of(record) {
+                if !updates_hold(updates, &mut |value| self.expression(value)) {
+                    return false;
+                }
+                match Path::of(record) {
                     Some(path) => match path.towards(self.map) {
                         Towards::Apart => true,
-                        Towards::Holding(rest) => replaces(updates, &rest),
-                        Towards::Inside => false,
+                        Towards::Holding(rest) => self.gone() || replaces(updates, &rest),
+                        Towards::Inside => self.gone(),
                     },
                     None => self.expression(record),
-                };
-                carried && updates_hold(updates, &mut |value| self.expression(value))
+                }
             }
             ExpressionKind::Apply { function, arguments } => {
                 let callee = match function.kind {
@@ -533,24 +748,41 @@ impl<'s, 'p> Scan<'s, 'p> {
                 if callee.is_none() && !self.expression(function) {
                     return false;
                 }
-                arguments.iter().enumerate().all(|(position, argument)| {
-                    match (Path::of(argument), callee) {
-                        (Some(path), Some(callee)) => match path.towards(self.map) {
-                            Towards::Apart => true,
-                            Towards::Holding(rest) => {
+                let evaluated = arguments
+                    .iter()
+                    .all(|argument| Path::of(argument).is_some() || self.expression(argument));
+                // The callee runs once every argument is computed.
+                evaluated
+                    && arguments.iter().enumerate().all(|(position, argument)| {
+                        let Some(path) = Path::of(argument) else { return true };
+                        match (path.towards(self.map), callee) {
+                            (Towards::Apart, _) => true,
+                            _ if self.gone() => true,
+                            (Towards::Holding(rest), Some(callee)) => {
                                 self.passes(callee, position, &rest, arguments)
                             }
-                            Towards::Inside => false,
-                        },
-                        (Some(path), None) => matches!(path.towards(self.map), Towards::Apart),
-                        (None, _) => self.expression(argument),
-                    }
-                })
+                            _ => false,
+                        }
+                    })
             }
             // What runs later or more than once must not see the map at all.
             ExpressionKind::Lambda { body, .. } => !mentions(body, self.map.root),
             ExpressionKind::EffectEach { array, body, .. } => {
-                self.expression(array) && !mentions(body, self.map.root)
+                self.expression(array) && (self.gone() || !mentions(body, self.map.root))
+            }
+            ExpressionKind::If { condition, then, otherwise } => {
+                if !self.expression(condition) {
+                    return false;
+                }
+                match self.lookup {
+                    Some(lookup) if contains(then, lookup) => self.expression(then),
+                    Some(lookup) if contains(otherwise, lookup) => self.expression(otherwise),
+                    _ => self.expression(then) && self.expression(otherwise),
+                }
+            }
+            ExpressionKind::Case { scrutinees, alternatives } => {
+                scrutinees.iter().all(|scrutinee| self.expression(scrutinee))
+                    && self.alternatives(alternatives)
             }
             _ => {
                 let mut holds = true;
@@ -560,6 +792,45 @@ impl<'s, 'p> Scan<'s, 'p> {
         }
     }
 
+    fn gone(&self) -> bool {
+        self.phase == Phase::Gone
+    }
+
+    /// The guards and bodies of a `case`'s alternatives that may run in one go with the lookup:
+    /// when it is in a body, the guards tried before it and that body; when it is in a guard,
+    /// everything that may run after that guard as well; otherwise all of them.
+    fn alternatives(&mut self, alternatives: &[Alternative]) -> bool {
+        let inside = |alternative: &Alternative| {
+            self.lookup.is_some_and(|lookup| {
+                guarded_branches(&alternative.body).iter().any(|(guards, body)| {
+                    contains(body, lookup) || guards.iter().any(|guard| contains(guard, lookup))
+                })
+            })
+        };
+        let (Some(lookup), true) = (self.lookup, alternatives.iter().any(inside)) else {
+            let mut holds = true;
+            for_each_alternative_child(alternatives, &mut |child| {
+                holds = holds && self.expression(child);
+            });
+            return holds;
+        };
+        let mut run = vec![];
+        let mut past_guard = false;
+        for alternative in alternatives {
+            for (guards, body) in guarded_branches(&alternative.body) {
+                let guarded = guards.iter().any(|guard| contains(guard, lookup));
+                run.extend(guards);
+                if past_guard || guarded {
+                    run.push(body);
+                    past_guard = true;
+                } else if contains(body, lookup) {
+                    run.push(body);
+                    return run.into_iter().all(|code| self.expression(code));
+                }
+            }
+        }
+        run.into_iter().all(|code| self.expression(code))
+    }
     /// Whether an operation on the map leaves the value the take read to it: it asks after keys,
     /// or writes the map at a key, which the caller checks is the take's.
     fn operation(
@@ -568,6 +839,9 @@ impl<'s, 'p> Scan<'s, 'p> {
         others: &[Expression],
         expression: &Expression,
     ) -> bool {
+        if self.gone() {
+            return true;
+        }
         match operation {
             HashMapOperation::Member | HashMapOperation::Size | HashMapOperation::IsEmpty => true,
             HashMapOperation::Insert | HashMapOperation::Delete => match Path::of(&others[0]) {
@@ -581,7 +855,13 @@ impl<'s, 'p> Scan<'s, 'p> {
                 None => false,
             },
             HashMapOperation::Lookup | HashMapOperation::Get => {
-                self.lookup.is_some_and(|lookup| std::ptr::eq(lookup, expression))
+                match self.lookup.is_some_and(|lookup| std::ptr::eq(lookup, expression)) {
+                    true => {
+                        self.phase = Phase::Holding;
+                        true
+                    }
+                    false => self.phase == Phase::Before,
+                }
             }
             _ => false,
         }
@@ -636,4 +916,63 @@ fn updates_hold(updates: &[RecordUpdate], check: &mut impl FnMut(&Expression) ->
 
 fn mentions(expression: &Expression, local: LocalId) -> bool {
     crate::monomorphic::traversal::mentions_local(expression, local)
+}
+
+/// The branches of an alternative's right-hand side: the values of their guards, and the body.
+fn guarded_branches(guarded: &Guarded) -> Vec<(Vec<&Expression>, &Expression)> {
+    match guarded {
+        Guarded::Unconditional(body) => vec![(vec![], body)],
+        Guarded::Guards(branches) => branches
+            .iter()
+            .map(|branch| (branch.guards.iter().map(Guard::value).collect(), &branch.body))
+            .collect(),
+    }
+}
+
+/// Whether a value of type `outer` may hold a value of type `inner`: unknown types and functions,
+/// which may close over anything, may.
+fn may_hold(monotypes: &Monotypes, outer: MonotypeId, inner: MonotypeId) -> bool {
+    let mut seen = FxHashSet::default();
+    let mut pending = vec![outer];
+    while let Some(monotype) = pending.pop() {
+        if monotype == inner || monotypes.same_without_causes(monotype, inner) {
+            return true;
+        }
+        if !seen.insert(monotype) {
+            continue;
+        }
+        match monotypes.get(monotype) {
+            Monotype::Int
+            | Monotype::Number
+            | Monotype::Boolean
+            | Monotype::Char
+            | Monotype::String
+            | Monotype::Unit
+            | Monotype::Int64
+            | Monotype::UInt64
+            | Monotype::BigInt
+            | Monotype::Regex => {}
+            Monotype::Array(element)
+            | Monotype::FixedArray(_, element)
+            | Monotype::Effect(element)
+            | Monotype::Reference(element)
+            | Monotype::MutableArray(element)
+            | Monotype::Object(element)
+            | Monotype::Nullable(element)
+            | Monotype::Lazy(element)
+            | Monotype::ConsList(element) => pending.push(*element),
+            Monotype::HashMap(key, value) | Monotype::OrderedMap(key, value) => {
+                pending.extend([*key, *value]);
+            }
+            Monotype::Record(fields) => pending.extend(fields.iter().map(|field| field.monotype)),
+            Monotype::Data(data) | Monotype::Recursive(data) => {
+                let Some(constructors) = monotypes.known_constructors(data) else { return true };
+                for constructor in constructors.iter() {
+                    pending.extend(constructor.fields.iter().copied());
+                }
+            }
+            _ => return true,
+        }
+    }
+    false
 }

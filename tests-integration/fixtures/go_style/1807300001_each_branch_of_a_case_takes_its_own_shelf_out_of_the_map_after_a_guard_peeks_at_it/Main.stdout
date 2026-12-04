@@ -1,0 +1,2 @@
+refused: 20
+[(Tuple 0 { lots: [1170,185,190,200], units: 4 }),(Tuple 1 { lots: [1176,1181,1191], units: 3 }),(Tuple 2 { lots: [1172,187,197], units: 3 }),(Tuple 3 { lots: [188,193], units: 2 }),(Tuple 4 { lots: [179,184,194,199], units: 4 })]

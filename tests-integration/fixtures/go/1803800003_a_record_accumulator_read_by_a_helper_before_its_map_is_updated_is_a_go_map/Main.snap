@@ -1,5 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
+assertion_line: 33
 ---
 // Data/Map/Internal/internal.go
 package internal
@@ -334,11 +335,14 @@ func book(state shared.Book, entry *Entry) shared.Book {
 	if entry.Tag == EntryPay {
 		who := entry.Field0
 		updated := state
-		result, found := state.Balances.Lookup(who)
+		result, found := state.Balances.Take(who)
 		if !found {
 			result = 0
 		}
-		state.Balances.Insert(who, result+int(entry.Field1))
+		value := result + int(entry.Field1)
+		if !state.Balances.PutBack(who, value) {
+			state.Balances.Insert(who, value)
+		}
 		updated.Balances = state.Balances
 		return updated
 	}
@@ -355,11 +359,14 @@ func book(state shared.Book, entry *Entry) shared.Book {
 			return updated
 		}
 		updated2 := state
-		result2, found2 := state.Balances.Lookup(who)
+		result2, found2 := state.Balances.Take(who)
 		if !found2 {
 			result2 = 0
 		}
-		state.Balances.Insert(who, result2+-cents)
+		value := result2 + -cents
+		if !state.Balances.PutBack(who, value) {
+			state.Balances.Insert(who, value)
+		}
 		updated2.Balances = state.Balances
 		return updated2
 	}
@@ -376,20 +383,23 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		return updated
 	}
 	updated3 := state
-	result4, found4 := state.Balances.Lookup(from)
+	result4, found4 := state.Balances.Take(from)
 	if !found4 {
 		result4 = 0
 	}
-	state.Balances.Insert(from, result4+-cents2)
+	value2 := result4 + -cents2
+	if !state.Balances.PutBack(from, value2) {
+		state.Balances.Insert(from, value2)
+	}
 	updated3.Balances = state.Balances
 	updated4 := updated3
 	result5, found5 := updated3.Balances.Take(to)
 	if !found5 {
 		result5 = 0
 	}
-	value := result5 + cents2
-	if !updated3.Balances.PutBack(to, value) {
-		updated3.Balances.Insert(to, value)
+	value3 := result5 + cents2
+	if !updated3.Balances.PutBack(to, value3) {
+		updated3.Balances.Insert(to, value3)
 	}
 	updated4.Balances = updated3.Balances
 	return updated4
