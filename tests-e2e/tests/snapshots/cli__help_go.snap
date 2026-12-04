@@ -18,8 +18,10 @@ Flags:
                                  uses.
       --no-line-directives       Leaves out of the Go written to DIR the //line comments that make stack traces,
                                  debuggers and profiles point at your .purs files.
-      --line-directives <WHICH>  Which Go lines name their .purs line: `every` puts a //line comment in front of each
-                                 statement and declaration, for tools that show each Go line next to its PureScript.
+      --line-directives <WHICH>  Which Go lines name their .purs line: by default (`every`) a //line comment stands in
+                                 front of each statement and declaration, so a debugger such as Delve steps through the
+                                 PureScript line by line; `sparse` names only the lines that call a function or can
+                                 fail, which is enough for stack traces and profiles.
                                  [possible values: sparse, every]
       --pgo <PROFILE>            Optimise the executable for this CPU profile (go build -pgo), or `off` to leave out the
                                  one --profile recorded.

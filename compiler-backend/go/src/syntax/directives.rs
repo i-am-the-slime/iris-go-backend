@@ -79,7 +79,7 @@ fn name_inline_directives(named: &mut String, line: &str, file_name: &str, numbe
 }
 
 fn place_inline_directive(written: &mut String, directive: &str, rest: &str) {
-    let rest = match rest.strip_prefix('.') {
+    let rest = match rest.strip_prefix('.').filter(|selected| !selected.starts_with('.')) {
         Some(selected) => {
             written.push('.');
             selected
@@ -110,5 +110,29 @@ pub(super) fn directive(line: &str) -> Option<(&str, u32)> {
     match rest.rsplit_once(':') {
         Some((path, line)) if line.parse::<u32>().is_ok() => Some((path, line.parse().ok()?)),
         _ => Some((rest, last)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::place_inline_directive;
+
+    fn placed(written: &str, rest: &str) -> String {
+        let mut written = written.to_string();
+        place_inline_directive(&mut written, "/*line a.purs:1:1*/", rest);
+        written
+    }
+
+    #[test]
+    fn a_directive_before_a_selector_follows_its_dot() {
+        assert_eq!(placed("value", ".Field"), "value. /*line a.purs:1:1*/ Field");
+    }
+
+    #[test]
+    fn a_directive_before_a_spread_leaves_the_ellipsis_whole() {
+        assert_eq!(
+            placed("append(text, \", \"", "...)"),
+            "append(text, \", \" /*line a.purs:1:1*/ ...)"
+        );
     }
 }
