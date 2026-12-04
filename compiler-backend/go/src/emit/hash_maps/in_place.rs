@@ -46,15 +46,15 @@ pub(super) fn mark_in_place(
     if calls.is_empty() {
         return originals;
     }
-    let mut copies: FxHashMap<FunctionId, FunctionId> = FxHashMap::default();
-    let mut next = program.functions.len() as u32;
-    for &callee in calls.values() {
-        copies.entry(callee).or_insert_with(|| {
-            let copy = FunctionId(next);
-            next += 1;
-            copy
-        });
-    }
+    let mut callees: Vec<FunctionId> = calls.values().copied().collect();
+    callees.sort_unstable();
+    callees.dedup();
+    let first = program.functions.len() as u32;
+    let copies = callees.into_iter().enumerate().map(|(offset, callee)| {
+        let copy = FunctionId(first + offset as u32);
+        (callee, copy)
+    });
+    let copies: FxHashMap<FunctionId, FunctionId> = copies.collect();
     // The calls are found by where they stand, so they are retargeted before the program grows.
     for function in &mut program.functions {
         retarget(&mut function.body, &calls, &copies);
