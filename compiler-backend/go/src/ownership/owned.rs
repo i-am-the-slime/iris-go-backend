@@ -347,6 +347,15 @@ impl<'p, 'u> Engine<'p, 'u> {
         expression: &'p Expression,
         origins: &mut FxHashMap<LocalId, Origin<'p>>,
     ) {
+        stack::guarded(|| self.collect_on_stack(function, expression, origins));
+    }
+
+    fn collect_on_stack(
+        &mut self,
+        function: FunctionId,
+        expression: &'p Expression,
+        origins: &mut FxHashMap<LocalId, Origin<'p>>,
+    ) {
         match &expression.kind {
             ExpressionKind::Let { bindings, .. } => {
                 for binding in bindings {

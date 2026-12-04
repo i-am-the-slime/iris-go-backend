@@ -1,0 +1,12 @@
+[package]
+name = "stack"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+psm = "0.1.32"
+stacker = "0.1.25"
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"

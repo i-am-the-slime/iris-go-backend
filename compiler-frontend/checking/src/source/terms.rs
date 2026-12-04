@@ -97,7 +97,8 @@ where
     Q: ExternalQueries,
 {
     state.with_error_crumb(ErrorCrumb::CheckingExpression(expression), |state| {
-        let checked = check_expression_quiet(state, context, expression, expected)?;
+        let checked =
+            stack::guarded(|| check_expression_quiet(state, context, expression, expected))?;
         let checked = retain_expression_judgment(state, checked);
         state.checked.node_types.expressions.insert(expression, checked.type_id);
         let source = tree::ExpressionSource::Expression(expression);
@@ -330,7 +331,7 @@ where
     Q: ExternalQueries,
 {
     state.with_error_crumb(ErrorCrumb::InferringExpression(expression), |state| {
-        let inferred = infer_expression_quiet(state, context, expression)?;
+        let inferred = stack::guarded(|| infer_expression_quiet(state, context, expression))?;
         let inferred = retain_expression_judgment(state, inferred);
         state.checked.node_types.expressions.insert(expression, inferred.type_id);
         let source = tree::ExpressionSource::Expression(expression);

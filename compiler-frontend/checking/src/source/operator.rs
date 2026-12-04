@@ -90,18 +90,25 @@ where
     Q: ExternalQueries,
     E: IsOperator<Q>,
 {
-    if let OperatorKindMode::Check { expected_type } = mode {
-        return E::check_expected_subtree(state, context, expected_type, |state, expected_type| {
-            traverse_operator_tree_core(
+    stack::guarded(|| {
+        if let OperatorKindMode::Check { expected_type } = mode {
+            return E::check_expected_subtree(
                 state,
                 context,
-                operator_tree,
-                OperatorKindMode::Check { expected_type },
-            )
-        });
-    }
+                expected_type,
+                |state, expected_type| {
+                    traverse_operator_tree_core(
+                        state,
+                        context,
+                        operator_tree,
+                        OperatorKindMode::Check { expected_type },
+                    )
+                },
+            );
+        }
 
-    traverse_operator_tree_core(state, context, operator_tree, mode)
+        traverse_operator_tree_core(state, context, operator_tree, mode)
+    })
 }
 
 fn traverse_operator_tree_core<Q, E>(

@@ -247,7 +247,7 @@ pub(crate) fn lower_expression(
     cst: &cst::Expression,
 ) -> ExpressionId {
     let id = context.stabilized.lookup_cst(cst).expect_id();
-    let kind = lower_expression_kind(state, context, cst);
+    let kind = stack::guarded(|| lower_expression_kind(state, context, cst));
     state.associate_expression_kind(id, kind);
     id
 }

@@ -85,7 +85,7 @@ impl Local {
 
 /// Expressions are equal when they compute the same value: where they are written does not
 /// matter, so that identical code from different places still merges.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Expression {
     pub kind: ExpressionKind,
     pub monotype: MonotypeId,
@@ -95,7 +95,14 @@ pub struct Expression {
 
 impl PartialEq for Expression {
     fn eq(&self, other: &Expression) -> bool {
-        self.kind == other.kind && self.monotype == other.monotype
+        stack::guarded(|| self.kind == other.kind && self.monotype == other.monotype)
+    }
+}
+
+impl Clone for Expression {
+    fn clone(&self) -> Expression {
+        let kind = stack::guarded(|| self.kind.clone());
+        Expression { kind, monotype: self.monotype, position: self.position }
     }
 }
 
@@ -103,7 +110,7 @@ impl Eq for Expression {}
 
 impl std::hash::Hash for Expression {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.kind.hash(state);
+        stack::guarded(|| self.kind.hash(state));
         self.monotype.hash(state);
     }
 }

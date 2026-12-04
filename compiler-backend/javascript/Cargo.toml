@@ -22,3 +22,4 @@ smol_str = "0.3.6"
 stabilizing = { version = "0.1.0", path = "../../compiler-frontend/stabilizing" }
 syntax = { version = "0.1.0", path = "../../compiler-frontend/syntax" }
 thiserror = "2.0.20"
+stack = { version = "0.1.0", path = "../../compiler-core/stack" }

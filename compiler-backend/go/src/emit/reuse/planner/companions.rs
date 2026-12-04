@@ -175,6 +175,10 @@ struct Search<'e> {
 
 impl<'e> Search<'e> {
     fn expression(&mut self, expression: &'e Expression) {
+        stack::guarded(|| self.expression_on_stack(expression));
+    }
+
+    fn expression_on_stack(&mut self, expression: &'e Expression) {
         let key = std::ptr::from_ref(expression);
         match &expression.kind {
             ExpressionKind::Local(id) if *id == self.target => {

@@ -123,6 +123,10 @@ impl Bindings {
     }
 
     fn statement(&mut self, statement: &GoStatement) {
+        stack::guarded(|| self.statement_on_stack(statement));
+    }
+
+    fn statement_on_stack(&mut self, statement: &GoStatement) {
         match statement {
             GoStatement::Define { names, values } => {
                 let single = names.len() == values.len();

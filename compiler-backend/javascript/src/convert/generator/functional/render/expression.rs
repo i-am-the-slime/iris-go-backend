@@ -39,6 +39,19 @@ impl Generator<'_> {
         destination: Destination<'_>,
         context: &mut FunctionContext,
     ) -> ModuleResult<()> {
+        stack::guarded(|| {
+            self.render_expression_on_stack(tree, writer, expression, destination, context)
+        })
+    }
+
+    fn render_expression_on_stack<'t>(
+        &self,
+        tree: &mut Tree<'t>,
+        writer: &mut Writer<'t>,
+        expression: FunctionalExpressionId,
+        destination: Destination<'_>,
+        context: &mut FunctionContext,
+    ) -> ModuleResult<()> {
         let _origin = tree.enter_origin(self.module.storage[expression].origin);
         if matches!(
             destination,

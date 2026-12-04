@@ -10,6 +10,10 @@ use crate::syntax::{GoBinaryOperator, GoExpression, GoPackage, GoUnaryOperator};
 
 impl Analysis<'_, '_, '_> {
     pub(super) fn visit(&mut self, value: &mut GoExpression, state: &mut State) {
+        stack::guarded(|| self.visit_on_stack(value, state));
+    }
+
+    fn visit_on_stack(&mut self, value: &mut GoExpression, state: &mut State) {
         if state.unreachable {
             return;
         }

@@ -1,4 +1,6 @@
-use crate::monomorphic::traversal::{for_each_child, for_each_child_mut, rename_local};
+use crate::monomorphic::traversal::{
+    for_each_child_mut_unguarded, for_each_child_unguarded, rename_local,
+};
 use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId, Guarded, Local};
 use crate::monotype::{MonotypeId, Monotypes};
 
@@ -71,43 +73,44 @@ fn first_parameter_name(expression: &Expression) -> Option<smol_str::SmolStr> {
 }
 
 fn refers_unapplied(expression: &Expression, id: FunctionId, arity: usize) -> bool {
-    match &expression.kind {
-        ExpressionKind::Function(function) => *function == id,
-        ExpressionKind::Apply { function, arguments } => {
-            let called =
-                matches!(function.kind, ExpressionKind::Function(function) if function == id);
-            let applied = |inner: &Expression| match &inner.kind {
-                ExpressionKind::Apply { function, arguments } => {
-                    matches!(function.kind, ExpressionKind::Function(function) if function == id)
-                        && arguments.len() == arity
+    let mut pending = vec![expression];
+    while let Some(expression) = pending.pop() {
+        match &expression.kind {
+            ExpressionKind::Function(function) if *function == id => return true,
+            ExpressionKind::Apply { function, arguments } => {
+                let called =
+                    matches!(function.kind, ExpressionKind::Function(function) if function == id);
+                if called {
+                    if arguments.len() <= arity {
+                        return true;
+                    }
+                    pending.extend(arguments);
+                    continue;
                 }
-                _ => false,
-            };
-            if called {
-                return arguments.len() <= arity
-                    || arguments.iter().any(|argument| refers_unapplied(argument, id, arity));
+                if let Some(inner) = applied_arguments(function, id, arity) {
+                    if arguments.len() != 1 {
+                        return true;
+                    }
+                    pending.extend(inner.iter().chain(arguments));
+                    continue;
+                }
+                pending.push(function);
+                pending.extend(arguments);
             }
-            if applied(function) {
-                let ExpressionKind::Apply { arguments: inner, .. } = &function.kind else {
-                    return true;
-                };
-                return arguments.len() != 1
-                    || inner
-                        .iter()
-                        .chain(arguments)
-                        .any(|argument| refers_unapplied(argument, id, arity));
-            }
-            refers_unapplied(function, id, arity)
-                || arguments.iter().any(|argument| refers_unapplied(argument, id, arity))
-        }
-        _ => {
-            let mut found = false;
-            for_each_child(expression, &mut |child| {
-                found = found || refers_unapplied(child, id, arity)
-            });
-            found
+            _ => for_each_child_unguarded(expression, &mut |child| pending.push(child)),
         }
     }
+    false
+}
+
+fn applied_arguments(
+    expression: &Expression,
+    id: FunctionId,
+    arity: usize,
+) -> Option<&[Expression]> {
+    let ExpressionKind::Apply { function, arguments } = &expression.kind else { return None };
+    let calls = matches!(function.kind, ExpressionKind::Function(function) if function == id);
+    (calls && arguments.len() == arity).then_some(arguments.as_slice())
 }
 
 fn take_parameter(expression: &mut Expression, taken: &Local, result: MonotypeId) {
@@ -147,7 +150,14 @@ fn take_parameter(expression: &mut Expression, taken: &Local, result: MonotypeId
 }
 
 fn saturate(expression: &mut Expression, id: FunctionId, arity: usize) {
-    for_each_child_mut(expression, &mut |child| saturate(child, id, arity));
+    let mut pending = vec![expression];
+    while let Some(expression) = pending.pop() {
+        saturate_call(expression, id, arity);
+        for_each_child_mut_unguarded(expression, &mut |child| pending.push(child));
+    }
+}
+
+fn saturate_call(expression: &mut Expression, id: FunctionId, arity: usize) {
     let ExpressionKind::Apply { function, arguments } = &mut expression.kind else { return };
     let ExpressionKind::Apply { function: inner, arguments: leading } = &mut function.kind else {
         return;

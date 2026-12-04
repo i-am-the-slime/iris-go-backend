@@ -28,7 +28,7 @@ where
         scope: &mut Scope,
         id: tree::ExpressionId,
     ) -> GoResult<Expression> {
-        let result = self.translate_expression(scope, id);
+        let result = stack::guarded(|| self.translate_expression(scope, id));
         if result.is_ok() {
             return result;
         }

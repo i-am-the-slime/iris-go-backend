@@ -34,6 +34,10 @@ pub fn declaration(walk: &mut (impl Walk + ?Sized), declaration: &mut GoDeclarat
 
 /// The children of an expression, in source order.
 pub fn expression<W: Walk + ?Sized>(walk: &mut W, value: &mut GoExpression) {
+    stack::guarded(|| expression_on_stack(walk, value));
+}
+
+fn expression_on_stack<W: Walk + ?Sized>(walk: &mut W, value: &mut GoExpression) {
     match value {
         GoExpression::Function { body, .. } => walk.block(body),
         GoExpression::Call { function, arguments } => {
@@ -78,6 +82,10 @@ pub fn expression<W: Walk + ?Sized>(walk: &mut W, value: &mut GoExpression) {
 
 /// The children of a statement, in source order: expressions and blocks.
 pub fn statement<W: Walk + ?Sized>(walk: &mut W, statement: &mut GoStatement) {
+    stack::guarded(|| statement_on_stack(walk, statement));
+}
+
+fn statement_on_stack<W: Walk + ?Sized>(walk: &mut W, statement: &mut GoStatement) {
     match statement {
         GoStatement::Define { values, .. } => {
             values.iter_mut().for_each(|value| walk.expression(value))

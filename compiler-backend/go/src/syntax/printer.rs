@@ -354,6 +354,10 @@ impl Printer {
     }
 
     fn statement(&mut self, statement: &GoStatement) {
+        stack::guarded(|| self.statement_on_stack(statement));
+    }
+
+    fn statement_on_stack(&mut self, statement: &GoStatement) {
         let ends_procedure = std::mem::take(&mut self.ends_procedure);
         if ends_procedure && matches!(statement, GoStatement::Return(None)) {
             return;
@@ -525,6 +529,10 @@ impl Printer {
     }
 
     fn else_chain(&mut self, otherwise: &[GoStatement]) {
+        stack::guarded(|| self.else_chain_on_stack(otherwise));
+    }
+
+    fn else_chain_on_stack(&mut self, otherwise: &[GoStatement]) {
         let ends_procedure = std::mem::take(&mut self.ends_procedure);
         match otherwise {
             otherwise
@@ -662,6 +670,15 @@ impl Printer {
     /// An expression `depth` levels into the list it is part of, which decides, as it does for
     /// `gofmt`, which binary operators get blanks around them: `f(a+b, c)` but `x := a + b`.
     fn expression_at(
+        &mut self,
+        expression: &GoExpression,
+        parent_precedence: u8,
+        depth: usize,
+    ) -> String {
+        stack::guarded(|| self.expression_at_on_stack(expression, parent_precedence, depth))
+    }
+
+    fn expression_at_on_stack(
         &mut self,
         expression: &GoExpression,
         parent_precedence: u8,

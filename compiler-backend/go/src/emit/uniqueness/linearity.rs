@@ -355,6 +355,15 @@ impl<'f> Counter<'f> {
         expression: &Expression,
         answer: Option<usize>,
     ) -> Paths {
+        stack::guarded(|| self.answering_on_stack(shapes, expression, answer))
+    }
+
+    fn answering_on_stack(
+        &self,
+        shapes: &mut impl Shapes,
+        expression: &Expression,
+        answer: Option<usize>,
+    ) -> Paths {
         if let Some(field) = self.field
             && let Some(paths) = self.count_field(shapes, field, expression)
         {

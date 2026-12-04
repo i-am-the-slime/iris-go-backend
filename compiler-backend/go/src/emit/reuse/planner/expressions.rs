@@ -20,6 +20,16 @@ impl<C: Cells> Planner<'_, C> {
         stock: &mut Vec<Spare>,
         after: &mut Vec<&'e Expression>,
     ) -> Held {
+        stack::guarded(|| self.expression_on_stack(expression, tail, stock, after))
+    }
+
+    fn expression_on_stack<'e>(
+        &mut self,
+        expression: &'e Expression,
+        tail: bool,
+        stock: &mut Vec<Spare>,
+        after: &mut Vec<&'e Expression>,
+    ) -> Held {
         match &expression.kind {
             ExpressionKind::Local(id) => {
                 stock.retain(|spare| !spare.owners.contains(id));

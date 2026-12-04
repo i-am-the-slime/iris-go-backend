@@ -18,7 +18,9 @@ pub(super) fn convert_expression(
     expression_id: checking_tree::ExpressionId,
 ) -> ConversionResult<ExpressionId> {
     let origin = context.checked.tree[expression_id].source.map(expression_origin);
-    context.with_origin(origin, |context| convert_expression_kind(context, expression_id))
+    stack::guarded(|| {
+        context.with_origin(origin, |context| convert_expression_kind(context, expression_id))
+    })
 }
 
 fn expression_origin(source: checking_tree::ExpressionSource) -> Origin {

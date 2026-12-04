@@ -39,6 +39,15 @@ impl Generator<'_> {
         expression: FunctionalExpressionId,
         context: &mut FunctionContext,
     ) -> ModuleResult<Option<ExpressionId>> {
+        stack::guarded(|| self.inline_expression_on_stack(tree, expression, context))
+    }
+
+    fn inline_expression_on_stack(
+        &self,
+        tree: &mut Tree,
+        expression: FunctionalExpressionId,
+        context: &mut FunctionContext,
+    ) -> ModuleResult<Option<ExpressionId>> {
         let _origin = tree.enter_origin(self.module.storage[expression].origin);
         let expression = match &self.module.storage[expression].kind {
             ExpressionKind::Literal { literal } => {

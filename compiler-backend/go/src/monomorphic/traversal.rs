@@ -43,6 +43,17 @@ pub fn visit(expression: &Expression, visitor: &mut impl FnMut(&Expression)) {
 }
 
 pub fn for_each_child<'e>(expression: &'e Expression, visitor: &mut impl FnMut(&'e Expression)) {
+    if has_no_children(&expression.kind) {
+        return;
+    }
+    stack::guarded(|| for_each_child_unguarded(expression, visitor));
+}
+
+#[inline(always)]
+pub(crate) fn for_each_child_unguarded<'e>(
+    expression: &'e Expression,
+    visitor: &mut impl FnMut(&'e Expression),
+) {
     match &expression.kind {
         ExpressionKind::Literal(_)
         | ExpressionKind::Unit
@@ -108,6 +119,17 @@ fn for_each_update<'e>(updates: &'e [RecordUpdate], visitor: &mut impl FnMut(&'e
 }
 
 pub fn for_each_child_mut(expression: &mut Expression, visitor: &mut impl FnMut(&mut Expression)) {
+    if has_no_children(&expression.kind) {
+        return;
+    }
+    stack::guarded(|| for_each_child_mut_unguarded(expression, visitor));
+}
+
+#[inline(always)]
+pub(crate) fn for_each_child_mut_unguarded<'e>(
+    expression: &'e mut Expression,
+    visitor: &mut impl FnMut(&'e mut Expression),
+) {
     match &mut expression.kind {
         ExpressionKind::Literal(_)
         | ExpressionKind::Unit
@@ -272,7 +294,10 @@ pub(crate) fn rename_local(expression: &mut Expression, from: LocalId, to: Local
     for_each_child_mut(expression, &mut |child| rename_local(child, from, to));
 }
 
-fn for_each_update_mut(updates: &mut [RecordUpdate], visitor: &mut impl FnMut(&mut Expression)) {
+fn for_each_update_mut<'e>(
+    updates: &'e mut [RecordUpdate],
+    visitor: &mut impl FnMut(&'e mut Expression),
+) {
     for update in updates {
         match update {
             RecordUpdate::Leaf { value, .. } => visitor(value),
@@ -335,4 +360,15 @@ fn renumber(expression: &mut Expression, renumbering: &FxHashMap<FunctionId, Fun
         return;
     }
     for_each_child_mut(expression, &mut |child| renumber(child, renumbering));
+}
+
+fn has_no_children(kind: &ExpressionKind) -> bool {
+    matches!(
+        kind,
+        ExpressionKind::Literal(_)
+            | ExpressionKind::Unit
+            | ExpressionKind::Local(_)
+            | ExpressionKind::Function(_)
+            | ExpressionKind::Fail(_)
+    )
 }

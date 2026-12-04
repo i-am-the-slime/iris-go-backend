@@ -840,7 +840,7 @@ impl<'m> Simplifier<'m> {
     fn expression(&mut self, expression: Expression) -> Expression {
         let position = expression.position;
         let binds = matches!(expression.kind, ExpressionKind::Let { .. });
-        let mut simplified = self.simplified(expression);
+        let mut simplified = stack::guarded(|| self.simplified(expression));
         if self.is_action(&simplified) && self.keeps_own_position(&simplified, position, binds) {
             return simplified;
         }

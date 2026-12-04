@@ -1564,7 +1564,7 @@ impl<'p> Webs<'p> {
 
     /// The slots of the value of an expression whose type has some.
     fn value(&mut self, expression: &'p Expression) -> Slots {
-        let slots = self.value_unrecorded(expression);
+        let slots = stack::guarded(|| self.value_unrecorded(expression));
         self.tie_slots(expression.monotype, &slots);
         self.expressions.insert(std::ptr::from_ref(expression), slots.clone());
         if self.explaining.is_some()
@@ -2708,6 +2708,10 @@ impl<'p> Webs<'p> {
 
     /// An expression whose value, if it holds maps, goes somewhere only a tree may go.
     fn expression(&mut self, expression: &'p Expression) {
+        stack::guarded(|| self.expression_on_stack(expression));
+    }
+
+    fn expression_on_stack(&mut self, expression: &'p Expression) {
         if self.holds_maps(expression.monotype) {
             let slots = self.value(expression);
             if slots.iter().any(|&node| {

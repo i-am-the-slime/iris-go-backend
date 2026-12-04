@@ -825,7 +825,7 @@ where
         let start = out.len();
         let line = self.span_line(expression.position)?;
         let enclosing = self.spans.enter(line);
-        let sunk = self.sink_unattributed(expression, mode, sink, out);
+        let sunk = stack::guarded(|| self.sink_unattributed(expression, mode, sink, out));
         self.spans.leave(enclosing);
         sunk?;
         self.attribute(expression.position, start, out)
@@ -1604,7 +1604,7 @@ where
         let enclosing = self.spans.enter(line.clone());
         let enclosing_position = self.enclosing_position;
         self.enclosing_position = expression.position.or(enclosing_position);
-        let value = self.value_unattributed(expression, out);
+        let value = stack::guarded(|| self.value_unattributed(expression, out));
         self.enclosing_position = enclosing_position;
         self.spans.leave(enclosing);
         let value = value?;

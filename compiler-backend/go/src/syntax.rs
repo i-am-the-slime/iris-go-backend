@@ -90,7 +90,7 @@ impl StructField {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum GoExpression {
     Identifier(String),
     Qualified {
@@ -401,4 +401,72 @@ pub enum GoDeclaration {
         source: String,
         line: Option<SourceLine>,
     },
+}
+
+impl Clone for GoExpression {
+    fn clone(&self) -> GoExpression {
+        stack::guarded(|| self.clone_on_stack())
+    }
+}
+
+impl GoExpression {
+    fn clone_on_stack(&self) -> GoExpression {
+        match self {
+            GoExpression::Identifier(name) => GoExpression::Identifier(name.clone()),
+            GoExpression::Qualified { package, name } => {
+                GoExpression::Qualified { package: package.clone(), name: name.clone() }
+            }
+            GoExpression::Integer(value) => GoExpression::Integer(*value),
+            GoExpression::Float(value) => GoExpression::Float(value.clone()),
+            GoExpression::String(value) => GoExpression::String(value.clone()),
+            GoExpression::Utf16(units) => GoExpression::Utf16(units.clone()),
+            GoExpression::Rune(value) => GoExpression::Rune(*value),
+            GoExpression::Boolean(value) => GoExpression::Boolean(*value),
+            GoExpression::Call { function, arguments } => {
+                GoExpression::Call { function: function.clone(), arguments: arguments.clone() }
+            }
+            GoExpression::Binary { operator, left, right } => GoExpression::Binary {
+                operator: *operator,
+                left: left.clone(),
+                right: right.clone(),
+            },
+            GoExpression::Unary { operator, operand } => {
+                GoExpression::Unary { operator: *operator, operand: operand.clone() }
+            }
+            GoExpression::Field { value, name } => {
+                GoExpression::Field { value: value.clone(), name: name.clone() }
+            }
+            GoExpression::Index { value, index } => {
+                GoExpression::Index { value: value.clone(), index: index.clone() }
+            }
+            GoExpression::Slice { value, low, high } => {
+                GoExpression::Slice { value: value.clone(), low: low.clone(), high: high.clone() }
+            }
+            GoExpression::Composite { type_, fields } => {
+                GoExpression::Composite { type_: type_.clone(), fields: fields.clone() }
+            }
+            GoExpression::Address(value) => GoExpression::Address(value.clone()),
+            GoExpression::Conversion { type_, value } => {
+                GoExpression::Conversion { type_: type_.clone(), value: value.clone() }
+            }
+            GoExpression::TypeAssertion { value, type_ } => {
+                GoExpression::TypeAssertion { value: value.clone(), type_: type_.clone() }
+            }
+            GoExpression::Type(type_) => GoExpression::Type(type_.clone()),
+            GoExpression::Spread(value) => GoExpression::Spread(value.clone()),
+            GoExpression::Function { parameters, result, body } => GoExpression::Function {
+                parameters: parameters.clone(),
+                result: result.clone(),
+                body: body.clone(),
+            },
+            GoExpression::Instantiation { function, arguments } => GoExpression::Instantiation {
+                function: function.clone(),
+                arguments: arguments.clone(),
+            },
+            GoExpression::Attributed { line, value } => {
+                GoExpression::Attributed { line: line.clone(), value: value.clone() }
+            }
+            GoExpression::Results(values) => GoExpression::Results(values.clone()),
+        }
+    }
 }

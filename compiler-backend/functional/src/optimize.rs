@@ -770,6 +770,13 @@ pub fn for_each_expression_child(kind: &ExpressionKind, mut visit: impl FnMut(Ex
 
 pub fn try_for_each_expression_child<Error>(
     kind: &ExpressionKind,
+    visit: impl FnMut(ExpressionId) -> Result<(), Error>,
+) -> Result<(), Error> {
+    stack::guarded(|| try_for_each_expression_child_on_stack(kind, visit))
+}
+
+fn try_for_each_expression_child_on_stack<Error>(
+    kind: &ExpressionKind,
     mut visit: impl FnMut(ExpressionId) -> Result<(), Error>,
 ) -> Result<(), Error> {
     match kind {

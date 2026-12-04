@@ -314,6 +314,10 @@ impl<'p> Finder<'p> {
 
     /// Follows an expression's values, and answers the node of its own value if it is an array.
     fn flow(&mut self, function: FunctionId, expression: &'p Expression) -> Option<usize> {
+        stack::guarded(|| self.flow_on_stack(function, expression))
+    }
+
+    fn flow_on_stack(&mut self, function: FunctionId, expression: &'p Expression) -> Option<usize> {
         let array = self.is_array(expression.monotype);
         match &expression.kind {
             ExpressionKind::Local(local) => array.then(|| self.slot(Slot::Local(function, *local))),
