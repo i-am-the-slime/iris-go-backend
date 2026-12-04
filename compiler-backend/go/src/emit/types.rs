@@ -567,6 +567,13 @@ where
         }
         let erases_arguments = kind != DataKind::Enumeration && self.erases_arguments(data)?;
         let boxed = self.is_boxed(data)?;
+        let pointed = match &plan {
+            Some(plan) if boxed && kind == DataKind::Tagged && !erases_arguments => {
+                self.held_by_pointer(plan)?
+            }
+            _ => FxHashSet::default(),
+        };
+        let pointed = std::rc::Rc::new(pointed);
         let layout = DataLayout {
             name: name.clone(),
             kind,
@@ -577,6 +584,7 @@ where
             origin_position: plan.as_ref().map_or(0, |plan| plan.pointer_prefix),
             maybe: None,
             edges,
+            pointed: pointed.clone(),
         };
         self.data_layouts.insert(data.clone(), layout.clone());
         let names = layouts.iter().map(|constructor| constructor.tag.clone());
@@ -616,7 +624,11 @@ where
                 layout::Slot::Tag => StructField::new("Tag", layout::tag_type(constructors.len())),
                 layout::Slot::Unique => StructField::new("Unique", layout::unique_type()),
                 layout::Slot::Field { name, monotype } => {
-                    StructField::new(name, self.go_type(monotype)?)
+                    let mut type_ = self.go_type(monotype)?;
+                    if pointed.contains(&name) {
+                        type_ = GoType::Pointer(Box::new(type_));
+                    }
+                    StructField::new(name, type_)
                 }
             });
         }

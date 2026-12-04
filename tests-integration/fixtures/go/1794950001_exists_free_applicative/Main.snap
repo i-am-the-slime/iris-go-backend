@@ -151,7 +151,7 @@ type ApPerson struct {
 	Done   shared.Person
 	Field0 string
 	Field1 shared.Person
-	Apply  ExistsApplyEPerson
+	Apply  *ExistsApplyEPerson
 	Tag    uint8
 }
 
@@ -497,7 +497,7 @@ func FieldApBoolean(field0 string, field1 bool) ApBoolean {
 }
 
 func ApplyApPerson(apply ExistsApplyEPerson) *ApPerson {
-	return &ApPerson{Tag: ApPersonApply, Apply: apply}
+	return &ApPerson{Tag: ApPersonApply, Apply: new(apply)}
 }
 
 func Done(done func(float64) string) ApFnNumberString {
@@ -526,14 +526,15 @@ func initializeMain_() []string {
 	case ApPersonField:
 		result = []string{person.Field0}
 	default: // ApPersonApply
+		e := *person.Apply
 		var result2 []string
-		switch person.Apply.Boolean.Second.Tag {
+		switch e.Boolean.Second.Tag {
 		case ApBooleanDone:
 			result2 = []string{}
 		default: // ApBooleanField
-			result2 = []string{person.Apply.Boolean.Second.Field0}
+			result2 = []string{e.Boolean.Second.Field0}
 		}
-		result = array.Append(names(convert9(person.Apply.Boolean.First)), result2)
+		result = array.Append(names(convert9(e.Boolean.First)), result2)
 	}
 	var record shared.Person
 	switch person.Tag {
@@ -542,19 +543,20 @@ func initializeMain_() []string {
 	case ApPersonField:
 		record = person.Field1
 	default: // ApPersonApply
+		e := *person.Apply
 		var result2 bool
-		switch person.Apply.Boolean.Second.Tag {
+		switch e.Boolean.Second.Tag {
 		case ApBooleanDone:
-			result2 = person.Apply.Boolean.Second.Done
+			result2 = e.Boolean.Second.Done
 		default: // ApBooleanField
-			result2 = person.Apply.Boolean.Second.Field1
+			result2 = e.Boolean.Second.Field1
 		}
 		record = func(coerced ApFnBooleanPerson) func(bool) shared.Person {
 			original := run(convert9(coerced)).(func(any) any)
 			return func(coerced2 bool) shared.Person {
 				return shared.Convert2(original(coerced2).(shared.AdminAgeName))
 			}
-		}(person.Apply.Boolean.First)(result2)
+		}(e.Boolean.First)(result2)
 	}
 	var result3 string
 	switch greeting.Tag {
@@ -619,11 +621,15 @@ func initializeMain_() []string {
 	return []string{prim.StringJoinWith(",", result), "{ admin: " + strconv.FormatBool(record.Admin) + ", age: " + strconv.Itoa(record.Age) + ", name: " + prim.ShowString(record.Name) + " }", result3, strconv.Itoa(direct.CodePointLength(result4))}
 }
 
-var person *ApPerson = ApplyApPerson(ExistsApplyEPerson{Boolean: ApplyEPerson{First: ApplyApFnBooleanPerson(ExistsApplyEFnBooleanPerson{Int: ApplyEFnBooleanPerson{First: FieldApFnIntFnBooleanPerson("name", func(value int) func(bool) shared.Person {
-	return func(value2 bool) shared.Person {
-		return shared.Person{Name: "ada", Age: value, Admin: value2}
-	}
-}), Second: FieldApInt("age", 36)}}), Second: FieldApBoolean("admin", true)}})
+var person = initializePerson()
+
+func initializePerson() *ApPerson {
+	return ApplyApPerson(ExistsApplyEPerson{Boolean: ApplyEPerson{First: ApplyApFnBooleanPerson(ExistsApplyEFnBooleanPerson{Int: ApplyEFnBooleanPerson{First: FieldApFnIntFnBooleanPerson("name", func(value int) func(bool) shared.Person {
+		return func(value2 bool) shared.Person {
+			return shared.Person{Name: "ada", Age: value, Admin: value2}
+		}
+	}), Second: FieldApInt("age", 36)}}), Second: FieldApBoolean("admin", true)}})
+}
 
 var greeting = initializeGreeting()
 
@@ -639,6 +645,7 @@ func initializeGreeting() ApString {
 			return greetingF(person.Field1, n)
 		})
 	default: // ApPersonApply
+		e := *person.Apply
 		original := func(f func(any) any) func(*Ap) *Ap {
 			return func(value *Ap) *Ap {
 				return map_(f, value)
@@ -663,7 +670,7 @@ func initializeGreeting() ApString {
 					return original5(coerced3.(float64))
 				}
 			}
-		})(convert9(person.Apply.Boolean.First))), Second: person.Apply.Boolean.Second})}
+		})(convert9(e.Boolean.First))), Second: e.Boolean.Second})}
 	}
 	return ApplyApString(ExistsApplyEString{Number: ApplyEString{First: function, Second: FieldApNumber("count", 3.5)}})
 }

@@ -10,6 +10,9 @@
 //!   `Add Expr Expr | Mul Expr Expr` needs two slots, not four.
 //! - Slots are declared in an order that leaves no padding between them, with
 //!   every slot that holds a pointer before every slot that holds none.
+//! - A boxed type of several constructors whose struct grows past a few hundred bytes holds its
+//!   largest records and structs through pointers ([`Emitter::held_by_pointer`]), so that one
+//!   constructor's cell does not pay for every other's values.
 //!
 //! The same plan sizes a data type that is small enough to be held by value,
 //! so the size limit is applied to the struct Go actually lays out.
@@ -90,6 +93,12 @@ pub(super) fn unique_type() -> GoType {
 }
 
 const EDGE_LIMIT: usize = 8;
+
+/// The largest struct of a type of several constructors that holds every slot by value.
+const POINTED_STRUCT_LIMIT: usize = 256;
+/// The largest slot that is held by value however large its struct: a pointer would save little
+/// and cost an allocation.
+const POINTED_SLOT_MINIMUM: usize = 24;
 
 pub(super) struct EdgeBits {
     bits: Vec<Vec<Option<u8>>>,
@@ -217,6 +226,56 @@ where
         };
         self.unique_rooms.insert(data.clone(), room);
         Ok(room)
+    }
+
+    /// The slots of a boxed type of several constructors that hold a pointer to their value.
+    ///
+    /// Every cell is as large as the struct, whichever constructor it holds, so a struct that
+    /// keeps a record or a struct held by value for each of many constructors charges each of
+    /// them for all the others: language-cst-parser's `Expr` is over three kilobytes, and an
+    /// identifier pays for it all. Once a struct is larger than [`POINTED_STRUCT_LIMIT`], its
+    /// largest such slots hold a pointer instead, until it is no larger than
+    /// [`super::INLINE_DATA_LIMIT`]: a cell pays one word for each, and only the constructor
+    /// that has the value allocates it.
+    pub(super) fn held_by_pointer(&mut self, plan: &SlotPlan) -> GoResult<FxHashSet<String>> {
+        let mut pointed = FxHashSet::default();
+        if plan.shape.size() <= POINTED_STRUCT_LIMIT {
+            return Ok(pointed);
+        }
+        let mut candidates = vec![];
+        for slot in &plan.slots {
+            let Slot::Field { name, monotype } = slot else { continue };
+            if self.is_struct_value(*monotype)? {
+                let shape = self.value_shape(*monotype)?;
+                if shape.size() > POINTED_SLOT_MINIMUM {
+                    candidates.push((shape.size(), name.clone()));
+                }
+            }
+        }
+        candidates.sort_by(|left, right| right.0.cmp(&left.0).then_with(|| left.1.cmp(&right.1)));
+        let mut size = plan.shape.size();
+        for (slot_size, name) in candidates {
+            if size <= super::INLINE_DATA_LIMIT {
+                break;
+            }
+            size -= slot_size - Shape::POINTER.size();
+            pointed.insert(name);
+        }
+        Ok(pointed)
+    }
+
+    /// Whether Go holds a value of the monotype as a struct, which a pointer can stand for.
+    fn is_struct_value(&mut self, monotype: MonotypeId) -> GoResult<bool> {
+        Ok(match self.monotypes.get(monotype).clone() {
+            Monotype::Record(fields) => !fields.is_empty(),
+            Monotype::Data(data) => {
+                !self.is_boxed(&data)?
+                    && self.maybe_payload(&data)?.is_none()
+                    && !self.erases_arguments(&data)?
+                    && self.inline_shape(&data)?.is_some()
+            }
+            _ => false,
+        })
     }
 
     /// Plans the struct of a `Sentinel` type, which has one constructor with fields and no tag.

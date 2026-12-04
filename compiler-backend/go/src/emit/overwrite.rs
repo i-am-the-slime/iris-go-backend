@@ -209,6 +209,7 @@ where
                 out.push(GoStatement::Define { names: vec![local.clone()], values: vec![value] });
                 value = identifier_expression(&local);
             }
+            let value = layout.stored(name, value);
             stores.push(GoStatement::Assign { targets: vec![field(name)], values: vec![value] });
         }
         if let Some(mask) = mask {
@@ -266,7 +267,14 @@ fn holds_field(before: &[GoStatement], cell: &str, name: &str, value: &GoExpress
             GoStatement::Define { names, values } if names.len() == values.len() => {
                 let mut values = values.clone();
                 if let Some(position) = names.iter().position(|defined| defined == local) {
-                    return matches!(&values[position], GoExpression::Field { value, name: read }
+                    let read = match &values[position] {
+                        // A slot that holds a pointer is read through it.
+                        GoExpression::Unary { operator: GoUnaryOperator::Dereference, operand } => {
+                            operand.as_ref()
+                        }
+                        read => read,
+                    };
+                    return matches!(read, GoExpression::Field { value, name: read }
                         if read == name
                             && matches!(value.as_ref(), GoExpression::Identifier(read_cell) if read_cell == cell));
                 }

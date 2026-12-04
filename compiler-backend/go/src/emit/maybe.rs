@@ -164,6 +164,7 @@ where
                 origin_position: 0,
                 maybe: Some(maybe),
                 edges: None,
+                pointed: Default::default(),
             };
             emitter.data_layouts.insert(data.clone(), layout.clone());
             layout
@@ -259,6 +260,7 @@ where
             origin_position: plan.pointer_prefix,
             maybe: Some(MaybeLayout::Struct { just, nothing, literal }),
             edges: None,
+            pointed: Default::default(),
         };
         self.data_layouts.insert(data.clone(), layout.clone());
         let mut fields = vec![];
@@ -574,7 +576,7 @@ pub(super) fn constructor_field(
 ) -> GoExpression {
     match &layout.maybe {
         None | Some(MaybeLayout::Struct { .. }) => {
-            field(path, &layout.constructors[constructor].fields[position].0)
+            layout.read_slot(&layout.constructors[constructor].fields[position].0, path)
         }
         Some(MaybeLayout::Char { .. }) => {
             GoExpression::Conversion { type_: GoType::Rune, value: Box::new(path) }

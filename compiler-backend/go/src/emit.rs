@@ -158,7 +158,8 @@ use crate::monomorphic::{
 use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes};
 use crate::naming::identifier;
 use crate::syntax::{
-    GoDeclaration, GoExpression, GoPackage, GoStatement, GoType, Name, SourceLine, statements_names,
+    GoBuiltin, GoDeclaration, GoExpression, GoPackage, GoStatement, GoType, GoUnaryOperator, Name,
+    SourceLine, statements_names,
 };
 
 pub use self::packages::GoSourceFile;
@@ -357,6 +358,9 @@ struct DataLayout {
     origin_position: usize,
     maybe: Option<maybe::MaybeLayout>,
     edges: Option<std::rc::Rc<layout::EdgeBits>>,
+    /// The slots that hold a pointer to their value rather than the value itself
+    /// ([`layout::held_by_pointer`]).
+    pointed: std::rc::Rc<FxHashSet<String>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -538,6 +542,40 @@ impl DataLayout {
         }
         let named = GoType::Named(self.name.clone());
         if self.boxed { GoType::Pointer(Box::new(named)) } else { named }
+    }
+
+    /// What a constructor stores in the slot: the value, or a new pointer to it when the slot
+    /// holds one.
+    fn stored(&self, slot: &str, value: GoExpression) -> GoExpression {
+        if !self.pointed.contains(slot) {
+            return value;
+        }
+        builtin_call(GoBuiltin::New, vec![value])
+    }
+
+    /// The value a slot holds, read at `path`.
+    fn read_slot(&self, slot: &str, path: GoExpression) -> GoExpression {
+        let read = field(path, slot);
+        if !self.pointed.contains(slot) {
+            return read;
+        }
+        if let Some(value) = new_value(&read) {
+            return value.clone();
+        }
+        GoExpression::Unary { operator: GoUnaryOperator::Dereference, operand: Box::new(read) }
+    }
+}
+
+/// `new(value)`'s value.
+fn new_value(expression: &GoExpression) -> Option<&GoExpression> {
+    let GoExpression::Call { function, arguments } = expression else { return None };
+    match arguments.as_slice() {
+        [value]
+            if function.is_builtin(GoBuiltin::New) && !matches!(value, GoExpression::Type(_)) =>
+        {
+            Some(value)
+        }
+        _ => None,
     }
 }
 
@@ -2098,7 +2136,7 @@ fn composite(layout: &DataLayout, constructor: usize, values: Vec<GoExpression>)
         fields.push((Some("Tag".to_string()), identifier_expression(&constructor_layout.tag)));
     }
     for ((field_name, _), value) in constructor_layout.fields.iter().zip(values) {
-        fields.push((Some(field_name.clone()), value));
+        fields.push((Some(field_name.clone()), layout.stored(field_name, value)));
     }
     GoExpression::Composite { type_: GoType::Named(layout.name.clone()), fields }
 }

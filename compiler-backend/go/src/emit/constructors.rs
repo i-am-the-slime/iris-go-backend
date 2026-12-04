@@ -19,7 +19,7 @@ use crate::go_traversal;
 use crate::monomorphic::{Expression, ExpressionKind, Local};
 use crate::monotype::{DataType, MonotypeId};
 use crate::naming::{RESERVED, identifier, lower_first};
-use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType};
+use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator};
 
 /// A constructor's composite literals: the Go struct, and the tag of a tagged one.
 pub(super) type ConstructionKey = (String, Option<String>);
@@ -183,7 +183,19 @@ where
         }
         let name = self.construction_function(key, &data, constructor, &layout)?;
         let values = fields.drain(..).skip(usize::from(layout.kind == DataKind::Tagged));
-        let arguments = values.map(|(_, value)| value).collect();
+        // The function allocates what a slot that holds a pointer points to.
+        let arguments = values
+            .map(|(label, value)| match label {
+                Some(slot) if layout.pointed.contains(&slot) => match super::new_value(&value) {
+                    Some(stored) => stored.clone(),
+                    None => GoExpression::Unary {
+                        operator: GoUnaryOperator::Dereference,
+                        operand: Box::new(value),
+                    },
+                },
+                _ => value,
+            })
+            .collect();
         *expression = call(identifier_expression(&name), arguments);
         Ok(())
     }
