@@ -40,7 +40,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::build::{binary, call};
-use super::counted_loops::local_types;
+use super::loop_locals::local_types;
 use super::scalars::Structs;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{

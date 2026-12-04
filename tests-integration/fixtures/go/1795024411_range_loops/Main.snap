@@ -65,17 +65,38 @@ func initializeMain_() shared.MainResult {
 	}
 	step2, count2 := array.RangeSteps(1, bound)
 	accumulator := 0
-	steps := count2
-	if steps < 0 {
-		steps = 0
-	}
-	var triangle int
-	if steps&1 == 0 {
-		triangle = steps >> 1 * (steps - 1)
+	at2 := 1
+	accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+	if step2 == 1 {
+		for range count2 >> 3 {
+			accumulatorLane += at2
+			accumulatorLane2 += at2 + 1
+			accumulatorLane3 += at2 + 2
+			accumulatorLane4 += at2 + 3
+			accumulatorLane5 += at2 + 4
+			accumulatorLane6 += at2 + 5
+			accumulatorLane7 += at2 + 6
+			accumulatorLane8 += at2 + 7
+			at2 += 8
+		}
 	} else {
-		triangle = steps * ((steps - 1) >> 1)
+		for range count2 >> 3 {
+			accumulatorLane += at2
+			accumulatorLane2 += at2 - 1
+			accumulatorLane3 += at2 - 2
+			accumulatorLane4 += at2 - 3
+			accumulatorLane5 += at2 - 4
+			accumulatorLane6 += at2 - 5
+			accumulatorLane7 += at2 - 6
+			accumulatorLane8 += at2 - 7
+			at2 -= 8
+		}
 	}
-	accumulator += steps + step2*triangle
+	accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+	for index := count2 >> 3 << 3; index < count2; index++ {
+		value := 1 + index*step2
+		accumulator += value
+	}
 	accumulator2 := []byte(nil)
 	if 0 < count && count < 16777216 {
 		accumulator2 = slices.Grow(accumulator2, count)

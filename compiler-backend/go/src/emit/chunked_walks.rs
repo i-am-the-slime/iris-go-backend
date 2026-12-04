@@ -59,9 +59,9 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::build::{binary, builtin_call, identifier_expression, length};
-use super::counted_loops::{local_types, strip};
 use super::headers::fresh;
 use super::locals::NUMBERED;
+use super::loop_locals::{local_types, strip};
 use super::scalars::Structs;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{

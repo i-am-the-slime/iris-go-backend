@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	journal.Log("499500")
+	journal.Log(strconv.Itoa(mainGoJust(0, 0)))
 	journal.Log("102334155")
 	journal.Log("8")
 	journal.Log(strconv.Itoa(runsIn("aaabbbcccaa")))
@@ -23,6 +23,15 @@ func main() {
 func runsIn(text string) int {
 	chars := prim.StringToCharArray(text)
 	return runsInGoFresh(chars, 0, 0)
+}
+
+func mainGoJust(s int, i int) int {
+	for {
+		if i >= 1000 {
+			return s
+		}
+		s, i = s+i, i+1
+	}
 }
 
 func runsInGoInRun(chars []rune, d rune, k int, runs int, i int) int {

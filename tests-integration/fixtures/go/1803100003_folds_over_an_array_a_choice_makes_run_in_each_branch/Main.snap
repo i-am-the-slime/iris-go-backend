@@ -84,17 +84,38 @@ func sumUnless(skipped bool, count int) int {
 	total := 0
 	if !skipped {
 		step, count2 := array.RangeSteps(1, count)
-		steps := count2
-		if steps < 0 {
-			steps = 0
-		}
-		var triangle int
-		if steps&1 == 0 {
-			triangle = steps >> 1 * (steps - 1)
+		at := 1
+		totalLane, totalLane2, totalLane3, totalLane4, totalLane5, totalLane6, totalLane7, totalLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+		if step == 1 {
+			for range count2 >> 3 {
+				totalLane += at
+				totalLane2 += at + 1
+				totalLane3 += at + 2
+				totalLane4 += at + 3
+				totalLane5 += at + 4
+				totalLane6 += at + 5
+				totalLane7 += at + 6
+				totalLane8 += at + 7
+				at += 8
+			}
 		} else {
-			triangle = steps * ((steps - 1) >> 1)
+			for range count2 >> 3 {
+				totalLane += at
+				totalLane2 += at - 1
+				totalLane3 += at - 2
+				totalLane4 += at - 3
+				totalLane5 += at - 4
+				totalLane6 += at - 5
+				totalLane7 += at - 6
+				totalLane8 += at - 7
+				at -= 8
+			}
 		}
-		total += steps + step*triangle
+		total += totalLane + totalLane2 + totalLane3 + totalLane4 + totalLane5 + totalLane6 + totalLane7 + totalLane8
+		for index := count2 >> 3 << 3; index < count2; index++ {
+			number := 1 + index*step
+			total += number
+		}
 	}
 	return total
 }

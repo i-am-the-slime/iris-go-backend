@@ -6,7 +6,28 @@ package main
 
 import "fixture/shared"
 
-var main_ shared.MainResult = shared.MainResult{Forced: 1000, Continued: 113}
+var main_ = initializeMain_()
+
+func initializeMain_() shared.MainResult {
+	return shared.MainResult{Forced: buildThunks(1000, func(_ struct{}) int {
+		return 0
+	})(struct{}{}), Continued: 113}
+}
+
+func buildThunks(n int, acc func(struct{}) int) func(struct{}) int {
+	for {
+		accCaptured := acc
+		switch n {
+		case 0:
+			return accCaptured
+		default:
+			n, acc = n-1, func(_ struct{}) int {
+				return accCaptured(struct{}{}) + 1
+			}
+			continue
+		}
+	}
+}
 
 func main() {
 	_ = main_

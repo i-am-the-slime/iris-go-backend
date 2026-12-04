@@ -52,17 +52,6 @@ digits base list = go list 0
   go Nil acc = acc
   go (Cons x xs) acc = go xs ((acc * base + x) `mod` 1000003)
 
-sieve :: List Int -> List Int
-sieve Nil = Nil
-sieve (Cons p xs) = Cons p (sieve (filter (\x -> not (x `mod` p == 0)) xs))
-
-climb :: List Int -> List Int
-climb Nil = Nil
-climb (Cons p xs) = Cons p (climb (filter (\x -> x > p + 1) xs))
-
-sumList :: List Int -> Int
-sumList = foldl (+) 0
-
 main :: Effect Unit
 main = do
   for_ [ -2, 0, 1, 9, 30 ] \n -> do
@@ -70,8 +59,3 @@ main = do
     log (show (digits 10 (filterReversed (\x -> x `mod` 3 /= 0) (range 1 n))))
     log (show (digits 7 (filter (\x -> x `mod` 3 /= 0) (countdown n 12))))
     log (show (digits 3 (mapReversed (\x -> x * x - n) (range (n - 4) n))))
-    log (show (sumList (sieve (range 2 (n * 20)))))
-    log (show (digits 5 (sieve (range 2 n))))
-    log (show (digits 5 (sieve (range (n - 3) (n + 25)))))
-    log (show (digits 2 (sieve (countdown (-3) n))))
-    log (show (digits 3 (climb (range n (n + 12)))))

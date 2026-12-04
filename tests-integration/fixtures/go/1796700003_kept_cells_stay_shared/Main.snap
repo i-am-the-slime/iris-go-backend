@@ -110,7 +110,12 @@ func incrementedChunked(value *Tree, cells *alloc.Cells[Tree]) *Tree {
 }
 
 func keptAfter(countdown int, tree *Tree) int {
-	return keeper.Keep(tree)
+	for {
+		if countdown == 0 {
+			return keeper.Keep(tree)
+		}
+		countdown -= 1
+	}
 }
 
 func main() {

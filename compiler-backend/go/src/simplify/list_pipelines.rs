@@ -4,8 +4,7 @@ use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
 
 use crate::foreign::{
-    ARRAY_FILTER, ARRAY_FOLD, ARRAY_MAP, ARRAY_REVERSE, ARRAY_SIEVE, ARRAY_SIEVE_INDIVISIBLE,
-    ARRAY_SIEVE_INDIVISIBLE_RANGE, Comparison, Foreign, INT_MODULO, Operator,
+    ARRAY_FILTER, ARRAY_FOLD, ARRAY_MAP, ARRAY_REVERSE, Comparison, Foreign, Operator,
 };
 use crate::monomorphic::traversal::{
     collect_binders, for_each_child_mut, free_locals, mentions_local, rename_local,
@@ -129,8 +128,6 @@ struct Pipeline {
 enum Stage {
     Filter { element: Local, predicate: Expression },
     Map { element: Local, value: Expression },
-    Sieve { kept: Local, element: Local, predicate: Expression },
-    SieveIndivisible,
     Reverse,
 }
 
@@ -214,7 +211,7 @@ impl Fusing<'_> {
             let ExpressionKind::Local(id) = invariant.kind else { continue };
             rename_local(&mut step, parameter.id, id);
         }
-        let array = self.materialised(&mut pipeline)?;
+        let array = self.materialised(&mut pipeline);
         let lambda = self.lambda(vec![accumulator, element], step);
         let result = expression.monotype;
         let folded = foreign(ARRAY_FOLD, vec![lambda, seed.clone(), array], result);
@@ -252,15 +249,6 @@ impl Fusing<'_> {
                     return None;
                 }
                 self.push_transforming(&mut pipeline, transforming);
-                Some(pipeline)
-            }
-            [input] => {
-                let (shape, stage) = self.sieve(&view)?;
-                let mut pipeline = self.pipeline(input)?;
-                if shape != pipeline.shape {
-                    return None;
-                }
-                pipeline.stages.push(stage);
                 Some(pipeline)
             }
             _ => None,
@@ -445,51 +433,6 @@ impl Fusing<'_> {
             .then_some(())
     }
 
-    fn sieve(&mut self, view: &Loop) -> Option<(ListShape, Stage)> {
-        let [list] = view.parameters() else { return None };
-        let (shape, nil_body, kept, rest, cons_body) = list_case(view.body(), list)?;
-        if !is_empty_list(nil_body, shape) {
-            return None;
-        }
-        let ExpressionKind::Construct { constructor, arguments: cell, .. } = &cons_body.kind else {
-            return None;
-        };
-        let [head, tail] = cell.as_slice() else { return None };
-        if *constructor != shape.cons || head.kind != ExpressionKind::Local(kept.id) {
-            return None;
-        }
-        let call = self_call(tail, view.own, 1)?;
-        let (filter_view, arguments) = loop_call(self.functions, &self.lambdas, &call[0])?;
-        let [input, empty] = arguments else { return None };
-        if input.kind != ExpressionKind::Local(rest.id) || !is_empty_list(empty, shape) {
-            return None;
-        }
-        let transforming = self.transforming(&filter_view)?;
-        let element = transforming.element.clone();
-        if transforming.reverses
-            || transforming.shape != shape
-            || transforming.value.kind != ExpressionKind::Local(element.id)
-        {
-            return None;
-        }
-        let predicate = transforming.keep?;
-        let scoped = free_locals(&predicate)
-            .into_iter()
-            .all(|local| local == kept.id || local == element.id);
-        if !scoped {
-            return None;
-        }
-        if is_indivisible(&predicate, element.id, kept.id) && self.is_int(element.monotype) {
-            return Some((shape, Stage::SieveIndivisible));
-        }
-        let mut predicate = predicate;
-        let fresh_kept = self.fresh("kept", kept.monotype);
-        let fresh_element = self.fresh("element", element.monotype);
-        rename_local(&mut predicate, kept.id, fresh_kept.id);
-        rename_local(&mut predicate, element.id, fresh_element.id);
-        Some((shape, Stage::Sieve { kept: fresh_kept, element: fresh_element, predicate }))
-    }
-
     fn left_fold(&self, view: &Loop) -> Option<LeftFold> {
         let ExpressionKind::Case { scrutinees, .. } = &view.body().kind else { return None };
         let [scrutinee] = scrutinees.as_slice() else { return None };
@@ -522,25 +465,13 @@ impl Fusing<'_> {
         Some(LeftFold { list, accumulator, element, step, shape })
     }
 
-    fn materialised(&mut self, pipeline: &mut Pipeline) -> Option<Expression> {
+    fn materialised(&mut self, pipeline: &mut Pipeline) -> Expression {
         let int = self.monotypes.intern(Monotype::Int);
         let ints = self.monotypes.intern(Monotype::Array(int));
-        let stages = std::mem::take(&mut pipeline.stages);
-        let mut stages = stages.into_iter().peekable();
         let mut element = int;
-        let mut array = match stages.peek() {
-            Some(Stage::SieveIndivisible) if pipeline.ascending => {
-                stages.next();
-                let bounds = vec![pipeline.from.clone(), pipeline.to.clone()];
-                foreign(ARRAY_SIEVE_INDIVISIBLE_RANGE, bounds, ints)
-            }
-            _ => {
-                let bounds = vec![pipeline.from.clone(), pipeline.to.clone()];
-                foreign(Foreign::Range, bounds, ints)
-            }
-        };
-        let boolean = self.monotypes.intern(Monotype::Boolean);
-        for stage in stages {
+        let bounds = vec![pipeline.from.clone(), pipeline.to.clone()];
+        let mut array = foreign(Foreign::Range, bounds, ints);
+        for stage in std::mem::take(&mut pipeline.stages) {
             let current = self.monotypes.intern(Monotype::Array(element));
             array = match stage {
                 Stage::Filter { element: parameter, predicate } => {
@@ -553,18 +484,10 @@ impl Fusing<'_> {
                     let lambda = self.lambda(vec![parameter], value);
                     foreign(ARRAY_MAP, vec![lambda, array], mapped)
                 }
-                Stage::Sieve { kept, element: parameter, predicate } => {
-                    if predicate.monotype != boolean {
-                        return None;
-                    }
-                    let lambda = self.lambda(vec![kept, parameter], predicate);
-                    foreign(ARRAY_SIEVE, vec![lambda, array], current)
-                }
-                Stage::SieveIndivisible => foreign(ARRAY_SIEVE_INDIVISIBLE, vec![array], current),
                 Stage::Reverse => foreign(ARRAY_REVERSE, vec![array], current),
             };
         }
-        Some(array)
+        array
     }
 
     fn nonempty(&mut self, pipeline: &Pipeline) -> Expression {
@@ -722,48 +645,6 @@ fn comparison_with(condition: &Expression, counter: LocalId) -> Option<(Comparis
         _ => return None,
     };
     Some((flipped, left.clone()))
-}
-
-fn is_indivisible(predicate: &Expression, element: LocalId, kept: LocalId) -> bool {
-    let ExpressionKind::Foreign { foreign: Foreign::Operator(operator), arguments } =
-        &predicate.kind
-    else {
-        return false;
-    };
-    match (operator, arguments.as_slice()) {
-        (Operator::BooleanNot, [inner]) => is_divisible(inner, element, kept, Comparison::Equal),
-        (Operator::Compare(_), _) => is_divisible(predicate, element, kept, Comparison::NotEqual),
-        _ => false,
-    }
-}
-
-fn is_divisible(test: &Expression, element: LocalId, kept: LocalId, expected: Comparison) -> bool {
-    let ExpressionKind::Foreign {
-        foreign: Foreign::Operator(Operator::Compare(comparison)),
-        arguments,
-    } = &test.kind
-    else {
-        return false;
-    };
-    if *comparison != expected {
-        return false;
-    }
-    let is_zero =
-        |expression: &Expression| expression.kind == ExpressionKind::Literal(Literal::Int(0));
-    let is_remainder = |expression: &Expression| match &expression.kind {
-        ExpressionKind::Foreign { foreign, arguments } if foreign.calls(INT_MODULO) => {
-            matches!(arguments.as_slice(), [dividend, divisor]
-                if dividend.kind == ExpressionKind::Local(element)
-                    && divisor.kind == ExpressionKind::Local(kept))
-        }
-        _ => false,
-    };
-    match arguments.as_slice() {
-        [left, right] => {
-            (is_remainder(left) && is_zero(right)) || (is_zero(left) && is_remainder(right))
-        }
-        _ => false,
-    }
 }
 
 fn foreign(foreign: Foreign, arguments: Vec<Expression>, monotype: MonotypeId) -> Expression {

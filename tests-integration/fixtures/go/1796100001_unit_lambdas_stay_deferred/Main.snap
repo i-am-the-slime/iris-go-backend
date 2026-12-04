@@ -65,17 +65,38 @@ func shifted(n int, array2 []int) []int {
 	step, count := array.RangeSteps(1, n)
 	for index, x := range array2 {
 		accumulator := 0
-		steps := count
-		if steps < 0 {
-			steps = 0
-		}
-		var triangle int
-		if steps&1 == 0 {
-			triangle = steps >> 1 * (steps - 1)
+		at := 1
+		accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+		if step == 1 {
+			for range count >> 3 {
+				accumulatorLane += at
+				accumulatorLane2 += at + 1
+				accumulatorLane3 += at + 2
+				accumulatorLane4 += at + 3
+				accumulatorLane5 += at + 4
+				accumulatorLane6 += at + 5
+				accumulatorLane7 += at + 6
+				accumulatorLane8 += at + 7
+				at += 8
+			}
 		} else {
-			triangle = steps * ((steps - 1) >> 1)
+			for range count >> 3 {
+				accumulatorLane += at
+				accumulatorLane2 += at - 1
+				accumulatorLane3 += at - 2
+				accumulatorLane4 += at - 3
+				accumulatorLane5 += at - 4
+				accumulatorLane6 += at - 5
+				accumulatorLane7 += at - 6
+				accumulatorLane8 += at - 7
+				at -= 8
+			}
 		}
-		accumulator += steps + step*triangle
+		accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+		for index2 := count >> 3 << 3; index2 < count; index2++ {
+			value := 1 + index2*step
+			accumulator += value
+		}
 		mapped[index] = x + accumulator
 	}
 	return mapped
@@ -85,17 +106,38 @@ func checked(n int, xs []int) {
 	step, count := array.RangeSteps(1, n)
 	for _, i := range xs {
 		accumulator := 0
-		steps := count
-		if steps < 0 {
-			steps = 0
-		}
-		var triangle int
-		if steps&1 == 0 {
-			triangle = steps >> 1 * (steps - 1)
+		at := 1
+		accumulatorLane, accumulatorLane2, accumulatorLane3, accumulatorLane4, accumulatorLane5, accumulatorLane6, accumulatorLane7, accumulatorLane8 := 0, 0, 0, 0, 0, 0, 0, 0
+		if step == 1 {
+			for range count >> 3 {
+				accumulatorLane += at
+				accumulatorLane2 += at + 1
+				accumulatorLane3 += at + 2
+				accumulatorLane4 += at + 3
+				accumulatorLane5 += at + 4
+				accumulatorLane6 += at + 5
+				accumulatorLane7 += at + 6
+				accumulatorLane8 += at + 7
+				at += 8
+			}
 		} else {
-			triangle = steps * ((steps - 1) >> 1)
+			for range count >> 3 {
+				accumulatorLane += at
+				accumulatorLane2 += at - 1
+				accumulatorLane3 += at - 2
+				accumulatorLane4 += at - 3
+				accumulatorLane5 += at - 4
+				accumulatorLane6 += at - 5
+				accumulatorLane7 += at - 6
+				accumulatorLane8 += at - 7
+				at -= 8
+			}
 		}
-		accumulator += steps + step*triangle
+		accumulator += accumulatorLane + accumulatorLane2 + accumulatorLane3 + accumulatorLane4 + accumulatorLane5 + accumulatorLane6 + accumulatorLane7 + accumulatorLane8
+		for index := count >> 3 << 3; index < count; index++ {
+			value := 1 + index*step
+			accumulator += value
+		}
 		if i+accumulator < 0 {
 			effectexception.Throw("negative")
 		}

@@ -101,17 +101,13 @@ fn ascii_length(value: &mut GoExpression) {
     else {
         return;
     };
-    let measured = if shown.is_qualified(GoPackage::Prim, "ShowNumber") {
-        "ShowNumberLength"
-    } else if shown.is_qualified(GoPackage::Prim, "ShowInt")
-        || shown.is_qualified(GoPackage::Strconv, "Itoa")
-    {
-        "ShowIntLength"
-    } else {
+    let shows_int = shown.is_qualified(GoPackage::Prim, "ShowInt")
+        || shown.is_qualified(GoPackage::Strconv, "Itoa");
+    if !shows_int {
         return;
-    };
+    }
     *value = GoExpression::Call {
-        function: Box::new(GoExpression::qualified(GoPackage::Prim, measured)),
+        function: Box::new(GoExpression::qualified(GoPackage::Prim, "ShowIntLength")),
         arguments: std::mem::take(shown_arguments),
     };
 }

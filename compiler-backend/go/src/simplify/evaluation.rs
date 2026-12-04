@@ -1,10 +1,10 @@
 //! Closed Int and Boolean expressions that call functions, worked out at compile time.
 //!
 //! An expression that reads no local of the code around it is the same value at every run:
-//! `force (buildThunks 1000 (defer \_ -> 0))` builds and forces a thousand thunks to come to
-//! `1000` each time it is evaluated, and `(runState (chainModifications 60) 0).state` binds sixty
-//! state steps to come to `60`. Such an expression, of type Int or Boolean, is evaluated here by
-//! an interpreter of the monomorphic tree and replaced by its value.
+//! `length methods`, of a top-level array of ten strings, is `10` each time it is evaluated, which
+//! lets a later ``i `mod` length methods`` be Go's `%` by a constant and an index below it skip its
+//! bounds test. Such an expression, of type Int or Boolean, is evaluated here by an interpreter
+//! of the monomorphic tree and replaced by its value.
 //!
 //! The interpreter knows only pure code: literals, records, arrays, constructors, functions and
 //! closures, `let`, `if`, `case` with guards, and the Int, Boolean, Char and String operators.
@@ -12,9 +12,9 @@
 //! the expression as it is, so that a program that fails still fails, at run time. So does an
 //! Int that leaves the 32 bits PureScript gives it, whatever width Go's `int` wraps at.
 //!
-//! The work is bounded: an expression gets at most [`STEPS_PER_EXPRESSION`] steps and the whole
-//! program [`STEPS_PER_PROGRAM`], and nesting deeper than [`DEPTH`] gives up, so that an
-//! expression that never ends is left to run.
+//! The work is small and bounded: an expression gets at most [`STEPS_PER_EXPRESSION`] steps and
+//! the whole program [`STEPS_PER_PROGRAM`], and nesting deeper than [`DEPTH`] gives up, so that
+//! only small constants are worked out and a long or endless computation is left to run.
 
 use std::rc::Rc;
 
@@ -30,19 +30,19 @@ use crate::monotype::{Monotype, MonotypeId, Monotypes};
 use rustc_hash::FxHashSet;
 
 /// The steps one expression may take before it is left to run.
-const STEPS_PER_EXPRESSION: usize = 1_000_000;
+const STEPS_PER_EXPRESSION: usize = 10_000;
 
 /// The steps the whole program's expressions may take together.
-const STEPS_PER_PROGRAM: usize = 10_000_000;
+const STEPS_PER_PROGRAM: usize = 100_000;
 
 /// The longest array a range builds.
-const LITERAL_ELEMENTS_EVALUATED: usize = 100_000;
+const LITERAL_ELEMENTS_EVALUATED: usize = 1_000;
 
 /// How deeply evaluations may nest.
-const DEPTH: usize = 20_000;
+const DEPTH: usize = 256;
 
-/// The stack of the thread that evaluates, deep enough for [`DEPTH`].
-const STACK: usize = 1 << 30;
+/// The stack of the thread that evaluates: a main thread's usual eight MiB, ample for [`DEPTH`].
+const STACK: usize = 8 << 20;
 
 /// Replaces each closed Int or Boolean expression that calls a function by its value.
 pub(super) fn evaluate_closed_scalars(functions: &mut [Function], monotypes: &Monotypes) {

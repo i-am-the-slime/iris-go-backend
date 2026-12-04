@@ -267,12 +267,6 @@ pub const ARRAY_FILTER: Foreign = iteration(GoPackage::Array, "Filter", 2, Itera
 
 pub const ARRAY_MAP: Foreign = iteration(GoPackage::Array, "Map", 2, Iteration::Map);
 
-pub const ARRAY_SIEVE: Foreign = uncurried(array("Sieve", 2), &[(0, 2)]);
-
-pub const ARRAY_SIEVE_INDIVISIBLE: Foreign = array("SieveIndivisible", 1);
-
-pub const ARRAY_SIEVE_INDIVISIBLE_RANGE: Foreign = array("SieveIndivisibleRange", 2);
-
 pub const ARRAY_THAW: Foreign = perform_in(GoPackage::Array, "Thaw", 1, PLAIN);
 
 pub const ARRAY_THAW_OWNED: Foreign = perform_in(GoPackage::Array, "ThawOwned", 1, PLAIN);

@@ -45,7 +45,6 @@ mod closed_values;
 mod coerced;
 mod constants;
 mod continuations;
-mod counted_iterations;
 mod coverage;
 mod direct_style;
 mod effects;
@@ -68,7 +67,6 @@ mod tail_choices;
 mod thaw;
 mod three_way;
 mod traversals;
-mod tree_folds;
 mod uncons;
 mod unpack;
 mod views;
@@ -101,9 +99,7 @@ pub struct Settings {
     pub writes: crate::ownership::Writes,
     /// Whether closed Int and Boolean expressions are worked out at compile time.
     pub evaluate_closed_scalars: bool,
-    pub fold_trees_unbuilt: bool,
     pub fold_list_pipelines: bool,
-    pub count_numeral_iterations: bool,
     pub lift_closed_values: bool,
 }
 
@@ -121,9 +117,7 @@ pub fn simplify(
         coverage,
         writes,
         evaluate_closed_scalars,
-        fold_trees_unbuilt,
         fold_list_pipelines,
-        count_numeral_iterations,
         lift_closed_values,
     } = settings;
     let Program { functions, entry } = program;
@@ -231,18 +225,12 @@ pub fn simplify(
         evaluation::evaluate_closed_scalars(&mut functions, simplifier.monotypes);
     }
     let mut next_local = simplifier.next_local;
-    if fold_trees_unbuilt {
-        tree_folds::fold_trees_unbuilt(&mut functions, simplifier.monotypes, &mut next_local);
-    }
     if fold_list_pipelines {
         list_pipelines::fold_list_pipelines_over_arrays(
             &mut functions,
             simplifier.monotypes,
             &mut next_local,
         );
-    }
-    if count_numeral_iterations {
-        counted_iterations::add_counted_iterations(&mut functions, simplifier.monotypes);
     }
     direct_style::answer_continuations_directly(
         &mut functions,

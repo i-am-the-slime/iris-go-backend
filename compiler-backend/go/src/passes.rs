@@ -148,15 +148,9 @@ passes! {
     Simplify = "simplify", Required, Persistent;
     /// Works out closed Int and Boolean expressions that call functions at compile time.
     EvaluateClosedScalars = "evaluate-closed-scalars", Optional, Persistent;
-    /// Folds a tree that a recursive function builds from Ints straight into the Int a recursive
-    /// fold of it comes to, without building it.
-    FoldTreesUnbuilt = "fold-trees-unbuilt", Optional, Persistent;
-    /// Folds a list that loops build from a range, filter, map and sieve as the array operations
+    /// Folds a list that loops build from a range, filter and map as the array operations
     /// they amount to, which a range folds without the list.
     FoldListPipelines = "fold-list-pipelines", Optional, Persistent;
-    /// Adds what a Church numeral that functions build from a count applies an added amount to
-    /// its argument as the count times the amount, without the closures.
-    CountNumeralIterations = "count-numeral-iterations", Optional, Persistent;
     /// Builds the values a function makes from constants alone once, as top-level values.
     LiftClosedValues = "lift-closed-values", Optional, Persistent;
     /// Merges monomorphic functions with identical bodies.
@@ -231,14 +225,10 @@ passes! {
     ReduceConstantDivisions = "reduce-constant-divisions", Optional, Persistent;
     /// Writes shorter Go for what emission spells out, such as `max` and `min`.
     UseShorthands = "use-shorthands", Optional, Persistent;
-    /// Adds what a loop counting to a bound adds at each iteration once, times the count.
-    CloseCountedLoops = "close-counted-loops", Optional, Persistent;
     /// Reads a string's code points once instead of at every test.
     ReadCodePointsOnce = "read-code-points-once", Optional, Persistent;
     /// Counts a prefix of ASCII characters in a loop that calls the predicate directly.
     CountAsciiPrefixesInPlace = "count-ascii-prefixes-in-place", Optional, Persistent;
-    /// Adds up the code points of a string as it is produced, without producing it.
-    SumCodePointsAtSource = "sum-code-points-at-source", Optional, Persistent;
     /// Counts a string's length only as far as a comparison needs.
     CountLengthsUpToComparisons = "count-lengths-up-to-comparisons", Optional, Persistent;
     /// Walks a string by byte offset instead of by code point index.

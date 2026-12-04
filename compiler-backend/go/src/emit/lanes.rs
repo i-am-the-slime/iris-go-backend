@@ -451,24 +451,8 @@ impl Sum {
             }
         };
         let rounds = shifted(GoBinaryOperator::ShiftRight, self.source.count());
-        let in_rounds = |body| GoStatement::Range {
-            index: round.clone(),
-            element: "_".into(),
-            iterable: rounds.clone(),
-            body,
-        };
-        let looped = match parity_read_by(&body) {
-            Some(offset) => GoStatement::If {
-                condition: binary(
-                    GoBinaryOperator::Equal,
-                    binary(GoBinaryOperator::BitwiseAnd, named(&offset), GoExpression::Integer(1)),
-                    GoExpression::Integer(0),
-                ),
-                then: vec![in_rounds(with_parity(&body, &offset, 0))],
-                otherwise: vec![in_rounds(with_parity(&body, &offset, 1))],
-            },
-            None => in_rounds(body),
-        };
+        let looped =
+            GoStatement::Range { index: round, element: "_".into(), iterable: rounds, body };
         (before_rounds, looped)
     }
 
@@ -880,72 +864,6 @@ impl Walk for Ints {
             self.0.insert(name.clone());
         }
         go_traversal::statement(self, statement);
-    }
-}
-
-/// The one local whose parity a round reads through `(offset + lane) & 1`, as an element's
-/// position in a whole made of parts does, when the round does not define it: the round then
-/// runs as one of two loops, each with the lanes' parities as constants.
-fn parity_read_by(body: &[GoStatement]) -> Option<String> {
-    let mut offsets = FxHashSet::default();
-    let mut defined = FxHashSet::default();
-    for statement in body {
-        if let GoStatement::Define { names, .. } = statement {
-            defined.extend(names.iter().cloned());
-        }
-        let mut statement = statement.clone();
-        go_traversal::each_expression_in_statement(&mut statement, |expression| {
-            if let Some((offset, _)) = parity_of_lane(expression) {
-                offsets.insert(offset.to_string());
-            }
-        });
-    }
-    let mut offsets = offsets.into_iter();
-    let offset = offsets.next()?;
-    (offsets.next().is_none() && !defined.contains(&offset)).then_some(offset)
-}
-
-/// The round with `(offset + lane) & 1` as the constant it is for an offset of that parity.
-fn with_parity(body: &[GoStatement], offset: &str, parity: i64) -> Vec<GoStatement> {
-    let mut body = body.to_vec();
-    let mut fold = Parity { offset, parity };
-    body.iter_mut().for_each(|statement| fold.statement(statement));
-    body
-}
-
-struct Parity<'o> {
-    offset: &'o str,
-    parity: i64,
-}
-
-impl Walk for Parity<'_> {
-    fn expression(&mut self, value: &mut GoExpression) {
-        if let Some((offset, lane)) = parity_of_lane(value)
-            && offset == self.offset
-        {
-            *value = GoExpression::Integer((self.parity + lane) & 1);
-            return;
-        }
-        go_traversal::expression(self, value);
-    }
-}
-
-/// `(offset + lane) & 1` or `(lane + offset) & 1`, for a local offset and a constant lane.
-fn parity_of_lane(value: &GoExpression) -> Option<(&str, i64)> {
-    let GoExpression::Binary { operator: GoBinaryOperator::BitwiseAnd, left, right } = value else {
-        return None;
-    };
-    let (
-        GoExpression::Binary { operator: GoBinaryOperator::Add, left: x, right: y },
-        GoExpression::Integer(1),
-    ) = (left.as_ref(), right.as_ref())
-    else {
-        return None;
-    };
-    match (x.as_ref(), y.as_ref()) {
-        (GoExpression::Identifier(offset), GoExpression::Integer(lane))
-        | (GoExpression::Integer(lane), GoExpression::Identifier(offset)) => Some((offset, *lane)),
-        _ => None,
     }
 }
 

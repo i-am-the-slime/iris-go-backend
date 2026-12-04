@@ -64,8 +64,8 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::build::{binary, call, length};
-use super::counted_loops::{counter_step, is_invariant, local_types, strip, substitute};
 use super::headers::fresh;
+use super::loop_locals::{counter_step, is_invariant, local_types, strip, substitute};
 use super::scalars::Structs;
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{

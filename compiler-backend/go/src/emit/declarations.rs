@@ -133,9 +133,6 @@ where
 
     fn function_named(&mut self, id: FunctionId, name: String) -> GoResult<Vec<GoDeclaration>> {
         let function: &Function = self.program.function(id);
-        if let Some(shape) = self.fast_insert_of(function) {
-            return self.fast_insert(&name, function, &shape);
-        }
         self.current = Some(id);
         self.locals.clear();
         self.local_names.clear();

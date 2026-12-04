@@ -21,7 +21,7 @@
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
-use super::counted_loops::local_types;
+use super::loop_locals::local_types;
 use super::scalars::Structs;
 use super::wide_parameters::{ReadOnlyPointers, words};
 use crate::go_traversal::{self, Walk, each_expression_in_statement};
