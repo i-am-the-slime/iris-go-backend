@@ -114,7 +114,7 @@ pub fn build_program(config: ProgramConfig) -> Result<Program, String> {
         version: config.version,
         quiet: true,
         verbose: false,
-        line_directives: Some(crate::LineCoverage::Sparse),
+        line_directives: Some(crate::LineCoverage::Every),
     })?;
 
     let recorded_profile = cache.join(RECORDED_PROFILE);

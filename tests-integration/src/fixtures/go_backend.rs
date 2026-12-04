@@ -186,7 +186,8 @@ const GO_RUNTIME_VARIABLE: &str = "IRIS_GO";
 const GO_JOBS_VARIABLE: &str = "IRIS_GO_FIXTURE_JOBS";
 
 const GO_RUNTIME_MODULE: &str = "github.com/i-am-the-slime/iris-go";
-const GO_RUNTIME_VERSION: &str = "v0.9.37";
+/// The runtime release googoo itself writes into go.mod, so the fixtures build against it.
+const GO_RUNTIME_VERSION: &str = iris_go::RUNTIME_VERSION;
 
 const WASM: (&str, &str) = ("js", "wasm");
 

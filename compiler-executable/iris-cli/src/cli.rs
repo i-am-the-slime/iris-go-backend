@@ -81,8 +81,10 @@ pub struct GoOptions {
     #[usage(long)]
     no_line_directives: bool,
 
-    /// Which Go lines name their .purs line: `every` puts a //line comment in front of each
-    /// statement and declaration, for tools that show each Go line next to its PureScript.
+    /// Which Go lines name their .purs line: by default (`every`) a //line comment stands in
+    /// front of each statement and declaration, so a debugger such as Delve steps through the
+    /// PureScript line by line; `sparse` names only the lines that call a function or can fail,
+    /// which is enough for stack traces and profiles.
     #[usage(long, value_enum, value_name = "WHICH", conflicts("--no-line-directives"))]
     line_directives: Option<LineDirectiveChoice>,
 
@@ -168,8 +170,10 @@ impl GoOptions {
                 verbose: self.verbose,
                 line_directives: match (self.no_line_directives, self.line_directives) {
                     (true, _) => None,
-                    (false, Some(LineDirectiveChoice::Every)) => Some(iris_go::LineCoverage::Every),
-                    (false, _) => Some(iris_go::LineCoverage::Sparse),
+                    (false, Some(LineDirectiveChoice::Sparse)) => {
+                        Some(iris_go::LineCoverage::Sparse)
+                    }
+                    (false, _) => Some(iris_go::LineCoverage::Every),
                 },
             }),
             None => GoTarget::Executable(iris_go::ProgramConfig {
