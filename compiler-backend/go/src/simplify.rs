@@ -189,12 +189,17 @@ pub fn simplify(
         closed_values::lift_closed_values(&mut functions, monotypes);
     }
     lazy_fusion::force_deferred_values_where_forced(&mut functions);
-    arity_raising::take_answered_lambdas_parameter(&mut functions, monotypes, &mut next_local);
+    arity_raising::take_answered_lambdas_parameter(&mut functions, monotypes, &mut next_local, 0);
     let mut program = Program { functions, entry };
     if coverage == Some(LineCoverage::Every) {
         crate::call_sites::attribute_inlined_code_to_call_sites(&mut program);
     }
-    let program = crate::lift::lift_local_functions(program, monotypes, next_local);
+    let given = program.functions.len();
+    let (mut program, mut next_local) =
+        crate::lift::lift_local_functions(program, monotypes, next_local);
+    // A lifted local function, such as a `MonadRec` step's `go`, can answer lambdas too.
+    let lifted = &mut program.functions;
+    arity_raising::take_answered_lambdas_parameter(lifted, monotypes, &mut next_local, given);
     let program = prune(program.functions, entry);
     tail_choices::branch_tail_calls(program)
 }

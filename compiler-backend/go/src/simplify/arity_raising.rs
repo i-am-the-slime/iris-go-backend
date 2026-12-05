@@ -1,28 +1,45 @@
 use crate::monomorphic::traversal::{
     for_each_child_mut_unguarded, for_each_child_unguarded, reference_graph, rename_local,
 };
-use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId, Guarded, Local};
+use crate::monomorphic::{
+    Expression, ExpressionKind, Function, FunctionId, Guarded, Local, LocalId,
+};
 use crate::monotype::{MonotypeId, Monotypes};
 
+/// Makes each function from `from` on whose answers are lambdas of one parameter, and that is
+/// only ever called with that parameter's argument too, take it as its last parameter.
 pub(super) fn take_answered_lambdas_parameter(
     functions: &mut [Function],
     monotypes: &Monotypes,
     next_local: &mut u32,
+    from: usize,
 ) {
+    let answering = (from..functions.len()).filter(|&index| {
+        let function = &functions[index];
+        !function.parameters.is_empty()
+            && monotypes.function_parts(function.result).is_some()
+            && answers_lambdas(&function.body)
+    });
+    let answering: Vec<usize> = answering.collect();
+    if answering.is_empty() {
+        return;
+    }
     let referrers = referrers(functions);
-    for index in 0..functions.len() {
+    for index in answering {
         let id = FunctionId(index as u32);
         let function = &functions[index];
         let Some((argument, result)) = monotypes.function_parts(function.result) else {
             continue;
         };
         let arity = function.parameters.len();
-        if function.parameters.is_empty()
-            || !answers_lambdas(&function.body)
-            || referrers[index]
-                .iter()
-                .any(|&other| refers_unapplied(&functions[other].body, id, arity))
-        {
+        let refers_unapplied = referrers[index].iter().any(|&other| {
+            if other == index {
+                refers_unapplied_once_taken(function, id, (argument, result))
+            } else {
+                refers_unapplied(&functions[other].body, id, arity)
+            }
+        });
+        if refers_unapplied {
             continue;
         }
         let name = first_parameter_name(&function.body).unwrap_or_else(|| "state".into());
@@ -81,6 +98,22 @@ fn first_parameter_name(expression: &Expression) -> Option<smol_str::SmolStr> {
         }
         _ => None,
     }
+}
+
+/// Whether the function still refers to itself other than by a call of every parameter once it
+/// takes its lambdas' parameter: a tail loop such as a `MonadRec` step's `go` that calls itself
+/// where it answers is given the parameter there too, as `go next s`.
+fn refers_unapplied_once_taken(
+    function: &Function,
+    id: FunctionId,
+    (argument, result): (MonotypeId, MonotypeId),
+) -> bool {
+    let arity = function.parameters.len();
+    let mut body = function.body.clone();
+    let taken = Local { id: LocalId(u32::MAX), name: "taken".into(), monotype: argument };
+    take_parameter(&mut body, &taken, result);
+    saturate(&mut body, id, arity);
+    refers_unapplied(&body, id, arity)
 }
 
 fn refers_unapplied(expression: &Expression, id: FunctionId, arity: usize) -> bool {

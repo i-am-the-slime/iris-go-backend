@@ -1,0 +1,227 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+type StringOrUnit struct {
+	Unit   struct{}
+	String string
+	Tag    uint8
+}
+
+const (
+	StringOrUnitLeft = iota
+	StringOrUnitRight
+)
+
+func Left(string_ string) StringOrUnit {
+	return StringOrUnit{Tag: StringOrUnitLeft, String: string_}
+}
+
+func Right(unit struct{}) StringOrUnit {
+	return StringOrUnit{Tag: StringOrUnitRight, Unit: unit}
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+type Char int64
+
+const NoChar Char = 1 << 32
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/Data/Maybe"
+	"fixture/shared"
+	"fixture/shared/Data.Either+Data.Tuple"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/prim"
+)
+
+type TupleFnUnitRunParserStateTIntIdentityUnit struct {
+	Tuple0 func(struct{}) RunParser
+	Int    int
+}
+
+type RunParser struct {
+	More         func(struct{}) RunParser
+	Lift         func(int) TupleFnUnitRunParserStateTIntIdentityUnit
+	Stop0        shared.ParseState
+	StringOrUnit either.StringOrUnit
+	Tag          uint8
+}
+
+const (
+	RunParserMore = iota
+	RunParserLift
+	RunParserStop
+)
+
+func More(more func(struct{}) RunParser) RunParser {
+	return RunParser{Tag: RunParserMore, More: more}
+}
+
+func Lift(lift func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser {
+	return RunParser{Tag: RunParserLift, Lift: lift}
+}
+
+type ParserT func(shared.ParseState, func(func(struct{}) RunParser) RunParser, func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, func(shared.ParseState) func(string) RunParser, func(shared.ParseState, struct{}) RunParser) RunParser
+
+type Step struct {
+	Loop  func(struct{}) RunParser
+	Tuple either_tuple.TupleStringOrUnit
+	Tag   uint8
+}
+
+const (
+	StepLoop = iota
+	StepDone
+)
+
+type TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState struct {
+	Step Step
+	Int  int
+}
+
+func Stop(stop0 shared.ParseState, stringOrUnit either.StringOrUnit) RunParser {
+	return RunParser{Tag: RunParserStop, Stop0: stop0, StringOrUnit: stringOrUnit}
+}
+
+func Loop(loop func(struct{}) RunParser) Step {
+	return Step{Tag: StepLoop, Loop: loop}
+}
+
+func Done(tuple either_tuple.TupleStringOrUnit) Step {
+	return Step{Tag: StepDone, Tuple: tuple}
+}
+
+func main() {
+	ref := "aaaab"
+	if countAs(ref) != 4 || countAs("") != 0 {
+		panic(exception.NewError("the parser counted wrong"))
+	}
+}
+
+func countAs(src string) int {
+	parserT := countFrom(struct{}{})
+	scrutinee := countAsLoopTuple(func(_ struct{}) RunParser {
+		return parserT(shared.ParseState{Input: src, Position: 0}, More, Lift, func(state2 shared.ParseState) func(string) RunParser {
+			return func(err string) RunParser {
+				return Stop(state2, either.Left(err))
+			}
+		}, func(state2 shared.ParseState, res struct{}) RunParser {
+			return Stop(state2, either.Right(res))
+		})
+	}, 0)
+	return scrutinee.Int
+}
+
+func countFrom(ignored struct{}) ParserT {
+	return func(state1 shared.ParseState, more func(func(struct{}) RunParser) RunParser, lift func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, throw func(shared.ParseState) func(string) RunParser, done func(shared.ParseState, struct{}) RunParser) RunParser {
+		return more(func(_ struct{}) RunParser {
+			value, found := prim.CodeUnitCharAt(state1.Position, state1.Input)
+			var codeUnitCharAt maybe.Char
+			if found {
+				codeUnitCharAt = maybe.Char(value)
+			} else {
+				codeUnitCharAt = maybe.NoChar
+			}
+			if codeUnitCharAt != maybe.NoChar {
+				if rune(codeUnitCharAt) == 'a' {
+					updated := state1
+					updated.Position = state1.Position + 1
+					return countFromDone(more, lift, throw, done, updated, true)
+				}
+			}
+			return countFromDone(more, lift, throw, done, state1, false)
+		})
+	}
+}
+
+func countAsGo(step func(struct{}) RunParser, s int) TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState {
+	for {
+		scrutinee := step(struct{}{})
+		switch scrutinee.Tag {
+		case RunParserMore:
+			step = scrutinee.More
+			continue
+		case RunParserLift:
+			scrutinee2 := scrutinee.Lift(s)
+			return TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState{Step: Loop(scrutinee2.Tuple0), Int: scrutinee2.Int}
+		default: // RunParserStop
+			return TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState{Step: Done(either_tuple.TupleStringOrUnit{StringOrUnit: scrutinee.StringOrUnit, Tuple1: scrutinee.Stop0}), Int: s}
+		}
+	}
+}
+
+func countAsLoopTuple(a_ func(struct{}) RunParser, s int) either_tuple.TupleTupleStringOrUnitParseState {
+	for {
+		scrutinee := countAsGo(a_, s)
+		s1 := scrutinee.Int
+		switch scrutinee.Step.Tag {
+		case StepLoop:
+			a_, s = scrutinee.Step.Loop, s1
+			continue
+		default: // StepDone
+			return either_tuple.TupleTupleStringOrUnitParseState{Tuple: scrutinee.Step.Tuple, Int: s1}
+		}
+	}
+}
+
+func countFromDone(more func(func(struct{}) RunParser) RunParser, lift func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, throw func(shared.ParseState) func(string) RunParser, done func(shared.ParseState, struct{}) RunParser, state2 shared.ParseState, isA bool) RunParser {
+	return more(func(_ struct{}) RunParser {
+		var result ParserT
+		if isA {
+			result = func(state1 shared.ParseState, more2 func(func(struct{}) RunParser) RunParser, lift2 func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, throw2 func(shared.ParseState) func(string) RunParser, done2 func(shared.ParseState, struct{}) RunParser) RunParser {
+				return more2(func(_ struct{}) RunParser {
+					return lift2(func(s int) TupleFnUnitRunParserStateTIntIdentityUnit {
+						return TupleFnUnitRunParserStateTIntIdentityUnit{Tuple0: func(_ struct{}) RunParser {
+							return more2(func(_ struct{}) RunParser {
+								return countFrom(struct{}{})(state1, more2, lift2, throw2, done2)
+							})
+						}, Int: s + 1}
+					})
+				})
+			}
+		} else {
+			result = func(state1 shared.ParseState, _ func(func(struct{}) RunParser) RunParser, _ func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, _ func(shared.ParseState) func(string) RunParser, done2 func(shared.ParseState, struct{}) RunParser) RunParser {
+				return done2(state1, struct{}{})
+			}
+		}
+		return result(state2, more, lift, throw, done)
+	})
+}
+
+// shared/Data.Either+Data.Tuple/either_tuple.go
+package either_tuple
+
+import (
+	"fixture/Data/Either"
+	"fixture/shared"
+)
+
+type TupleStringOrUnit struct {
+	StringOrUnit either.StringOrUnit
+	Tuple1       shared.ParseState
+}
+
+type TupleTupleStringOrUnitParseState struct {
+	Tuple TupleStringOrUnit
+	Int   int
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}
+
+type ParseState struct {
+	Input    string
+	Position int
+}

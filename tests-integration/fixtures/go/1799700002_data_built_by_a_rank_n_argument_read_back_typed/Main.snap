@@ -41,23 +41,22 @@ func convert2(value EmitString) *Emit {
 
 func main() {
 	times := journal.Count()
-	journal.Log(mainGo(Pair{Int: times, String: "apples"})(struct{}{}))
+	journal.Log(mainGo(Pair{Int: times, String: "apples"}, struct{}{}))
 }
 
-func mainGo(pair Pair) func(struct{}) string {
-	times := pair.Int
-	name := pair.String
-	if times > 0 {
-		scrutinee := convert(AwaitInt{Await: func(value int) int {
-			return value - 1
-		}})
-		scrutinee2 := convert2(EmitString{Int: times, String: name + "!"})
-		pair2 := Pair{Int: scrutinee.Await(scrutinee2.Int).(int), String: scrutinee2.Emit1.(string)}
-		return func(_ struct{}) string {
-			return mainGo(pair2)(struct{}{})
+func mainGo(pair Pair, ignored struct{}) string {
+	for {
+		times := pair.Int
+		name := pair.String
+		if times > 0 {
+			scrutinee := convert(AwaitInt{Await: func(value int) int {
+				return value - 1
+			}})
+			scrutinee2 := convert2(EmitString{Int: times, String: name + "!"})
+			pair2 := Pair{Int: scrutinee.Await(scrutinee2.Int).(int), String: scrutinee2.Emit1.(string)}
+			pair, _ = pair2, struct{}{}
+			continue
 		}
-	}
-	return func(_ struct{}) string {
 		return name
 	}
 }

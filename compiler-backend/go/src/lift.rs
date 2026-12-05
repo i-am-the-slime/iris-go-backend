@@ -12,11 +12,13 @@ use crate::monomorphic::{
 use crate::monotype::{Monotype, MonotypeId, Monotypes};
 use crate::purity::is_trivial;
 
+/// Lifts every local function to a function of the program, after the functions it was given,
+/// and returns the program and the next unused local.
 pub fn lift_local_functions(
     program: Program,
     monotypes: &mut Monotypes,
     next_local: u32,
-) -> Program {
+) -> (Program, u32) {
     let Program { functions, entry } = program;
     let original = functions.len();
     let mut functions: Vec<Option<Function>> = functions.into_iter().map(Some).collect();
@@ -61,7 +63,7 @@ pub fn lift_local_functions(
         inline_called_partial_applications(&mut function.body, &arities);
         flatten_applications(&mut function.body);
     }
-    Program { functions, entry }
+    (Program { functions, entry }, lifter.next_local)
 }
 
 fn inline_called_partial_applications(expression: &mut Expression, arities: &[usize]) {
