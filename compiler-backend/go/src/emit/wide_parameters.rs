@@ -13,6 +13,7 @@
 //! callee writes no field, and writes through a field only where a copy of the struct would write
 //! to the same place, an element of a slice or the target of a pointer.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::scalars::Structs;
@@ -43,11 +44,16 @@ pub(super) fn pass_wide_structs_by_pointer(
     });
     loop {
         let before = chosen.len();
-        let mut check = Check { chosen: &chosen, globals: &globals, broken: FxHashSet::default() };
-        for declaration in declarations.iter_mut() {
+        let broken = declarations.par_iter_mut().map(|declaration| {
+            let mut check =
+                Check { chosen: &chosen, globals: &globals, broken: FxHashSet::default() };
             check.declaration(declaration, structs);
-        }
-        let broken = check.broken;
+            check.broken
+        });
+        let broken = broken.reduce(FxHashSet::default, |mut broken, more| {
+            broken.extend(more);
+            broken
+        });
         chosen.retain(|candidate| {
             !broken.contains(&(candidate.function.clone(), candidate.position))
         });
@@ -58,9 +64,7 @@ pub(super) fn pass_wide_structs_by_pointer(
     if chosen.is_empty() {
         return ReadOnlyPointers::default();
     }
-    for declaration in declarations.iter_mut() {
-        rewrite(declaration, &chosen);
-    }
+    declarations.par_iter_mut().for_each(|declaration| rewrite(declaration, &chosen));
     chosen.into_iter().map(|candidate| (candidate.function, candidate.position)).collect()
 }
 

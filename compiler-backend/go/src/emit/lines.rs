@@ -12,6 +12,7 @@ use files::FileId;
 use indexing::{IndexedTermItemKind, IndexedTypeItemKind};
 use std::collections::VecDeque;
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::Emitter;
@@ -553,20 +554,26 @@ pub(super) fn restore(declarations: &mut [GoDeclaration], mut aside: SetAside) {
         .flat_map(|(_, statements)| statements.iter())
         .map(|(head, lines)| (without_fresh_suffixes(head), lines.clone()))
         .collect();
-    for declaration in declarations.iter_mut() {
-        let Some(before) = declaration.name().and_then(|name| aside.statements.remove(name)) else {
-            continue;
+    let restored = declarations.iter_mut().filter_map(|declaration| {
+        let before = declaration.name().and_then(|name| aside.statements.remove(name))?;
+        let definition = match &*declaration {
+            GoDeclaration::Function { name, .. } => aside.definitions.remove(name.as_str()),
+            _ => None,
         };
+        Some((declaration, before, definition))
+    });
+    let restored: Vec<_> = restored.collect();
+    restored.into_par_iter().for_each(|(declaration, before, definition)| {
         let mut heads = Heads(vec![]);
         go_traversal::declaration(&mut heads, declaration);
         let lines = align(&before, &heads.0, &inlined);
         go_traversal::declaration(&mut Insert(lines.into_iter()), declaration);
-        if let GoDeclaration::Function { name, body, .. } = declaration
-            && let Some(definition) = aside.definitions.remove(name.as_str())
+        if let GoDeclaration::Function { body, .. } = declaration
+            && let Some(definition) = definition
         {
             body.insert(0, GoStatement::Line(definition));
         }
-    }
+    });
 }
 
 /// The line for each statement of `after`: the line of the same statement in `before`, matched
