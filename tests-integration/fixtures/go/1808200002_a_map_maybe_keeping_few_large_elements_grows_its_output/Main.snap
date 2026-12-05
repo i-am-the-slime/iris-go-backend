@@ -1,0 +1,135 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Int struct {
+	Int int
+	Tag uint8
+}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Int: just}
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/shared"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"slices"
+	"strconv"
+)
+
+func main() {
+	ref := 20
+	step, count := arraypkg.RangeSteps(0, ref)
+	mapped := make([]shared.Window, count)
+	for index := range count {
+		element := index * step
+		mapped[index] = window(element)
+	}
+	bound := []shared.Box{}
+	for seen, x := range mapped {
+		if x.StartT <= 5.5 && 5.5 < x.EndT {
+			if len(bound) == cap(bound) {
+				bound = slices.Grow(bound, min(len(mapped)-seen, (len(bound)+1)*(len(mapped)-seen)*2/(seen+1)+1))
+			}
+			bound = bound[:len(bound)+1]
+			bound[len(bound)-1] = x.Box
+		}
+	}
+	step2, count2 := arraypkg.RangeSteps(1, ref)
+	bound2 := make([]int, 0, count2)
+	for index := range count2 {
+		x := 1 + index*step2
+		var x2 maybe.Int
+		if x&1 == 0 {
+			x2 = maybe.JustInt(x >> 1)
+		} else {
+			x2 = maybe.NoInt
+		}
+		switch x2.Tag {
+		case maybe.TagNothing:
+		default: // maybe.TagJust
+			if len(bound2) == cap(bound2) {
+				bound2 = slices.Grow(bound2, len(bound2)+16)
+			}
+			bound2 = bound2[:len(bound2)+1]
+			bound2[len(bound2)-1] = x2.Int
+		}
+	}
+	bound3 := make([]int, 0, count2)
+	for index := range count2 {
+		x := 1 + index*step2
+		if x&1 == 0 {
+			if len(bound3) == cap(bound3) {
+				bound3 = slices.Grow(bound3, len(bound3)+16)
+			}
+			bound3 = bound3[:len(bound3)+1]
+			bound3[len(bound3)-1] = x
+		}
+	}
+	mapped2 := make([]int, len(bound))
+	for index := range bound {
+		mapped2[index] = bound[index].Depth
+	}
+	index2 := len(bound2) - 1
+	index3 := len(bound3) - 1
+	array := []float64{0.5, 1.5, 30.0}
+	count3 := 0
+	for _, t := range array {
+		for xIndex := range mapped {
+			if mapped[xIndex].StartT <= t && t < mapped[xIndex].EndT {
+				count3 += 1
+			}
+		}
+	}
+	if len(bound) != 2 || (!arraypkg.EqualBits(mapped2, []int{4, 5}) || (len(bound2) != 10 || (!(uint(index2) < uint(len(bound2)) && bound2[index2] == 10) || (len(bound3) != 10 || (!(uint(index3) < uint(len(bound3)) && bound3[index3] == 20) || count3 != 3))))) {
+		panic(exception.NewError("the active boxes are wrong"))
+	}
+}
+
+func window(index int) shared.Window {
+	toNumber := windowToNumber(index)
+	return shared.Window{StartT: toNumber, EndT: toNumber + 2.0, Box: shared.Box{X: 1.0, Y: 2.0, Width: 3.0, Height: 4.0, Label: strconv.Itoa(index), Depth: index}}
+}
+
+func windowToNumber(n int) float64 {
+	if n == 0 {
+		return 0.0
+	}
+	return 1.0 + windowToNumber(n-1)
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}
+
+type Box struct {
+	Label  string
+	Height float64
+	Width  float64
+	X      float64
+	Y      float64
+	Depth  int
+}
+
+type Window struct {
+	Box    Box
+	EndT   float64
+	StartT float64
+}

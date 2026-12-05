@@ -214,7 +214,7 @@ fn appended(statement: &GoStatement) -> Option<usize> {
     (!reads(element, slice) && !others_read_slice).then_some(position)
 }
 
-fn appends_one_to(value: &GoExpression, slice: &str) -> bool {
+pub(super) fn appends_one_to(value: &GoExpression, slice: &str) -> bool {
     let GoExpression::Call { function, arguments } = value else { return false };
     function.is_builtin(GoBuiltin::Append)
         && matches!(arguments.as_slice(),
@@ -223,10 +223,21 @@ fn appends_one_to(value: &GoExpression, slice: &str) -> bool {
 }
 
 fn pushed(slice: &str, element: GoExpression, room: i64) -> Vec<GoStatement> {
+    let named = GoExpression::Identifier(slice.to_string());
+    let more = binary(GoBinaryOperator::Add, length(named), GoExpression::Integer(room));
+    pushed_into(slice, element, more)
+}
+
+/// The statements that write `element` by index after `slice`'s last one, growing it by `more`
+/// elements first when it has no room left.
+pub(super) fn pushed_into(
+    slice: &str,
+    element: GoExpression,
+    more: GoExpression,
+) -> Vec<GoStatement> {
     let named = || GoExpression::Identifier(slice.to_string());
     let capacity = builtin_call(GoBuiltin::Cap, vec![named()]);
     let full = binary(GoBinaryOperator::Equal, length(named()), capacity);
-    let more = binary(GoBinaryOperator::Add, length(named()), GoExpression::Integer(room));
     let grown = call(GoExpression::qualified(GoPackage::Slices, "Grow"), vec![named(), more]);
     let grow = GoStatement::Assign { targets: vec![named()], values: vec![grown] };
     let longer = binary(GoBinaryOperator::Add, length(named()), GoExpression::Integer(1));

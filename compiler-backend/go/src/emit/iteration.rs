@@ -1,4 +1,7 @@
+use super::aliases::is_named;
+use super::appends::{appends_one_to, pushed_into};
 use super::buffers::to_bytes;
+use super::build::length;
 use super::conditions::negated;
 use super::fusion::{Demand, Need, Order, Pipeline};
 use super::ownership::{Carried, Place, appends_every_step, owned_snocs};
@@ -8,6 +11,7 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::foreign::{GoFunction, Iteration};
+use crate::go_traversal::{self, Walk};
 use crate::monomorphic::traversal::mentions_local;
 use crate::monomorphic::{
     Expression, ExpressionKind, FunctionId, Guarded, Local, LocalId, Pattern, PatternKind,
@@ -757,33 +761,50 @@ where
         let pipeline = self.pipeline(array, Demand::FORWARD, need, out)?;
         let bound_type = self.go_type(monotype)?;
         let bound = self.temporary("bound");
-        let allocation = match bound_capacity(&callback, &pipeline) {
-            Some(capacity) => builtin_call(
+        let Monotype::Array(element) = *self.monotypes.get(monotype) else {
+            unreachable!("invariant violated: concatMap produces an array")
+        };
+        let small = self.value_shape(element)?.size() <= SMALL_ELEMENT;
+        let room = bound_room(&callback, &pipeline, small);
+        let allocation = match &room {
+            Room::Made(capacity) => builtin_call(
                 GoBuiltin::Make,
-                vec![GoExpression::Type(bound_type), GoExpression::Integer(0), capacity],
+                vec![GoExpression::Type(bound_type), GoExpression::Integer(0), capacity.clone()],
             ),
-            None => GoExpression::Composite { type_: bound_type, fields: vec![] },
+            Room::Estimated(_) | Room::Grown => {
+                GoExpression::Composite { type_: bound_type, fields: vec![] }
+            }
         };
         out.push(GoStatement::Define { names: vec![bound.clone()], values: vec![allocation] });
+        let counted = matches!(room, Room::Estimated(_)).then_some("seen");
         let saved = self.tail_loop.take();
         let outcome = match self.nested_pipeline(&callback) {
             Some(_) => {
-                let Monotype::Array(produces) = *self.monotypes.get(monotype) else {
-                    unreachable!("invariant violated: concatMap produces an array")
-                };
-                let pipeline = pipeline.then_bind(callback, produces);
-                self.append_loop(pipeline, &bound)
+                let pipeline = pipeline.then_bind(callback, element);
+                self.append_loop(pipeline, &bound, counted)
             }
-            None => self.bind_loop(&callback, pipeline, &bound),
+            None => self.bind_loop(&callback, pipeline, &bound, counted),
         };
         self.tail_loop = saved;
-        out.push(outcome?);
+        let (mut looped, seen) = outcome?;
+        if let (Room::Estimated(count), Some(seen)) = (room, seen)
+            && grow_by_estimates(&mut looped, &bound, &count, &seen)
+        {
+            self.imports.insert(GoPackage::Slices.path().into());
+        }
+        out.push(looped);
         Ok(identifier_expression(&bound))
     }
 
     /// Appends every element a pipeline produces, one at a time.
-    fn append_loop(&mut self, pipeline: Pipeline<'_>, appended: &str) -> GoResult<GoStatement> {
-        let mut opened = self.open(pipeline, Need::Value, None)?;
+    fn append_loop(
+        &mut self,
+        pipeline: Pipeline<'_>,
+        appended: &str,
+        counted: Option<&str>,
+    ) -> GoResult<(GoStatement, Option<String>)> {
+        let mut opened = self.open(pipeline, Need::Value, counted)?;
+        let index = opened.index.take();
         let element = if opened.spread {
             GoExpression::Spread(Box::new(opened.element))
         } else {
@@ -794,7 +815,7 @@ where
             targets: vec![identifier_expression(appended)],
             values: vec![value],
         });
-        Ok(self.close(opened.body))
+        Ok((self.close(opened.body), index))
     }
 
     fn bind_loop(
@@ -802,13 +823,15 @@ where
         callback: &Callback<'_>,
         pipeline: Pipeline<'_>,
         bound: &str,
-    ) -> GoResult<GoStatement> {
+        counted: Option<&str>,
+    ) -> GoResult<(GoStatement, Option<String>)> {
         let need = Need::Argument { callback, position: 0 };
-        let mut opened = self.open(pipeline, need, None)?;
+        let mut opened = self.open(pipeline, need, counted)?;
+        let index = opened.index.take();
         if let Callback::Inline { body, .. } = callback {
             let appended = Sink::Append(bound.to_string());
             self.sink(body, Mode::Value, appended, opened.body.body())?;
-            return Ok(self.close(opened.body));
+            return Ok((self.close(opened.body), index));
         }
         let produced = self.callback_value(callback, vec![opened.element], opened.body.body())?;
         let appended = builtin_call(
@@ -819,7 +842,7 @@ where
             targets: vec![identifier_expression(bound)],
             values: vec![appended],
         });
-        Ok(self.close(opened.body))
+        Ok((self.close(opened.body), index))
     }
 
     fn find_index(
@@ -1151,11 +1174,33 @@ fn reproduces(
     }
 }
 
-fn bound_capacity(callback: &Callback<'_>, pipeline: &Pipeline<'_>) -> Option<GoExpression> {
-    let Callback::Inline { body, .. } = callback else { return None };
-    let most = most_literal_elements(body)?;
-    let known = pipeline.known_length()?;
-    Some(match (most, known) {
+/// The size up to which room for every element a step may append is made up front even where
+/// a step may append fewer: two words, a String or a pointer.
+const SMALL_ELEMENT: usize = 16;
+
+/// How a `concatMap` makes room for what it appends.
+enum Room {
+    /// Up front, this many elements.
+    Made(GoExpression),
+    /// As it goes, for what the elements kept so far of this many say the rest will keep.
+    Estimated(GoExpression),
+    /// As it goes, doubling.
+    Grown,
+}
+
+/// Room for everything a `concatMap` appends is made up front when every step appends the same
+/// number of elements, or when the elements are small. A step that keeps at most one element of a
+/// larger type, as `mapMaybe`'s does, makes room as it goes, for as many as the share kept so far
+/// says the rest will keep: making and clearing room for every record of a large type where a
+/// few are kept is most of the work, and growing by doubling where most are kept is twice it.
+fn bound_room(callback: &Callback<'_>, pipeline: &Pipeline<'_>, small: bool) -> Room {
+    let Callback::Inline { body, .. } = callback else { return Room::Grown };
+    let Some(Appended { least, most }) = literal_elements(body) else { return Room::Grown };
+    let Some(known) = pipeline.known_length() else { return Room::Grown };
+    if least != most && !small {
+        return if most == 1 { Room::Estimated(known) } else { Room::Grown };
+    }
+    Room::Made(match (most, known) {
         (most, GoExpression::Integer(count)) => GoExpression::Integer(count * most as i64),
         (1, known) => known,
         (most, known) => {
@@ -1164,24 +1209,106 @@ fn bound_capacity(callback: &Callback<'_>, pipeline: &Pipeline<'_>) -> Option<Go
     })
 }
 
-fn most_literal_elements(expression: &Expression) -> Option<usize> {
+/// Writes each element a loop appends to `bound` by index, making room when there is none for
+/// twice what the share of the `seen` elements of `count` kept so far says the rest will keep,
+/// but never for more than the rest:
+///
+/// ```go
+/// if len(bound) == cap(bound) {
+///     bound = slices.Grow(bound, min(count-seen, (len(bound)+1)*(count-seen)*2/(seen+1)+1))
+/// }
+/// ```
+///
+/// An element kept first makes room for all; one kept after fifty skipped, for about forty of a
+/// thousand. Returns whether it wrote any.
+fn grow_by_estimates(
+    looped: &mut GoStatement,
+    bound: &str,
+    count: &GoExpression,
+    seen: &str,
+) -> bool {
+    struct Estimates<'a> {
+        bound: &'a str,
+        more: GoExpression,
+        written: bool,
+    }
+
+    impl Walk for Estimates<'_> {
+        fn expression(&mut self, _: &mut GoExpression) {}
+
+        fn block(&mut self, body: &mut Vec<GoStatement>) {
+            for mut statement in std::mem::take(body) {
+                let GoStatement::Assign { targets, values } = &mut statement else {
+                    go_traversal::statement(self, &mut statement);
+                    body.push(statement);
+                    continue;
+                };
+                let appends = matches!(targets.as_slice(), [target] if is_named(target, self.bound))
+                    && matches!(values.as_slice(), [value] if appends_one_to(value, self.bound));
+                if !appends {
+                    body.push(statement);
+                    continue;
+                }
+                let GoExpression::Call { mut arguments, .. } = values.remove(0) else {
+                    unreachable!("invariant violated: an append is a call")
+                };
+                let element = arguments.pop().expect("an append of one element");
+                body.extend(pushed_into(self.bound, element, self.more.clone()));
+                self.written = true;
+            }
+        }
+    }
+
+    let rest = || binary(GoBinaryOperator::Subtract, count.clone(), identifier_expression(seen));
+    let kept = binary(
+        GoBinaryOperator::Add,
+        length(identifier_expression(bound)),
+        GoExpression::Integer(1),
+    );
+    let doubled = binary(GoBinaryOperator::Multiply, kept, rest());
+    let doubled = binary(GoBinaryOperator::Multiply, doubled, GoExpression::Integer(2));
+    let looked =
+        binary(GoBinaryOperator::Add, identifier_expression(seen), GoExpression::Integer(1));
+    let estimate = binary(GoBinaryOperator::Divide, doubled, looked);
+    let estimate = binary(GoBinaryOperator::Add, estimate, GoExpression::Integer(1));
+    let more = builtin_call(GoBuiltin::Min, vec![rest(), estimate]);
+    let mut estimates = Estimates { bound, more, written: false };
+    go_traversal::statement(&mut estimates, looped);
+    estimates.written
+}
+
+/// The fewest and the most elements a step can append.
+#[derive(Clone, Copy)]
+struct Appended {
+    least: usize,
+    most: usize,
+}
+
+impl Appended {
+    fn exactly(count: usize) -> Appended {
+        Appended { least: count, most: count }
+    }
+
+    fn either(self, other: Appended) -> Appended {
+        Appended { least: self.least.min(other.least), most: self.most.max(other.most) }
+    }
+}
+
+fn literal_elements(expression: &Expression) -> Option<Appended> {
     match &expression.kind {
-        ExpressionKind::Array(elements) => Some(elements.len()),
-        ExpressionKind::Fail(_) => Some(0),
-        ExpressionKind::Let { body, .. } => most_literal_elements(body),
+        ExpressionKind::Array(elements) => Some(Appended::exactly(elements.len())),
+        ExpressionKind::Fail(_) => Some(Appended::exactly(0)),
+        ExpressionKind::Let { body, .. } => literal_elements(body),
         ExpressionKind::If { then, otherwise, .. } => {
-            Some(most_literal_elements(then)?.max(most_literal_elements(otherwise)?))
+            Some(literal_elements(then)?.either(literal_elements(otherwise)?))
         }
         ExpressionKind::Case { alternatives, .. } => {
-            alternatives.iter().try_fold(0, |most, alternative| {
-                let produced = match &alternative.body {
-                    Guarded::Unconditional(body) => most_literal_elements(body)?,
-                    Guarded::Guards(branches) => branches.iter().try_fold(0, |most, branch| {
-                        Some(most_literal_elements(&branch.body)?.max(most))
-                    })?,
-                };
-                Some(produced.max(most))
-            })
+            let mut bodies = alternatives.iter().flat_map(|alternative| match &alternative.body {
+                Guarded::Unconditional(body) => vec![body],
+                Guarded::Guards(branches) => branches.iter().map(|branch| &branch.body).collect(),
+            });
+            let first = literal_elements(bodies.next()?)?;
+            bodies.try_fold(first, |appended, body| Some(appended.either(literal_elements(body)?)))
         }
         _ => None,
     }
