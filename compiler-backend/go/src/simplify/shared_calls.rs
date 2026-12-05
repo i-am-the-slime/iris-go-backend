@@ -155,12 +155,11 @@ impl Simplifier<'_> {
         match &expression.kind {
             ExpressionKind::Apply { function, arguments } => {
                 let saturated = match function.kind {
-                    ExpressionKind::Function(id) => self.functions[id.0 as usize]
-                        .as_ref()
+                    ExpressionKind::Function(id) => self
+                        .functions
+                        .get(id)
                         .is_some_and(|callee| callee.parameters.len() == arguments.len()),
-                    ExpressionKind::Local(local) => {
-                        !self.unsafely_effectful_locals.contains(&local)
-                    }
+                    ExpressionKind::Local(local) => !self.is_unsafely_effectful(local),
                     _ => false,
                 };
                 saturated && arguments.iter().all(is_plain_argument)
@@ -193,9 +192,9 @@ impl Simplifier<'_> {
     }
 
     fn written_name(&self, name: &SmolStr) -> SmolStr {
-        match self.monotypes.function_spellings.get(name) {
-            Some(FunctionSpelling::Specialized { name, .. }) => name.clone(),
-            Some(FunctionSpelling::Lifted { parent, .. }) => self.written_name(parent),
+        match self.whole.spelling(name) {
+            Some(FunctionSpelling::Specialized { name, .. }) => name,
+            Some(FunctionSpelling::Lifted { parent, .. }) => self.written_name(&parent),
             _ => name.clone(),
         }
     }
@@ -205,9 +204,9 @@ impl Simplifier<'_> {
     fn call_name(&self, call: &Expression, names: &FxHashMap<LocalId, SmolStr>) -> SmolStr {
         let name: Option<SmolStr> = match &call.kind {
             ExpressionKind::Apply { function, .. } => match &function.kind {
-                ExpressionKind::Function(id) => self.functions[id.0 as usize]
-                    .as_ref()
-                    .map(|callee| self.written_name(&callee.name)),
+                ExpressionKind::Function(id) => {
+                    self.functions.get(*id).map(|callee| self.written_name(&callee.name))
+                }
                 ExpressionKind::Local(local) => names.get(local).cloned(),
                 _ => None,
             },

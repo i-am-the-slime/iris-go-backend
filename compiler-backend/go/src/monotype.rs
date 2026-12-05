@@ -13,12 +13,14 @@ use crate::scheme::{Read, SchemeInstantiations};
 
 pub use self::hash_map::native_hash_map;
 pub use self::longs::{LongMentions, long_mentions, spell_longs};
+pub use self::shared::{AskingAs, SettledTypes};
 pub use self::types::{data_argument, expand_synonyms, is_partial, newtype_unwrapped};
 
 mod convert;
 mod data;
 mod hash_map;
 mod longs;
+mod shared;
 mod types;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -233,6 +235,8 @@ pub struct Monotypes {
     existential: Option<(FileId, TypeItemId)>,
     variant: Option<(FileId, TypeItemId)>,
     collapsed: FxHashMap<MonotypeId, MonotypeId>,
+    /// The types interned through a shared reference, while several threads intern at once.
+    pending: shared::Pending,
 }
 
 impl Monotypes {
@@ -330,8 +334,18 @@ impl Monotypes {
         (0..self.interned.len() as u32).map(MonotypeId)
     }
 
+    #[inline]
     pub fn get(&self, id: MonotypeId) -> &Monotype {
-        &self.interned[id.0 as usize]
+        match self.interned.get(id.0 as usize) {
+            Some(monotype) => monotype,
+            None => self.pending_monotype(id),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn pending_monotype(&self, id: MonotypeId) -> &Monotype {
+        self.pending.get(id)
     }
 
     pub fn unfolded(&self, data: &DataType) -> Option<MonotypeId> {

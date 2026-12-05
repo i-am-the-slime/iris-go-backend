@@ -13,13 +13,13 @@ impl Simplifier<'_> {
         let fresh = self.fresh(local);
         self.copies.insert(fresh.id);
         renaming.insert(local.id, fresh.id);
-        if self.thunk_parameters.contains(&local.id) {
+        if self.is_thunk_parameter(local.id) {
             self.thunk_parameters.insert(fresh.id);
         }
-        if self.terminating_locals.contains(&local.id) {
+        if self.is_terminating(local.id) {
             self.terminating_locals.insert(fresh.id);
         }
-        if let Some(adopted) = self.names.get(&local.id) {
+        if let Some(adopted) = self.adopted_name(local.id) {
             let copied = AdoptedName { name: adopted.name.clone(), written_here: false };
             self.names.insert(fresh.id, copied);
         }

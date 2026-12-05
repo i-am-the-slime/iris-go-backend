@@ -37,7 +37,7 @@ impl Simplifier<'_> {
             arguments: vec![found.expression()],
         };
         let present = Expression::new(present, monotype);
-        let present_type = self.monotypes.function(element, monotype);
+        let present_type = self.monotypes.function_shared(element, monotype);
         let present = ExpressionKind::Lambda { parameters: vec![found], body: Box::new(present) };
         let present = Expression::new(present, present_type);
         let absent = ExpressionKind::Construct { data, constructor: nothing, arguments: vec![] };

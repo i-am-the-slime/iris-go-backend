@@ -4,21 +4,25 @@
 //! operators that code generation turns into plain Go.
 
 use std::collections::hash_map::Entry;
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use rayon::prelude::*;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::foreign::{Boundary, CODE_UNIT_CONTAINS, Foreign, LineCoverage, STRING_REPLACE_ALL};
-use crate::graph::{on_cycles, strongly_connected};
+use crate::graph::strongly_connected;
 use crate::monomorphic::traversal::{
     for_each_binder_mut, for_each_child, for_each_child_mut, free_locals, prune_unreachable,
     reference_graph, visit,
 };
 use crate::monomorphic::{
-    Alternative, Binding, Expression, ExpressionKind, Function, FunctionId, Guard, Guarded,
-    GuardedBranch, Literal, Local, LocalId, PATTERN_MATCH_FAILURE, Pattern, PatternKind, Program,
-    RecordUpdate, Results, SourcePosition,
+    Alternative, Binding, Expression, ExpressionKind, Function, FunctionId, FunctionSpelling,
+    Guard, Guarded, GuardedBranch, Literal, Local, LocalId, PATTERN_MATCH_FAILURE, Pattern,
+    PatternKind, Program, RecordUpdate, Results, SourcePosition,
 };
-use crate::monotype::{Monotype, MonotypeId, Monotypes};
+use crate::monotype::{AskingAs, Monotype, MonotypeId, Monotypes};
 use crate::naming::{is_vague, is_vaguely_spelled};
 use crate::purity::{
     KnownFunctions, can_fail, captures_free, captures_reference, does_no_work, is_cheap,
@@ -28,12 +32,14 @@ use crate::purity::{
 use crate::suspension::Suspension;
 use smol_str::SmolStr;
 
-use self::arguments::ArgumentSpecializations;
-use self::call_patterns::CallPatternCopies;
 use self::coverage::{binds_only, decided_guards, reachable};
 use self::fold::shares_branch_with_next;
 use self::lengths::count_lengths_at_source;
+use self::program::{
+    Copy, Evaluated, Finished, HandedOn, LocalFacts, LocalIds, Made, Remembered, Whole,
+};
 use self::record::updated_record;
+use self::renumber::{LocalNumbering, Renumbering};
 
 pub(crate) mod accumulators;
 mod argonaut;
@@ -57,10 +63,13 @@ mod lengths;
 mod list_pipelines;
 mod object;
 mod population_count;
+mod program;
 mod record;
 mod record_views;
 mod reductions;
 mod rename;
+mod renumber;
+mod schedule;
 mod shared_calls;
 mod short_circuit;
 mod sink;
@@ -130,128 +139,56 @@ pub fn simplify(
     let entry_file = entry_file.filter(|_| coverage == Some(LineCoverage::Every));
     let references = reference_graph(&functions);
     let components = strongly_connected(&references);
-    let recursive = on_cycles(&references, &components);
-    let mut uses = vec![0usize; functions.len()];
-    for function in &functions {
-        visit(&function.body, &mut |node| {
-            if let ExpressionKind::Function(id) = node.kind {
-                uses[id.0 as usize] += 1;
-            }
-        });
-    }
-    let sizes = functions.iter().map(|function| size(&function.body)).collect();
-    let parameter_counts = functions.iter().map(|function| function.parameters.len()).collect();
     let terminating_locals = terminating_locals(&functions, tree_operations);
-    let mut simplifier = Simplifier {
-        sizes,
-        parameter_counts,
-        functions: functions.into_iter().map(Some).collect(),
-        recursive,
-        uses,
+    monotypes.share_interning();
+    let threads = rayon::current_num_threads();
+    let described = program::Described {
         entry,
-        next_local,
-        fuel: 0,
         monotypes,
-        record_orders: FxHashMap::default(),
-        narrowed_records: FxHashMap::default(),
-        record_views: FxHashMap::default(),
-        view_fields: FxHashSet::default(),
-        records_settled: false,
-        suspension,
-        unsafely_effectful_locals: FxHashSet::default(),
-        thunk_parameters,
-        names: FxHashMap::default(),
-        copies: FxHashSet::default(),
-        forwarded: FxHashMap::default(),
-        argument_specializations: ArgumentSpecializations::default(),
-        call_pattern_copies: CallPatternCopies::default(),
-        constructions: FxHashMap::default(),
-        appenders: FxHashSet::default(),
-        evaluated_constants: FxHashMap::default(),
-        stores_built: false,
-        source_ranks: SourceRanks { entry: entry_file, home: None },
-        inlined_lines: keeping_lines.map(|keeping| InlinedLines { keeping, ..Default::default() }),
-        calls_kept: calls_kept.clone(),
+        calls_kept,
+        tree_operations,
         writes,
+        keeping_lines,
+        entry_file,
+        suspension,
+        thunk_parameters,
         terminating_locals,
-        tree_operations: tree_operations.clone(),
+        next_local,
+        threads,
     };
-    for component in &components {
-        for &function in component {
-            let mut current = simplifier.functions[function]
-                .take()
-                .expect("invariant violated: function simplified twice");
-            simplifier.source_ranks.home = current.origin.filter(|_| entry_file.is_some());
-            simplifier.fuel = INLINE_FUEL;
-            current = simplifier.eta_expand(current);
-            simplifier.parameter_counts[function] = current.parameters.len();
-            current.body = simplifier.expression(current.body);
-            if let [only] = component.as_slice()
-                && simplifier.recursive[*only]
-                && let Some(counted) = population_count::population_count(
-                    &current,
-                    FunctionId(*only as u32),
-                    simplifier.monotypes,
-                )
-            {
-                current.body = counted;
-                simplifier.recursive[*only] = false;
-            }
-            current = simplifier.absorb_lambdas(current);
-            simplifier.parameter_counts[function] = current.parameters.len();
-            simplifier.adopt_names(&mut current);
-            simplifier.sizes[function] = size(&current.body);
-            simplifier.functions[function] = Some(current);
-        }
+    // Settling the program, after the last component, ranks positions as that component's last
+    // function did.
+    let last_home = components.last().and_then(|component| component.last());
+    let last_home =
+        last_home.and_then(|&last| functions[last].origin).filter(|_| entry_file.is_some());
+    let mut whole = Whole::new(described, &functions, &components, &references);
+    whole.schedule.give(&components, functions);
+    schedule::run_all(&whole, threads, &simplify_component);
+    let settled = settle_program(whole, last_home);
+    let Settled { mut functions, locals, copies, spellings } = settled;
+    let types = monotypes.settle_shared();
+    for (name, spelling) in spellings {
+        monotypes.function_spellings.entry(name).or_insert(spelling);
     }
-    simplifier.records_settled = true;
-    simplifier.fuel = 0;
-    for index in 0..simplifier.functions.len() {
-        let mut current = simplifier.functions[index]
-            .take()
-            .expect("invariant violated: function lost during simplification");
-        simplifier.erase_copies_of_unshared_arrays(&mut current.body);
-        simplifier.sequence_folds(&mut current.body);
-        simplifier.settle_records(&mut current.body);
-        simplifier.sink_lets(&mut current.body);
-        simplifier.write_boolean_choices_as_conditions(&mut current.body);
-        simplifier.share_repeated_calls(&mut current.body);
-        if writes.in_place() {
-            thaw::thaw_fresh_arrays_in_place(&mut current.body, simplifier.monotypes);
-        }
-        simplifier.sizes[index] = size(&current.body);
-        simplifier.functions[index] = Some(current);
+    let originals = (functions.len() - copies.len()) as u32;
+    let renumbering = Renumbering { locals, types, originals, copies };
+    let mut next_local = renumbering.locals.next;
+    if !renumbering.changes_nothing() {
+        functions.par_iter_mut().for_each(|function| renumbering.function(function));
+        functions = in_settled_order(functions, &renumbering);
     }
-    let mut functions: Vec<Function> = simplifier
-        .functions
-        .into_iter()
-        .map(|function| function.expect("invariant violated: function lost during simplification"))
-        .collect();
     if evaluate_closed_scalars {
-        evaluation::evaluate_closed_scalars(&mut functions, simplifier.monotypes);
+        evaluation::evaluate_closed_scalars(&mut functions, monotypes);
     }
-    let mut next_local = simplifier.next_local;
     if fold_list_pipelines {
-        list_pipelines::fold_list_pipelines_over_arrays(
-            &mut functions,
-            simplifier.monotypes,
-            &mut next_local,
-        );
+        list_pipelines::fold_list_pipelines_over_arrays(&mut functions, monotypes, &mut next_local);
     }
-    direct_style::answer_continuations_directly(
-        &mut functions,
-        simplifier.monotypes,
-        &mut next_local,
-    );
+    direct_style::answer_continuations_directly(&mut functions, monotypes, &mut next_local);
     if lift_closed_values {
-        closed_values::lift_closed_values(&mut functions, simplifier.monotypes);
+        closed_values::lift_closed_values(&mut functions, monotypes);
     }
     lazy_fusion::force_deferred_values_where_forced(&mut functions);
-    arity_raising::take_answered_lambdas_parameter(
-        &mut functions,
-        simplifier.monotypes,
-        &mut next_local,
-    );
+    arity_raising::take_answered_lambdas_parameter(&mut functions, monotypes, &mut next_local);
     let mut program = Program { functions, entry };
     if coverage == Some(LineCoverage::Every) {
         crate::call_sites::attribute_inlined_code_to_call_sites(&mut program);
@@ -261,28 +198,161 @@ pub fn simplify(
     tail_choices::branch_tail_calls(program)
 }
 
+/// Simplifies the functions of one component, its callees' already simplified: each is
+/// expanded to take the arguments its definition implies, simplified, and made to take the
+/// parameters of the lambdas it answers with.
+fn simplify_component(whole: &Whole, work: u32) {
+    let _asking = AskingAs::work(work);
+    let members = whole.schedule.take(work);
+    let singleton = members.len() == 1;
+    let members = members.into_iter().map(|(index, function)| Member {
+        id: FunctionId(index as u32),
+        size: size(&function.body),
+        recursive: whole.recursive[index],
+        parameter_count: function.parameters.len(),
+        function: Some(function),
+    });
+    let mut simplifier = Simplifier::new(whole, work, View::Component(members.collect()));
+    let count = simplifier.functions.members().len();
+    for position in 0..count {
+        let member = &mut simplifier.functions.members()[position];
+        let id = member.id;
+        let mut current =
+            member.function.take().expect("invariant violated: function simplified twice");
+        simplifier.source_ranks.home = current.origin.filter(|_| whole.entry_file.is_some());
+        simplifier.fuel = INLINE_FUEL;
+        current = simplifier.eta_expand(current);
+        simplifier.functions.members()[position].parameter_count = current.parameters.len();
+        current.body = simplifier.expression(current.body);
+        if singleton
+            && simplifier.functions.members()[position].recursive
+            && let Some(counted) =
+                population_count::population_count(&current, id, simplifier.monotypes)
+        {
+            current.body = counted;
+            simplifier.functions.members()[position].recursive = false;
+        }
+        current = simplifier.absorb_lambdas(current);
+        simplifier.functions.members()[position].parameter_count = current.parameters.len();
+        simplifier.adopt_names(&mut current);
+        let member = &mut simplifier.functions.members()[position];
+        member.size = size(&current.body);
+        member.function = Some(current);
+    }
+    simplifier.publish();
+}
+
+/// The program once every component is simplified: its functions, the program's before the copies
+/// made of them, with how their ids settle.
+struct Settled {
+    functions: Vec<Function>,
+    locals: LocalNumbering,
+    /// The id each copy settles at, by the id it was made with less the number of the program's
+    /// functions.
+    copies: Vec<FunctionId>,
+    spellings: Vec<(SmolStr, FunctionSpelling)>,
+}
+
+/// Settles what the simplification of one function left for the whole program to decide, one
+/// function after another in the order one thread simplified them: records take their final
+/// field order, lets sink to their uses, and repeated calls are shared.
+fn settle_program(mut whole: Whole, last_home: Option<files::FileId>) -> Settled {
+    let originals = whole.originals as usize;
+    let mut facts = LocalFacts::default();
+    for noted in &mut whole.facts {
+        facts.absorb(noted.take().unwrap_or_default());
+    }
+    let finished = std::mem::take(&mut whole.finished).into_iter().map(|finished| {
+        finished.into_inner().expect("invariant violated: every component is simplified")
+    });
+    let mut settling = Settling::default();
+    for Finished { function, size, recursive } in finished {
+        settling.push(function, size, recursive);
+    }
+    let mut made = vec![];
+    for index in 0..whole.copies.count() {
+        let copy =
+            whole.copies.get_mut(index).expect("invariant violated: copies are made in order");
+        let function = copy.function.take();
+        let function = function.expect("invariant violated: a copy is simplified once made");
+        made.push(copy.made);
+        settling.uses.push(copy.uses);
+        settling.push(function, *copy.size.get_mut(), copy.recursive);
+    }
+    let mut copies_in_order: Vec<usize> = (0..made.len()).collect();
+    copies_in_order.sort_by_key(|&copy| made[copy]);
+    let mut copies = vec![FunctionId(0); made.len()];
+    for (rank, &copy) in copies_in_order.iter().enumerate() {
+        copies[copy] = FunctionId((originals + rank) as u32);
+    }
+    settling.uses.splice(0..0, whole.uses.iter().copied());
+    let work = whole.facts.len() as u32 - 1;
+    let _asking = AskingAs::work(work);
+    let mut simplifier = Simplifier::new(&whole, work, View::Settling(settling));
+    if !whole.alone {
+        simplifier.absorb(facts);
+    }
+    simplifier.records_settled = true;
+    simplifier.fuel = 0;
+    simplifier.source_ranks.home = last_home;
+    let order = (0..originals).chain(copies_in_order.iter().map(|&copy| originals + copy));
+    for index in order {
+        simplifier.settle(index);
+    }
+    let locals_taken = simplifier.locals.taken.clone();
+    let View::Settling(settling) = simplifier.functions.view else {
+        unreachable!("invariant violated: the program settles as a whole")
+    };
+    let functions = settling
+        .functions
+        .into_iter()
+        .map(|function| function.expect("invariant violated: function lost during simplification"));
+    let functions = functions.collect();
+    let mut taken: Vec<Vec<(u32, u32)>> = whole.taken.iter_mut().map(take_ranges).collect();
+    *taken.last_mut().expect("invariant violated: settling is a piece of work") = locals_taken;
+    let (first, stride) = whole.locals.layout();
+    let locals = LocalNumbering::new(first, stride, &taken, whole.locals.in_order());
+    Settled { functions, locals, copies, spellings: whole.take_spellings() }
+}
+
+fn take_ranges(taken: &mut OnceLock<Vec<(u32, u32)>>) -> Vec<(u32, u32)> {
+    taken.take().unwrap_or_default()
+}
+
+/// The functions in the order of their settled ids: the program's, then the copies.
+fn in_settled_order(functions: Vec<Function>, renumbering: &Renumbering) -> Vec<Function> {
+    let originals = renumbering.originals as usize;
+    let mut settled: Vec<Option<Function>> = (0..functions.len()).map(|_| None).collect();
+    for (index, function) in functions.into_iter().enumerate() {
+        let id = match index.checked_sub(originals) {
+            Some(copy) => renumbering.copies[copy].0 as usize,
+            None => index,
+        };
+        settled[id] = Some(function);
+    }
+    let settled = settled.into_iter().map(|function| {
+        function.expect("invariant violated: every function settles at an id of its own")
+    });
+    settled.collect()
+}
+
 struct Simplifier<'m> {
-    /// The functions called rather than copied into their callers: the map operations that
-    /// [`crate::maps`] lets a Go map do, which the emitter recognises by their calls.
-    calls_kept: FxHashSet<FunctionId>,
-    /// Whether values may be changed in place, which a state traversal's snocs rely on.
-    writes: crate::ownership::Writes,
-    /// The `Data.Map` operations and tree helpers, kept or not, whose recursion follows the tree
-    /// down and so ends ([`crate::maps::tree_operations`]).
-    tree_operations: FxHashSet<FunctionId>,
-    /// The local functions of those operations, and their copies wherever they are inlined,
-    /// whose recursion ends for the same reason.
-    terminating_locals: FxHashSet<LocalId>,
-    functions: Vec<Option<Function>>,
-    parameter_counts: Vec<usize>,
-    /// The size of each function's body as it stands in `functions`.
-    sizes: Vec<usize>,
-    recursive: Vec<bool>,
-    uses: Vec<usize>,
+    whole: &'m Whole<'m>,
+    /// The piece of work this simplifier does: the component it simplifies, or the settling of
+    /// the whole program after the last.
+    work: u32,
+    functions: Functions<'m>,
     entry: FunctionId,
-    next_local: u32,
+    locals: LocalIds,
+    /// How many copies and names of copies the work made.
+    made: u32,
+    /// The copies the work made, in the order it made them.
+    made_copies: Vec<FunctionId>,
+    /// The functions whose remembered calls the work may read: every earlier piece of work that
+    /// could ask about them finished.
+    turns: Turns<'m>,
     fuel: usize,
-    monotypes: &'m mut Monotypes,
+    monotypes: &'m Monotypes,
     record_orders: FxHashMap<LocalId, Vec<SmolStr>>,
     /// Records bound by an update or a coercion, which a coercion that widens them again
     /// reads through.
@@ -290,43 +360,79 @@ struct Simplifier<'m> {
     record_views: FxHashMap<LocalId, Expression>,
     view_fields: FxHashSet<LocalId>,
     records_settled: bool,
-    suspension: Suspension,
     unsafely_effectful_locals: FxHashSet<LocalId>,
     /// The parameters of the lambdas the source writes as thunks, `\_ -> later`: what their
     /// bodies build waits for the thunk to be called, so it stays inside them unless it is free.
+    /// These are the ones this work found; the program's are in [`Whole::thunk_parameters`].
     thunk_parameters: FxHashSet<LocalId>,
+    /// The local functions of the operations of [`Whole::tree_operations`] that this work copied,
+    /// whose recursion ends for the same reason the operations' does.
+    terminating_locals: FxHashSet<LocalId>,
     /// The names that locals take over from the aliases substituted for them: `argv <- args`
     /// binds `argv` to what `args` names after its type, `array`, and the Go variable is `argv`.
     names: FxHashMap<LocalId, AdoptedName>,
+    /// Whether the names other work noted are out of sight, as they are while a copy is
+    /// simplified.
+    names_apart: bool,
     copies: FxHashSet<LocalId>,
     forwarded: FxHashMap<LocalId, LocalId>,
-    argument_specializations: ArgumentSpecializations,
-    call_pattern_copies: CallPatternCopies,
     /// The locals bound to a constructor applied to trivial arguments, which a call pattern or a
     /// match sees through.
     constructions: FxHashMap<LocalId, Expression>,
     /// The locals bound to the appender a traversal threads: `append values x` is `snoc values x`,
     /// which a loop that owns the values extends in place.
     appenders: FxHashSet<LocalId>,
-    /// What calls with constant arguments evaluated to at compile time, when that is a constant.
-    evaluated_constants:
-        FxHashMap<(FunctionId, Vec<Expression>, Option<SmolStr>), Option<Expression>>,
     /// Whether the call being simplified is an element of an array literal, whose value is
     /// stored rather than taken apart.
     stores_built: bool,
     source_ranks: SourceRanks,
-    inlined_lines: Option<InlinedLines>,
+    inlined_lines: Option<InlinedLines<'m>>,
+}
+
+/// The functions a simplifier sees as they stand.
+enum View {
+    /// The members of the component being simplified; every other function it sees finished.
+    Component(Vec<Member>),
+    /// Every function of the program, settled one after another.
+    Settling(Settling),
+}
+
+struct Member {
+    id: FunctionId,
+    /// The function, unless it is being simplified.
+    function: Option<Function>,
+    size: usize,
+    recursive: bool,
+    parameter_count: usize,
+}
+
+#[derive(Default)]
+struct Settling {
+    functions: Vec<Option<Function>>,
+    sizes: Vec<usize>,
+    recursive: Vec<bool>,
+    uses: Vec<usize>,
+    parameter_counts: Vec<usize>,
+}
+
+impl Settling {
+    fn push(&mut self, function: Function, size: usize, recursive: bool) {
+        self.parameter_counts.push(function.parameters.len());
+        self.functions.push(Some(function));
+        self.sizes.push(size);
+        self.recursive.push(recursive);
+    }
 }
 
 /// Which lines inlined code names, with a directive before every statement: see
 /// [`crate::helper_lines`].
-#[derive(Default)]
-struct InlinedLines {
+struct InlinedLines<'m> {
     /// The functions whose inlined code names its own lines.
-    keeping: FxHashSet<FunctionId>,
+    keeping: &'m FxHashSet<FunctionId>,
     /// Where the choices are written that stay where they are written in place of the
     /// expression they were simplified from: the one an inlined function that keeps its lines
-    /// starts with, and the alternative a test of a dependency's chooses.
+    /// starts with, and the alternative a test of a dependency's chooses. These are the ones this
+    /// work found; earlier work's are in [`Whole`].
     choices: FxHashSet<SourcePosition>,
 }
 
@@ -360,6 +466,372 @@ impl SourceRanks {
 struct AdoptedName {
     name: SmolStr,
     written_here: bool,
+}
+
+impl<'m> Simplifier<'m> {
+    fn new(whole: &'m Whole<'m>, work: u32, view: View) -> Simplifier<'m> {
+        let inlined_lines = whole
+            .keeping_lines
+            .as_ref()
+            .map(|keeping| InlinedLines { keeping, choices: FxHashSet::default() });
+        let mut simplifier = Simplifier {
+            whole,
+            work,
+            functions: Functions { whole, work, view },
+            entry: whole.entry,
+            locals: LocalIds::new(&whole.locals, work),
+            made: 0,
+            made_copies: vec![],
+            turns: Turns { whole, work, awaited: FxHashSet::default() },
+            fuel: 0,
+            monotypes: whole.monotypes,
+            record_orders: FxHashMap::default(),
+            narrowed_records: FxHashMap::default(),
+            record_views: FxHashMap::default(),
+            view_fields: FxHashSet::default(),
+            records_settled: false,
+            unsafely_effectful_locals: FxHashSet::default(),
+            thunk_parameters: FxHashSet::default(),
+            terminating_locals: FxHashSet::default(),
+            names: FxHashMap::default(),
+            names_apart: false,
+            copies: FxHashSet::default(),
+            forwarded: FxHashMap::default(),
+            constructions: FxHashMap::default(),
+            appenders: FxHashSet::default(),
+            stores_built: false,
+            source_ranks: SourceRanks { entry: whole.entry_file, home: None },
+            inlined_lines,
+        };
+        if whole.alone {
+            let mut handed_on = whole.handed_on.lock().expect("invariant violated: poisoned");
+            let HandedOn { facts, choices } =
+                handed_on.take().expect("invariant violated: one piece of work at a time");
+            simplifier.absorb(facts);
+            if let Some(lines) = &mut simplifier.inlined_lines {
+                lines.choices = choices;
+            }
+        }
+        simplifier
+    }
+}
+
+/// The functions whose remembered calls a piece of work may read: every earlier piece of work
+/// that could ask about them finished.
+struct Turns<'m> {
+    whole: &'m Whole<'m>,
+    work: u32,
+    awaited: FxHashSet<FunctionId>,
+}
+
+impl Turns<'_> {
+    /// What a call with constant arguments is remembered to evaluate to, as one thread would find
+    /// it; `None` when this work is to evaluate it, which every earlier piece of work that could
+    /// evaluate it first has then had its turn to.
+    fn remembered_evaluation(
+        &mut self,
+        key: &(FunctionId, Vec<Expression>, Option<SmolStr>),
+    ) -> Option<Option<Expression>> {
+        let mut waited = false;
+        loop {
+            {
+                let mut remembered = self
+                    .whole
+                    .remembered
+                    .lock()
+                    .expect("invariant violated: a piece of work panicked");
+                match remembered.evaluated_constants.get(key) {
+                    Some(Evaluated::Done(value)) => return Some(value.clone()),
+                    Some(&Evaluated::Pending(work))
+                        if waited || work == self.work || self.whole.work_finished(work) =>
+                    {
+                        return Some(None);
+                    }
+                    None if waited => {
+                        let pending = Evaluated::Pending(self.work);
+                        remembered.evaluated_constants.insert(key.clone(), pending);
+                        return None;
+                    }
+                    _ => {}
+                }
+            }
+            self.await_turn(key.0);
+            waited = true;
+        }
+    }
+
+    /// Waits, if other work runs beside this, until every earlier piece of work that could ask
+    /// what is remembered for calls of `function` has finished.
+    fn await_turn(&mut self, function: FunctionId) {
+        let original = self.whole.original(function);
+        if self.awaited.insert(original) {
+            schedule::await_turn(self.whole, self.work, original, &simplify_component);
+        }
+    }
+}
+
+/// The functions a piece of work sees, as they stand.
+struct Functions<'m> {
+    whole: &'m Whole<'m>,
+    work: u32,
+    view: View,
+}
+
+impl<'m> Functions<'m> {
+    fn members(&mut self) -> &mut Vec<Member> {
+        match &mut self.view {
+            View::Component(members) => members,
+            View::Settling(_) => unreachable!("invariant violated: settling has no component"),
+        }
+    }
+
+    fn member(&self, id: FunctionId) -> Option<&Member> {
+        let View::Component(members) = &self.view else { return None };
+        if id.0 >= self.whole.originals || self.whole.component_of[id.0 as usize] != self.work {
+            return None;
+        }
+        members.iter().find(|member| member.id == id)
+    }
+
+    /// The function as it stands, unless it is being simplified.
+    fn get(&self, id: FunctionId) -> Option<&Function> {
+        match &self.view {
+            View::Settling(settling) => settling.functions.get(id.0 as usize)?.as_ref(),
+            View::Component(_) => match self.member(id) {
+                Some(member) => member.function.as_ref(),
+                None => self.finished(id),
+            },
+        }
+    }
+
+    /// A function of an earlier component, or a copy.
+    fn finished(&self, id: FunctionId) -> Option<&'m Function> {
+        let whole = self.whole;
+        match id.0.checked_sub(whole.originals) {
+            Some(copy) => whole.copy(copy).function.get(),
+            None => {
+                let finished = whole.finished[id.0 as usize].get();
+                debug_assert!(
+                    finished.is_some(),
+                    "invariant violated: a callee is simplified first"
+                );
+                finished.map(|finished| &finished.function)
+            }
+        }
+    }
+
+    /// The size of a function's body as it stands.
+    fn size(&self, id: FunctionId) -> usize {
+        let whole = self.whole;
+        match &self.view {
+            View::Settling(settling) => settling.sizes[id.0 as usize],
+            View::Component(_) => match (self.member(id), id.0.checked_sub(whole.originals)) {
+                (Some(member), _) => member.size,
+                (None, Some(copy)) => whole.copy(copy).size.load(Ordering::Relaxed),
+                (None, None) => whole.finished[id.0 as usize].get().map_or(0, |found| found.size),
+            },
+        }
+    }
+
+    /// Whether the function lies on a cycle of calls.
+    fn recursive(&self, id: FunctionId) -> bool {
+        let whole = self.whole;
+        match &self.view {
+            View::Settling(settling) => settling.recursive[id.0 as usize],
+            View::Component(_) => match (self.member(id), id.0.checked_sub(whole.originals)) {
+                (Some(member), _) => member.recursive,
+                (None, Some(copy)) => whole.copy(copy).recursive,
+                (None, None) => match whole.finished[id.0 as usize].get() {
+                    Some(finished) => finished.recursive,
+                    None => whole.recursive[id.0 as usize],
+                },
+            },
+        }
+    }
+
+    /// How often the program refers to the function, before simplification.
+    fn uses(&self, id: FunctionId) -> usize {
+        match (&self.view, id.0.checked_sub(self.whole.originals)) {
+            (View::Settling(settling), _) => settling.uses[id.0 as usize],
+            (View::Component(_), Some(copy)) => self.whole.copy(copy).uses,
+            (View::Component(_), None) => self.whole.uses[id.0 as usize],
+        }
+    }
+
+    /// The number of parameters the function takes, also while it is simplified.
+    fn parameter_count(&self, id: FunctionId) -> Option<usize> {
+        if let Some(function) = self.get(id) {
+            return Some(function.parameters.len());
+        }
+        match &self.view {
+            View::Settling(settling) => settling.parameter_counts.get(id.0 as usize).copied(),
+            View::Component(_) => self.member(id).map(|member| member.parameter_count),
+        }
+    }
+}
+
+impl<'m> Simplifier<'m> {
+    /// A copy of `original`'s function, of `size`, that the work is about to simplify.
+    fn make_copy(&mut self, original: FunctionId, size: usize, recursive: bool) -> FunctionId {
+        let uses = self.functions.uses(original);
+        let made = self.made();
+        let copy = Copy {
+            function: OnceLock::new(),
+            size: AtomicUsize::new(size),
+            recursive,
+            uses,
+            original: self.whole.original(original),
+            made,
+        };
+        let copy = self.whole.copies.push(copy);
+        let id = FunctionId(self.whole.originals + copy as u32);
+        self.made_copies.push(id);
+        id
+    }
+
+    /// The copy `id`, simplified.
+    fn finish_copy(&mut self, id: FunctionId, function: Function) {
+        let copy = self.whole.copy(id.0 - self.whole.originals);
+        copy.size.store(size(&function.body), Ordering::Relaxed);
+        if copy.function.set(function).is_err() {
+            unreachable!("invariant violated: a copy is simplified once");
+        }
+    }
+
+    /// The place of the next copy or copy's name the work makes, among all work's.
+    fn made(&mut self) -> Made {
+        self.made += 1;
+        Made { work: self.work, order: self.made }
+    }
+
+    /// What the program remembers for calls with known arguments.
+    fn remembered(&self) -> std::sync::MutexGuard<'m, Remembered> {
+        self.whole.remembered.lock().expect("invariant violated: a piece of work panicked")
+    }
+
+    fn is_thunk_parameter(&self, local: LocalId) -> bool {
+        self.thunk_parameters.contains(&local)
+            || self.whole.thunk_parameters.contains(&local)
+            || self.noted_elsewhere(local, |facts| facts.thunk_parameters.contains(&local))
+    }
+
+    /// Whether applying the local runs an action in pure code, as the work that bound it found.
+    fn is_unsafely_effectful(&self, local: LocalId) -> bool {
+        self.unsafely_effectful_locals.contains(&local)
+            || self.noted_elsewhere(local, |facts| facts.unsafely_effectful_locals.contains(&local))
+    }
+
+    fn is_terminating(&self, local: LocalId) -> bool {
+        self.terminating_locals.contains(&local)
+            || self.whole.terminating_locals.contains(&local)
+            || self.noted_elsewhere(local, |facts| facts.terminating_locals.contains(&local))
+    }
+
+    /// The name a local of this work or an earlier one adopted.
+    fn adopted_name(&self, local: LocalId) -> Option<&AdoptedName> {
+        if let Some(adopted) = self.names.get(&local) {
+            return Some(adopted);
+        }
+        if self.names_apart || self.whole.alone {
+            return None;
+        }
+        let work = self.whole.work_of_local(local).filter(|&work| work != self.work)?;
+        self.whole.facts[work as usize].get()?.names.get(&local)
+    }
+
+    /// Whether the work that bound the local, another than this, noted a fact about it.
+    fn noted_elsewhere(&self, local: LocalId, noted: impl Fn(&LocalFacts) -> bool) -> bool {
+        if self.whole.alone {
+            return false;
+        }
+        match self.whole.work_of_local(local) {
+            Some(work) if work != self.work => {
+                self.whole.facts[work as usize].get().is_some_and(noted)
+            }
+            _ => false,
+        }
+    }
+
+    /// Hands what the work did to the work after it: the component's functions, the facts noted
+    /// about their locals, the choices found to stay, and the ids taken.
+    fn publish(self) {
+        let whole = self.whole;
+        let View::Component(members) = self.functions.view else {
+            unreachable!("invariant violated: only a component publishes")
+        };
+        for member in members {
+            let function = member.function.expect("invariant violated: a member is simplified");
+            let finished = Finished { function, size: member.size, recursive: member.recursive };
+            if whole.finished[member.id.0 as usize].set(finished).is_err() {
+                unreachable!("invariant violated: a function is simplified once");
+            }
+        }
+        let choices = self.inlined_lines.map(|lines| lines.choices).unwrap_or_default();
+        let facts = LocalFacts {
+            record_orders: self.record_orders,
+            narrowed_records: self.narrowed_records,
+            record_views: self.record_views,
+            view_fields: self.view_fields,
+            unsafely_effectful_locals: self.unsafely_effectful_locals,
+            thunk_parameters: self.thunk_parameters,
+            terminating_locals: self.terminating_locals,
+            names: self.names,
+            copies: self.copies,
+            forwarded: self.forwarded,
+            appenders: self.appenders,
+        };
+        let published = match whole.alone {
+            true => {
+                whole.locals.stop(self.locals.next());
+                let mut handed_on = whole.handed_on.lock().expect("invariant violated: poisoned");
+                handed_on.replace(HandedOn { facts, choices }).is_none()
+            }
+            false => {
+                whole.publish_choices(&choices, self.work);
+                whole.facts[self.work as usize].set(facts).is_ok()
+            }
+        };
+        let published = published && whole.taken[self.work as usize].set(self.locals.taken).is_ok();
+        assert!(published, "invariant violated: a piece of work publishes once");
+    }
+
+    /// Takes over the facts every piece of work noted, to settle the whole program.
+    fn absorb(&mut self, facts: LocalFacts) {
+        self.record_orders = facts.record_orders;
+        self.narrowed_records = facts.narrowed_records;
+        self.record_views = facts.record_views;
+        self.view_fields = facts.view_fields;
+        self.unsafely_effectful_locals = facts.unsafely_effectful_locals;
+        self.thunk_parameters = facts.thunk_parameters;
+        self.terminating_locals = facts.terminating_locals;
+        self.names = facts.names;
+        self.copies = facts.copies;
+        self.forwarded = facts.forwarded;
+        self.appenders = facts.appenders;
+    }
+
+    /// Settles the function `index`: the program's functions before it settled, the ones after
+    /// it not yet.
+    fn settle(&mut self, index: usize) {
+        let View::Settling(settling) = &mut self.functions.view else {
+            unreachable!("invariant violated: only the whole program settles")
+        };
+        let mut current = settling.functions[index]
+            .take()
+            .expect("invariant violated: function lost during simplification");
+        self.erase_copies_of_unshared_arrays(&mut current.body);
+        self.sequence_folds(&mut current.body);
+        self.settle_records(&mut current.body);
+        self.sink_lets(&mut current.body);
+        self.write_boolean_choices_as_conditions(&mut current.body);
+        self.share_repeated_calls(&mut current.body);
+        if self.whole.writes.in_place() {
+            thaw::thaw_fresh_arrays_in_place(&mut current.body, self.monotypes);
+        }
+        let View::Settling(settling) = &mut self.functions.view else { unreachable!() };
+        settling.sizes[index] = size(&current.body);
+        settling.functions[index] = Some(current);
+    }
 }
 
 impl<'m> Simplifier<'m> {
@@ -430,14 +902,15 @@ impl<'m> Simplifier<'m> {
     }
 
     fn fresh(&mut self, local: &Local) -> Local {
-        Local::fresh(&mut self.next_local, local.name.clone(), local.monotype)
+        let id = self.locals.fresh(&self.whole.locals, self.work);
+        Local { id, name: local.name.clone(), monotype: local.monotype }
     }
 
     fn inlinable(&self, id: FunctionId) -> Option<&Function> {
-        if id == self.entry || self.recursive[id.0 as usize] || self.keeps_calls(id) {
+        if id == self.entry || self.functions.recursive(id) || self.keeps_calls(id) {
             return None;
         }
-        let function = self.functions[id.0 as usize].as_ref()?;
+        let function = self.functions.get(id)?;
         // A JSON reader carries Yoga.JSON's whole reader as its slow path: it is called, the
         // way a Go program calls `json.Unmarshal`, wherever it is used.
         if matches!(
@@ -446,7 +919,7 @@ impl<'m> Simplifier<'m> {
         ) {
             return None;
         }
-        let once = self.uses[id.0 as usize] == 1 && !self.stands_on_its_own(id, function);
+        let once = self.functions.uses(id) == 1 && !self.stands_on_its_own(id, function);
         // A copy of a failure saves no work, only adds another place to fail; a copy of a loop
         // saves only a call, and repeats the whole loop at every call.
         // A function that answers with a constructor holding a closure, such as `Right` of the
@@ -459,14 +932,14 @@ impl<'m> Simplifier<'m> {
             true => CLOSURE_RESULT_SIZE,
             false => INLINE_SIZE,
         };
-        let few_calls = self.uses[id.0 as usize] <= FEW_CALLS
+        let few_calls = self.functions.uses(id) <= FEW_CALLS
             && matches!(self.monotypes.get(function.result), Monotype::Effect(_))
             && !runs_effect_loop(&function.body);
         let limit = match few_calls {
             true => limit.max(FEW_CALLS_INLINE_SIZE),
             false => limit,
         };
-        let small = self.sizes[id.0 as usize] <= limit
+        let small = self.functions.size(id) <= limit
             && !can_fail(&function.body)
             && !runs_own_loop(&function.body);
         ((small || once) && !function.parameters.is_empty() || is_trivial(&function.body))
@@ -479,7 +952,7 @@ impl<'m> Simplifier<'m> {
     /// the whole of it. A function that takes or returns a function, or a record or array of
     /// them such as a codec, is still copied, since its caller's lambdas then become plain code.
     fn stands_on_its_own(&self, id: FunctionId, function: &Function) -> bool {
-        let size = self.sizes[id.0 as usize];
+        let size = self.functions.size(id);
         let plain = |monotype: MonotypeId| !self.builds_functions(monotype, 2);
         // A large function that takes records of functions, such as a test runner's reporters,
         // stays one: only its result decides.
@@ -515,7 +988,7 @@ impl<'m> Simplifier<'m> {
     ) -> bool {
         let plain = |monotype: MonotypeId| !self.carries_code(monotype, 2);
         let produced = self.monotypes.effect_result(function.result).unwrap_or(function.result);
-        self.uses[id.0 as usize] == 1
+        self.functions.uses(id) == 1
             && runs_effect_loop(&function.body)
             && function.parameters.iter().all(|parameter| plain(parameter.monotype))
             && plain(produced)
@@ -532,7 +1005,7 @@ impl<'m> Simplifier<'m> {
         function: &Function,
         arguments: &[Expression],
     ) -> bool {
-        if self.uses[id.0 as usize] < 2 {
+        if self.functions.uses(id) < 2 {
             return false;
         }
         let ExpressionKind::Case { scrutinees, alternatives } = &function.body.kind else {
@@ -574,7 +1047,7 @@ impl<'m> Simplifier<'m> {
         let Some(function) = self.inlinable(id) else { return argument };
         let count = function.parameters.len();
         let wraps_foreign = is_foreign_wrapper(&function.parameters, &function.body);
-        let bound_once = binds && count > 0 && self.uses[id.0 as usize] == 1;
+        let bound_once = binds && count > 0 && self.functions.uses(id) == 1;
         let templates: Vec<Local> = function.parameters.clone();
         if !(wraps_foreign || bound_once)
             || crate::arity::arrows(self.monotypes, argument.monotype) < count
@@ -615,8 +1088,9 @@ impl<'m> Simplifier<'m> {
             ExpressionKind::Apply { function: callee, arguments } => match callee.kind {
                 ExpressionKind::Function(id) => {
                     arguments.iter().all(|argument| self.does_no_work(argument))
-                        && self.functions[id.0 as usize]
-                            .as_ref()
+                        && self
+                            .functions
+                            .get(id)
                             .is_some_and(|callee| self.arity(id, callee) > arguments.len())
                 }
                 _ => false,
@@ -675,7 +1149,7 @@ impl<'m> Simplifier<'m> {
             },
             _ => return vec![],
         };
-        let Some(callee) = self.functions.get(id.0 as usize).and_then(Option::as_ref) else {
+        let Some(callee) = self.functions.get(id) else {
             return vec![];
         };
         callee.parameters.iter().skip(given).map(|parameter| parameter.name.clone()).collect()
@@ -855,16 +1329,17 @@ impl<'m> Simplifier<'m> {
     /// is written: its code names the lines it is written on when the function keeps its lines,
     /// else that of the call.
     fn inlined_body(&mut self, id: FunctionId, mut body: Expression) -> Expression {
-        let Some(lines) = &mut self.inlined_lines else { return body };
+        let Some(lines) = &self.inlined_lines else { return body };
         if !lines.keeping.contains(&id) {
-            let origin =
-                self.functions[id.0 as usize].as_ref().and_then(|function| function.origin);
+            let origin = self.functions.get(id).and_then(|function| function.origin);
             if let Some(origin) = origin {
                 crate::helper_lines::forget_positions_in(origin, &mut body);
             }
             return body;
         }
-        lines.choices.extend(body.position);
+        if let Some(lines) = &mut self.inlined_lines {
+            lines.choices.extend(body.position);
+        }
         body
     }
 
@@ -886,7 +1361,10 @@ impl<'m> Simplifier<'m> {
         let Some(lines) = &self.inlined_lines else { return false };
         let chooses =
             matches!(simplified.kind, ExpressionKind::If { .. } | ExpressionKind::Case { .. });
-        chooses && simplified.position.is_some_and(|position| lines.choices.contains(&position))
+        chooses
+            && simplified.position.is_some_and(|position| {
+                lines.choices.contains(&position) || self.whole.choice_stays(position, self.work)
+            })
     }
 
     fn keeps_own_position(
@@ -1413,7 +1891,8 @@ impl<'m> Simplifier<'m> {
         if !remaining_parameters.is_empty() {
             let mut lambda_monotype = body.monotype;
             for parameter in remaining_parameters.iter().rev() {
-                lambda_monotype = self.monotypes.function(parameter.monotype, lambda_monotype);
+                lambda_monotype =
+                    self.monotypes.function_shared(parameter.monotype, lambda_monotype);
             }
             body = Expression::new(
                 ExpressionKind::Lambda { parameters: remaining_parameters, body: Box::new(body) },
@@ -1516,7 +1995,9 @@ impl<'m> Simplifier<'m> {
                 || trivial_record
                 || self.is_constant_path(&binding.value)
                 || self.is_coerced_record_read(&binding, &body)
-                || constants::is_consumed_literal_array(&binding, &body, &self.sizes)
+                || constants::is_consumed_literal_array(&binding, &body, &|id| {
+                    self.functions.size(id)
+                })
                 || uses.total == 0
                 || (uses.total == 1
                     && (uses.under_lambda == 0 || self.does_no_work(&binding.value)))
@@ -1600,8 +2081,8 @@ impl<'m> Simplifier<'m> {
     fn constant_value<'e>(&'e self, expression: &'e Expression) -> Option<&'e Expression> {
         match &expression.kind {
             ExpressionKind::Function(id) => {
-                let function = self.functions[id.0 as usize].as_ref()?;
-                if !function.parameters.is_empty() || self.recursive[id.0 as usize] {
+                let function = self.functions.get(*id)?;
+                if !function.parameters.is_empty() || self.functions.recursive(*id) {
                     return Some(expression);
                 }
                 self.constant_value(&function.body).or(Some(expression))
@@ -1625,9 +2106,9 @@ impl<'m> Simplifier<'m> {
             ExpressionKind::Access { record, .. } | ExpressionKind::Coerce(record) => {
                 self.is_constant_path(record)
             }
-            ExpressionKind::Function(id) => self.functions[id.0 as usize]
-                .as_ref()
-                .is_some_and(|function| function.parameters.is_empty()),
+            ExpressionKind::Function(id) => {
+                self.functions.get(*id).is_some_and(|function| function.parameters.is_empty())
+            }
             _ => false,
         }
     }
@@ -1735,11 +2216,7 @@ impl<'m> Simplifier<'m> {
     fn is_partial_application_with_work(&self, expression: &Expression) -> bool {
         let ExpressionKind::Apply { function, arguments } = &expression.kind else { return false };
         let ExpressionKind::Function(id) = function.kind else { return false };
-        let index = id.0 as usize;
-        let count = match self.functions.get(index).and_then(Option::as_ref) {
-            Some(callee) => Some(callee.parameters.len()),
-            None => self.parameter_counts.get(index).copied(),
-        };
+        let count = self.functions.parameter_count(id);
         count.is_some_and(|count| arguments.len() < count)
             && arguments.iter().any(|argument| !is_trivial(argument))
     }
@@ -1752,7 +2229,7 @@ impl<'m> Simplifier<'m> {
         let ExpressionKind::Function(id) = function.kind else {
             unreachable!("invariant violated: a partial application of no known function")
         };
-        let names: Vec<SmolStr> = match self.functions[id.0 as usize].as_ref() {
+        let names: Vec<SmolStr> = match self.functions.get(id) {
             Some(callee) => {
                 callee.parameters.iter().map(|parameter| parameter.name.clone()).collect()
             }
@@ -1939,23 +2416,23 @@ fn project(record: Expression, label: SmolStr, monotype: MonotypeId) -> Expressi
 
 impl KnownFunctions for Simplifier<'_> {
     fn known(&self, id: FunctionId) -> Option<&Function> {
-        self.functions[id.0 as usize].as_ref()
+        self.functions.get(id)
     }
 
     fn is_recursive(&self, id: FunctionId) -> bool {
-        self.recursive[id.0 as usize]
+        self.functions.recursive(id)
     }
 
     fn runs_effect_when_applied(&self, local: LocalId) -> bool {
-        self.unsafely_effectful_locals.contains(&local)
+        self.is_unsafely_effectful(local)
     }
 
     fn is_total_library_operation(&self, id: FunctionId) -> bool {
-        self.tree_operations.contains(&id)
+        self.whole.tree_operations.contains(&id)
     }
 
     fn is_terminating_local(&self, local: LocalId) -> bool {
-        self.terminating_locals.contains(&local)
+        self.is_terminating(local)
     }
 
     fn is_function_valued(&self, monotype: MonotypeId) -> bool {
@@ -2238,6 +2715,6 @@ impl Simplifier<'_> {
     /// Whether calls of the function stay calls: it is neither copied into its callers nor
     /// specialised to their arguments.
     pub(super) fn keeps_calls(&self, id: FunctionId) -> bool {
-        self.calls_kept.contains(&id)
+        self.whole.calls_kept.contains(&id)
     }
 }

@@ -159,7 +159,7 @@ impl Simplifier<'_> {
     /// The body with a `viewable` array's length bound once and each read of it computed from
     /// what it is built from.
     pub(super) fn view(&mut self, binding: Binding, body: Expression) -> Expression {
-        let integer = self.monotypes.intern(Monotype::Int);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
         let Monotype::Array(element) = *self.monotypes.get(binding.local.monotype) else {
             unreachable!("invariant violated: only an array is viewed")
         };
@@ -199,7 +199,7 @@ impl Simplifier<'_> {
         integer: MonotypeId,
         bindings: &mut Vec<Binding>,
     ) -> Expression {
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let literal = |value| int(value, integer);
         let compare = |comparison, left: Expression, right: Expression| {
             operation(Operator::Compare(comparison), vec![left, right], boolean)
@@ -375,11 +375,11 @@ pub(super) fn builds_view(expression: &Expression) -> bool {
 fn range_step(
     view: &View,
     integer: MonotypeId,
-    monotypes: &mut crate::monotype::Monotypes,
+    monotypes: &crate::monotype::Monotypes,
 ) -> Option<Expression> {
     match view {
         View::Range { first, last } => {
-            let boolean = monotypes.intern(Monotype::Boolean);
+            let boolean = monotypes.intern_shared(Monotype::Boolean);
             let literal = |value| int(value, integer);
             let condition = rises(&Offset::of(first), &Offset::of(last), boolean, integer);
             let kind = ExpressionKind::If {

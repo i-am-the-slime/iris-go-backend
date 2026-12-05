@@ -38,7 +38,7 @@ impl Simplifier<'_> {
             unreachable!("invariant violated: the step was just matched as a lambda")
         };
         let element = parameters.swap_remove(1 - accumulator_position);
-        let predicate_type = self.monotypes.function(element.monotype, monotype);
+        let predicate_type = self.monotypes.function_shared(element.monotype, monotype);
         let body = Box::new(condition);
         let predicate = ExpressionKind::Lambda { parameters: vec![element], body };
         let predicate = Expression::new(predicate, predicate_type);

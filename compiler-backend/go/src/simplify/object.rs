@@ -14,8 +14,8 @@ impl Simplifier<'_> {
         let Monotype::Object(value) = *self.monotypes.get(object.monotype) else {
             unreachable!("invariant violated: _foldM folds an object")
         };
-        let string = self.monotypes.intern(Monotype::String);
-        let keys = self.monotypes.intern(Monotype::Array(string));
+        let string = self.monotypes.intern_shared(Monotype::String);
+        let keys = self.monotypes.intern_shared(Monotype::Array(string));
         let (state, _) = self
             .monotypes
             .function_parts(function.monotype)
@@ -38,7 +38,7 @@ impl Simplifier<'_> {
             arguments: vec![current.expression(), key.expression(), looked_up],
         };
         let stepped = Expression::new(stepped, monotype);
-        let continuation = self.monotypes.function(state, monotype);
+        let continuation = self.monotypes.function_shared(state, monotype);
         let continuation = Expression::new(
             ExpressionKind::Lambda { parameters: vec![current], body: Box::new(stepped) },
             continuation,
@@ -48,8 +48,8 @@ impl Simplifier<'_> {
             arguments: vec![accumulator.expression(), continuation],
         };
         let bound = Expression::new(bound, monotype);
-        let step = self.monotypes.function(string, monotype);
-        let step = self.monotypes.function(monotype, step);
+        let step = self.monotypes.function_shared(string, monotype);
+        let step = self.monotypes.function_shared(monotype, step);
         let step = Expression::new(
             ExpressionKind::Lambda { parameters: vec![accumulator, key], body: Box::new(bound) },
             step,

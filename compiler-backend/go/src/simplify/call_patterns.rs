@@ -233,7 +233,7 @@ impl Simplifier<'_> {
             parameters.insert(pattern.index + offset, field);
         }
         let monotype = parameters.iter().rev().fold(body.monotype, |result, parameter| {
-            self.monotypes.function(parameter.monotype, result)
+            self.monotypes.function_shared(parameter.monotype, result)
         });
         let name = format_smolstr!("{}{}", original.local.name, suffix);
         let local = self.fresh(&Local { id: LocalId(0), name, monotype });
@@ -537,20 +537,40 @@ impl Simplifier<'_> {
         let Some((index, shape)) = self.top_level_call_pattern(callee, &arguments) else {
             return Err(arguments);
         };
-        let made = self
-            .call_pattern_copies
-            .made
-            .iter()
-            .find(|made| made.original == callee && made.index == index && made.shape == shape);
-        let made = match made {
-            Some(made) => made.clone(),
-            None => {
-                let count = self.call_pattern_copies.counts.entry(callee).or_default();
-                if *count >= CALL_PATTERN_COPIES {
-                    return Err(arguments);
+        // A copy already made, or a loop out of copies, is what one thread would find; making a
+        // copy waits for every earlier piece of work that could make it first.
+        let mut waited = false;
+        let made = loop {
+            let found = {
+                let mut remembered = self.remembered();
+                let copies = &mut remembered.call_pattern_copies;
+                let made = copies.made.iter().find(|made| {
+                    made.original == callee && made.index == index && made.shape == shape
+                });
+                match made {
+                    Some(made) if waited || self.whole.copy_settled(made.copy, self.work) => {
+                        Some(Some(made.clone()))
+                    }
+                    Some(_) => None,
+                    None => {
+                        let count = copies.counts.entry(callee).or_default();
+                        if *count >= CALL_PATTERN_COPIES {
+                            return Err(arguments);
+                        }
+                        waited.then(|| {
+                            *count += 1;
+                            None
+                        })
+                    }
                 }
-                *count += 1;
-                self.top_level_copy(callee, index, shape.clone())
+            };
+            match found {
+                Some(Some(made)) => break made,
+                Some(None) => break self.top_level_copy(callee, index, shape.clone()),
+                None => {
+                    self.turns.await_turn(callee);
+                    waited = true;
+                }
             }
         };
         let mut arguments = arguments;
@@ -572,10 +592,10 @@ impl Simplifier<'_> {
         callee: FunctionId,
         arguments: &[Expression],
     ) -> Option<(usize, Shape)> {
-        if callee == self.entry || !self.recursive[callee.0 as usize] || self.keeps_calls(callee) {
+        if callee == self.entry || !self.functions.recursive(callee) || self.keeps_calls(callee) {
             return None;
         }
-        let function = self.functions[callee.0 as usize].as_ref()?;
+        let function = self.functions.get(callee)?;
         if function.parameters.len() != arguments.len()
             || !is_within_size(&function.body, CALL_PATTERN_SIZE)
         {
@@ -652,8 +672,10 @@ impl Simplifier<'_> {
     }
 
     fn top_level_copy(&mut self, callee: FunctionId, index: usize, shape: Shape) -> TopLevelCopy {
-        let original = self.functions[callee.0 as usize]
-            .clone()
+        let original = self
+            .functions
+            .get(callee)
+            .cloned()
             .expect("invariant violated: a loop with call patterns is known");
         let mut renaming = FxHashMap::default();
         let mut parameters: Vec<Local> = original
@@ -673,14 +695,12 @@ impl Simplifier<'_> {
             parameters.insert(index + offset, field);
         }
         let monotype = parameters.iter().rev().fold(original.result, |result, parameter| {
-            self.monotypes.function(parameter.monotype, result)
+            self.monotypes.function_shared(parameter.monotype, result)
         });
         let name = format_smolstr!("{}{}", original.name, suffix);
         let spelling = FunctionSpelling::Lifted { parent: original.name.clone(), local: suffix };
-        self.monotypes.function_spellings.entry(name.clone()).or_insert(spelling);
-        let copy = FunctionId(self.functions.len() as u32);
-        let made = TopLevelCopy { original: callee, index, shape, kept, copy, monotype };
-        self.call_pattern_copies.made.push(made.clone());
+        let made = self.made();
+        self.whole.spell(name.clone(), spelling, made);
         let function = Function {
             name,
             origin: original.origin,
@@ -689,15 +709,12 @@ impl Simplifier<'_> {
             body,
             position: original.position,
         };
-        self.functions.push(None);
-        self.sizes.push(size(&function.body));
-        self.recursive.push(true);
-        self.uses.push(self.uses[callee.0 as usize]);
-        self.suspension.copy(callee);
+        let copy = self.make_copy(callee, size(&function.body), true);
+        let made = TopLevelCopy { original: callee, index, shape, kept, copy, monotype };
+        self.remembered().call_pattern_copies.made.push(made.clone());
         let mut function = self.simplified_copy(function);
         let made = self.leave_out_unread_fields(&mut function, made, index);
-        self.sizes[copy.0 as usize] = size(&function.body);
-        self.functions[copy.0 as usize] = Some(function);
+        self.finish_copy(copy, function);
         made
     }
 
@@ -718,7 +735,10 @@ impl Simplifier<'_> {
         let unread: Vec<usize> = (index..index + taken)
             .filter(|&position| !mentions_local(&function.body, function.parameters[position].id))
             .collect();
-        let called_elsewhere = self.functions.iter().flatten().any(|other| {
+        // Only a copy made while this one was simplified can call it.
+        let made_since = self.made_copies.iter().skip_while(|&&copy| copy != made.copy).skip(1);
+        let mut made_since = made_since.filter_map(|&copy| self.functions.get(copy));
+        let called_elsewhere = made_since.any(|other| {
             let mut called = false;
             crate::monomorphic::traversal::visit(&other.body, &mut |node| {
                 called |= matches!(node.kind, ExpressionKind::Function(id) if id == made.copy);
@@ -737,9 +757,10 @@ impl Simplifier<'_> {
         }
         let parameters = function.parameters.iter().rev();
         made.monotype = parameters.fold(function.result, |result, parameter| {
-            self.monotypes.function(parameter.monotype, result)
+            self.monotypes.function_shared(parameter.monotype, result)
         });
-        let entry = self
+        let mut remembered = self.remembered();
+        let entry = remembered
             .call_pattern_copies
             .made
             .iter_mut()

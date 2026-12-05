@@ -35,7 +35,7 @@ impl Simplifier<'_> {
             _ => (first, second),
         };
         let element = self.element_monotype(array.monotype);
-        let integer = self.monotypes.intern(Monotype::Int);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
         let array_local = self.named_local("array", array.monotype);
         let index = self.named_local("index", integer);
 
@@ -44,7 +44,7 @@ impl Simplifier<'_> {
         let current = operation(Operator::ArrayIndex, current, element);
         let step = self.monotypes.result_after(function.monotype, 2);
         let body = self.apply(function, vec![index.expression(), current], step);
-        let action = self.monotypes.function(integer, step);
+        let action = self.monotypes.function_shared(integer, step);
         let action = Expression::new(
             ExpressionKind::Lambda { parameters: vec![index], body: Box::new(body) },
             action,
@@ -290,9 +290,9 @@ impl Simplifier<'_> {
                 Expression::new(kind, result)
             }
         };
-        let step_monotype = self.monotypes.function(element.monotype, result);
-        let step_monotype = self.monotypes.function(result, step_monotype);
-        let body = match self.writes.in_place() {
+        let step_monotype = self.monotypes.function_shared(element.monotype, result);
+        let step_monotype = self.monotypes.function_shared(result, step_monotype);
+        let body = match self.whole.writes.in_place() {
             true => self.state_appends_as_snocs(body, &state),
             false => body,
         };
@@ -319,8 +319,8 @@ impl Simplifier<'_> {
     ) -> Expression {
         let Accumulation { initial, array, element, state, .. } = accumulation;
         let Propagation { failed, succeeded, value, mut step } = propagation;
-        let integer = self.monotypes.intern(Monotype::Int);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let literal = |value| int(value, integer);
         let value_id = value.id;
         snoc_appends(&mut step, &self.appenders, &|values| {
@@ -335,8 +335,8 @@ impl Simplifier<'_> {
         };
         let elements = self.named_local("elements", array.monotype);
         let index = self.named_local("index", integer);
-        let loop_monotype = self.monotypes.function(value.monotype, looped);
-        let loop_monotype = self.monotypes.function(integer, loop_monotype);
+        let loop_monotype = self.monotypes.function_shared(value.monotype, looped);
+        let loop_monotype = self.monotypes.function_shared(integer, loop_monotype);
         let looping = self.named_local("from", loop_monotype);
         let continued = |index: Expression, carried: &Local| {
             let kind = ExpressionKind::Apply {
@@ -525,8 +525,8 @@ impl Simplifier<'_> {
 
     fn accumulate(&mut self, accumulation: Accumulation, monotype: MonotypeId) -> Expression {
         let Accumulation { initial, array, element, state, step } = accumulation;
-        let unit = self.monotypes.intern(Monotype::Unit);
-        let performed_unit = self.monotypes.intern(Monotype::Effect(unit));
+        let unit = self.monotypes.intern_shared(Monotype::Unit);
+        let performed_unit = self.monotypes.intern_shared(Monotype::Effect(unit));
         let finished = self.named_local("finished", unit);
         if state.monotype == unit {
             let started = self.named_local("started", unit);
@@ -544,8 +544,8 @@ impl Simplifier<'_> {
             let looped = self.effect_bind(each, finished, done, monotype);
             return self.effect_bind(initial, started, looped, monotype);
         }
-        let reference = self.monotypes.intern(Monotype::Reference(state.monotype));
-        let created = self.monotypes.intern(Monotype::Effect(reference));
+        let reference = self.monotypes.intern_shared(Monotype::Reference(state.monotype));
+        let created = self.monotypes.intern_shared(Monotype::Effect(reference));
 
         let accumulator = self.named_local("accumulator", reference);
         let next = self.named_local("next", state.monotype);

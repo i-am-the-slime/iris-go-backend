@@ -150,9 +150,9 @@ impl Simplifier<'_> {
         let Some(fields) = self.fields(&record, &mut bindings) else {
             return Expression::new(ExpressionKind::Coerce(Box::new(record)), foreign);
         };
-        let string = self.monotypes.intern(Monotype::String);
-        let keys = self.monotypes.intern(Monotype::Array(string));
-        let values = self.monotypes.intern(Monotype::Array(foreign));
+        let string = self.monotypes.intern_shared(Monotype::String);
+        let keys = self.monotypes.intern_shared(Monotype::Array(string));
+        let values = self.monotypes.intern_shared(Monotype::Array(foreign));
         let (labels, fields): (Vec<_>, Vec<_>) = fields
             .into_iter()
             .map(|(label, value)| {
@@ -181,7 +181,7 @@ impl Simplifier<'_> {
         fields: &[crate::monotype::RecordField],
         record: MonotypeId,
     ) -> Expression {
-        let string = self.monotypes.intern(Monotype::String);
+        let string = self.monotypes.intern_shared(Monotype::String);
         let local = self.named_local("object", object.monotype);
         let fields = fields.iter().map(|field| {
             let label = ExpressionKind::Literal(Literal::String(field.label.to_string()));
@@ -206,9 +206,9 @@ impl Simplifier<'_> {
         let Some(fields) = self.fields(&record, &mut bindings) else {
             return Expression::new(ExpressionKind::Coerce(Box::new(record)), object);
         };
-        let string = self.monotypes.intern(Monotype::String);
-        let keys = self.monotypes.intern(Monotype::Array(string));
-        let values = self.monotypes.intern(Monotype::Array(element));
+        let string = self.monotypes.intern_shared(Monotype::String);
+        let keys = self.monotypes.intern_shared(Monotype::Array(string));
+        let values = self.monotypes.intern_shared(Monotype::Array(element));
         let (labels, fields): (Vec<_>, Vec<_>) = fields
             .into_iter()
             .map(|(label, value)| {
@@ -466,7 +466,7 @@ impl Simplifier<'_> {
     }
 
     fn label_is(&mut self, label: &Expression, expected: &SmolStr) -> Expression {
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let expected = Expression::new(
             ExpressionKind::Literal(Literal::String(expected.to_string())),
             label.monotype,

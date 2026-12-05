@@ -109,7 +109,7 @@ impl Simplifier<'_> {
             .monotypes
             .effect_result(monotype)
             .expect("invariant violated: an action run for each element has a result");
-        let step_type = self.monotypes.function(element.monotype, body.monotype);
+        let step_type = self.monotypes.function_shared(element.monotype, body.monotype);
         let parameters = vec![element];
         let step =
             Expression::new(ExpressionKind::Lambda { parameters, body: Box::new(body) }, step_type);

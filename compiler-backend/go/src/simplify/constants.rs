@@ -21,6 +21,7 @@
 use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
 
+use super::program::Evaluated;
 use super::{Simplifier, substitute};
 use crate::foreign::{
     ARRAY_APPEND, ARRAY_REPLICATE, ARRAY_REVERSE, ARRAY_SORT_BY, Foreign, Iteration, Operator,
@@ -52,16 +53,16 @@ impl Simplifier<'_> {
         id: FunctionId,
         arguments: &[Expression],
     ) -> Option<(Vec<Local>, Expression)> {
-        if id == self.entry || self.recursive[id.0 as usize] || self.keeps_calls(id) {
+        if id == self.entry || self.functions.recursive(id) || self.keeps_calls(id) {
             return None;
         }
-        let function = self.functions[id.0 as usize].as_ref()?;
+        let function = self.functions.get(id)?;
         let arity = function.parameters.len();
         let saturated = arity > 0 && arguments.len() >= arity;
         let evaluable = saturated
             && arguments.iter().all(is_constant)
             && self.builds_functions(function.result, 2)
-            && self.sizes[id.0 as usize] <= EVALUATED_CALL_SIZE;
+            && self.functions.size(id) <= EVALUATED_CALL_SIZE;
         evaluable.then(|| (function.parameters.clone(), function.body.clone()))
     }
 
@@ -77,15 +78,15 @@ impl Simplifier<'_> {
     ) -> Option<Expression> {
         if self.fuel == 0
             || id == self.entry
-            || self.recursive[id.0 as usize]
+            || self.functions.recursive(id)
             || self.keeps_calls(id)
         {
             return None;
         }
-        let function = self.functions[id.0 as usize].as_ref()?;
+        let function = self.functions.get(id)?;
         let evaluable = !function.parameters.is_empty()
             && arguments.len() == function.parameters.len()
-            && self.sizes[id.0 as usize] <= EVALUATED_CONSTANT_SIZE
+            && self.functions.size(id) <= EVALUATED_CONSTANT_SIZE
             && !self.builds_functions(monotype, 2)
             && self.monotypes.effect_result(monotype).is_none()
             && arguments.iter().all(is_constant);
@@ -93,10 +94,9 @@ impl Simplifier<'_> {
             return None;
         }
         let key = (id, arguments.to_vec(), None);
-        if let Some(known) = self.evaluated_constants.get(&key) {
-            return known.clone();
+        if let Some(known) = self.turns.remembered_evaluation(&key) {
+            return known;
         }
-        self.evaluated_constants.insert(key.clone(), None);
         let fuel = self.fuel;
         let mut renaming = FxHashMap::default();
         let parameters: Vec<Local> = function
@@ -105,7 +105,7 @@ impl Simplifier<'_> {
             .iter()
             .map(|parameter| self.rename_binder(parameter, &mut renaming))
             .collect();
-        let mut body = self.functions[id.0 as usize].as_ref()?.body.clone();
+        let mut body = self.functions.get(id)?.body.clone();
         self.rename(&mut body, &mut renaming);
         self.fuel -= 1;
         let evaluated = self.beta(parameters, body, arguments.to_vec(), monotype);
@@ -114,7 +114,7 @@ impl Simplifier<'_> {
         if evaluated.is_none() {
             self.fuel = fuel;
         }
-        self.evaluated_constants.insert(key, evaluated.clone());
+        self.remembered().evaluated_constants.insert(key, Evaluated::Done(evaluated.clone()));
         evaluated
     }
 
@@ -246,7 +246,7 @@ impl Simplifier<'_> {
             return Err(arguments);
         }
         if !literal_elements(array)
-            .is_some_and(|elements| copies_fit(step, elements.len(), &self.sizes))
+            .is_some_and(|elements| copies_fit(step, elements.len(), &|id| self.functions.size(id)))
         {
             return Err(arguments);
         }
@@ -278,16 +278,16 @@ impl Simplifier<'_> {
         indexed: bool,
     ) -> Result<Expression, Vec<Expression>> {
         let [callback, array] = arguments.as_slice() else { return Err(arguments) };
-        if !literal_elements(array)
-            .is_some_and(|elements| copies_fit(callback, elements.len(), &self.sizes))
-        {
+        if !literal_elements(array).is_some_and(|elements| {
+            copies_fit(callback, elements.len(), &|id| self.functions.size(id))
+        }) {
             return Err(arguments);
         }
         let Monotype::Array(produced) = *self.monotypes.get(monotype) else {
             return Err(arguments);
         };
         let original = arguments.clone();
-        let integer = self.monotypes.intern(Monotype::Int);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
         let [callback, array] = <[Expression; 2]>::try_from(arguments)
             .unwrap_or_else(|_| unreachable!("a map has two arguments"));
         let ExpressionKind::Array(elements) = array.kind else { unreachable!("matched above") };
@@ -317,7 +317,7 @@ impl Simplifier<'_> {
         if !is_known_step(comparison) || !is_known_step(ordering_to_int) {
             return Err(arguments);
         }
-        let integer = self.monotypes.intern(Monotype::Int);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
         let ordering = self.monotypes.result_after(comparison.monotype, 2);
         let (comparison, ordering_to_int) = (comparison.clone(), ordering_to_int.clone());
         let elements = elements.to_vec();
@@ -364,7 +364,7 @@ impl Simplifier<'_> {
         monotype: MonotypeId,
     ) -> Expression {
         let ExpressionKind::Array(elements) = array.kind else { unreachable!("matched above") };
-        let unit = self.monotypes.intern(Monotype::Unit);
+        let unit = self.monotypes.intern_shared(Monotype::Unit);
         let ran = self.monotypes.effect_result(body.monotype).unwrap_or(unit);
         let pure_unit = ExpressionKind::EffectPure(Box::new(unit_value(unit)));
         let mut sequence = Expression::new(pure_unit, monotype);
@@ -544,11 +544,11 @@ fn within_copied(
 
 /// A callback known and small enough to copy to each of `count` elements, a function counted at
 /// the size of its body, which the copies inline.
-fn copies_fit(callback: &Expression, count: usize, sizes: &[usize]) -> bool {
+fn copies_fit(callback: &Expression, count: usize, sizes: &dyn Fn(FunctionId) -> usize) -> bool {
     let callee = match &callback.kind {
-        ExpressionKind::Function(id) => sizes[id.0 as usize],
+        ExpressionKind::Function(id) => sizes(*id),
         ExpressionKind::Apply { function, .. } => match function.kind {
-            ExpressionKind::Function(id) => sizes[id.0 as usize],
+            ExpressionKind::Function(id) => sizes(id),
             _ => 0,
         },
         _ => 0,
@@ -596,7 +596,7 @@ fn unit_value(monotype: MonotypeId) -> Expression {
 pub(super) fn is_consumed_literal_array(
     binding: &Binding,
     body: &Expression,
-    sizes: &[usize],
+    sizes: &dyn Fn(FunctionId) -> usize,
 ) -> bool {
     let ExpressionKind::Array(elements) = &binding.value.kind else { return false };
     let copyable = elements.len() <= LITERAL_ELEMENTS
@@ -633,7 +633,7 @@ fn works_out_literals(
     foreign: &Foreign,
     arguments: &[Expression],
     count: usize,
-    sizes: &[usize],
+    sizes: &dyn Fn(FunctionId) -> usize,
 ) -> bool {
     let iterates = *foreign == TRAVERSAL_FOLD
         || matches!(foreign, Foreign::Call { boundary, .. } if matches!(
@@ -669,7 +669,7 @@ impl Simplifier<'_> {
         }
         let mut kept = Vec::with_capacity(bindings.len());
         for binding in bindings {
-            if is_consumed_literal_array(&binding, &body, &self.sizes) {
+            if is_consumed_literal_array(&binding, &body, &|id| self.functions.size(id)) {
                 body = substitute(body, binding.local.id, &binding.value, self.monotypes);
             } else {
                 kept.push(binding);
@@ -695,20 +695,19 @@ impl Simplifier<'_> {
         let ExpressionKind::Function(id) = function.kind else { return Err(record) };
         if self.fuel == 0
             || id == self.entry
-            || self.recursive[id.0 as usize]
+            || self.functions.recursive(id)
             || self.keeps_calls(id)
         {
             return Err(record);
         }
-        let Some(callee) = self.functions[id.0 as usize].as_ref() else { return Err(record) };
+        let Some(callee) = self.functions.get(id) else { return Err(record) };
         if callee.parameters.len() != arguments.len() || !arguments.iter().all(is_constant) {
             return Err(record);
         }
         let key = (id, arguments.clone(), Some(SmolStr::from(label)));
-        if let Some(known) = self.evaluated_constants.get(&key) {
-            return known.clone().ok_or(record);
+        if let Some(known) = self.turns.remembered_evaluation(&key) {
+            return known.ok_or(record);
         }
-        self.evaluated_constants.insert(key.clone(), None);
         let Some(field) = built_field(&callee.body, label) else { return Err(record) };
         let mut renaming = FxHashMap::default();
         let parameters: Vec<Local> = callee
@@ -724,7 +723,8 @@ impl Simplifier<'_> {
         let arguments = arguments.clone();
         let evaluated = self.beta(parameters, field, arguments, monotype);
         if is_constant(&evaluated) && is_within_size(&evaluated, CONSTANT_RESULT_SIZE) {
-            self.evaluated_constants.insert(key, Some(evaluated.clone()));
+            let done = Evaluated::Done(Some(evaluated.clone()));
+            self.remembered().evaluated_constants.insert(key, done);
             return Ok(evaluated);
         }
         self.fuel = fuel;

@@ -41,7 +41,7 @@ impl Simplifier<'_> {
     }
 
     fn function_leaves(&self, id: FunctionId, depth: usize) -> Option<Vec<Expression>> {
-        let function = self.functions[id.0 as usize].as_ref()?;
+        let function = self.functions.get(id)?;
         match function.parameters.as_slice() {
             [] => self.typed_argonaut_leaves(&function.body, depth + 1),
             [parameter] => typed_body_leaves(&function.body, parameter.id),

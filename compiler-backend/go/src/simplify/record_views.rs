@@ -174,7 +174,7 @@ impl Simplifier<'_> {
             .iter()
             .map(|field| RecordField { label: field.label.clone(), monotype: element })
             .collect();
-        let mapped = self.monotypes.intern(Monotype::Record(mapped_fields.into()));
+        let mapped = self.monotypes.intern_shared(Monotype::Record(mapped_fields.into()));
         let values = fields.iter().map(|field| {
             let applied = ExpressionKind::Apply {
                 function: Box::new(function.clone()),
@@ -194,7 +194,7 @@ impl Simplifier<'_> {
     }
 
     fn object_index(&mut self, object: Expression, label: &str, element: MonotypeId) -> Expression {
-        let string = self.monotypes.intern(Monotype::String);
+        let string = self.monotypes.intern_shared(Monotype::String);
         let key = ExpressionKind::Literal(Literal::String(label.to_string()));
         let arguments = vec![object, Expression::new(key, string)];
         Expression::new(

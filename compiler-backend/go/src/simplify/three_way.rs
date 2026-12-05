@@ -136,7 +136,7 @@ impl Simplifier<'_> {
         let mut bindings = vec![];
         let left = self.shared_operand(left, "compared", &mut bindings);
         let right = self.shared_operand(right, "compared", &mut bindings);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let comparands = Comparands { native, left: &left, right: &right };
         let chosen = self.choose(&branches, ALL, comparands, boolean, monotype);
         if bindings.is_empty() {
@@ -211,7 +211,7 @@ impl Simplifier<'_> {
         let mut bindings = vec![];
         let left = self.shared_operand(left.clone(), "compared", &mut bindings);
         let right = self.shared_operand(right.clone(), "compared", &mut bindings);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let comparands = Comparands { native: Native::Operator, left: &left, right: &right };
         let chosen = self.choose(&branches, possible, comparands, boolean, monotype);
         if bindings.is_empty() {
@@ -276,7 +276,7 @@ impl Simplifier<'_> {
         if branches.len() == choices {
             return None;
         }
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let (left, right) = (left.clone(), right.clone());
         let comparands = Comparands { native, left: &left, right: &right };
         Some(self.choose(&branches, ALL, comparands, boolean, monotype))

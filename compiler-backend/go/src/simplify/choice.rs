@@ -14,8 +14,8 @@ use crate::foreign::{
 };
 use crate::monomorphic::traversal::visit;
 use crate::monomorphic::{
-    Alternative, Binding, Expression, ExpressionKind, Guarded, Literal, Local, LocalId, Pattern,
-    PatternKind,
+    Alternative, Binding, Expression, ExpressionKind, FunctionId, Guarded, Literal, Local, LocalId,
+    Pattern, PatternKind,
 };
 use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes};
 use crate::purity::{is_trivial, is_within_size, mentions_any};
@@ -86,27 +86,35 @@ impl Simplifier<'_> {
             ExpressionKind::Foreign { foreign: Foreign::MaybeIndex, arguments } => {
                 let choice = self.index_choice(arguments.clone(), scrutinee.monotype)?;
                 let placements =
-                    plan(&choice, alternatives, column.position, self.monotypes, &self.recursive)?;
+                    plan(&choice, alternatives, column.position, self.monotypes, &|id| {
+                        self.functions.recursive(id)
+                    })?;
                 (choice, placements)
             }
             ExpressionKind::Foreign { foreign: Foreign::UpdateAt, arguments } => {
                 let choice = self.update_choice(arguments.clone(), scrutinee.monotype)?;
                 let placements =
-                    plan(&choice, alternatives, column.position, self.monotypes, &self.recursive)?;
+                    plan(&choice, alternatives, column.position, self.monotypes, &|id| {
+                        self.functions.recursive(id)
+                    })?;
                 (choice, placements)
             }
             ExpressionKind::Foreign { foreign, arguments } if is_positioned_write(foreign) => {
                 let choice =
                     self.positioned_write_choice(foreign, arguments.clone(), scrutinee.monotype)?;
                 let placements =
-                    plan(&choice, alternatives, column.position, self.monotypes, &self.recursive)?;
+                    plan(&choice, alternatives, column.position, self.monotypes, &|id| {
+                        self.functions.recursive(id)
+                    })?;
                 (choice, placements)
             }
             ExpressionKind::If { .. }
             | ExpressionKind::Let { .. }
             | ExpressionKind::Case { .. } => {
                 if let Some(placements) =
-                    plan(scrutinee, alternatives, column.position, self.monotypes, &self.recursive)
+                    plan(scrutinee, alternatives, column.position, self.monotypes, &|id| {
+                        self.functions.recursive(id)
+                    })
                 {
                     if self.joins_closures(&placements, monotype) {
                         return None;
@@ -117,13 +125,10 @@ impl Simplifier<'_> {
                     let exposed = self
                         .constructions_exposed(scrutinee)
                         .or_else(|| self.foreign_choices_exposed(scrutinee))?;
-                    let placements = plan(
-                        &exposed,
-                        alternatives,
-                        column.position,
-                        self.monotypes,
-                        &self.recursive,
-                    )?;
+                    let placements =
+                        plan(&exposed, alternatives, column.position, self.monotypes, &|id| {
+                            self.functions.recursive(id)
+                        })?;
                     (exposed, placements)
                 }
             }
@@ -286,7 +291,7 @@ impl Simplifier<'_> {
             let parameters = binders(&alternative.patterns);
             let mut function = monotype;
             for parameter in parameters.iter().rev() {
-                function = self.monotypes.function(parameter.monotype, function);
+                function = self.monotypes.function_shared(parameter.monotype, function);
             }
             let template = Local { id: LocalId(0), name: "join".into(), monotype: function };
             let join = self.fresh(&template);
@@ -415,8 +420,8 @@ impl Simplifier<'_> {
         let mut bindings = vec![];
         let elements = self.shared_operand(elements, "elements", &mut bindings);
         let index = self.shared_operand(index, "index", &mut bindings);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
-        let int = self.monotypes.intern(Monotype::Int);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
+        let int = self.monotypes.intern_shared(Monotype::Int);
         let zero = Expression::new(ExpressionKind::Literal(Literal::Int(0)), int);
         let length = operation(Operator::ArrayLength, vec![elements.clone()], int);
         let non_negative = self.operator(
@@ -528,7 +533,7 @@ impl Simplifier<'_> {
         let mut bindings = vec![];
         let array = self.shared_operand(array.clone(), "array", &mut bindings);
         let index = self.shared_operand(index.clone(), "index", &mut bindings);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let template = Local { id: LocalId(0), name: "within".into(), monotype: boolean };
         let within = self.fresh(&template);
         let read = Expression::new(
@@ -536,7 +541,7 @@ impl Simplifier<'_> {
                 foreign: &MUTABLE_PEEK_UNSAFE,
                 arguments: vec![index.clone(), array.clone()],
             },
-            self.monotypes.intern(Monotype::Effect(element)),
+            self.monotypes.intern_shared(Monotype::Effect(element)),
         );
         let read = ExpressionKind::EffectBind {
             action: Box::new(read),
@@ -550,7 +555,7 @@ impl Simplifier<'_> {
         };
         let test = Expression::new(
             ExpressionKind::Foreign { foreign: &MUTABLE_WITHIN, arguments: vec![index, array] },
-            self.monotypes.intern(Monotype::Effect(boolean)),
+            self.monotypes.intern_shared(Monotype::Effect(boolean)),
         );
         let tested = ExpressionKind::EffectBind {
             action: Box::new(test),
@@ -582,7 +587,7 @@ pub(super) fn negative_within(
     foreign: &Foreign,
     arguments: &[Expression],
     monotype: MonotypeId,
-    monotypes: &mut Monotypes,
+    monotypes: &Monotypes,
 ) -> Option<Expression> {
     let Foreign::Perform { function: GoFunction { package: GoPackage::Array, name }, .. } = foreign
     else {
@@ -596,7 +601,7 @@ pub(super) fn negative_within(
     }
     let outside = Expression::new(
         ExpressionKind::Literal(Literal::Boolean(false)),
-        monotypes.intern(Monotype::Boolean),
+        monotypes.intern_shared(Monotype::Boolean),
     );
     Some(Expression::new(ExpressionKind::EffectPure(Box::new(outside)), monotype))
 }
@@ -676,7 +681,7 @@ fn plan(
     alternatives: &[Alternative],
     column: usize,
     monotypes: &Monotypes,
-    recursive: &[bool],
+    recursive: &dyn Fn(FunctionId) -> bool,
 ) -> Option<Vec<Placement>> {
     let mut selections = vec![0usize; alternatives.len()];
     let mut leaves = Leaves { resolved: 0, opaque: 0 };
@@ -725,10 +730,10 @@ fn plan(
 }
 
 /// Whether the alternative is a call of a recursive function, with all it passes.
-fn calls_recursive(alternative: &Alternative, recursive: &[bool]) -> bool {
+fn calls_recursive(alternative: &Alternative, recursive: &dyn Fn(FunctionId) -> bool) -> bool {
     let Guarded::Unconditional(body) = &alternative.body else { return false };
     let ExpressionKind::Apply { function, .. } = &body.kind else { return false };
-    matches!(function.kind, ExpressionKind::Function(id) if recursive[id.0 as usize])
+    matches!(function.kind, ExpressionKind::Function(id) if recursive(id))
 }
 
 /// Counts, for each alternative, the chosen values that may reach it. A value

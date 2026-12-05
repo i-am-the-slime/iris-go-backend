@@ -83,7 +83,7 @@ impl Simplifier<'_> {
         if callee == self.entry {
             return None;
         }
-        let function = self.functions[callee.0 as usize].as_ref()?;
+        let function = self.functions.get(callee)?;
         if !is_within_size(&function.body, SPECIALIZED_SIZE) {
             return None;
         }
@@ -136,9 +136,7 @@ impl Simplifier<'_> {
 
     fn known_function(&self, argument: &Expression) -> Option<KnownFunction> {
         let takes_more = |id: FunctionId, given: usize| {
-            self.functions[id.0 as usize]
-                .as_ref()
-                .is_some_and(|function| function.parameters.len() > given)
+            self.functions.get(id).is_some_and(|function| function.parameters.len() > given)
         };
         match &argument.kind {
             ExpressionKind::Function(id) => takes_more(*id, 0).then_some(KnownFunction::Defined),
@@ -163,31 +161,51 @@ impl Simplifier<'_> {
         specialization: &Specialization,
         arguments: &[Expression],
     ) -> Option<(FunctionId, MonotypeId)> {
-        let specializations = &mut self.argument_specializations;
-        if let Some(&made) = specializations.made.get(specialization) {
-            return Some(made);
-        }
         let callee = specialization.callee;
-        let original = specializations.originals.get(&callee).copied().unwrap_or(callee);
-        let count = specializations.counts.entry(original).or_default();
-        if *count >= SPECIALIZATIONS_PER_FUNCTION {
-            return None;
-        }
-        *count += 1;
-        let copy = FunctionId(self.functions.len() as u32);
+        // A copy already made, or a callee out of copies, is what one thread would find; making a
+        // copy waits for every earlier piece of work that could make it first.
+        let mut waited = false;
+        let original = loop {
+            let original = {
+                let mut remembered = self.remembered();
+                let specializations = &mut remembered.argument_specializations;
+                if let Some(&made) = specializations.made.get(specialization) {
+                    if waited || self.whole.copy_settled(made.0, self.work) {
+                        return Some(made);
+                    }
+                    None
+                } else {
+                    let original =
+                        specializations.originals.get(&callee).copied().unwrap_or(callee);
+                    let count = specializations.counts.entry(original).or_default();
+                    if *count >= SPECIALIZATIONS_PER_FUNCTION {
+                        return None;
+                    }
+                    waited.then(|| {
+                        *count += 1;
+                        original
+                    })
+                }
+            };
+            match original {
+                Some(original) => break original,
+                None => {
+                    self.turns.await_turn(callee);
+                    waited = true;
+                }
+            }
+        };
         let function = self.specialized_copy(specialization, arguments);
         let monotype = self.function_monotype(&function.parameters, function.result);
-        let specializations = &mut self.argument_specializations;
-        specializations.made.insert(specialization.clone(), (copy, monotype));
-        specializations.originals.insert(copy, original);
-        self.functions.push(None);
-        self.sizes.push(size(&function.body));
-        self.recursive.push(self.recursive[callee.0 as usize]);
-        self.uses.push(self.uses[callee.0 as usize]);
-        self.suspension.copy(callee);
+        let copy = self.make_copy(callee, size(&function.body), self.functions.recursive(callee));
+        {
+            let mut remembered = self.remembered();
+            let specializations = &mut remembered.argument_specializations;
+            specializations.made.insert(specialization.clone(), (copy, monotype));
+            specializations.originals.insert(copy, original);
+        }
         let function = self.simplified_copy(function);
-        self.sizes[copy.0 as usize] = size(&function.body);
-        self.functions[copy.0 as usize] = Some(function);
+        self.finish_copy(copy, function);
         Some((copy, monotype))
     }
 
@@ -196,8 +214,10 @@ impl Simplifier<'_> {
         specialization: &Specialization,
         arguments: &[Expression],
     ) -> Function {
-        let callee = self.functions[specialization.callee.0 as usize]
-            .clone()
+        let callee = self
+            .functions
+            .get(specialization.callee)
+            .cloned()
             .expect("invariant violated: a specialized function is known");
         let mut renaming = FxHashMap::default();
         let parameters: Vec<Local> = callee
@@ -232,7 +252,8 @@ impl Simplifier<'_> {
         let name = format_smolstr!("{}{names}", callee.name);
         let parent = callee.name.clone();
         let spelling = FunctionSpelling::Lifted { parent, local: names.into() };
-        self.monotypes.function_spellings.entry(name.clone()).or_insert(spelling);
+        let made = self.made();
+        self.whole.spell(name.clone(), spelling, made);
         Function {
             name,
             origin: callee.origin,
@@ -265,10 +286,12 @@ impl Simplifier<'_> {
     pub(super) fn simplified_copy(&mut self, mut function: Function) -> Function {
         let fuel = std::mem::replace(&mut self.fuel, INLINE_FUEL);
         let names = std::mem::take(&mut self.names);
+        let apart = std::mem::replace(&mut self.names_apart, true);
         function.body = self.expression(function.body);
         function = self.absorb_lambdas(function);
         self.adopt_names(&mut function);
         self.names = names;
+        self.names_apart = apart;
         self.fuel = fuel;
         function
     }
@@ -279,22 +302,22 @@ impl Simplifier<'_> {
             kind => kind,
         };
         let ExpressionKind::Function(id) = applied else { return parameter.name.clone() };
-        let name = &self.functions[id.0 as usize]
-            .as_ref()
+        let name = &self
+            .functions
+            .get(*id)
             .expect("invariant violated: a known argument's function is known")
             .name;
-        match self.monotypes.function_spellings.get(name) {
-            Some(FunctionSpelling::Specialized { name, .. }) => name.clone(),
-            Some(FunctionSpelling::Lifted { local, .. }) => local.clone(),
+        match self.whole.spelling(name) {
+            Some(FunctionSpelling::Specialized { name, .. }) => name,
+            Some(FunctionSpelling::Lifted { local, .. }) => local,
             _ => name.clone(),
         }
     }
 
     fn function_monotype(&mut self, parameters: &[Local], result: MonotypeId) -> MonotypeId {
-        parameters
-            .iter()
-            .rev()
-            .fold(result, |result, parameter| self.monotypes.function(parameter.monotype, result))
+        parameters.iter().rev().fold(result, |result, parameter| {
+            self.monotypes.function_shared(parameter.monotype, result)
+        })
     }
 
     /// Local functions of a `where` clause or `let` take known function arguments the way

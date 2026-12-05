@@ -62,10 +62,11 @@ impl<'m> Simplifier<'m> {
             Foreign::Perform { function, .. }
                 if function.package == GoPackage::Aff
                     && function.name == "TraverseParArrayDirect"
-                    && !self.suspension.traversal_may_suspend(
+                    && !self.whole.suspension.traversal_may_suspend(
                         &arguments[0],
                         &arguments[1],
                         self.monotypes,
+                        &|id| self.whole.original(id),
                     ) =>
             {
                 self.foreign(&Foreign::EffectTraverseArrayResults, arguments, monotype)
@@ -73,7 +74,11 @@ impl<'m> Simplifier<'m> {
             Foreign::Perform { function, .. }
                 if function.package == GoPackage::Aff
                     && function.name == "SequenceParArrayDirect"
-                    && !self.suspension.may_suspend(&arguments[0], self.monotypes) =>
+                    && !self.whole.suspension.may_suspend(
+                        &arguments[0],
+                        self.monotypes,
+                        &|id| self.whole.original(id),
+                    ) =>
             {
                 Expression::new(
                     ExpressionKind::Foreign { foreign: &crate::foreign::SEQUENCE_ARRAY, arguments },
@@ -90,9 +95,12 @@ impl<'m> Simplifier<'m> {
             Foreign::Perform { function, .. }
                 if function.package == GoPackage::Aff
                     && function.name == "ParApplyDirect"
-                    && arguments
-                        .iter()
-                        .all(|argument| !self.suspension.may_suspend(argument, self.monotypes)) =>
+                    && arguments.iter().all(|argument| {
+                        !self
+                            .whole
+                            .suspension
+                            .may_suspend(argument, self.monotypes, &|id| self.whole.original(id))
+                    }) =>
             {
                 self.sequential_apply(arguments, monotype)
             }
@@ -274,7 +282,7 @@ impl<'m> Simplifier<'m> {
         let mut bindings = vec![];
         let left = self.shared_operand(left, "compared", &mut bindings);
         let right = self.shared_operand(right, "compared", &mut bindings);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let compare = |comparison, left: &Expression, right: &Expression| {
             let arguments = vec![left.clone(), right.clone()];
             let foreign = Foreign::Operator(Operator::Compare(comparison)).interned();
@@ -382,13 +390,13 @@ impl<'m> Simplifier<'m> {
 
     pub(super) fn run_action_copy(&mut self, action: &Expression) -> Option<Expression> {
         let ExpressionKind::Function(id) = action.kind else { return None };
-        if id == self.entry || self.recursive[id.0 as usize] || self.keeps_calls(id) {
+        if id == self.entry || self.functions.recursive(id) || self.keeps_calls(id) {
             return None;
         }
-        let function = self.functions[id.0 as usize].as_ref()?;
+        let function = self.functions.get(id)?;
         let copyable = function.parameters.is_empty()
             && matches!(self.monotypes.get(function.result), Monotype::Effect(_))
-            && self.sizes[id.0 as usize] <= super::INLINE_SIZE
+            && self.functions.size(id) <= super::INLINE_SIZE
             && builds_safely(&function.body)
             && !crate::purity::can_fail(&function.body)
             && !super::runs_own_loop(&function.body);
@@ -596,7 +604,7 @@ impl<'m> Simplifier<'m> {
     /// thunk's body, where the action is built rather than where it runs. A bind the source
     /// writes as `pure unit >>= \_ -> later` says that `later` waits for the action to run.
     fn defers_work(&self, local: &Local, body: &Expression) -> bool {
-        self.thunk_parameters.contains(&local.id) && !self.does_no_work(body)
+        self.is_thunk_parameter(local.id) && !self.does_no_work(body)
     }
 
     /// A thunk applied to a local, as a bind's continuation is to the local the bind binds, makes
@@ -611,7 +619,7 @@ impl<'m> Simplifier<'m> {
 
     pub(super) fn pass_on_thunk_parameter(&mut self, binding: &Binding) {
         if let ExpressionKind::Local(argument) = binding.value.kind
-            && self.thunk_parameters.contains(&binding.local.id)
+            && self.is_thunk_parameter(binding.local.id)
         {
             self.thunk_parameters.insert(argument);
         }
@@ -647,13 +655,11 @@ impl<'m> Simplifier<'m> {
         match &expression.kind {
             ExpressionKind::Array(elements) => elements.is_empty(),
             ExpressionKind::Coerce(value) => self.is_empty_array(value),
-            ExpressionKind::Function(id) => {
-                self.functions[id.0 as usize].as_ref().is_some_and(|function| {
-                    function.parameters.is_empty()
-                        && !self.recursive[id.0 as usize]
-                        && self.is_empty_array(&function.body)
-                })
-            }
+            ExpressionKind::Function(id) => self.functions.get(*id).is_some_and(|function| {
+                function.parameters.is_empty()
+                    && !self.functions.recursive(*id)
+                    && self.is_empty_array(&function.body)
+            }),
             _ => false,
         }
     }

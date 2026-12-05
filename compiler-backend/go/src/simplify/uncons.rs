@@ -19,9 +19,9 @@ impl Simplifier<'_> {
         let Monotype::Array(element) = *self.monotypes.get(array.monotype) else {
             unreachable!("invariant violated: uncons takes an array apart")
         };
-        let integer = self.monotypes.intern(Monotype::Int);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
-        let unit = self.monotypes.intern(Monotype::Unit);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
+        let unit = self.monotypes.intern_shared(Monotype::Unit);
         let array_local = self.named_local("array", array.monotype);
         let literal = |value| {
             let kind = ExpressionKind::Literal(Literal::Int(value));

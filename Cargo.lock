@@ -1276,6 +1276,7 @@ dependencies = [
 name = "go"
 version = "0.1.0"
 dependencies = [
+ "boxcar",
  "building-types",
  "checking",
  "files",

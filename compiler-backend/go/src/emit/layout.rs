@@ -211,7 +211,8 @@ where
                 for &argument in data.arguments.iter() {
                     nouns.push(self.context.type_noun(argument)?);
                 }
-                let either = self.context.is_type(data.file_id, data.item, "Data.Either", "Either")?;
+                let either =
+                    self.context.is_type(data.file_id, data.item, "Data.Either", "Either")?;
                 Ok(Some(if nouns.is_empty() {
                     TypeNoun::plain(&head)
                 } else if let [left, right] = nouns.as_slice()

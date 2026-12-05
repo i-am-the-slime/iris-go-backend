@@ -149,7 +149,7 @@ impl Simplifier<'_> {
     fn is_identity(&self, callback: &Expression) -> bool {
         let (parameters, body) = match &callback.kind {
             ExpressionKind::Lambda { parameters, body } => (parameters.as_slice(), body.as_ref()),
-            ExpressionKind::Function(id) => match self.functions[id.0 as usize].as_ref() {
+            ExpressionKind::Function(id) => match self.functions.get(*id) {
                 Some(function) => (function.parameters.as_slice(), &function.body),
                 None => return false,
             },
@@ -248,8 +248,8 @@ impl Simplifier<'_> {
         let array = array.clone();
         let [callback, range] = <[Expression; 2]>::try_from(arguments)
             .unwrap_or_else(|_| unreachable!("invariant violated: map has two arguments"));
-        let integer = self.monotypes.intern(Monotype::Int);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let literal = |value| {
             let kind = ExpressionKind::Literal(Literal::Int(value));
             Expression::new(kind, integer)
@@ -265,8 +265,8 @@ impl Simplifier<'_> {
         let ignored = self.named_local("ignored", element);
         let produced = body.monotype;
         parameters.push(ignored);
-        let indexed = self.monotypes.function(element, produced);
-        let indexed = self.monotypes.function(integer, indexed);
+        let indexed = self.monotypes.function_shared(element, produced);
+        let indexed = self.monotypes.function_shared(integer, indexed);
         let indexed = Expression::new(ExpressionKind::Lambda { parameters, body }, indexed);
         let every = ExpressionKind::Foreign {
             foreign: &foreign::ARRAY_MAP_WITH_INDEX,
@@ -301,7 +301,7 @@ impl Simplifier<'_> {
         };
         let appended = arguments.pop().expect("invariant violated: a snoc has two arguments");
         let current = parameters.swap_remove(1);
-        let callback = self.monotypes.function(current.monotype, appended.monotype);
+        let callback = self.monotypes.function_shared(current.monotype, appended.monotype);
         let callback = Expression::new(
             ExpressionKind::Lambda { parameters: vec![current], body: Box::new(appended) },
             callback,
@@ -327,8 +327,8 @@ impl Simplifier<'_> {
             None => self.named_local("state", seed.monotype),
         };
         let state = seed.monotype;
-        let step = self.monotypes.function(element.monotype, state);
-        let step = self.monotypes.function(state, step);
+        let step = self.monotypes.function_shared(element.monotype, state);
+        let step = self.monotypes.function_shared(state, step);
         let step = Expression::new(
             ExpressionKind::Lambda { parameters: vec![carried, element], body: Box::new(kept) },
             step,
@@ -356,16 +356,16 @@ impl Simplifier<'_> {
             unreachable!("invariant violated: a seeded fold starts from a constructor")
         };
         let Seeded { nothing, just, previous, element: current, chosen } = seeded;
-        let integer = self.monotypes.intern(Monotype::Int);
-        let boolean = self.monotypes.intern(Monotype::Boolean);
+        let integer = self.monotypes.intern_shared(Monotype::Int);
+        let boolean = self.monotypes.intern_shared(Monotype::Boolean);
         let array_local = self.named_local("array", array.monotype);
         let length = operation(Operator::ArrayLength, vec![array_local.expression()], integer);
         let zero = Expression::new(ExpressionKind::Literal(Literal::Int(0)), integer);
         let empty = operation(Operator::Compare(Comparison::Equal), vec![length, zero], boolean);
         let first = Expression::new(ExpressionKind::Literal(Literal::Int(0)), integer);
         let first = operation(Operator::ArrayIndex, vec![array_local.expression(), first], element);
-        let choose = self.monotypes.function(current.monotype, element);
-        let choose = self.monotypes.function(previous.monotype, choose);
+        let choose = self.monotypes.function_shared(current.monotype, element);
+        let choose = self.monotypes.function_shared(previous.monotype, choose);
         let choose = Expression::new(
             ExpressionKind::Lambda { parameters: vec![previous, current], body: Box::new(chosen) },
             choose,
@@ -422,8 +422,8 @@ impl Simplifier<'_> {
             .unwrap_or_else(|_| unreachable!("invariant violated: a fold has three arguments"));
         let array_local = self.named_local("stages", array.monotype);
         let start = self.named_local("start", value.monotype);
-        let step_type = self.monotypes.function(element.monotype, value.monotype);
-        let step_type = self.monotypes.function(value.monotype, step_type);
+        let step_type = self.monotypes.function_shared(element.monotype, value.monotype);
+        let step_type = self.monotypes.function_shared(value.monotype, step_type);
         let step = ExpressionKind::Lambda {
             parameters: vec![value.clone(), element],
             body: Box::new(applied),
@@ -487,8 +487,8 @@ impl Simplifier<'_> {
         let kind = ExpressionKind::If { condition, then: Box::new(one), otherwise: Box::new(zero) };
         let counted = Expression::new(kind, monotype);
         let body = operation(Operator::IntAdd, vec![count.expression(), counted], monotype);
-        let step_type = self.monotypes.function(element.monotype, monotype);
-        let step_type = self.monotypes.function(monotype, step_type);
+        let step_type = self.monotypes.function_shared(element.monotype, monotype);
+        let step_type = self.monotypes.function_shared(monotype, step_type);
         let parameters = vec![count, element];
         let step = ExpressionKind::Lambda { parameters, body: Box::new(body) };
         let initial = Expression::new(ExpressionKind::Literal(Literal::Int(0)), monotype);
@@ -523,8 +523,8 @@ impl Simplifier<'_> {
             unreachable!("invariant violated: the step was just matched as a lambda")
         };
         parameters.swap(0, 1);
-        let step_type = self.monotypes.function(parameters[1].monotype, monotype);
-        let step_type = self.monotypes.function(parameters[0].monotype, step_type);
+        let step_type = self.monotypes.function_shared(parameters[1].monotype, monotype);
+        let step_type = self.monotypes.function_shared(parameters[0].monotype, step_type);
         let step = Expression::new(ExpressionKind::Lambda { parameters, body }, step_type);
         let folded = ExpressionKind::Foreign {
             foreign: foreign::array_fold(),
@@ -557,8 +557,8 @@ impl Simplifier<'_> {
         appended.swap(0, 1);
         let mut ending = body.clone();
         parameters.swap(0, 1);
-        let step_type = self.monotypes.function(parameters[1].monotype, monotype);
-        let step_type = self.monotypes.function(parameters[0].monotype, step_type);
+        let step_type = self.monotypes.function_shared(parameters[1].monotype, monotype);
+        let step_type = self.monotypes.function_shared(parameters[0].monotype, step_type);
         let step = ExpressionKind::Lambda { parameters, body: Box::new(body) };
         let step = Expression::new(step, step_type);
         let empty = Expression::new(ExpressionKind::Literal(Literal::String("".into())), monotype);

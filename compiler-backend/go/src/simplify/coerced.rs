@@ -81,12 +81,12 @@ impl Simplifier<'_> {
     fn coerced_helper_called(&self, value: &Expression) -> Option<&crate::monomorphic::Function> {
         let ExpressionKind::Apply { function, arguments } = &value.kind else { return None };
         let ExpressionKind::Function(id) = function.kind else { return None };
-        if id == self.entry || self.recursive[id.0 as usize] {
+        if id == self.entry || self.functions.recursive(id) {
             return None;
         }
-        let callee = self.functions[id.0 as usize].as_ref()?;
+        let callee = self.functions.get(id)?;
         let fits = callee.parameters.len() == arguments.len()
-            && self.sizes[id.0 as usize] <= INLINE_SIZE
+            && self.functions.size(id) <= INLINE_SIZE
             && returns_coerced(&callee.body);
         fits.then_some(callee)
     }

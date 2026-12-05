@@ -30,12 +30,14 @@ impl Suspension {
         }
     }
 
-    pub fn copy(&mut self, original: FunctionId) {
-        self.suspending.push(self.suspending[original.0 as usize]);
-    }
-
-    pub fn may_suspend(&self, expression: &Expression, monotypes: &Monotypes) -> bool {
-        self.may_suspend_except(expression, &[], monotypes)
+    /// Whether code may suspend, `original` naming the function each copy of a function was made of.
+    pub fn may_suspend(
+        &self,
+        expression: &Expression,
+        monotypes: &Monotypes,
+        original: &dyn Fn(FunctionId) -> FunctionId,
+    ) -> bool {
+        self.may_suspend_except(expression, &[], monotypes, original)
     }
 
     pub fn traversal_may_suspend(
@@ -43,6 +45,7 @@ impl Suspension {
         callback: &Expression,
         elements: &Expression,
         monotypes: &Monotypes,
+        original: &dyn Fn(FunctionId) -> FunctionId,
     ) -> bool {
         let parameters: Vec<LocalId> = match &callback.kind {
             ExpressionKind::Lambda { parameters, .. } => {
@@ -50,8 +53,8 @@ impl Suspension {
             }
             _ => vec![],
         };
-        self.may_suspend_except(callback, &parameters, monotypes)
-            || self.may_suspend(elements, monotypes)
+        self.may_suspend_except(callback, &parameters, monotypes, original)
+            || self.may_suspend(elements, monotypes, original)
     }
 
     fn may_suspend_except(
@@ -59,12 +62,13 @@ impl Suspension {
         expression: &Expression,
         parameters: &[LocalId],
         monotypes: &Monotypes,
+        original: &dyn Fn(FunctionId) -> FunctionId,
     ) -> bool {
         let mut found = false;
         visit(expression, &mut |node| {
             found |= match &node.kind {
                 ExpressionKind::Foreign { foreign, .. } => foreign_suspends(foreign),
-                ExpressionKind::Function(id) => self.suspending[id.0 as usize],
+                ExpressionKind::Function(id) => self.suspending[original(*id).0 as usize],
                 ExpressionKind::Apply { function, .. } => {
                     !matches!(
                         function.kind,

@@ -223,6 +223,22 @@ pub(crate) fn for_each_binder_mut(expression: &mut Expression, visit: &mut impl 
     for_each_child_mut(expression, &mut |child| for_each_binder_mut(child, visit));
 }
 
+/// Every local that `expression` binds.
+pub(crate) fn for_each_binder(expression: &Expression, bind: &mut impl FnMut(&Local)) {
+    visit(expression, &mut |node| match &node.kind {
+        ExpressionKind::Lambda { parameters, .. } => parameters.iter().for_each(&mut *bind),
+        ExpressionKind::Let { bindings, .. } => {
+            bindings.iter().for_each(|binding| bind(&binding.local))
+        }
+        ExpressionKind::EffectBind { local, .. }
+        | ExpressionKind::EffectEach { element: local, .. } => bind(local),
+        ExpressionKind::Case { alternatives, .. } => {
+            alternatives.iter().for_each(|alternative| alternative.for_each_local(&mut *bind))
+        }
+        _ => {}
+    });
+}
+
 pub(crate) fn collect_binders(expression: &Expression, binders: &mut FxHashMap<LocalId, Local>) {
     let mut bind = |local: &Local| {
         binders.insert(local.id, local.clone());
