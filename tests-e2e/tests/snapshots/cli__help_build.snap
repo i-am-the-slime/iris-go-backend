@@ -16,5 +16,8 @@ Flags:
                         (default: auto)
       --no-diagnostics  Suppress compiler warnings and errors without hiding build progress. Only with --js.
       --js              Compile the workspace to JavaScript in the output directory instead of building a Go executable.
+      --mode <MODE>     `release`, the default, makes the executable as fast as the compiler can; `dev` compiles a
+                        quarter faster one that runs a little slower.
+                        [possible values: dev, release]
   -h, --help            Print help
 --- stderr

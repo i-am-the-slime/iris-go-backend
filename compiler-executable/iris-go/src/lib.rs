@@ -15,7 +15,7 @@ use iris_build::{
     BuildSession, BuildSessionConfig, BuildStage, ProjectConfig, SessionSnapshot, SourceKind,
 };
 
-pub use go::{LineCoverage, pass_list};
+pub use go::{LineCoverage, Mode, pass_list};
 
 pub struct GoConfig {
     pub package: Option<String>,
@@ -29,6 +29,8 @@ pub struct GoConfig {
     /// Writes `//line` directives, which make Go's stack traces, debuggers and profiles name
     /// the PureScript the code comes from, on the lines the coverage says; none leaves them out.
     pub line_directives: Option<go::LineCoverage>,
+    /// Whether to compile quickly or to make the program as fast as it can be.
+    pub mode: go::Mode,
 }
 
 mod program;
@@ -94,6 +96,7 @@ pub fn run(config: GoConfig) -> Result<(), String> {
         entry_name,
         &foreign_packages,
         &module_path,
+        config.mode,
     );
     let backend_work = go::Work::so_far().since(backend_started);
     let mut program = match program {

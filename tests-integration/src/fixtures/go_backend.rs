@@ -47,7 +47,14 @@ fn compile_go_fixture(path: &Path) -> FixtureResult<(go::GoResult<go::GoProgram>
     check_source_errors(&loaded.engine, &loaded.files, &loaded.fixture_files)?;
 
     let (foreign_packages, vendored) = go_foreign_packages(&loaded, folder)?;
-    let compiled = go::compile_program(&loaded.engine, &file, "main", &foreign_packages, "fixture");
+    let compiled = go::compile_program(
+        &loaded.engine,
+        &file,
+        "main",
+        &foreign_packages,
+        "fixture",
+        go::Mode::Release,
+    );
     Ok((compiled, vendored))
 }
 
@@ -345,6 +352,8 @@ fn go_build_slot() -> io::Result<std::fs::File> {
 /// meets a difference that documentation/go-output.md lists, such as an Int sum past 32 bits,
 /// compares with `Main.go.stdout` instead, which `INSTA_UPDATE=always` rewrites with what the Go
 /// program prints. A fixture with a `crashes` file expects the program to exit unsuccessfully.
+/// The program is compiled, built and run in release mode and again in dev mode, which must print
+/// the same.
 pub fn go_style(path: &Path) -> FixtureResult {
     let folder = fixture_folder(path)?;
     let Some(runtime) = go_style_runtime()? else { return Ok(()) };
@@ -359,10 +368,23 @@ pub fn go_style(path: &Path) -> FixtureResult {
         record: (differs_from_javascript && updates_snapshots()).then_some(go_stdout),
         source: if differs_from_javascript { "expected (Go)" } else { "expected (JavaScript)" },
     };
-    compile_style_program(folder.to_path_buf())
-        .and_then(|program| run_style_program(&runtime, &program))
-        .and_then(|output| expectation.check(&output))
-        .map_err(|failure| FixtureFailure(failure).into())
+    let release = run_in_mode(folder, &runtime, go::Mode::Release)
+        .and_then(|output| expectation.check(&output).map(|()| output))
+        .map_err(FixtureFailure)?;
+    let same_as_release = StyleExpectation {
+        stdout: release.stdout,
+        crashes: expectation.crashes,
+        record: None,
+        source: "release mode",
+    };
+    run_in_mode(folder, &runtime, go::Mode::Dev)
+        .and_then(|output| same_as_release.check(&output))
+        .map_err(|failure| FixtureFailure(format!("in dev mode, {failure}")).into())
+}
+
+fn run_in_mode(folder: &Path, runtime: &Path, mode: go::Mode) -> Result<StyleOutput, String> {
+    let program = compile_style_program(folder.to_path_buf(), mode)?;
+    run_style_program(runtime, &program)
 }
 
 /// How long compiling one style program may take; a compiler that loops counts as failing.
@@ -435,12 +457,12 @@ fn go_style_runtime() -> FixtureResult<Option<PathBuf>> {
 }
 
 /// Compiles on its own thread, so that a compiler that loops is reported rather than waited for.
-fn compile_style_program(folder: PathBuf) -> Result<StyleProgram, String> {
+fn compile_style_program(folder: PathBuf, mode: go::Mode) -> Result<StyleProgram, String> {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .stack_size(256 * 1024 * 1024)
         .spawn(move || {
-            let _ = sender.send(compile_style_program_here(&folder));
+            let _ = sender.send(compile_style_program_here(&folder, mode));
         })
         .map_err(|error| format!("could not start the compiler thread: {error}"))?;
     receiver.recv_timeout(GO_STYLE_COMPILE_TIMEOUT).unwrap_or_else(|_| {
@@ -451,15 +473,16 @@ fn compile_style_program(folder: PathBuf) -> Result<StyleProgram, String> {
     })
 }
 
-fn compile_style_program_here(folder: &Path) -> Result<StyleProgram, String> {
+fn compile_style_program_here(folder: &Path, mode: go::Mode) -> Result<StyleProgram, String> {
     let loaded = crate::load_fixture(folder).map_err(|error| error.to_string())?;
     check_source_errors(&loaded.engine, &loaded.files, &loaded.fixture_files)
         .map_err(|error| error.to_string())?;
     let packages = go_foreign_packages(&loaded, folder).map_err(|error| error.to_string())?;
     let (foreign_packages, vendored) = packages;
     let entry = entry_module(&loaded, folder)?;
-    let program = go::compile_program(&loaded.engine, &entry, "main", &foreign_packages, "fixture")
-        .map_err(|error| format!("the Go backend rejects the program:\n{error}"))?;
+    let program =
+        go::compile_program(&loaded.engine, &entry, "main", &foreign_packages, "fixture", mode)
+            .map_err(|error| format!("the Go backend rejects the program:\n{error}"))?;
     Ok(StyleProgram { files: program.files, vendored })
 }
 

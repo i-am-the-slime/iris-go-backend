@@ -88,6 +88,11 @@ pub struct GoOptions {
     #[usage(long, value_enum, value_name = "WHICH", conflicts("--no-line-directives"))]
     line_directives: Option<LineDirectiveChoice>,
 
+    /// `release`, the default, makes the program as fast as the compiler can; `dev` compiles
+    /// a quarter faster a program that runs a little slower, with sparse line directives.
+    #[usage(long, value_enum, value_name = "MODE")]
+    mode: Option<ModeChoice>,
+
     #[usage(flatten)]
     optimisation: ProfileGuidedOptions,
 
@@ -142,6 +147,33 @@ pub enum LineDirectiveChoice {
     Every,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+pub enum ModeChoice {
+    /// Compile quickly, for an edit-and-run loop.
+    Dev,
+    /// Make the program as fast as the compiler can.
+    Release,
+}
+
+impl ModeChoice {
+    /// The mode chosen, or `default` when none was.
+    fn or(choice: Option<ModeChoice>, default: iris_go::Mode) -> iris_go::Mode {
+        match choice {
+            None => default,
+            Some(ModeChoice::Dev) => iris_go::Mode::Dev,
+            Some(ModeChoice::Release) => iris_go::Mode::Release,
+        }
+    }
+}
+
+/// The mode `googoo run` and `googoo test` compile in unless told: dev, for a quick edit-and-run
+/// loop, but release when the run records a CPU profile or is optimised for one, which is about
+/// speed.
+fn run_mode(choice: Option<ModeChoice>, profiled: bool) -> iris_go::Mode {
+    let default = if profiled { iris_go::Mode::Release } else { iris_go::Mode::Dev };
+    ModeChoice::or(choice, default)
+}
+
 /// What `googoo go` makes: Go sources in a directory with a go.mod, or an executable.
 pub enum GoTarget {
     Sources(iris_go::GoConfig),
@@ -160,6 +192,7 @@ impl GoOptions {
                         the Go in DIR with `go build -pgo` yourself"
                 .to_string());
         }
+        let mode = ModeChoice::or(self.mode, iris_go::Mode::Release);
         Ok(match self.destination {
             Some(destination) => GoTarget::Sources(iris_go::GoConfig {
                 package: self.package,
@@ -173,8 +206,10 @@ impl GoOptions {
                     (false, Some(LineDirectiveChoice::Sparse)) => {
                         Some(iris_go::LineCoverage::Sparse)
                     }
-                    (false, _) => Some(iris_go::LineCoverage::Every),
+                    (false, Some(LineDirectiveChoice::Every)) => Some(iris_go::LineCoverage::Every),
+                    (false, None) => Some(mode.line_coverage()),
                 },
+                mode,
             }),
             None => GoTarget::Executable(iris_go::ProgramConfig {
                 package: self.package,
@@ -184,6 +219,7 @@ impl GoOptions {
                 pgo: self.optimisation.pgo(),
                 profile: self.optimisation.profile.then_some(self.arguments),
                 tests: false,
+                mode,
             }),
         })
     }
@@ -279,6 +315,11 @@ pub struct BuildOptions {
     /// executable.
     #[usage(long)]
     js: bool,
+
+    /// `release`, the default, makes the executable as fast as the compiler can; `dev` compiles
+    /// a quarter faster one that runs a little slower.
+    #[usage(long, value_enum, value_name = "MODE", conflicts("--js"), conflicts("--output"))]
+    mode: Option<ModeChoice>,
 }
 
 /// What `googoo build` builds.
@@ -331,6 +372,7 @@ impl BuildOptions {
             pgo: iris_go::Pgo::Recorded,
             profile: None,
             tests: false,
+            mode: ModeChoice::or(self.mode, iris_go::Mode::Release),
         }))
     }
 
@@ -381,6 +423,12 @@ pub struct RunOptions {
     #[usage(flatten)]
     optimisation: ProfileGuidedOptions,
 
+    /// `dev`, the default unless --pgo or --profile asks for speed, compiles a quarter faster a
+    /// program that runs a little slower, with sparse line directives; `release` makes it as fast
+    /// as the compiler can.
+    #[usage(long, value_enum, value_name = "MODE", conflicts("--js"), conflicts("--output"))]
+    mode: Option<ModeChoice>,
+
     /// Arguments passed to the program.
     #[usage(double_dash = "required")]
     arguments: Vec<String>,
@@ -404,6 +452,7 @@ impl RunOptions {
                 pgo: self.optimisation.pgo(),
                 profile: self.optimisation.profile.then(|| self.arguments.clone()),
                 tests: false,
+                mode: run_mode(self.mode, self.optimisation.chosen()),
             };
             return Ok(Run::Go { config, arguments: self.arguments });
         }
@@ -435,6 +484,11 @@ pub struct TestOptions {
     #[usage(long)]
     js: bool,
 
+    /// `dev`, the default, compiles the tests a quarter faster, into a program that runs a
+    /// little slower; `release` compiles them as `googoo build` would.
+    #[usage(long, value_enum, value_name = "MODE", conflicts("--js"), conflicts("--output"))]
+    mode: Option<ModeChoice>,
+
     /// Arguments passed to each test program.
     #[usage(double_dash = "required")]
     arguments: Vec<String>,
@@ -461,6 +515,7 @@ impl TestOptions {
             pgo: iris_go::Pgo::Off,
             profile: None,
             tests: true,
+            mode: run_mode(self.mode, false),
         };
         Test::Go { config, arguments: self.arguments }
     }

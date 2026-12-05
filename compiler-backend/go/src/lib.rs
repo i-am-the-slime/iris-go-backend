@@ -46,7 +46,7 @@ pub use foreign::{
     foreign_declarations, foreign_files, foreign_forwarders, foreign_opacity, foreign_sized_fields,
     foreign_source, foreign_structs, recovers, uses_event_loop,
 };
-pub use passes::pass_list;
+pub use passes::{Mode, pass_list};
 pub use work::Work;
 
 use crate::emit::hash_maps::explain::Explaining;
@@ -69,20 +69,22 @@ pub fn compile_program(
     entry_name: &str,
     foreign_packages: &ForeignPackages,
     module_path: &str,
+    mode: Mode,
 ) -> GoResult<GoProgram> {
     stack::guarded(|| {
-        compile_program_on_stack(queries, entry_module, entry_name, foreign_packages, module_path)
+        let entry = (entry_module, entry_name);
+        compile_program_on_stack(queries, entry, foreign_packages, module_path, mode)
     })
 }
 
 fn compile_program_on_stack(
     queries: &impl checking::ExternalQueries,
-    entry_module: &str,
-    entry_name: &str,
+    (entry_module, entry_name): (&str, &str),
     foreign_packages: &ForeignPackages,
     module_path: &str,
+    mode: Mode,
 ) -> GoResult<GoProgram> {
-    let settings = passes::Settings::from_environment().map_err(GoError::Settings)?;
+    let settings = passes::Settings::from_environment(mode).map_err(GoError::Settings)?;
     let plan = Plan::new(settings);
     let qualified = format!("{entry_module}.{entry_name}");
     let file_id = queries
@@ -273,12 +275,14 @@ impl Simplification<'_> {
         let evaluate_closed_scalars = self.plan.enabled(PassId::EvaluateClosedScalars);
         let fold_list_pipelines = self.plan.enabled(PassId::FoldListPipelines);
         let lift_closed_values = self.plan.enabled(PassId::LiftClosedValues);
+        let specialize_calls = self.plan.enabled(PassId::SpecializeCalls);
         let settings = simplify::Settings {
             coverage: self.coverage,
             writes: self.writes,
             evaluate_closed_scalars,
             fold_list_pipelines,
             lift_closed_values,
+            specialize_calls,
             keeping_lines: self.keeping_lines.clone(),
         };
         let program = self.plan.transform(PassId::Simplify, program, |program| {

@@ -526,8 +526,14 @@ fn compile_entry(engine: &QueryEngine, entry: &Entry, out: &Path) -> Outcome {
     let module = go::module_name(engine, entry.file_id).unwrap_or_default();
     let foreign_packages =
         go::ForeignPackages { module_path: GO_MODULE.into(), ..Default::default() };
-    let compiled =
-        go::compile_program(engine, &module, &entry.term_name, &foreign_packages, GO_MODULE);
+    let compiled = go::compile_program(
+        engine,
+        &module,
+        &entry.term_name,
+        &foreign_packages,
+        GO_MODULE,
+        go::Mode::Release,
+    );
     match compiled {
         Ok(program) => {
             let directory = out.join("go").join(&entry.package).join(format!(

@@ -112,6 +112,8 @@ pub struct Settings {
     pub evaluate_closed_scalars: bool,
     pub fold_list_pipelines: bool,
     pub lift_closed_values: bool,
+    /// Whether functions are copied for the known arguments their calls pass.
+    pub specialize_calls: bool,
     /// With a directive before every statement, the functions whose inlined code names its own
     /// lines; the code inlined from any other names the line of its call.
     pub keeping_lines: Option<FxHashSet<FunctionId>>,
@@ -133,6 +135,7 @@ pub fn simplify(
         evaluate_closed_scalars,
         fold_list_pipelines,
         lift_closed_values,
+        specialize_calls,
         keeping_lines,
     } = settings;
     let Program { functions, entry } = program;
@@ -149,6 +152,7 @@ pub fn simplify(
         calls_kept,
         tree_operations,
         writes,
+        specialize_calls,
         keeping_lines,
         entry_file,
         suspension,

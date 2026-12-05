@@ -26,5 +26,9 @@ Flags:
                              --profile recorded.
       --profile              Run the program once while recording a CPU profile, keep it in .spago/go/<package>/
                              default.pgo and build again optimised for it. Later builds use it until --pgo off.
+      --mode <MODE>          `dev`, the default unless --pgo or --profile asks for speed, compiles a quarter faster a
+                             program that runs a little slower, with sparse line directives; `release` makes it as fast
+                             as the compiler can.
+                             [possible values: dev, release]
   -h, --help                 Print help
 --- stderr

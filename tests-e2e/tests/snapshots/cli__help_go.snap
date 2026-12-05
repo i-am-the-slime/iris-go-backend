@@ -23,6 +23,9 @@ Flags:
                                  PureScript line by line; `sparse` names only the lines that call a function or can
                                  fail, which is enough for stack traces and profiles.
                                  [possible values: sparse, every]
+      --mode <MODE>              `release`, the default, makes the program as fast as the compiler can; `dev` compiles a
+                                 quarter faster a program that runs a little slower, with sparse line directives.
+                                 [possible values: dev, release]
       --pgo <PROFILE>            Optimise the executable for this CPU profile (go build -pgo), or `off` to leave out the
                                  one --profile recorded.
       --profile                  Run the program once while recording a CPU profile, keep it in .spago/go/<package>/

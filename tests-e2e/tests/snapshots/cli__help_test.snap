@@ -19,5 +19,8 @@ Flags:
                         (default: auto)
       --main <MODULE>   Module containing the test entry point.
       --js              Test with Node.js instead of compiling to Go.
+      --mode <MODE>     `dev`, the default, compiles the tests a quarter faster, into a program that runs a little
+                        slower; `release` compiles them as `googoo build` would.
+                        [possible values: dev, release]
   -h, --help            Print help
 --- stderr

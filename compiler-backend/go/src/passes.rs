@@ -62,6 +62,9 @@
 //!   persistent tree, the first reason it is ([`crate::emit::hash_maps::explain`]). Without the
 //!   variable nothing is noted.
 //!
+//! A [`Mode::Dev`] compilation, `googoo go --mode dev`, also skips the passes
+//! [`Mode::DEV_LEAVES_OUT`] names.
+//!
 //! `googoo go --list-passes` prints the registry.
 
 use std::cell::RefCell;
@@ -146,6 +149,8 @@ passes! {
     UnfoldLoops = "unfold-loops", Optional, InPlace;
     /// Simplifies the monomorphic program; required, as emission knows only the shapes it leaves.
     Simplify = "simplify", Required, Persistent;
+    /// Copies a function for the known functions, constructors and records its calls pass.
+    SpecializeCalls = "specialize-calls", Optional, Persistent;
     /// Works out closed Int and Boolean expressions that call functions at compile time.
     EvaluateClosedScalars = "evaluate-closed-scalars", Optional, Persistent;
     /// Folds a list that loops build from a range, filter and map as the array operations
@@ -310,6 +315,43 @@ passes! {
     NarrowIntFields = "narrow-int-fields", Optional, Persistent;
 }
 
+/// What a compilation is for: a quick edit-and-run loop, or the program as fast as it can be.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Compiles a quarter faster, for code that runs a little slower: the passes
+    /// [`Mode::DEV_LEAVES_OUT`] names stay off.
+    Dev,
+    /// Runs every pass.
+    #[default]
+    Release,
+}
+
+impl Mode {
+    /// The passes that cost the most compile time for what they speed up by a constant factor,
+    /// which a dev compilation leaves out. The Go maps stay, as a map operation on a tree may
+    /// take time in proportion to the map's size where a Go map's takes none, so a program that
+    /// runs in release would not finish in dev; returning failures apart stays, as it makes the
+    /// Go idiomatic.
+    pub(crate) const DEV_LEAVES_OUT: &[PassId] =
+        &[PassId::SpecializeCalls, PassId::ProveBounds, PassId::NarrowIntFields];
+
+    /// The lines that name their .purs line unless the compilation asks for others: a dev
+    /// compilation names only those stack traces and profiles show.
+    pub fn line_coverage(self) -> crate::LineCoverage {
+        match self {
+            Mode::Dev => crate::LineCoverage::Sparse,
+            Mode::Release => crate::LineCoverage::Every,
+        }
+    }
+
+    fn passes_left_out(self) -> &'static [PassId] {
+        match self {
+            Mode::Dev => Mode::DEV_LEAVES_OUT,
+            Mode::Release => &[],
+        }
+    }
+}
+
 /// What a compilation is told by its environment: which passes to skip, whether values may
 /// change in place, and what to report.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -337,9 +379,10 @@ impl Settings {
         }
     }
 
-    /// The settings `IRIS_GO_DISABLE`, `IRIS_GO_PERSISTENT`, `IRIS_GO_PASS_STATS`,
-    /// `IRIS_GO_EXPLAIN` and `IRIS_GO_ANY_CENSUS` give.
-    pub(crate) fn from_environment() -> Result<Settings, String> {
+    /// The settings of a compilation in `mode`, with the passes it leaves out skipped too, and
+    /// what `IRIS_GO_DISABLE`, `IRIS_GO_PERSISTENT`, `IRIS_GO_PASS_STATS`, `IRIS_GO_EXPLAIN` and
+    /// `IRIS_GO_ANY_CENSUS` add.
+    pub(crate) fn from_environment(mode: Mode) -> Result<Settings, String> {
         let variable = |name: &str| std::env::var_os(name);
         let persistent = variable("IRIS_GO_PERSISTENT").is_some_and(|value| value == "1");
         let disable = variable("IRIS_GO_DISABLE");
@@ -350,7 +393,15 @@ impl Settings {
         settings.explain =
             variable("IRIS_GO_EXPLAIN").filter(|path| !path.is_empty()).map(PathBuf::from);
         settings.any_census = variable("IRIS_GO_ANY_CENSUS").is_some();
+        settings.leave_out(mode.passes_left_out());
         Ok(settings)
+    }
+
+    /// Skips `passes` as well.
+    fn leave_out(&mut self, passes: &[PassId]) {
+        let new = passes.iter().filter(|id| !self.disabled.contains(id));
+        let new: Vec<PassId> = new.copied().collect();
+        self.disabled.extend(new);
     }
 
     /// The settings that skip the comma-separated passes of `disable`, and keep every value
@@ -615,6 +666,20 @@ mod tests {
     fn disabling_an_unknown_pass_is_an_error() {
         let error = Settings::parse("prove-bound", false).expect_err("no such pass");
         assert!(error.contains("`prove-bound`, which is not a pass"), "{error}");
+    }
+
+    #[test]
+    fn a_dev_compilation_leaves_out_the_slowest_passes_but_not_go_maps_or_returning_failures_apart()
+    {
+        let mut dev = Settings::parse("prove-bounds", false).expect("optional");
+        dev.leave_out(Mode::Dev.passes_left_out());
+        for id in [PassId::SpecializeCalls, PassId::NarrowIntFields] {
+            assert!(dev.disabled.contains(&id), "{id:?}");
+        }
+        assert!(!dev.disabled.contains(&PassId::HashMaps));
+        assert_eq!(dev.disabled.iter().filter(|&&id| id == PassId::ProveBounds).count(), 1);
+        assert!(!dev.disabled.contains(&PassId::ReturnFailuresApart));
+        assert!(Mode::Release.passes_left_out().is_empty());
     }
 
     #[test]

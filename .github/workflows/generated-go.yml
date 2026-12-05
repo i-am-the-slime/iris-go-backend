@@ -138,7 +138,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      summary: ${{ steps.examples.outputs.summary }}
+      summary: ${{ steps.examples.outputs.summary }}, dev mode ${{ steps.examples_dev.outputs.summary }}
 
     steps:
       - name: Checkout repository
@@ -243,6 +243,31 @@ jobs:
             echo
             echo '```'
             grep -v -E ' (PASS) ' examples.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # The same examples, with the same expectations, compiled as `googoo run` compiles them.
+      - name: Build and run iris-go's examples in dev mode
+        id: examples_dev
+        if: ${{ !cancelled() }}
+        env:
+          GOOGOO: ${{ github.workspace }}/target/debug/googoo
+          EXAMPLES: ${{ github.workspace }}/iris-go-runtime/examples
+          GO_SUPPORT: ${{ github.workspace }}/iris-go-runtime
+          JOBS: "4"
+          MODE: dev
+        run: |
+          set +e
+          compiler-backend/go/scripts/run-examples.sh | tee examples-dev.log
+          status=${PIPESTATUS[0]}
+          set -e
+          echo "summary=$(grep -m1 '^passed ' examples-dev.log | sed 's/ (generated Go in .*//')" >> "$GITHUB_OUTPUT"
+          {
+            echo '## iris-go examples, dev mode'
+            echo
+            echo '```'
+            grep -v -E ' (PASS) ' examples-dev.log
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"

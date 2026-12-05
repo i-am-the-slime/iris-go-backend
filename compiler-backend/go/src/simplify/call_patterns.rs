@@ -109,6 +109,15 @@ struct LocalCopy {
 }
 
 impl Simplifier<'_> {
+    /// How many copies of a loop its calls that build a value may make: none where calls are not
+    /// specialized.
+    fn call_pattern_copies(&self) -> usize {
+        match self.whole.specialize_calls {
+            true => CALL_PATTERN_COPIES,
+            false => 0,
+        }
+    }
+
     /// Local loops that pass a value they build to themselves, `go (Just (s + i)) (i + 1)` or
     /// `go { low, high } (i + 1)`, take its fields instead: a copy of the loop for the
     /// constructor or record sees the value its matches and reads look at, and the calls that
@@ -119,7 +128,7 @@ impl Simplifier<'_> {
         mut body: Expression,
     ) -> (Vec<Binding>, Expression) {
         let mut made: Vec<LocalCopy> = vec![];
-        for _ in 0..CALL_PATTERN_COPIES {
+        for _ in 0..self.call_pattern_copies() {
             let Some(pattern) = self.call_pattern(&bindings, &body, &made) else { break };
             let original = bindings[pattern.position].local.id;
             let (copy, kept) = self.call_pattern_copy(&bindings[pattern.position], &pattern);
@@ -554,7 +563,7 @@ impl Simplifier<'_> {
                     Some(_) => None,
                     None => {
                         let count = copies.counts.entry(callee).or_default();
-                        if *count >= CALL_PATTERN_COPIES {
+                        if *count >= self.call_pattern_copies() {
                             return Err(arguments);
                         }
                         waited.then(|| {

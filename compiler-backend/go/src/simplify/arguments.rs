@@ -178,7 +178,7 @@ impl Simplifier<'_> {
                     let original =
                         specializations.originals.get(&callee).copied().unwrap_or(callee);
                     let count = specializations.counts.entry(original).or_default();
-                    if *count >= SPECIALIZATIONS_PER_FUNCTION {
+                    if *count >= self.specializations_per_function() {
                         return None;
                     }
                     waited.then(|| {
@@ -314,6 +314,15 @@ impl Simplifier<'_> {
         }
     }
 
+    /// How many copies of a function its calls with known arguments may make: none where calls
+    /// are not specialized.
+    fn specializations_per_function(&self) -> usize {
+        match self.whole.specialize_calls {
+            true => SPECIALIZATIONS_PER_FUNCTION,
+            false => 0,
+        }
+    }
+
     fn function_monotype(&mut self, parameters: &[Local], result: MonotypeId) -> MonotypeId {
         parameters.iter().rev().fold(result, |result, parameter| {
             self.monotypes.function_shared(parameter.monotype, result)
@@ -327,7 +336,7 @@ impl Simplifier<'_> {
         mut bindings: Vec<Binding>,
         mut body: Expression,
     ) -> (Vec<Binding>, Expression) {
-        for _ in 0..SPECIALIZATIONS_PER_FUNCTION {
+        for _ in 0..self.specializations_per_function() {
             let Some(known) = self.known_local_parameter(&bindings, &body) else { break };
             self.specialize_local(&mut bindings, &mut body, known);
         }

@@ -36,6 +36,8 @@ pub(super) struct Whole<'m> {
     pub(super) calls_kept: &'m FxHashSet<FunctionId>,
     pub(super) tree_operations: &'m FxHashSet<FunctionId>,
     pub(super) writes: crate::ownership::Writes,
+    /// Whether functions are copied for the known arguments their calls pass.
+    pub(super) specialize_calls: bool,
     /// The functions whose inlined code names its own lines, when every statement names one.
     pub(super) keeping_lines: Option<FxHashSet<FunctionId>>,
     /// The file of the entry point, when every statement names its line.
@@ -180,6 +182,7 @@ pub(super) struct Described<'m> {
     pub(super) calls_kept: &'m FxHashSet<FunctionId>,
     pub(super) tree_operations: &'m FxHashSet<FunctionId>,
     pub(super) writes: crate::ownership::Writes,
+    pub(super) specialize_calls: bool,
     pub(super) keeping_lines: Option<FxHashSet<FunctionId>>,
     pub(super) entry_file: Option<FileId>,
     pub(super) suspension: Suspension,
@@ -202,6 +205,7 @@ impl<'m> Whole<'m> {
             calls_kept,
             tree_operations,
             writes,
+            specialize_calls,
             keeping_lines,
             entry_file,
             suspension,
@@ -239,6 +243,7 @@ impl<'m> Whole<'m> {
             calls_kept,
             tree_operations,
             writes,
+            specialize_calls,
             keeping_lines,
             entry_file,
             suspension,

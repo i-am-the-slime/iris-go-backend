@@ -55,6 +55,8 @@ pub struct ProgramConfig {
     /// Builds the package's tests, `main` in its configured `test.main` module or in
     /// `Test.Main`, with `test.execArgs`, instead of its program.
     pub tests: bool,
+    /// Whether to compile quickly or to make the program as fast as it can be.
+    pub mode: go::Mode,
 }
 
 /// Compiles the package's entry point and runs the executable with `arguments`, or with the
@@ -114,7 +116,8 @@ pub fn build_program(config: ProgramConfig) -> Result<Program, String> {
         version: config.version,
         quiet: true,
         verbose: false,
-        line_directives: Some(crate::LineCoverage::Every),
+        line_directives: Some(config.mode.line_coverage()),
+        mode: config.mode,
     })?;
 
     let recorded_profile = cache.join(RECORDED_PROFILE);
