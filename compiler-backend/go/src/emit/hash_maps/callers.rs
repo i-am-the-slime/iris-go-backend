@@ -16,7 +16,9 @@ use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
 
 use super::explain::Explaining;
-use super::{CallSite, Decided, Hopes, MapShape, Natives, Node, analyse, analyse_hopefully};
+use super::{
+    CallSite, Decided, Hopes, Limits, MapShape, Natives, Node, analyse, analyse_hopefully,
+};
 use crate::maps::MapOperation;
 use crate::monomorphic::traversal::for_each_child_mut;
 use crate::monomorphic::{
@@ -48,10 +50,18 @@ pub(super) fn specialise(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
     summaries: &Summaries,
+    limits: Limits<'_>,
     explaining: Option<&Explaining>,
 ) -> Specialised {
-    let (original, hopes) =
-        analyse_hopefully(program, monotypes, operations, shapes, summaries, explaining);
+    let (original, hopes) = analyse_hopefully(
+        program,
+        monotypes,
+        operations,
+        shapes,
+        summaries,
+        limits.trees,
+        explaining,
+    );
     let wanted = Versions::new(program).wanted(program, &original, &hopes);
     if wanted.is_empty() {
         return Specialised::Unchanged(original);
@@ -65,15 +75,30 @@ pub(super) fn specialise(
             break;
         }
         versions.redirect(&mut specialised, redirects);
-        let (decided, hopes) =
-            analyse_hopefully(&specialised, monotypes, operations, shapes, summaries, explaining);
+        let (decided, hopes) = analyse_hopefully(
+            &specialised,
+            monotypes,
+            operations,
+            shapes,
+            summaries,
+            limits.trees,
+            explaining,
+        );
         redirects = versions.wanted(&specialised, &decided, &hopes);
         analysed = Some(decided);
     }
     loop {
         let decided = match analysed.take() {
             Some(decided) => decided,
-            None => analyse(&specialised, monotypes, operations, shapes, summaries, explaining),
+            None => analyse(
+                &specialised,
+                monotypes,
+                operations,
+                shapes,
+                summaries,
+                limits.trees,
+                explaining,
+            ),
         };
         let folded = versions.alike(&specialised, &decided);
         if folded.is_empty() {

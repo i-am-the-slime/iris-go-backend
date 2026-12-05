@@ -1,10 +1,40 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
+// Data/List/Types/types.go
+package types
+
+type List struct {
+	ListInt *List
+	Int     int
+}
+
+var SharedListNil = &List{}
+
+func Cons(int_ int, listInt *List) *List {
+	return &List{Int: int_, ListInt: listInt}
+}
+
+func Sum(value *List) int {
+	return SumGo(0, value)
+}
+
+func SumGo(b int, value *List) int {
+	for {
+		if value == SharedListNil {
+			return b
+		}
+		a := value.Int
+		as := value.ListInt
+		b, value = b+a, as
+	}
+}
+
 // Data/Map/Internal/internal.go
 package internal
 
 import (
+	"fixture/Data/List/Types"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/oamap"
 	"math/bits"
@@ -37,18 +67,40 @@ type Entries struct {
 	Values []int
 }
 
-var Void func(*MapInt) *MapUnit = VoidGo
-
-func VoidGo(value *MapInt) *MapUnit {
-	var cells alloc.Cells[MapUnit]
-	return VoidMapStringIntGoChunked(value, &cells)
+func Size(value *MapInt) int {
+	if value == SharedMapIntLeaf {
+		return 0
+	}
+	return value.Int2
 }
 
-func VoidMapStringIntGoChunked(value *MapInt, cells *alloc.Cells[MapUnit]) *MapUnit {
+func Foldr(f func(int, *types.List) *types.List, z *types.List, m *MapInt) *types.List {
+	return FoldrGo(f, m, z)
+}
+
+func FoldrGo(f func(int, *types.List) *types.List, m_ *MapInt, z_ *types.List) *types.List {
+	for {
+		if m_ == SharedMapIntLeaf {
+			return z_
+		}
+		v := m_.Int3
+		l := m_.MapStringInt1
+		r := m_.MapStringInt2
+		m_, z_ = l, f(v, FoldrGo(f, r, z_))
+	}
+}
+
+func MapGo(f func(int), value *MapInt) *MapUnit {
+	var cells alloc.Cells[MapUnit]
+	return MapMapStringGoChunked(f, value, &cells)
+}
+
+func MapMapStringGoChunked(f func(int), value *MapInt, cells *alloc.Cells[MapUnit]) *MapUnit {
 	if value == SharedMapIntLeaf {
 		return SharedMapUnitLeaf
 	}
-	return cells.New(MapUnit{Int1: value.Int1, Int2: value.Int2, String: value.String, Unit: struct{}{}, MapStringUnit1: VoidMapStringIntGoChunked(value.MapStringInt1, cells), MapStringUnit2: VoidMapStringIntGoChunked(value.MapStringInt2, cells)})
+	f(value.Int3)
+	return cells.New(MapUnit{Int1: value.Int1, Int2: value.Int2, String: value.String, Unit: struct{}{}, MapStringUnit1: MapMapStringGoChunked(f, value.MapStringInt1, cells), MapStringUnit2: MapMapStringGoChunked(f, value.MapStringInt2, cells)})
 }
 
 func TreeFromKeys(keys []string, values []int, low int, high int) *MapInt {
@@ -123,6 +175,7 @@ type Read struct {
 package main
 
 import (
+	"fixture/Data/List/Types"
 	"fixture/Data/Map/Internal"
 	"fixture/Data/Set"
 	"fixture/Data/Tuple"
@@ -159,41 +212,33 @@ func initializeMain_() []tuple.Read {
 				return set.Foldr(f, x, members)
 			}
 		}
-	}, internal.Void(counts))
-	b := mainGoFolded(counts, 0)
+	}, internal.MapGo(func(_ int) {
+	}, counts))
+	argument2 := types.Sum(internal.Foldr(types.Cons, types.SharedListNil, counts))
+	argument3 := internal.Size(counts)
 	var result int
-	if counts == internal.SharedMapIntLeaf {
-		result = 0
-	} else {
-		result = counts.Int2
-	}
-	var result2 int
 	if counts != internal.SharedMapIntLeaf {
-		result2 = counts.Int2
+		result = counts.Int2
 	} else {
-		result2 = 0
+		result = 0
 	}
-	argument2 := direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
+	argument4 := direct.FromFoldable(func(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string]) func(*direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
 		return func(x *direct.ConsList[string]) func(*internal.MapUnit) *direct.ConsList[string] {
 			return func(members *internal.MapUnit) *direct.ConsList[string] {
 				return set.Foldr(f, x, members)
 			}
 		}
-	}, internal.Void(none))
-	b2 := mainGoFolded2(none, 0)
-	var result3 int
-	if none == internal.SharedMapIntLeaf {
-		result3 = 0
-	} else {
-		result3 = none.Int2
-	}
-	var result4 int
+	}, internal.MapGo(func(_ int) {
+	}, none))
+	argument5 := types.Sum(internal.Foldr(types.Cons, types.SharedListNil, none))
+	argument6 := internal.Size(none)
+	var result2 int
 	if none != internal.SharedMapIntLeaf {
-		result4 = none.Int2
+		result2 = none.Int2
 	} else {
-		result4 = 0
+		result2 = 0
 	}
-	return []tuple.Read{{Keys: argument, Total: b, Size: result, Entries: mainGo(make([]tuple.Tuple, 0, result2), counts)}, {Keys: argument2, Total: b2, Size: result3, Entries: mainGo(make([]tuple.Tuple, 0, result4), none)}}
+	return []tuple.Read{{Keys: argument, Total: argument2, Size: argument3, Entries: mainGo(make([]tuple.Tuple, 0, result), counts)}, {Keys: argument4, Total: argument5, Size: argument6, Entries: mainGo(make([]tuple.Tuple, 0, result2), none)}}
 }
 
 func mainGo(acc []tuple.Tuple, tree *internal.MapInt) []tuple.Tuple {
@@ -206,30 +251,6 @@ func mainGo(acc []tuple.Tuple, tree *internal.MapInt) []tuple.Tuple {
 		l := tree.MapStringInt1
 		r := tree.MapStringInt2
 		acc, tree = append(mainGo(acc, l), tuple.Tuple{String: k, Int: v}), r
-	}
-}
-
-func mainGoFolded(m_ *internal.MapInt, state int) int {
-	for {
-		if m_ == internal.SharedMapIntLeaf {
-			return state
-		}
-		v := m_.Int3
-		l := m_.MapStringInt1
-		r := m_.MapStringInt2
-		m_, state = r, mainGoFolded(l, state)+v
-	}
-}
-
-func mainGoFolded2(m_ *internal.MapInt, state int) int {
-	for {
-		if m_ == internal.SharedMapIntLeaf {
-			return state
-		}
-		v := m_.Int3
-		l := m_.MapStringInt1
-		r := m_.MapStringInt2
-		m_, state = r, mainGoFolded2(l, state)+v
 	}
 }
 

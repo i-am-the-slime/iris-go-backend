@@ -55,11 +55,65 @@ func TreeFromTable(table *intset.Set) *Map {
 	return TreeFromKeys(keys, values, 0, len(keys))
 }
 
+// Data/Semiring/semiring.go
+package semiring
+
+func Add(i int, i2 int) int {
+	return i + i2
+}
+
+// Data/Set/set.go
+package set
+
+import m "fixture/Data/Map/Internal"
+
+func Foldr(f func(int, string) string, x string, members *m.Map) string {
+	return FoldrGo(f, members, x)
+}
+
+func FoldlGo(f func([]int, int) []int, acc []int, tree *m.Map) []int {
+	for {
+		if tree == m.SharedMapLeaf {
+			return acc
+		}
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
+		acc, tree = f(FoldlGo(f, acc, l), k), r
+	}
+}
+
+func FoldrGo(f func(int, string) string, tree *m.Map, acc string) string {
+	for {
+		if tree == m.SharedMapLeaf {
+			return acc
+		}
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
+		tree, acc = l, f(k, FoldrGo(f, r, acc))
+	}
+}
+
+func FoldlGo2(f func(int, int) int, acc int, tree *m.Map) int {
+	for {
+		if tree == m.SharedMapLeaf {
+			return acc
+		}
+		k := tree.Int3
+		l := tree.MapIntUnit1
+		r := tree.MapIntUnit2
+		acc, tree = f(FoldlGo2(f, acc, l), k), r
+	}
+}
+
 // main.go
 package main
 
 import (
 	"fixture/Data/Map/Internal"
+	"fixture/Data/Semiring"
+	"fixture/Data/Set"
 	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/intset"
@@ -74,37 +128,17 @@ func initializeMain_() shared.Folded {
 		accumulator.Insert(value*value%97, struct{}{})
 	}
 	seen := internal.TreeFromTable(accumulator)
-	argument := mainGo(0, seen)
-	argument2 := mainGo2([]int{}, seen)
-	argument3 := mainGo3(seen)
-	return shared.Folded{Total: argument, Descending: argument2, Large: argument3, Shown: mainGo4(seen, "")}
+	argument := set.FoldlGo2(semiring.Add, 0, seen)
+	argument2 := set.FoldlGo(func(later []int, value int) []int {
+		return array.Append([]int{value}, later)
+	}, []int{}, seen)
+	argument3 := mainGo(seen)
+	return shared.Folded{Total: argument, Descending: argument2, Large: argument3, Shown: set.Foldr(func(value int, shown string) string {
+		return strconv.Itoa(value) + "," + shown
+	}, "", seen)}
 }
 
-func mainGo(acc int, tree *internal.Map) int {
-	for {
-		if tree == internal.SharedMapLeaf {
-			return acc
-		}
-		k := tree.Int3
-		l := tree.MapIntUnit1
-		r := tree.MapIntUnit2
-		acc, tree = mainGo(acc, l)+k, r
-	}
-}
-
-func mainGo2(acc []int, tree *internal.Map) []int {
-	for {
-		if tree == internal.SharedMapLeaf {
-			return acc
-		}
-		k := tree.Int3
-		l := tree.MapIntUnit1
-		r := tree.MapIntUnit2
-		acc, tree = array.Append([]int{k}, mainGo2(acc, l)), r
-	}
-}
-
-func mainGo3(tree *internal.Map) bool {
+func mainGo(tree *internal.Map) bool {
 	for {
 		if tree == internal.SharedMapLeaf {
 			return false
@@ -112,25 +146,13 @@ func mainGo3(tree *internal.Map) bool {
 		k := tree.Int3
 		l := tree.MapIntUnit1
 		r := tree.MapIntUnit2
-		if mainGo3(l) {
+		if mainGo(l) {
 			return true
 		}
 		if k > 90 {
 			return true
 		}
 		tree = r
-	}
-}
-
-func mainGo4(tree *internal.Map, acc string) string {
-	for {
-		if tree == internal.SharedMapLeaf {
-			return acc
-		}
-		k := tree.Int3
-		l := tree.MapIntUnit1
-		r := tree.MapIntUnit2
-		tree, acc = l, strconv.Itoa(k)+","+mainGo4(r, acc)
 	}
 }
 

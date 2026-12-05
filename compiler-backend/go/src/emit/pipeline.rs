@@ -105,6 +105,8 @@ where
             let operations = self.kept.find(&program, self.modules);
             summaries = Summaries::analyse(&program, self.monotypes, &operations);
             let explaining = plan.explaining().then(|| Explaining::of(self.modules));
+            let trees = self.kept.find_dropped(&program, self.modules);
+            let limits = hash_maps::Limits { trees: &trees };
             let lines = plan.run(PassId::HashMaps, &mut program, |program| {
                 let explaining = explaining.as_ref();
                 hash_maps::choose_hash_maps(
@@ -112,6 +114,7 @@ where
                     self.monotypes,
                     &operations,
                     &summaries,
+                    limits,
                     explaining,
                 )
             });

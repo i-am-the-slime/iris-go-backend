@@ -208,17 +208,6 @@ struct Specialized {
     thunk_parameters: FxHashSet<monomorphic::LocalId>,
 }
 
-impl Clone for Specialized {
-    fn clone(&self) -> Self {
-        let functions = self.program.functions.clone();
-        Specialized {
-            program: monomorphic::Program { functions, entry: self.program.entry },
-            next_local: self.next_local,
-            thunk_parameters: self.thunk_parameters.clone(),
-        }
-    }
-}
-
 struct Simplification<'a> {
     plan: &'a Plan,
     coverage: Option<LineCoverage>,
@@ -237,21 +226,24 @@ impl Simplification<'_> {
         monotypes: &mut monotype::Monotypes,
         kept: &mut maps::KeptOperations,
     ) -> monomorphic::Program {
-        // The map operations stay calls through simplification only where a Go map does them; a
-        // program whose maps all stay trees is simplified again from its unsimplified functions,
-        // as if none were kept.
-        let unsimplified = (!kept.is_empty()).then(|| specialized.clone());
+        // The map operations stay calls through simplification wherever a Go map may do them.
+        // The program is simplified once: an operation the maps' analysis then leaves to the tree
+        // stays a call of the tree's function, which emission writes like any other.
         let calls_kept: FxHashSet<_> = self.hash_operations.keys().copied().collect();
         let simplified = self.simplify_and_merge(specialized, monotypes, &calls_kept, kept);
-        let Some(unsimplified) = unsimplified else { return simplified };
+        if kept.is_empty() {
+            return simplified;
+        }
         let operations = kept.find(&simplified, self.modules);
         let summaries = ownership::Summaries::analyse(&simplified, monotypes, &operations);
         let explaining = self.plan.explaining().then(|| Explaining::of(self.modules));
+        let trees = FxHashSet::default();
         let (used, lines) = emit::hash_maps::operations_used(
             &simplified,
             monotypes,
             &operations,
             &summaries,
+            emit::hash_maps::Limits { trees: &trees },
             explaining.as_ref(),
         );
         if used.len() == operations.len() {
@@ -265,13 +257,7 @@ impl Simplification<'_> {
         });
         self.plan.explain(dropped.collect());
         kept.retain(&used);
-        let calls_kept: FxHashSet<_> = self
-            .hash_operations
-            .keys()
-            .copied()
-            .filter(|&id| kept.keeps(&unsimplified.program.function(id).name))
-            .collect();
-        self.simplify_and_merge(unsimplified, monotypes, &calls_kept, kept)
+        simplified
     }
 
     /// Simplifies the program and merges its identical functions, keeping the calls of the map

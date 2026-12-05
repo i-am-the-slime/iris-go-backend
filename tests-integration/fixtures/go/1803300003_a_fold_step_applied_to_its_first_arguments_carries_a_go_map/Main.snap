@@ -125,6 +125,27 @@ func LookupGo(k int, value *Map) maybe.Int {
 	}
 }
 
+func DeleteGo(k int, value *Map) *Map {
+	if value == SharedMapLeaf {
+		return SharedMapLeaf
+	}
+	mk := value.Int3
+	mv := value.Int4
+	ml := value.MapIntInt1
+	mr := value.MapIntInt2
+	if k < mk {
+		return UnsafeBalancedNode(mk, mv, DeleteGo(k, ml), mr)
+	}
+	if k == mk {
+		if ml == SharedMapLeaf {
+			return mr
+		}
+		scrutinee := UnsafeSplitLast(ml.Int3, ml.Int4, ml.MapIntInt1, ml.MapIntInt2)
+		return UnsafeBalancedNode(scrutinee.Int1, scrutinee.Int2, scrutinee.MapIntInt, mr)
+	}
+	return UnsafeBalancedNode(mk, mv, ml, DeleteGo(k, mr))
+}
+
 func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
 	if rl != SharedMapLeaf {
 		var result int
@@ -309,7 +330,7 @@ func countUpTo(limits *internal.Map, counts *intmap.Map[int, int], square int) *
 	if scrutinee.Tag == maybe.TagJust && found {
 		count := entry.Int
 		if count >= scrutinee.Int {
-			counts.Insert(square, count+internal.Size(countUpToGo(square, limits)))
+			counts.Insert(square, count+internal.Size(internal.DeleteGo(square, limits)))
 			return counts
 		}
 		counts.Insert(square, count+1)
@@ -338,27 +359,6 @@ func mainGo(acc []tuple.Tuple, tree *internal.Map) []tuple.Tuple {
 		r := tree.MapIntInt2
 		acc, tree = append(mainGo(acc, l), tuple.Tuple{Int1: k, Int2: v}), r
 	}
-}
-
-func countUpToGo(square int, value *internal.Map) *internal.Map {
-	if value == internal.SharedMapLeaf {
-		return internal.SharedMapLeaf
-	}
-	mk := value.Int3
-	mv := value.Int4
-	ml := value.MapIntInt1
-	mr := value.MapIntInt2
-	if square < mk {
-		return internal.UnsafeBalancedNode(mk, mv, countUpToGo(square, ml), mr)
-	}
-	if square == mk {
-		if ml == internal.SharedMapLeaf {
-			return mr
-		}
-		scrutinee := internal.UnsafeSplitLast(ml.Int3, ml.Int4, ml.MapIntInt1, ml.MapIntInt2)
-		return internal.UnsafeBalancedNode(scrutinee.Int1, scrutinee.Int2, scrutinee.MapIntInt, mr)
-	}
-	return internal.UnsafeBalancedNode(mk, mv, ml, countUpToGo(square, mr))
 }
 
 func main() {

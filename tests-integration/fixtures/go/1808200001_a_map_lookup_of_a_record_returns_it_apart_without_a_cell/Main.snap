@@ -75,10 +75,6 @@ type EntriesOfArrayKeyframe struct {
 	Values []Keyframe
 }
 
-func NodeMapUnit(int1 int, int2 int, string_ string, unit struct{}, mapStringUnit1 *MapUnit, mapStringUnit2 *MapUnit) *MapUnit {
-	return &MapUnit{Int1: int1, Int2: int2, String: string_, Unit: unit, MapStringUnit1: mapStringUnit1, MapStringUnit2: mapStringUnit2}
-}
-
 func NodeMapString(int1 int, int2 int, string1 string, string2 string, mapStringString1 *MapString, mapStringString2 *MapString) *MapString {
 	return &MapString{Int1: int1, Int2: int2, String1: string1, String2: string2, MapStringString1: mapStringString1, MapStringString2: mapStringString2}
 }
@@ -87,10 +83,29 @@ func NodeMapKeyframe(int1 int, int2 int, string_ string, node3 Keyframe, map1 *M
 	return &MapKeyframe{Int1: int1, Int2: int2, String: string_, Node3: node3, Map1: map1, Map2: map2}
 }
 
+func NodeMapUnit(int1 int, int2 int, string_ string, unit struct{}, mapStringUnit1 *MapUnit, mapStringUnit2 *MapUnit) *MapUnit {
+	return &MapUnit{Int1: int1, Int2: int2, String: string_, Unit: unit, MapStringUnit1: mapStringUnit1, MapStringUnit2: mapStringUnit2}
+}
+
+func SizeKeyframe(value *MapKeyframe) int {
+	if value == SharedMapKeyframeLeaf {
+		return 0
+	}
+	return value.Int2
+}
+
+func SingletonString(k string, v string) *MapString {
+	return NodeMapString(1, 1, k, v, SharedMapStringLeaf, SharedMapStringLeaf)
+}
+
+func SingletonKeyframe(k string, v Keyframe) *MapKeyframe {
+	return NodeMapKeyframe(1, 1, k, v, SharedMapKeyframeLeaf, SharedMapKeyframeLeaf)
+}
+
 func UnsafeBalancedNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *MapKeyframe {
 	if l == SharedMapKeyframeLeaf {
 		if r == SharedMapKeyframeLeaf {
-			return NodeMapKeyframe(1, 1, k, v, SharedMapKeyframeLeaf, SharedMapKeyframeLeaf)
+			return SingletonKeyframe(k, v)
 		}
 		if r.Int1 > 1 {
 			return UnsafeBalancedNodeRotateLeft(k, v, l, r.String, r.Node3, r.Map1, r.Map2)
@@ -119,6 +134,17 @@ func UnsafeBalancedNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *M
 	return UnsafeNode(k, v, l, r)
 }
 
+func SizeUnit(value *MapUnit) int {
+	if value == SharedMapUnitLeaf {
+		return 0
+	}
+	return value.Int2
+}
+
+func SingletonUnit(k string, v struct{}) *MapUnit {
+	return NodeMapUnit(1, 1, k, v, SharedMapUnitLeaf, SharedMapUnitLeaf)
+}
+
 func UnsafeNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *MapKeyframe {
 	if l == SharedMapKeyframeLeaf {
 		if r == SharedMapKeyframeLeaf {
@@ -140,7 +166,7 @@ var Empty *MapUnit = SharedMapUnitLeaf
 
 func InsertGo(k string, v Keyframe, value *MapKeyframe) *MapKeyframe {
 	if value == SharedMapKeyframeLeaf {
-		return NodeMapKeyframe(1, 1, k, v, SharedMapKeyframeLeaf, SharedMapKeyframeLeaf)
+		return SingletonKeyframe(k, v)
 	}
 	mk := value.String
 	mv := value.Node3
@@ -184,6 +210,53 @@ func UnsafeBalancedNodeRotateRight(k string, v Keyframe, lk string, lv Keyframe,
 		}
 	}
 	return UnsafeNode(lk, lv, ll, UnsafeNode(k, v, lr, r))
+}
+
+func LookupGo(k string, value *MapKeyframe) *Keyframe {
+	var carriedJust Keyframe
+foundJust:
+	for {
+		if value == SharedMapKeyframeLeaf {
+			return nil
+		}
+		mk := value.String
+		mv := value.Node3
+		ml := value.Map1
+		mr := value.Map2
+		compared := prim.CompareString(k, mk)
+		if compared < 0 {
+			value = ml
+			continue
+		}
+		if compared == 0 {
+			carriedJust = mv
+			break foundJust
+		}
+		value = mr
+	}
+	returnedJust := carriedJust
+	return &returnedJust
+}
+
+func LookupStringRecordAuthoredEdgesIdLabelsNodesGoFound(k string, value *MapKeyframe) (Keyframe, bool) {
+	for {
+		if value == SharedMapKeyframeLeaf {
+			return Keyframe{}, false
+		}
+		mk := value.String
+		mv := value.Node3
+		ml := value.Map1
+		mr := value.Map2
+		compared := prim.CompareString(k, mk)
+		if compared < 0 {
+			value = ml
+			continue
+		}
+		if compared == 0 {
+			return mv, true
+		}
+		value = mr
+	}
 }
 
 func TreeFromKeys(keys []string, values []struct{}, low int, high int) *MapUnit {
@@ -257,7 +330,7 @@ func main() {
 		table := oamap.NewStrings[struct{}](0)
 		table.Insert(name, struct{}{})
 		table.Insert(name+"'", struct{}{})
-		record := internal.AuthoredEdgesIdLabelsNodes{Id: name, Nodes: table, Edges: internal.NodeMapUnit(1, 1, name+"->", struct{}{}, internal.SharedMapUnitLeaf, internal.SharedMapUnitLeaf), Labels: internal.NodeMapString(1, 1, name, name, internal.SharedMapStringLeaf, internal.SharedMapStringLeaf), Authored: name != "b"}
+		record := internal.AuthoredEdgesIdLabelsNodes{Id: name, Nodes: table, Edges: internal.SingletonUnit(name+"->", struct{}{}), Labels: internal.SingletonString(name, name), Authored: name != "b"}
 		tuple := internal.Tuple{String: name, Tuple1: internal.Keyframe{Authored: record.Authored, Edges: record.Edges, Id: record.Id, Labels: record.Labels, Nodes: internal.TreeFromTable(record.Nodes)}}
 		accumulator.Insert(tuple.String, tuple.Tuple1)
 	}
@@ -271,7 +344,7 @@ func main() {
 			text = text[:len(text)+1]
 			text[len(text)-1] = ','
 		}
-		scrutineeValue, scrutineeFound := mainGoFound(id, keyframes)
+		scrutineeValue, scrutineeFound := internal.LookupStringRecordAuthoredEdgesIdLabelsNodesGoFound(id, keyframes)
 		if scrutineeFound && scrutineeValue.Authored {
 			text = prim.AppendString(text, scrutineeValue.Id)
 		} else {
@@ -283,127 +356,77 @@ func main() {
 		}
 	}
 	read := string(text) != "a,-,c"
+	read2 := internal.SizeKeyframe(keyframes) != 3
 	table2 := oamap.NewStrings[struct{}](0)
 	table2.Insert("d", struct{}{})
 	table2.Insert("d'", struct{}{})
-	record2 := internal.AuthoredEdgesIdLabelsNodes{Id: "d", Nodes: table2, Edges: internal.NodeMapUnit(1, 1, "d->", struct{}{}, internal.SharedMapUnitLeaf, internal.SharedMapUnitLeaf), Labels: internal.NodeMapString(1, 1, "d", "d", internal.SharedMapStringLeaf, internal.SharedMapStringLeaf), Authored: true}
+	record2 := internal.AuthoredEdgesIdLabelsNodes{Id: "d", Nodes: table2, Edges: internal.SingletonUnit("d->", struct{}{}), Labels: internal.SingletonString("d", "d"), Authored: true}
 	extended := internal.InsertGo("d", internal.Keyframe{Authored: record2.Authored, Edges: record2.Edges, Id: record2.Id, Labels: record2.Labels, Nodes: internal.TreeFromTable(record2.Nodes)}, keyframes)
 	right := []string{"d", "z"}
 	accumulator2 := 0
 	for _, part := range [][]string{ref, right} {
 		for _, name := range part {
-			scrutineeValue, scrutineeFound := mainGoFound(name, keyframes)
-			var result2 *internal.MapUnit
+			scrutineeValue, scrutineeFound := internal.LookupStringRecordAuthoredEdgesIdLabelsNodesGoFound(name, keyframes)
+			var result *internal.MapUnit
 			if !scrutineeFound {
+				result = internal.Empty
+			} else {
+				result = scrutineeValue.Nodes
+			}
+			scrutineeValue2, scrutineeFound2 := internal.LookupStringRecordAuthoredEdgesIdLabelsNodesGoFound(name, extended)
+			var result2 *internal.MapUnit
+			if !scrutineeFound2 {
 				result2 = internal.Empty
 			} else {
-				result2 = scrutineeValue.Nodes
+				result2 = scrutineeValue2.Nodes
 			}
-			var result int
-			if result2 == internal.SharedMapUnitLeaf {
-				result = 0
-			} else {
-				result = result2.Int2
-			}
-			scrutineeValue2, scrutineeFound2 := mainGoFound(name, extended)
-			var result3 *internal.MapUnit
-			if !scrutineeFound2 {
-				result3 = internal.Empty
-			} else {
-				result3 = scrutineeValue2.Nodes
-			}
-			var result4 int
-			if result3 == internal.SharedMapUnitLeaf {
-				result4 = 0
-			} else {
-				result4 = result3.Int2
-			}
-			accumulator2 = accumulator2 + result + result4
+			accumulator2 = accumulator2 + internal.SizeUnit(result) + internal.SizeUnit(result2)
 		}
 	}
-	var text2 []byte
-	array := []string{"a", "d", "z"}
-	for index, id := range array {
-		if index > 0 {
-			if len(text2) == cap(text2) {
-				text2 = slices.Grow(text2, len(text2)+128)
-			}
-			text2 = text2[:len(text2)+1]
-			text2[len(text2)-1] = ','
-		}
-		found := mainGo(id, keyframes)
-		var result *internal.Keyframe
-		if found == nil {
-			result = mainGo(id, extended)
-		} else {
-			result = found
-		}
-		if result != nil {
-			keyframe := *result
-			text2 = prim.AppendString(text2, keyframe.Id)
-		} else {
-			if len(text2) == cap(text2) {
-				text2 = slices.Grow(text2, len(text2)+128)
-			}
-			text2 = text2[:len(text2)+1]
-			text2[len(text2)-1] = '?'
-		}
-	}
-	var result5 int
-	if keyframes == internal.SharedMapKeyframeLeaf {
-		result5 = 0
+	found := internal.LookupGo("a", keyframes)
+	var result3 *internal.Keyframe
+	if found == nil {
+		result3 = internal.LookupGo("a", extended)
 	} else {
-		result5 = keyframes.Int2
+		result3 = found
 	}
-	if accumulator2 != 14 || (read || (string(text2) != "a,d,?" || result5 != 3)) {
+	var argument string
+	if result3 != nil {
+		keyframe := *result3
+		argument = keyframe.Id
+	} else {
+		argument = "?"
+	}
+	found2 := internal.LookupGo("d", keyframes)
+	var result4 *internal.Keyframe
+	if found2 == nil {
+		result4 = internal.LookupGo("d", extended)
+	} else {
+		result4 = found2
+	}
+	var argument2 string
+	if result4 != nil {
+		keyframe := *result4
+		argument2 = keyframe.Id
+	} else {
+		argument2 = "?"
+	}
+	found3 := internal.LookupGo("z", keyframes)
+	var result5 *internal.Keyframe
+	if found3 == nil {
+		result5 = internal.LookupGo("z", extended)
+	} else {
+		result5 = found3
+	}
+	var result6 string
+	if result5 != nil {
+		keyframe := *result5
+		result6 = keyframe.Id
+	} else {
+		result6 = "?"
+	}
+	if accumulator2 != 14 || (read || (prim.StringJoinWith(",", []string{argument, argument2, result6}) != "a,d,?" || read2)) {
 		panic(exception.NewError("the keyframes were not found"))
-	}
-}
-
-func mainGo(name string, value *internal.MapKeyframe) *internal.Keyframe {
-	var carriedJust internal.Keyframe
-foundJust:
-	for {
-		if value == internal.SharedMapKeyframeLeaf {
-			return nil
-		}
-		mk := value.String
-		mv := value.Node3
-		ml := value.Map1
-		mr := value.Map2
-		compared := prim.CompareString(name, mk)
-		if compared < 0 {
-			value = ml
-			continue
-		}
-		if compared == 0 {
-			carriedJust = mv
-			break foundJust
-		}
-		value = mr
-	}
-	returnedJust := carriedJust
-	return &returnedJust
-}
-
-func mainGoFound(name string, value *internal.MapKeyframe) (internal.Keyframe, bool) {
-	for {
-		if value == internal.SharedMapKeyframeLeaf {
-			return internal.Keyframe{}, false
-		}
-		mk := value.String
-		mv := value.Node3
-		ml := value.Map1
-		mr := value.Map2
-		compared := prim.CompareString(name, mk)
-		if compared < 0 {
-			value = ml
-			continue
-		}
-		if compared == 0 {
-			return mv, true
-		}
-		value = mr
 	}
 }
 

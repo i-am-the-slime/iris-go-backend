@@ -35,6 +35,8 @@ func Cons(int_ int, listInt *List) *List {
 // Data/Map/Internal/internal.go
 package internal
 
+import "github.com/i-am-the-slime/iris-go/prim"
+
 type Map struct {
 	Unit           struct{}
 	String         string
@@ -48,6 +50,12 @@ var SharedMapLeaf = &Map{}
 
 func Node(int1 int, int2 int, string_ string, unit struct{}, mapStringUnit1 *Map, mapStringUnit2 *Map) *Map {
 	return &Map{Int1: int1, Int2: int2, String: string_, Unit: unit, MapStringUnit1: mapStringUnit1, MapStringUnit2: mapStringUnit2}
+}
+
+var Empty *Map = SharedMapLeaf
+
+func SingletonUnit(k string, v struct{}) *Map {
+	return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
 }
 
 func UnsafeNodeUnit(k string, v struct{}, l *Map, r *Map) *Map {
@@ -67,16 +75,29 @@ func UnsafeNodeUnit(k string, v struct{}, l *Map, r *Map) *Map {
 	return Node(1+result, 1+s1+r.Int2, k, v, l, r)
 }
 
+func InsertGo(k string, v struct{}, value *Map) *Map {
+	if value == SharedMapLeaf {
+		return SingletonUnit(k, v)
+	}
+	mk := value.String
+	ml := value.MapStringUnit1
+	mr := value.MapStringUnit2
+	compared := prim.CompareString(k, mk)
+	if compared < 0 {
+		return UnsafeBalancedNode(mk, struct{}{}, InsertGo(k, v, ml), mr, value)
+	}
+	if compared == 0 {
+		value.String = k
+		value.Unit = v
+		return value
+	}
+	return UnsafeBalancedNode(mk, struct{}{}, ml, InsertGo(k, v, mr), value)
+}
+
 func UnsafeBalancedNode(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
-			donor.Int1 = 1
-			donor.Int2 = 1
-			donor.String = k
-			donor.Unit = v
-			donor.MapStringUnit1 = SharedMapLeaf
-			donor.MapStringUnit2 = SharedMapLeaf
-			return donor
+			return SingletonUnitReusing(k, v, donor)
 		}
 		if r != SharedMapLeaf {
 			rh := r.Int1
@@ -111,6 +132,16 @@ func UnsafeBalancedNode(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
 		}
 	}
 	return UnsafeNodeUnitReusing(k, v, l, r, donor)
+}
+
+func SingletonUnitReusing(k string, v struct{}, donor *Map) *Map {
+	donor.Int1 = 1
+	donor.Int2 = 1
+	donor.String = k
+	donor.Unit = v
+	donor.MapStringUnit1 = SharedMapLeaf
+	donor.MapStringUnit2 = SharedMapLeaf
+	return donor
 }
 
 func UnsafeNodeUnitReusing(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
@@ -286,41 +317,7 @@ var numbers *types.List = types.Cons(1, types.Cons(2, types.Cons(3, types.Shared
 var words = initializeWords()
 
 func initializeWords() *internal.Map {
-	return wordsGoReusing2(wordsGoReusing(internal.SharedMapLeaf))
-}
-
-func wordsGoReusing(value *internal.Map) *internal.Map {
-	if value == internal.SharedMapLeaf {
-		return internal.Node(1, 1, "b", struct{}{}, internal.SharedMapLeaf, internal.SharedMapLeaf)
-	}
-	mk := value.String
-	ml := value.MapStringUnit1
-	mr := value.MapStringUnit2
-	if "b" < mk {
-		return internal.UnsafeBalancedNode(mk, struct{}{}, wordsGoReusing(ml), mr, value)
-	}
-	if "b" == mk {
-		value.String = "b"
-		return value
-	}
-	return internal.UnsafeBalancedNode(mk, struct{}{}, ml, wordsGoReusing(mr), value)
-}
-
-func wordsGoReusing2(value *internal.Map) *internal.Map {
-	if value == internal.SharedMapLeaf {
-		return internal.Node(1, 1, "a", struct{}{}, internal.SharedMapLeaf, internal.SharedMapLeaf)
-	}
-	mk := value.String
-	ml := value.MapStringUnit1
-	mr := value.MapStringUnit2
-	if "a" < mk {
-		return internal.UnsafeBalancedNode(mk, struct{}{}, wordsGoReusing2(ml), mr, value)
-	}
-	if "a" == mk {
-		value.String = "a"
-		return value
-	}
-	return internal.UnsafeBalancedNode(mk, struct{}{}, ml, wordsGoReusing2(mr), value)
+	return internal.InsertGo("a", struct{}{}, internal.InsertGo("b", struct{}{}, internal.Empty))
 }
 
 func main() {

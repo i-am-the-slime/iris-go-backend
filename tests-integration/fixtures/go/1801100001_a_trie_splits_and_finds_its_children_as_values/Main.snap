@@ -26,14 +26,20 @@ type Trie struct {
 	Passing  int
 }
 
+func JustTrie(just Trie) *Trie {
+	return &just
+}
+
 type Split struct {
 	MaybeTrie   *Trie
 	MapIntTrie1 *Map
 	MapIntTrie2 *Map
 }
 
-func JustTrie(just Trie) *Trie {
-	return &just
+type SplitLast struct {
+	Trie       Trie
+	MapIntTrie *Map
+	Int        int
 }
 
 func Node(int1 int, int2 int, int3 int, trie Trie, mapIntTrie1 *Map, mapIntTrie2 *Map) *Map {
@@ -56,7 +62,7 @@ func initializeMain_() int {
 	trie2 := array.Foldl(func(trie Trie, i int) Trie {
 		return function(trie)(i)
 	}, emptyTrie, mapped)
-	scrutineeValue, scrutineeFound := mainGoFound(trie2.Children)
+	scrutineeValue, scrutineeFound := lookupIntTrieGoFound(3, trie2.Children)
 	var result int
 matched:
 	switch {
@@ -68,7 +74,7 @@ matched:
 		result = 0
 		break matched
 	}
-	scrutineeValue2, scrutineeFound2 := mainGo2Found(trie2.Children)
+	scrutineeValue2, scrutineeFound2 := lookupIntTrieGoFound(30, trie2.Children)
 	var result2 int
 matched2:
 	switch {
@@ -85,24 +91,43 @@ matched2:
 
 func bump(trie Trie, key int) Trie {
 	updated := trie
-	scrutinee := unsafeSplitCompare(key, trie.Children)
-	var child Trie
-	if scrutinee.MaybeTrie == nil {
-		child = emptyTrie
-	} else {
-		child = *scrutinee.MaybeTrie
-	}
-	child.Passing += 1
-	updated.Children = unsafeBalancedNode(key, child, scrutinee.MapIntTrie1, scrutinee.MapIntTrie2)
+	updated.Children = alter(func(existing *Trie) *Trie {
+		var child Trie
+		if existing == nil {
+			child = emptyTrie
+		} else {
+			child = *existing
+		}
+		child.Passing += 1
+		return JustTrie(child)
+	}, key, trie.Children)
 	return updated
 }
 
-var emptyTrie Trie = Trie{Passing: 0, Children: sharedMapLeaf}
+var emptyTrie Trie = Trie{Passing: 0, Children: empty}
+
+func alter(f func(*Trie) *Trie, k int, m *Map) *Map {
+	scrutinee := unsafeSplitCompare(k, m)
+	l := scrutinee.MapIntTrie1
+	r := scrutinee.MapIntTrie2
+	scrutinee2 := f(scrutinee.MaybeTrie)
+	if scrutinee2 == nil {
+		if l == sharedMapLeaf {
+			return r
+		}
+		scrutinee3 := unsafeSplitLast(l.Int3, l.Trie, l.MapIntTrie1, l.MapIntTrie2)
+		return unsafeBalancedNode(scrutinee3.Int, scrutinee3.Trie, scrutinee3.MapIntTrie, r)
+	}
+	v_ := *scrutinee2
+	return unsafeBalancedNode(k, v_, l, r)
+}
+
+var empty *Map = sharedMapLeaf
 
 func unsafeBalancedNode(k int, v Trie, l *Map, r *Map) *Map {
 	if l == sharedMapLeaf {
 		if r == sharedMapLeaf {
-			return Node(1, 1, k, v, sharedMapLeaf, sharedMapLeaf)
+			return singleton(k, v)
 		}
 		if r.Int1 > 1 {
 			return unsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.Trie, r.MapIntTrie1, r.MapIntTrie2)
@@ -131,6 +156,14 @@ func unsafeBalancedNode(k int, v Trie, l *Map, r *Map) *Map {
 	return unsafeNode(k, v, l, r)
 }
 
+func unsafeSplitLast(k int, v Trie, l *Map, r *Map) SplitLast {
+	if r == sharedMapLeaf {
+		return SplitLast{Int: k, Trie: v, MapIntTrie: l}
+	}
+	scrutinee := unsafeSplitLast(r.Int3, r.Trie, r.MapIntTrie1, r.MapIntTrie2)
+	return SplitLast{Int: scrutinee.Int, Trie: scrutinee.Trie, MapIntTrie: unsafeBalancedNode(k, v, l, scrutinee.MapIntTrie)}
+}
+
 func unsafeNode(k int, v Trie, l *Map, r *Map) *Map {
 	if l == sharedMapLeaf {
 		if r == sharedMapLeaf {
@@ -146,6 +179,10 @@ func unsafeNode(k int, v Trie, l *Map, r *Map) *Map {
 	h2 := r.Int1
 	result := max(h1, h2)
 	return Node(1+result, 1+s1+r.Int2, k, v, l, r)
+}
+
+func singleton(k int, v Trie) *Map {
+	return Node(1, 1, k, v, sharedMapLeaf, sharedMapLeaf)
 }
 
 func unsafeSplitCompare(k int, m *Map) Split {
@@ -167,7 +204,7 @@ func unsafeSplitCompare(k int, m *Map) Split {
 	return Split{MaybeTrie: scrutinee2.MaybeTrie, MapIntTrie1: unsafeBalancedNode(mk, mv, ml, scrutinee2.MapIntTrie1), MapIntTrie2: scrutinee2.MapIntTrie2}
 }
 
-func mainGoFound(value *Map) (Trie, bool) {
+func lookupIntTrieGoFound(k int, value *Map) (Trie, bool) {
 	for {
 		if value == sharedMapLeaf {
 			return Trie{}, false
@@ -176,31 +213,11 @@ func mainGoFound(value *Map) (Trie, bool) {
 		mv := value.Trie
 		ml := value.MapIntTrie1
 		mr := value.MapIntTrie2
-		if 3 < mk {
+		if k < mk {
 			value = ml
 			continue
 		}
-		if 3 == mk {
-			return mv, true
-		}
-		value = mr
-	}
-}
-
-func mainGo2Found(value *Map) (Trie, bool) {
-	for {
-		if value == sharedMapLeaf {
-			return Trie{}, false
-		}
-		mk := value.Int3
-		mv := value.Trie
-		ml := value.MapIntTrie1
-		mr := value.MapIntTrie2
-		if 30 < mk {
-			value = ml
-			continue
-		}
-		if 30 == mk {
+		if k == mk {
 			return mv, true
 		}
 		value = mr

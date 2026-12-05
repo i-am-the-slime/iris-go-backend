@@ -48,7 +48,7 @@
 //!
 //! With `IRIS_GO_EXPLAIN`, the webs also note why each tree is one ([`explain`]).
 
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -80,6 +80,14 @@ use self::explain::{Explained, Explaining, How, Line, Reason, Site, Why};
 use self::repetition::{Repetition, RepetitionScope};
 use self::rewrite::Rewrite;
 
+/// What the maps' analysis may not make Go maps of.
+#[derive(Clone, Copy)]
+pub(crate) struct Limits<'a> {
+    /// The functions whose maps are trees whatever their callers pass: the map operations that
+    /// simplification kept as calls, and no Go map does after all.
+    pub(crate) trees: &'a FxHashSet<FunctionId>,
+}
+
 /// The names of the map operations that some Go map does, and, when `explaining`, a line for
 /// every web ([`explain`]).
 pub(crate) fn operations_used(
@@ -87,6 +95,7 @@ pub(crate) fn operations_used(
     monotypes: &Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     summaries: &Summaries,
+    limits: Limits<'_>,
     explaining: Option<&Explaining>,
 ) -> (FxHashSet<SmolStr>, Vec<Line>) {
     if operations.is_empty() {
@@ -123,7 +132,7 @@ pub(crate) fn operations_used(
     let shapes = map_shapes(program, monotypes, operations);
     // The map operations keep their places among the functions when variants are added.
     let specialised =
-        callers::specialise(program, monotypes, operations, &shapes, summaries, explaining);
+        callers::specialise(program, monotypes, operations, &shapes, summaries, limits, explaining);
     let (decided, lines) = match specialised {
         Specialised::Unchanged(decided) => {
             let lines = explaining
@@ -169,6 +178,7 @@ pub(super) fn choose_hash_maps(
     monotypes: &mut Monotypes,
     operations: &FxHashMap<FunctionId, MapOperation>,
     summaries: &Summaries,
+    limits: Limits<'_>,
     explaining: Option<&Explaining>,
 ) -> Vec<Line> {
     let early_summaries = read_early(program, monotypes, operations, summaries);
@@ -189,7 +199,7 @@ pub(super) fn choose_hash_maps(
         return vec![];
     }
     let specialised =
-        callers::specialise(program, monotypes, operations, &shapes, summaries, explaining);
+        callers::specialise(program, monotypes, operations, &shapes, summaries, limits, explaining);
     let webs = match specialised {
         Specialised::Unchanged(decided) => decided,
         Specialised::Variants(specialised, decided) => {
@@ -235,12 +245,14 @@ fn analyse_hopefully(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
     summaries: &Summaries,
+    trees: &FxHashSet<FunctionId>,
     explaining: Option<&Explaining>,
 ) -> (Decided, Hopes) {
     let readers = readers(program, monotypes, operations, shapes, summaries);
     let repetition = OnceLock::new();
     let mut found =
         Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    found.trees = trees;
     found.find();
     let kept_in_order = |mut finder: Webs| {
         let calls = finder.settle(Hope::Calls).tree;
@@ -285,12 +297,14 @@ fn analyse(
     operations: &FxHashMap<FunctionId, MapOperation>,
     shapes: &FxHashMap<MonotypeId, MapShape>,
     summaries: &Summaries,
+    trees: &FxHashSet<FunctionId>,
     explaining: Option<&Explaining>,
 ) -> Decided {
     let readers = readers(program, monotypes, operations, shapes, summaries);
     let repetition = OnceLock::new();
     let mut found =
         Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    found.trees = trees;
     found.find();
     let (decided, ()) = with_walks_as_trees(operations, found, |finder| (finder.decide(), ()));
     decided
@@ -850,6 +864,8 @@ struct Webs<'p> {
     program: &'p Program,
     monotypes: &'p Monotypes,
     operations: &'p FxHashMap<FunctionId, MapOperation>,
+    /// The functions whose maps are trees whatever their callers pass ([`Limits::trees`]).
+    trees: &'p FxHashSet<FunctionId>,
     shapes: &'p FxHashMap<MonotypeId, MapShape>,
     readers: &'p Readers,
     layouts: Layouts,
@@ -1062,6 +1078,9 @@ impl Decided {
     }
 }
 
+/// No functions, for webs that leave every function's maps to its callers.
+static NO_FUNCTIONS: LazyLock<FxHashSet<FunctionId>> = LazyLock::new(FxHashSet::default);
+
 impl<'p> Webs<'p> {
     fn new(
         program: &'p Program,
@@ -1076,6 +1095,7 @@ impl<'p> Webs<'p> {
             program,
             monotypes,
             operations,
+            trees: &NO_FUNCTIONS,
             shapes,
             readers,
             layouts: Layouts::new(monotypes),
@@ -1545,6 +1565,28 @@ impl<'p> Webs<'p> {
             }
         } else {
             self.expression(&function.body);
+        }
+        if self.trees.contains(&id) {
+            self.tree_operation(id, function);
+        }
+    }
+
+    /// A map operation that no Go map does takes and answers trees, so that its callers pass it
+    /// the tree they hold rather than a Go map it would convert at every call.
+    fn tree_operation(&mut self, id: FunctionId, function: &'p Function) {
+        let why = self.because_with(Reason::UnsupportedOperation, None, None, || {
+            let name = explain::spelled(self.program, self.monotypes, id);
+            format!("`{name}` is a map operation that works on the tree")
+        });
+        for parameter in &function.parameters {
+            if self.holds_maps(parameter.monotype) {
+                let slots = self.local(parameter.id, parameter.monotype);
+                self.force_trees(&slots, &why);
+            }
+        }
+        if self.holds_maps(function.result) {
+            let slots = self.result(id);
+            self.force_trees(&slots, &why);
         }
     }
 

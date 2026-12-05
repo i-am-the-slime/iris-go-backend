@@ -949,6 +949,8 @@ impl HashMapOperation {
 #[derive(Default)]
 pub struct KeptOperations {
     names: FxHashMap<SmolStr, MapOperation>,
+    /// The operations no Go map does, which simplification nevertheless kept as calls.
+    dropped: FxHashMap<SmolStr, MapOperation>,
 }
 
 impl KeptOperations {
@@ -960,16 +962,17 @@ impl KeptOperations {
             .iter()
             .map(|(&id, &operation)| (program.function(id).name.clone(), operation))
             .collect();
-        KeptOperations { names }
+        KeptOperations { names, dropped: FxHashMap::default() }
     }
 
     pub fn is_empty(&self) -> bool {
         self.names.is_empty()
     }
 
-    /// Keeps only the operations of the given functions.
+    /// Keeps only the operations of the given functions; the others are dropped.
     pub fn retain(&mut self, names: &rustc_hash::FxHashSet<SmolStr>) {
-        self.names.retain(|name, _| names.contains(name));
+        let dropped = self.names.extract_if(|name, _| !names.contains(name));
+        self.dropped.extend(dropped);
     }
 
     pub fn keeps(&self, name: &str) -> bool {
@@ -982,23 +985,37 @@ impl KeptOperations {
         program: &Program,
         modules: &Modules,
     ) -> FxHashMap<FunctionId, MapOperation> {
-        let mut operations = FxHashMap::default();
-        if self.names.is_empty() {
-            return operations;
-        }
-        for (index, function) in program.functions.iter().enumerate() {
-            let Some(&operation) = self.names.get(&function.name) else { continue };
-            let Some(module) = function.origin.and_then(|origin| modules.index(origin)) else {
-                continue;
-            };
-            if [MAP_MODULE, OBJECT_MODULE, FOLDABLE_MODULE, SET_MODULE]
-                .contains(&modules.name(module))
-            {
-                operations.insert(FunctionId(index as u32), operation);
-            }
-        }
-        operations
+        operations_named(&self.names, program, modules)
     }
+
+    /// The functions of the program, as it stands now, that were map operations before they
+    /// were dropped: they work on trees.
+    pub fn find_dropped(&self, program: &Program, modules: &Modules) -> FxHashSet<FunctionId> {
+        operations_named(&self.dropped, program, modules).into_keys().collect()
+    }
+}
+
+/// The functions of the program that are the operations `names` names.
+fn operations_named(
+    names: &FxHashMap<SmolStr, MapOperation>,
+    program: &Program,
+    modules: &Modules,
+) -> FxHashMap<FunctionId, MapOperation> {
+    let mut operations = FxHashMap::default();
+    if names.is_empty() {
+        return operations;
+    }
+    for (index, function) in program.functions.iter().enumerate() {
+        let Some(&operation) = names.get(&function.name) else { continue };
+        let Some(module) = function.origin.and_then(|origin| modules.index(origin)) else {
+            continue;
+        };
+        if [MAP_MODULE, OBJECT_MODULE, FOLDABLE_MODULE, SET_MODULE].contains(&modules.name(module))
+        {
+            operations.insert(FunctionId(index as u32), operation);
+        }
+    }
+    operations
 }
 
 const MAP_MODULE: &str = "Data.Map.Internal";

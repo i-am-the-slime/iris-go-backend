@@ -38,10 +38,14 @@ func Size(value *Map) int {
 	return value.Int2
 }
 
+func Singleton(k int, v int) *Map {
+	return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
+}
+
 func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 	if l == SharedMapLeaf {
 		if r == SharedMapLeaf {
-			return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
+			return Singleton(k, v)
 		}
 		if r.Int1 > 1 {
 			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.Int4, r.MapIntInt1, r.MapIntInt2)
@@ -109,7 +113,7 @@ func LookupGo(k int, value *Map) maybe.Int {
 
 func InsertGo(k int, v int, value *Map) *Map {
 	if value == SharedMapLeaf {
-		return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
+		return Singleton(k, v)
 	}
 	mk := value.Int3
 	mv := value.Int4

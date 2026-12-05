@@ -43,6 +43,8 @@ type Entries struct {
 	Values []struct{}
 }
 
+var Empty *MapTodo = SharedMapTodoLeaf
+
 func TableFromTreeInto(node *MapTodo, table2 *shared.OrderedMap[int, shared.Todo]) *shared.OrderedMap[int, shared.Todo] {
 	for {
 		if node == SharedMapTodoLeaf {
@@ -225,7 +227,7 @@ func initializeMain_() []string {
 	return array.Snoc(owned.Views, strconv.Itoa(owned.Todos.Len()))
 }
 
-var initial internal.Model = internal.Model{Todos: internal.SharedMapTodoLeaf, Next: 0, Views: []string{}}
+var initial internal.Model = internal.Model{Todos: internal.Empty, Next: 0, Views: []string{}}
 
 func view(todos *shared.OrderedMap[int, shared.Todo]) string {
 	accumulator := make([]string, 0, todos.Len())

@@ -1,6 +1,6 @@
 //! What `IRIS_GO_EXPLAIN` says of small programs' maps.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
 use super::explain::{self, Explaining, How, Line, Reason};
@@ -212,7 +212,16 @@ impl World {
         let program = self.program();
         let shapes = map_shapes(&program, &self.monotypes, &self.operations);
         let summaries = Summaries::analyse(&program, &self.monotypes, &self.operations);
-        analyse(&program, &self.monotypes, &self.operations, &shapes, &summaries, explaining)
+        let trees = FxHashSet::default();
+        analyse(
+            &program,
+            &self.monotypes,
+            &self.operations,
+            &shapes,
+            &summaries,
+            &trees,
+            explaining,
+        )
     }
 
     fn lines(&self) -> Vec<Line> {
