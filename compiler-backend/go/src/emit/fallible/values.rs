@@ -17,7 +17,7 @@ use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::EitherShape;
-use super::variants::Variants;
+use super::variants::{CallbackVariant, Variants};
 use crate::foreign::{ForeignPackages, ForeignShape};
 use crate::syntax::{GoBuiltin, GoDeclaration, GoExpression, GoStatement, GoType, GoUnaryOperator};
 
@@ -25,6 +25,11 @@ use crate::syntax::{GoBuiltin, GoDeclaration, GoExpression, GoStatement, GoType,
 pub(super) const CALL_MARK: &str = "§call:";
 /// The head of `§literal:E(func(…) E { … })`, a function literal that returns two results.
 pub(super) const LITERAL_MARK: &str = "§literal:";
+/// The head of `§taking-call:E(f, e)`, a call of a function value that takes an `Either` apart.
+pub(super) const TAKING_CALL_MARK: &str = "§taking-call:";
+/// The head of `§taking-literal:E(func(e E) { … })`, a function literal that takes an `Either`
+/// apart.
+pub(super) const TAKING_LITERAL_MARK: &str = "§taking-literal:";
 
 /// The methods of a foreign holder that return the value it holds.
 const READING_METHODS: &[&str] = &["Load", "Swap"];
@@ -55,18 +60,19 @@ pub(super) fn lower_function_values(
     shapes: &FxHashMap<String, EitherShape>,
     foreign: &ForeignPackages,
     variants: &Variants,
+    lowering: Lowering,
 ) -> Vec<(GoType, GoType)> {
-    let candidates = candidates(declarations, type_declarations, shapes);
+    let candidates = candidates(declarations, type_declarations, shapes, lowering);
     if candidates.is_empty() {
         return vec![];
     }
-    let program = Program::new(declarations, type_declarations, candidates);
+    let program = Program::new(declarations, type_declarations, candidates, lowering, shapes);
     let mut lowered = vec![true; program.candidates.len()];
     for declaration in declarations.iter() {
         if let GoDeclaration::Written { source, .. } = declaration {
-            for (index, candidate) in program.candidates.iter().enumerate() {
-                if source.contains(either_of(candidate)) {
-                    lowered[index] = false;
+            for (index, lowered) in lowered.iter_mut().enumerate() {
+                if source.contains(program.either_of(index)) {
+                    *lowered = false;
                 }
             }
         }
@@ -93,19 +99,25 @@ pub(super) fn lower_function_values(
     for declaration in declarations.iter_mut() {
         typer.declaration(declaration);
     }
-    let lowered = program.candidates.iter().zip(&lowered).filter(|(_, lowered)| **lowered).map(
-        |(candidate, _)| {
-            let GoType::Function { parameters, .. } = candidate else {
-                unreachable!("invariant violated: a candidate is a function type")
-            };
-            let results = shapes[either_of(candidate)].results();
-            let to = GoType::Function {
+    let lowered =
+        program.candidates.iter().enumerate().zip(&lowered).filter(|(_, lowered)| **lowered);
+    let lowered = lowered.map(|((index, candidate), _)| {
+        let GoType::Function { parameters, result } = candidate else {
+            unreachable!("invariant violated: a candidate is a function type")
+        };
+        let shape = &shapes[program.either_of(index)];
+        let to = match lowering {
+            Lowering::Results => GoType::Function {
                 parameters: parameters.clone(),
-                result: Some(Box::new(results)),
-            };
-            (candidate.clone(), to)
-        },
-    );
+                result: Some(Box::new(shape.results())),
+            },
+            Lowering::Parameters => GoType::Function {
+                parameters: vec![shape.right.clone(), shape.failure_type()],
+                result: result.clone(),
+            },
+        };
+        (candidate.clone(), to)
+    });
     let mut lowered: Vec<(GoType, GoType)> = lowered.collect();
     loop {
         let before = lowered.clone();
@@ -114,12 +126,8 @@ pub(super) fn lower_function_values(
             for parameter in parameters.iter_mut() {
                 lower_type(parameter, &before);
             }
-            if let Some(result) = result
-                && let GoType::Results(results) = result.as_mut()
-            {
-                for result in results.iter_mut() {
-                    lower_type(result, &before);
-                }
+            if let Some(result) = result {
+                lower_type(result, &before);
             }
         }
         if lowered == before {
@@ -169,41 +177,64 @@ impl Typing<'_> {
     }
 }
 
-/// The `Either` a candidate function type returns.
-fn either_of(candidate: &GoType) -> &str {
-    match candidate {
-        GoType::Function { result: Some(result), .. } => match result.as_ref() {
-            GoType::Named(name) => name,
-            _ => "",
-        },
-        _ => "",
+/// Which side of its function types the lowering takes an `Either` apart on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lowering {
+    /// `func(P) E` returns `(A, EFailure)`.
+    Results,
+    /// `func(E) R`, a callback such as `makeAff`'s, takes `(A, EFailure)`.
+    Parameters,
+}
+
+impl Lowering {
+    /// The `Either` a function type returns, or takes as its one parameter, which the lowering
+    /// takes apart.
+    fn either_of<'t>(
+        self,
+        type_: &'t GoType,
+        shapes: &FxHashMap<String, EitherShape>,
+    ) -> Option<&'t str> {
+        let GoType::Function { parameters, result } = type_ else { return None };
+        let named = |type_: Option<&'t GoType>| match type_ {
+            Some(GoType::Named(name)) if shapes.contains_key(name) => Some(name.as_str()),
+            _ => None,
+        };
+        match self {
+            Lowering::Results => named(result.as_deref()),
+            Lowering::Parameters => match parameters.as_slice() {
+                [parameter] if named(result.as_deref()).is_none() => named(Some(parameter)),
+                _ => None,
+            },
+        }
     }
 }
 
-/// The function types that return an `Either`, in the order the program first names them.
+/// The function types the lowering takes an `Either` apart in, in the order the program first
+/// names them.
 fn candidates(
     declarations: &mut [GoDeclaration],
     type_declarations: &mut [GoDeclaration],
     shapes: &FxHashMap<String, EitherShape>,
+    lowering: Lowering,
 ) -> Vec<GoType> {
     let mut found: Vec<GoType> = vec![];
     for declaration in type_declarations.iter_mut().chain(declarations.iter_mut()) {
         each_type_in_declaration(declaration, &mut |type_| {
-            collect_function_types(type_, shapes, &mut found);
+            collect_function_types(type_, shapes, lowering, &mut found);
         });
         each_literal_signature(declaration, &mut |parameters, result| {
             let type_ = GoType::Function {
                 parameters: parameters.to_vec(),
                 result: result.cloned().map(Box::new),
             };
-            collect_function_types(&mut type_.clone(), shapes, &mut found);
+            collect_function_types(&mut type_.clone(), shapes, lowering, &mut found);
         });
         if let GoDeclaration::Function { parameters, result, .. } = declaration {
             let mut type_ = GoType::Function {
                 parameters: parameters.iter().map(|(_, type_)| type_.clone()).collect(),
                 result: result.clone().map(Box::new),
             };
-            collect_function_types(&mut type_, shapes, &mut found);
+            collect_function_types(&mut type_, shapes, lowering, &mut found);
         }
     }
     found
@@ -212,14 +243,11 @@ fn candidates(
 fn collect_function_types(
     type_: &mut GoType,
     shapes: &FxHashMap<String, EitherShape>,
+    lowering: Lowering,
     found: &mut Vec<GoType>,
 ) {
     each_nested_type(type_, &mut |type_| {
-        if let GoType::Function { result: Some(result), .. } = type_
-            && let GoType::Named(name) = result.as_ref()
-            && shapes.contains_key(name)
-            && !found.contains(type_)
-        {
+        if lowering.either_of(type_, shapes).is_some() && !found.contains(type_) {
             found.push(type_.clone());
         }
     });
@@ -369,6 +397,9 @@ fn each_type_in_expression(value: &mut GoExpression, visit: &mut impl FnMut(&mut
 /// What the program declares that typing its code needs.
 struct Program {
     candidates: Vec<GoType>,
+    /// The `Either` each candidate takes apart.
+    eithers: Vec<String>,
+    lowering: Lowering,
     /// Top-level functions, by name, with their types.
     functions: FxHashMap<String, GoType>,
     variables: FxHashMap<String, GoType>,
@@ -382,8 +413,16 @@ impl Program {
         declarations: &[GoDeclaration],
         type_declarations: &[GoDeclaration],
         candidates: Vec<GoType>,
+        lowering: Lowering,
+        shapes: &FxHashMap<String, EitherShape>,
     ) -> Program {
+        let eithers = candidates.iter().map(|candidate| {
+            let either = lowering.either_of(candidate, shapes);
+            either.expect("invariant violated: a candidate takes an Either apart").to_string()
+        });
         let mut program = Program {
+            eithers: eithers.collect(),
+            lowering,
             candidates,
             functions: FxHashMap::default(),
             variables: FxHashMap::default(),
@@ -441,6 +480,11 @@ impl Program {
             }
         }
         program
+    }
+
+    /// The `Either` the candidate takes apart.
+    fn either_of(&self, index: usize) -> &str {
+        &self.eithers[index]
     }
 
     /// The type a named or generic type stands for, through names.
@@ -651,6 +695,26 @@ impl<'t> Typer<'t> {
         }
     }
 
+    /// The candidates a function type spells in its parameters and results, and theirs, outside
+    /// the types they name: what a runtime function generic in the types it is passed could call
+    /// or build.
+    fn surface(&self, type_: &GoType) -> FxHashSet<usize> {
+        let mut found = FxHashSet::default();
+        let mut pending = vec![type_];
+        while let Some(type_) = pending.pop() {
+            if let Some(index) =
+                self.program.candidates.iter().position(|candidate| candidate == type_)
+            {
+                found.insert(index);
+            }
+            if let GoType::Function { parameters, result } = type_ {
+                pending.extend(parameters.iter());
+                pending.extend(result.as_deref());
+            }
+        }
+        found
+    }
+
     /// What a field or an element of a value of a type the program does not declare is: a
     /// foreign type's, which holds no more of the program's than its type does.
     fn opaque(&mut self, type_: &GoType) -> Ty {
@@ -853,7 +917,8 @@ impl<'t> Typer<'t> {
             GoExpression::Attributed { value, .. } => self.discarded(value),
             GoExpression::Call { function, arguments }
                 if is_foreign(function)
-                    && self.variants.either_built(function, arguments, self.shapes).is_none() =>
+                    && self.variants.either_built(function, arguments, self.shapes).is_none()
+                    && !self.calls_back_apart(function, arguments) =>
             {
                 self.foreign_call(function, arguments);
             }
@@ -1008,6 +1073,11 @@ impl<'t> Typer<'t> {
     }
 
     fn call(&mut self, function: &mut Box<GoExpression>, arguments: &mut Vec<GoExpression>) -> Ty {
+        if self.calls_back_apart(function, arguments) {
+            let variant = CallbackVariant::of(function, arguments.len())
+                .expect("invariant violated: a callback variant");
+            return self.callback_variant_call(variant, function, arguments);
+        }
         if let Some(either) = self.variants.either_built(function, arguments, self.shapes) {
             for argument in arguments.iter_mut() {
                 self.expression(argument, true);
@@ -1131,6 +1201,7 @@ impl<'t> Typer<'t> {
             },
             _ => unreachable!("invariant violated: a foreign call"),
         };
+        let parametric = is_parametric_runtime(package.name(), &name);
         let signature = self.foreign.signature(package.name(), &name).cloned();
         let shape_at = |position: usize| match &signature {
             Some(signature) => {
@@ -1169,7 +1240,11 @@ impl<'t> Typer<'t> {
                 && shape == ForeignShape::Other
                 && self.lowered(type_).is_none()
             {
-                for index in self.contained(type_) {
+                let held = match parametric {
+                    true => self.surface(type_),
+                    false => self.contained(type_),
+                };
+                for index in held {
                     self.remove(index);
                 }
             }
@@ -1212,6 +1287,100 @@ impl<'t> Typer<'t> {
         (result, either)
     }
 
+    /// Whether the call is of a runtime function calling back with an `Either` whose callbacks
+    /// take it apart.
+    fn calls_back_apart(&self, function: &GoExpression, arguments: &[GoExpression]) -> bool {
+        self.program.lowering == Lowering::Parameters
+            && CallbackVariant::of(function, arguments.len())
+                .is_some_and(|variant| self.callbacks_lowered(variant, arguments))
+    }
+
+    /// Whether the callbacks a runtime function calls back with an `Either Error a` take it
+    /// apart, so that the call can be one of its variant.
+    fn callbacks_lowered(&self, variant: &CallbackVariant, arguments: &[GoExpression]) -> bool {
+        let mut failures = FxHashSet::default();
+        variant.eithers.iter().all(|position| {
+            let Some(either) = self.either_named(&arguments[*position]) else { return false };
+            let shape = &self.shapes[&either];
+            let callback =
+                GoType::Function { parameters: vec![GoType::Named(either.clone())], result: None };
+            failures.insert(shape.failure.clone());
+            shape.left == GoType::Named("exception.Error".into())
+                && self.lowered(&callback).is_some()
+        }) && failures.len() == 1
+    }
+
+    /// The `Either` type an argument is, or a function argument takes or returns, by the types
+    /// its syntax spells.
+    fn either_named(&self, argument: &GoExpression) -> Option<String> {
+        let type_ = match argument.unattributed() {
+            GoExpression::Composite { type_, .. } => type_.clone(),
+            GoExpression::Function { parameters, result, .. } => GoType::Function {
+                parameters: parameters.iter().map(|(_, type_)| type_.clone()).collect(),
+                result: result.clone().map(Box::new),
+            },
+            GoExpression::Call { function, .. } => match function.unattributed() {
+                GoExpression::Identifier(name) if self.local(name).is_none() => {
+                    match self.program.functions.get(name) {
+                        Some(GoType::Function { result: Some(result), .. }) => *result.clone(),
+                        _ => return None,
+                    }
+                }
+                _ => return None,
+            },
+            GoExpression::Identifier(name) => match self.local(name) {
+                Some(Ty::Known(type_)) => type_,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let either = |type_: &GoType| match type_ {
+            GoType::Named(name) if self.shapes.contains_key(name) => Some(name.clone()),
+            _ => None,
+        };
+        match &type_ {
+            GoType::Function { parameters, result } => {
+                result.as_deref().and_then(either).or_else(|| match parameters.as_slice() {
+                    [parameter] => either(parameter),
+                    _ => None,
+                })
+            }
+            type_ => either(type_),
+        }
+    }
+
+    /// A call of a runtime function whose callbacks take the `Either` apart, as its variant
+    /// without the constructors and the tests of the `Either`.
+    fn callback_variant_call(
+        &mut self,
+        variant: &CallbackVariant,
+        function: &mut Box<GoExpression>,
+        arguments: &mut Vec<GoExpression>,
+    ) -> Ty {
+        let right = match variant.returns_right {
+            true => self.either_named(&arguments[variant.eithers[0]]),
+            false => None,
+        };
+        let mut all = FxHashSet::default();
+        for (position, argument) in arguments.iter_mut().enumerate() {
+            let dropped = variant.dropped.contains(&position);
+            let ty = self.expression(argument, dropped);
+            if !dropped {
+                all.extend(self.ty_contained(&ty));
+            }
+        }
+        if self.rewrite {
+            **function = variant.function(function);
+            let kept = std::mem::take(arguments).into_iter().enumerate();
+            let kept = kept.filter(|(position, _)| !variant.dropped.contains(position));
+            *arguments = kept.map(|(_, argument)| argument).collect();
+        }
+        match right {
+            Some(either) => Ty::Known(self.shapes[&either].right.clone()),
+            None => Ty::foreign(all, FxHashSet::default()),
+        }
+    }
+
     fn is_top_level_function(&self, value: &GoExpression) -> bool {
         match value.unattributed() {
             GoExpression::Identifier(name) => {
@@ -1222,53 +1391,60 @@ impl<'t> Typer<'t> {
     }
 
     fn marked(&mut self, mark: &str, index: usize, arguments: Vec<GoExpression>) -> GoExpression {
-        let either = either_of(&self.program.candidates[index]);
+        let either = self.program.either_of(index);
+        let mark = match (self.program.lowering, mark) {
+            (Lowering::Parameters, CALL_MARK) => TAKING_CALL_MARK,
+            (Lowering::Parameters, LITERAL_MARK) => TAKING_LITERAL_MARK,
+            _ => mark,
+        };
         GoExpression::Call {
             function: Box::new(GoExpression::Identifier(format!("{mark}{either}"))),
             arguments,
         }
     }
 
-    fn parameters_of(&mut self, index: usize) -> (Vec<(String, GoType)>, GoType) {
+    fn parameters_of(&mut self, index: usize) -> (Vec<(String, GoType)>, Option<GoType>) {
         let candidate = self.program.candidates[index].clone();
-        let GoType::Function { parameters, result: Some(result) } = candidate else {
-            unreachable!("invariant violated: a candidate returns an Either")
+        let GoType::Function { parameters, result } = candidate else {
+            unreachable!("invariant violated: a candidate is a function type")
         };
         let named = parameters
             .into_iter()
             .map(|type_| (super::super::inlining::fresh("x", &mut self.names), type_))
             .collect();
-        (named, *result)
+        (named, result.map(|result| *result))
     }
 
-    /// `func(p) E { return EFromResults(value(p)) }`, for a foreign parameter of a function type.
+    /// `func(p) E { return EFromResults(value(p)) }`, for a foreign parameter of a function type;
+    /// `func(e E) { value(EResults(e)) }` where the type takes the `Either` apart.
     fn converting_wrapper(&mut self, value: GoExpression, index: usize) -> GoExpression {
         let (parameters, result) = self.parameters_of(index);
         let mut marked = vec![value];
         marked.extend(parameters.iter().map(|(name, _)| GoExpression::Identifier(name.clone())));
         let call = self.marked(CALL_MARK, index, marked);
-        GoExpression::Function {
-            parameters,
-            result: Some(result),
-            body: vec![GoStatement::Return(Some(call))],
-        }
+        GoExpression::Function { parameters, body: vec![returned(call, &result)], result }
     }
 
-    /// `func(p) E { return f(p) }` returning two results, for a top-level function passed as a
-    /// value of a lowered type.
+    /// `func(p) E { return f(p) }` returning two results, or taking the `Either` apart, for a
+    /// top-level function passed as a value of a lowered type.
     fn function_wrapper(&mut self, function: &str, index: usize) -> GoExpression {
         let (parameters, result) = self.parameters_of(index);
         let arguments = parameters.iter().map(|(name, _)| GoExpression::Identifier(name.clone()));
-        let arguments = arguments.collect();
-        let literal = GoExpression::Function {
-            parameters,
-            result: Some(result),
-            body: vec![GoStatement::Return(Some(GoExpression::Call {
-                function: Box::new(GoExpression::Identifier(function.to_string())),
-                arguments,
-            }))],
+        let call = GoExpression::Call {
+            function: Box::new(GoExpression::Identifier(function.to_string())),
+            arguments: arguments.collect(),
         };
+        let literal =
+            GoExpression::Function { parameters, body: vec![returned(call, &result)], result };
         self.marked(LITERAL_MARK, index, vec![literal])
+    }
+}
+
+/// `return call`, or the call alone for a function without a result.
+fn returned(call: GoExpression, result: &Option<GoType>) -> GoStatement {
+    match result {
+        Some(_) => GoStatement::Return(Some(call)),
+        None => GoStatement::Expression(call),
     }
 }
 
@@ -1355,4 +1531,28 @@ fn forwarded_function(
         && types.iter().zip(parameters).all(|(type_, (_, parameter))| type_ == parameter)
         && own_result.as_ref() == Some(result);
     (passed_on && same_type && !locals.contains(name)).then(|| name.clone())
+}
+
+/// The runtime functions generic in every value of the program's types they are passed, which
+/// they hold, return or pass to the functions they are passed, and never take apart.
+const PARAMETRIC_RUNTIME: &[(&str, &str)] = &[
+    ("aff", "ForkFiber"),
+    ("aff", "GeneralBracketDirect"),
+    ("aff", "NewFiber"),
+    ("aff", "NewSupervisedFiber"),
+    ("aff", "ParAltDirect"),
+    ("aff", "ParApplyDirect"),
+    ("aff", "RunHere"),
+    ("aff", "SequenceParArrayDirect"),
+    ("aff", "TraverseParArrayDirect"),
+    ("avar", "KillVar"),
+    ("avar", "NewVar"),
+    ("avar", "Status"),
+    ("avar", "TryPutVar"),
+    ("avar", "TryReadVar"),
+    ("avar", "TryTakeVar"),
+];
+
+fn is_parametric_runtime(package: &str, name: &str) -> bool {
+    PARAMETRIC_RUNTIME.contains(&(package, name))
 }

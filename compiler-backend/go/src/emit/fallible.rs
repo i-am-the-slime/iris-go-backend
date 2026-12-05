@@ -20,6 +20,7 @@
 //! `EitherTFromResults(f(x))` builds the struct from a call's results, and `EitherTResults(e)`
 //! takes a struct apart for a `return`.
 
+mod callbacks;
 mod conventions;
 mod nested;
 mod rewrite;
@@ -193,6 +194,7 @@ where
             &shapes,
             self.foreign_packages,
             &variants,
+            values::Lowering::Results,
         );
         let lowered = !self.lowered_function_types.is_empty();
         for shape in shapes.values_mut() {
@@ -227,6 +229,22 @@ where
         rewritten.into_iter().for_each(|wanted| converters.extend(wanted));
         NestedResults::new(&shapes, &zeros, &mut converters).flatten(declarations, &conventions);
         values::unmark(declarations);
+        self.lowered_callback_types = values::lower_function_values(
+            declarations,
+            &mut self.type_declarations,
+            &shapes,
+            self.foreign_packages,
+            &variants,
+            values::Lowering::Parameters,
+        );
+        if !self.lowered_callback_types.is_empty() {
+            for shape in shapes.values_mut() {
+                lower_type(&mut shape.left, &self.lowered_callback_types);
+                lower_type(&mut shape.right, &self.lowered_callback_types);
+            }
+            let wanted = callbacks::take_callbacks_apart(declarations, &shapes, &zeros);
+            converters.extend(wanted);
+        }
         let mut wanted: Vec<((String, Conversion), String)> = converters.into_iter().collect();
         wanted.sort_by(|left, right| left.1.cmp(&right.1));
         for ((shape, conversion), placeholder) in wanted {

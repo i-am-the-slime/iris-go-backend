@@ -213,6 +213,7 @@ where
             type_aliases: FxHashMap::default(),
             type_declarations: vec![],
             lowered_function_types: vec![],
+            lowered_callback_types: vec![],
             reference_declared: false,
             support_functions: FxHashMap::default(),
             array_ranges: FxHashSet::default(),
@@ -410,6 +411,9 @@ struct Emitter<'p, 'm, 'q, Q> {
     /// The function types returning an `Either` that return two results instead, with what they
     /// become.
     lowered_function_types: Vec<(GoType, GoType)>,
+    /// The function types taking an `Either`, spelled as the lowering above left them, that take
+    /// its value and failure apart instead, with what they become.
+    lowered_callback_types: Vec<(GoType, GoType)>,
     reference_declared: bool,
     /// The name of each support function declared so far, by the base of its name.
     support_functions: FxHashMap<&'static str, String>,

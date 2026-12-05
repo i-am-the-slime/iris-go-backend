@@ -118,3 +118,87 @@ fn marked(mark: &str, shape: &str, arguments: Vec<GoExpression>) -> GoExpression
         arguments,
     }
 }
+
+/// A runtime function that calls back with an `Either Error a`, and its variant whose callbacks
+/// take the value and the failure apart, as `func(a A, err ErrorFailure)`, which needs neither
+/// the constructors nor the tests of the `Either`.
+pub(super) struct CallbackVariant {
+    package: &'static str,
+    foreign: &'static str,
+    arity: usize,
+    /// The arguments the variant does without.
+    pub(super) dropped: &'static [usize],
+    /// The arguments whose types name the `Either` types the callbacks take.
+    pub(super) eithers: &'static [usize],
+    results: &'static str,
+    /// Whether it returns the `Right` value of the `Either` it calls back with.
+    pub(super) returns_right: bool,
+}
+
+const CALLBACK_VARIANTS: &[CallbackVariant] = &[
+    CallbackVariant {
+        package: "aff",
+        foreign: "MakeAffDirect",
+        arity: 4,
+        dropped: &[0, 1, 2],
+        eithers: &[0],
+        results: "MakeAffResults",
+        returns_right: true,
+    },
+    CallbackVariant {
+        package: "aff",
+        foreign: "FiberFields",
+        arity: 5,
+        dropped: &[1, 2, 3],
+        eithers: &[1, 3],
+        results: "FiberFieldsResults",
+        returns_right: false,
+    },
+    CallbackVariant {
+        package: "avar",
+        foreign: "PutVar",
+        arity: 5,
+        dropped: &[0, 1],
+        eithers: &[0],
+        results: "PutVarResults",
+        returns_right: false,
+    },
+    CallbackVariant {
+        package: "avar",
+        foreign: "TakeVar",
+        arity: 4,
+        dropped: &[0, 1],
+        eithers: &[0],
+        results: "TakeVarResults",
+        returns_right: false,
+    },
+    CallbackVariant {
+        package: "avar",
+        foreign: "ReadVar",
+        arity: 4,
+        dropped: &[0, 1],
+        eithers: &[0],
+        results: "ReadVarResults",
+        returns_right: false,
+    },
+];
+
+impl CallbackVariant {
+    pub(super) fn of(function: &GoExpression, arity: usize) -> Option<&'static CallbackVariant> {
+        let (package, name) = qualified_name(function)?;
+        CALLBACK_VARIANTS.iter().find(|variant| {
+            variant.package == package && variant.foreign == name && variant.arity == arity
+        })
+    }
+
+    /// The variant's function, in place of the call's.
+    pub(super) fn function(&self, function: &GoExpression) -> GoExpression {
+        match function.unattributed() {
+            GoExpression::Qualified { package, .. } => {
+                GoExpression::Qualified { package: package.clone(), name: self.results.into() }
+            }
+            GoExpression::Instantiation { function, .. } => self.function(function),
+            _ => unreachable!("invariant violated: a callback variant is a qualified function"),
+        }
+    }
+}

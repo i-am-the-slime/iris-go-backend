@@ -246,6 +246,42 @@ impl<'r> Rewrite<'r> {
     }
 }
 
+/// A function literal of a lowered type taking an `Either`, taking its value and its failure
+/// apart: its body reads the two where it only asks the `Either` for its tag and its fields, and
+/// builds it from them first otherwise. The calls of function values the body passes an `Either`
+/// to take it apart as well.
+pub(super) fn take_parameter_apart(
+    parameters: &mut Vec<(String, GoType)>,
+    body: &mut Vec<GoStatement>,
+    conventions: &Conventions,
+    shapes: &FxHashMap<String, EitherShape>,
+    zeros: &Zeros,
+    converters: &mut FxHashMap<(String, Conversion), String>,
+    names: &mut FxHashSet<String>,
+) {
+    let mut literal = GoDeclaration::Function {
+        name: super::values::TAKING_LITERAL_MARK.to_string(),
+        parameters: std::mem::take(parameters),
+        result: None,
+        body: std::mem::take(body),
+    };
+    let mut rewrite = Rewrite::new(
+        shapes,
+        conventions,
+        FxHashMap::default(),
+        zeros,
+        converters,
+        std::mem::take(names),
+    );
+    rewrite.declaration(&mut literal);
+    *names = std::mem::take(&mut rewrite.names);
+    let GoDeclaration::Function { parameters: split, body: rewritten, .. } = literal else {
+        unreachable!("invariant violated: a literal stays a function")
+    };
+    *parameters = split;
+    *body = rewritten;
+}
+
 /// Splits the locals of a rewritten body that still hold an `Either`, again while the value
 /// locals that brings hold one themselves.
 pub(super) fn split_locals_again(
@@ -339,4 +375,26 @@ fn is_constant(value: &GoExpression) -> bool {
 /// A constant naming a constructor, such as `StepIntEnd`, which no code assigns.
 fn is_tag(value: &GoExpression) -> bool {
     matches!(value.unattributed(), GoExpression::Identifier(_) | GoExpression::Qualified { .. })
+}
+
+/// The declaration with the calls of function values it passes an `Either` to taking it apart,
+/// and the locals it passes them split where they can be.
+pub(super) fn take_calls_apart(
+    declaration: &mut GoDeclaration,
+    conventions: &Conventions,
+    shapes: &FxHashMap<String, EitherShape>,
+    zeros: &Zeros,
+    converters: &mut FxHashMap<(String, Conversion), String>,
+    names: &mut FxHashSet<String>,
+) {
+    let mut rewrite = Rewrite::new(
+        shapes,
+        conventions,
+        FxHashMap::default(),
+        zeros,
+        converters,
+        std::mem::take(names),
+    );
+    rewrite.declaration(declaration);
+    *names = std::mem::take(&mut rewrite.names);
 }

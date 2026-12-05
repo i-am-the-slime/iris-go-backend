@@ -18,16 +18,13 @@ const (
 )
 
 type OnComplete struct {
-	Handler func(func(ErrorOrUnit))
+	Handler func(func(struct{}, ErrorFailure))
 	Rethrow bool
 }
 
-func Left(error_ exception.Error) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
-}
-
-func Right(unit struct{}) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // Effect/Aff/aff.go
@@ -40,8 +37,8 @@ import (
 
 type Fiber struct {
 	IsSuspended func() bool
-	Join        func(func(either.ErrorOrUnit)) func()
-	Kill        func(exception.Error) func(func(either.ErrorOrUnit)) func()
+	Join        func(func(struct{}, either.ErrorFailure)) func()
+	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
 	OnComplete  func(either.OnComplete) func()
 	Run         func()
 }
@@ -54,7 +51,6 @@ import (
 	"github.com/i-am-the-slime/iris-go/aff"
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/eventloop"
-	"github.com/i-am-the-slime/iris-go/exception"
 )
 
 func main() {
@@ -73,11 +69,7 @@ func main() {
 		counted(arraypkg.SumInts(collected, 0) + arraypkg.SumInts(array2, 0) + 12)
 		return struct{}{}
 	})
-	_, _, _, _, run := aff.FiberFields(fiber, func(payload exception.Error) either.ErrorOrUnit {
-		return either.Left(payload)
-	}, func(payload struct{}) either.ErrorOrUnit {
-		return either.Right(payload)
-	}, either.Right(struct{}{}), func(value either.OnComplete) func(func(either.ErrorOrUnit)) {
+	_, _, _, _, run := aff.FiberFieldsResults(fiber, func(value either.OnComplete) func(func(struct{}, either.ErrorFailure)) {
 		return value.Handler
 	})
 	run()

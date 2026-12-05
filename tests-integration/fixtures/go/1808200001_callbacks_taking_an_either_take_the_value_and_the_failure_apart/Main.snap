@@ -1,0 +1,190 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+import "github.com/i-am-the-slime/iris-go/exception"
+
+type ErrorOrInt struct {
+	Error exception.Error
+	Int   int
+	Tag   uint8
+}
+
+const (
+	ErrorOrIntLeft = iota
+	ErrorOrIntRight
+)
+
+type ErrorOrUnit struct {
+	Unit  struct{}
+	Error exception.Error
+	Tag   uint8
+}
+
+const (
+	ErrorOrUnitLeft = iota
+	ErrorOrUnitRight
+)
+
+type OnCompleteInt struct {
+	Handler func(func(int, ErrorFailure))
+	Rethrow bool
+}
+
+type OnCompleteUnit struct {
+	Handler func(func(struct{}, ErrorFailure))
+	Rethrow bool
+}
+
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
+}
+
+func Right(int_ int) ErrorOrInt {
+	return ErrorOrInt{Tag: ErrorOrIntRight, Int: int_}
+}
+
+func Left(error_ exception.Error) ErrorOrInt {
+	return ErrorOrInt{Tag: ErrorOrIntLeft, Error: error_}
+}
+
+// Effect/Aff/aff.go
+package effectaff
+
+import (
+	"fixture/Data/Either"
+	"github.com/i-am-the-slime/iris-go/exception"
+)
+
+type FiberInt struct {
+	IsSuspended func() bool
+	Join        func(func(int, either.ErrorFailure)) func()
+	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
+	OnComplete  func(either.OnCompleteInt) func()
+	Run         func()
+}
+
+type FiberUnit struct {
+	IsSuspended func() bool
+	Join        func(func(struct{}, either.ErrorFailure)) func()
+	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
+	OnComplete  func(either.OnCompleteUnit) func()
+	Run         func()
+}
+
+func NonCanceler(ignored exception.Error) {
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/Effect/Aff"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/aff"
+	"github.com/i-am-the-slime/iris-go/direct"
+	"github.com/i-am-the-slime/iris-go/eventloop"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+func main_() string {
+	seen := &shared.Ref[string]{Value: ""}
+	fiber3 := aff.NewFiber(func() struct{} {
+		func() {
+			i := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
+				k(10, either.ErrorFailure{})
+				return effectaff.NonCanceler
+			})
+			fiber := aff.ForkFiber(true, func() int {
+				return aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
+					k(20, either.ErrorFailure{})
+					return effectaff.NonCanceler
+				})
+			})
+			isSuspended, join, kill, onComplete, run := aff.FiberFieldsResults(fiber, func(value either.OnCompleteInt) func(func(int, either.ErrorFailure)) {
+				return value.Handler
+			})
+			fiber2 := effectaff.FiberInt{IsSuspended: isSuspended, Join: join, Kill: kill, OnComplete: onComplete, Run: run}
+			i2 := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
+				effect := fiber2.Join(k)
+				return func(_ exception.Error) {
+					effect()
+				}
+			})
+			failed := direct.CatchError(func() either.ErrorOrInt {
+				i3 := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
+					k(0, either.ErrorFailure{Failed: true, Left: exception.NewError("too many: 3")})
+					return effectaff.NonCanceler
+				})
+				return either.Right(i3)
+			}, func(x exception.Error) either.ErrorOrInt {
+				return either.Left(x)
+			})
+			switch failed.Tag {
+			case either.ErrorOrIntLeft:
+				mainNote(seen, strconv.Itoa(i+i2)+" then "+exception.Message(failed.Error))
+			default: // either.ErrorOrIntRight
+				mainNote(seen, strconv.Itoa(failed.Int))
+			}
+		}()
+		return struct{}{}
+	})
+	_, _, _, _, run2 := aff.FiberFieldsResults(fiber3, func(value either.OnCompleteUnit) func(func(struct{}, either.ErrorFailure)) {
+		return value.Handler
+	})
+	run2()
+	fiber4 := aff.NewFiber(func() struct{} {
+		either2 := direct.CatchError(func() either.ErrorOrInt {
+			i := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
+				k(0, either.ErrorFailure{Failed: true, Left: exception.NewError("too many: 4")})
+				return effectaff.NonCanceler
+			})
+			return either.Right(i)
+		}, func(x exception.Error) either.ErrorOrInt {
+			return either.Left(x)
+		})
+		var result string
+		switch either2.Tag {
+		case either.ErrorOrIntLeft:
+			result = "failed: " + exception.Message(either2.Error)
+		default: // either.ErrorOrIntRight
+			result = "got " + strconv.Itoa(either2.Int)
+		}
+		mainNote(seen, result)
+		return struct{}{}
+	})
+	_, _, _, _, run3 := aff.FiberFieldsResults(fiber4, func(value either.OnCompleteUnit) func(func(struct{}, either.ErrorFailure)) {
+		return value.Handler
+	})
+	run3()
+	return seen.Value
+}
+
+func mainNote(seen *shared.Ref[string], line string) {
+	s := seen.Value
+	s_ := prim.Concat(s, line, ";")
+	seen.Value = s_
+}
+
+func main() {
+	defer eventloop.Await()
+	main_()
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}
+
+type StateValue struct {
+	State string
+	Value string
+}

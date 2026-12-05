@@ -29,29 +29,18 @@ const (
 )
 
 type OnCompleteInt struct {
-	Handler func(func(ErrorOrInt))
+	Handler func(func(int, ErrorFailure))
 	Rethrow bool
 }
 
 type OnCompleteUnit struct {
-	Handler func(func(ErrorOrUnit))
+	Handler func(func(struct{}, ErrorFailure))
 	Rethrow bool
 }
 
-func LeftErrorOrInt(error_ exception.Error) ErrorOrInt {
-	return ErrorOrInt{Tag: ErrorOrIntLeft, Error: error_}
-}
-
-func RightErrorOrInt(int_ int) ErrorOrInt {
-	return ErrorOrInt{Tag: ErrorOrIntRight, Int: int_}
-}
-
-func RightErrorOrUnit(unit struct{}) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
-}
-
-func LeftErrorOrUnit(error_ exception.Error) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // Effect/Aff/aff.go
@@ -64,16 +53,16 @@ import (
 
 type FiberInt struct {
 	IsSuspended func() bool
-	Join        func(func(either.ErrorOrInt)) func()
-	Kill        func(exception.Error) func(func(either.ErrorOrUnit)) func()
+	Join        func(func(int, either.ErrorFailure)) func()
+	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
 	OnComplete  func(either.OnCompleteInt) func()
 	Run         func()
 }
 
 type FiberUnit struct {
 	IsSuspended func() bool
-	Join        func(func(either.ErrorOrUnit)) func()
-	Kill        func(exception.Error) func(func(either.ErrorOrUnit)) func()
+	Join        func(func(struct{}, either.ErrorFailure)) func()
+	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
 	OnComplete  func(either.OnCompleteUnit) func()
 	Run         func()
 }
@@ -98,21 +87,11 @@ func main_() int {
 		fiber := aff.ForkFiber(true, func() int {
 			return 2
 		})
-		isSuspended, join, kill, onComplete, run := aff.FiberFields(fiber, func(payload exception.Error) either.ErrorOrInt {
-			return either.LeftErrorOrInt(payload)
-		}, func(payload int) either.ErrorOrInt {
-			return either.RightErrorOrInt(payload)
-		}, either.RightErrorOrUnit(struct{}{}), func(value either.OnCompleteInt) func(func(either.ErrorOrInt)) {
+		isSuspended, join, kill, onComplete, run := aff.FiberFieldsResults(fiber, func(value either.OnCompleteInt) func(func(int, either.ErrorFailure)) {
 			return value.Handler
 		})
 		fiber2 := effectaff.FiberInt{IsSuspended: isSuspended, Join: join, Kill: kill, OnComplete: onComplete, Run: run}
-		joined := aff.MakeAffDirect(func(value either.ErrorOrInt) bool {
-			return value.Tag == either.ErrorOrIntLeft
-		}, func(value either.ErrorOrInt) exception.Error {
-			return value.Error
-		}, func(value either.ErrorOrInt) int {
-			return value.Int
-		}, func(k func(either.ErrorOrInt)) func(exception.Error) {
+		joined := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
 			effect := fiber2.Join(k)
 			return func(_ exception.Error) {
 				effect()
@@ -121,11 +100,7 @@ func main_() int {
 		mainStep(steps, joined)
 		return struct{}{}
 	})
-	_, _, _, _, run2 := aff.FiberFields(fiber3, func(payload exception.Error) either.ErrorOrUnit {
-		return either.LeftErrorOrUnit(payload)
-	}, func(payload struct{}) either.ErrorOrUnit {
-		return either.RightErrorOrUnit(payload)
-	}, either.RightErrorOrUnit(struct{}{}), func(value either.OnCompleteUnit) func(func(either.ErrorOrUnit)) {
+	_, _, _, _, run2 := aff.FiberFieldsResults(fiber3, func(value either.OnCompleteUnit) func(func(struct{}, either.ErrorFailure)) {
 		return value.Handler
 	})
 	run2()

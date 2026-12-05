@@ -1,0 +1,107 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+type StringOrInt struct {
+	String string
+	Int    int32
+	Tag    uint8
+}
+
+const (
+	StringOrIntLeft = iota
+	StringOrIntRight
+)
+
+type StringFailure struct {
+	Failed bool
+	Left   string
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+func main_() []string {
+	seen := &shared.Ref[[]string]{Value: []string{}}
+	current := func(_ int, _ either.StringFailure) {
+	}
+	current = func(i int, err either.StringFailure) {
+		if err.Failed {
+			mainNote(seen, "unknown "+err.Left)
+			return
+		}
+		mainNote(seen, "number "+strconv.Itoa(i))
+	}
+	current(2, either.StringFailure{})
+	for _, word := range []string{"one", "three"} {
+		var i int
+		var err either.StringFailure
+		switch word {
+		case "one":
+			i, err = 1, either.StringFailure{}
+		case "two":
+			i, err = 2, either.StringFailure{}
+		default:
+			err = either.StringFailure{Failed: true, Left: word}
+		}
+		current(i, err)
+	}
+	current(0, either.StringFailure{Failed: true, Left: "done"})
+	current = func(i int, err either.StringFailure) {
+		var result string
+		if err.Failed {
+			result = "(Left " + prim.ShowString(err.Left) + ")"
+		} else {
+			result = "(Right " + strconv.Itoa(i) + ")"
+		}
+		mainNote(seen, result)
+	}
+	current(2, either.StringFailure{})
+	for _, word := range []string{"one", "three"} {
+		var i int
+		var err either.StringFailure
+		switch word {
+		case "one":
+			i, err = 1, either.StringFailure{}
+		case "two":
+			i, err = 2, either.StringFailure{}
+		default:
+			err = either.StringFailure{Failed: true, Left: word}
+		}
+		current(i, err)
+	}
+	current(0, either.StringFailure{Failed: true, Left: "done"})
+	return seen.Value
+}
+
+func mainNote(seen *shared.Ref[[]string], line string) {
+	s := seen.Value
+	s_ := array.Append(s, []string{line})
+	seen.Value = s_
+}
+
+func main() {
+	main_()
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}
+
+type StateValue struct {
+	State []string
+	Value []string
+}
