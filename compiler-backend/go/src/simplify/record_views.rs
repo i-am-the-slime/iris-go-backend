@@ -83,7 +83,11 @@ impl Simplifier<'_> {
     pub(super) fn record_seen_through(&self, value: &Expression) -> Option<Expression> {
         match &value.kind {
             ExpressionKind::Coerce(inner) => Some((**inner).clone()),
-            ExpressionKind::Local(id) => self.record_views.get(id).cloned(),
+            ExpressionKind::Local(id) => self
+                .record_views
+                .get(id)
+                .cloned()
+                .or_else(|| self.noted_beside(|facts| facts.record_views.get(id).cloned())),
             _ => None,
         }
     }

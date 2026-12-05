@@ -124,6 +124,20 @@ pub(super) struct LocalFacts {
 }
 
 impl LocalFacts {
+    pub(super) fn is_empty(&self) -> bool {
+        self.record_orders.is_empty()
+            && self.narrowed_records.is_empty()
+            && self.record_views.is_empty()
+            && self.view_fields.is_empty()
+            && self.unsafely_effectful_locals.is_empty()
+            && self.thunk_parameters.is_empty()
+            && self.terminating_locals.is_empty()
+            && self.names.is_empty()
+            && self.copies.is_empty()
+            && self.forwarded.is_empty()
+            && self.appenders.is_empty()
+    }
+
     /// Adds the facts another piece of work noted, about locals of its own.
     pub(super) fn absorb(&mut self, other: LocalFacts) {
         self.record_orders.extend(other.record_orders);
@@ -444,6 +458,11 @@ impl LocalIds {
     pub(super) fn new(space: &LocalSpace, work: u32) -> LocalIds {
         let (start, end) = space.range(work);
         LocalIds { next: start, end, taken: vec![(start, 0)] }
+    }
+
+    /// Ids that come from chunks only, the first taken with the first local.
+    pub(super) fn chunked() -> LocalIds {
+        LocalIds { next: 0, end: 0, taken: vec![] }
     }
 
     /// The id after the last one taken.

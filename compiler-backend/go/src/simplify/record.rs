@@ -116,7 +116,10 @@ impl Simplifier<'_> {
                 Some(Expression::new(kind, wide).replacing(value.position))
             }
             ExpressionKind::Local(id) => {
-                let bound = self.narrowed_records.get(id)?.clone();
+                let bound = self.narrowed_records.get(id).cloned();
+                let bound = bound.or_else(|| {
+                    self.noted_beside(|facts| facts.narrowed_records.get(id).cloned())
+                })?;
                 self.widened_record(&bound, wide)
             }
             _ => None,
@@ -140,7 +143,11 @@ impl Simplifier<'_> {
                 Some(fields.iter().map(|(label, _)| label.clone()).collect())
             }
             ExpressionKind::Let { body, .. } => self.record_order(body),
-            ExpressionKind::Local(id) => self.record_orders.get(id).cloned(),
+            ExpressionKind::Local(id) => self
+                .record_orders
+                .get(id)
+                .cloned()
+                .or_else(|| self.noted_beside(|facts| facts.record_orders.get(id).cloned())),
             _ => None,
         }
     }

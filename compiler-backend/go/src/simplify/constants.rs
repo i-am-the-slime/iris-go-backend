@@ -94,6 +94,7 @@ impl Simplifier<'_> {
             return None;
         }
         let key = (id, arguments.to_vec(), None);
+        self.await_earlier_settling();
         if let Some(known) = self.turns.remembered_evaluation(&key) {
             return known;
         }
@@ -705,6 +706,7 @@ impl Simplifier<'_> {
             return Err(record);
         }
         let key = (id, arguments.clone(), Some(SmolStr::from(label)));
+        self.await_earlier_settling();
         if let Some(known) = self.turns.remembered_evaluation(&key) {
             return known.ok_or(record);
         }

@@ -3,7 +3,6 @@
 //! members and foreign imports); inlining them exposes the effect primitives and
 //! operators that code generation turns into plain Go.
 
-use std::collections::hash_map::Entry;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -40,6 +39,7 @@ use self::program::{
 };
 use self::record::updated_record;
 use self::renumber::{LocalNumbering, Renumbering};
+use self::settling::SideBySide;
 
 pub(crate) mod accumulators;
 mod argonaut;
@@ -70,6 +70,7 @@ mod reductions;
 mod rename;
 mod renumber;
 mod schedule;
+mod settling;
 mod shared_calls;
 mod short_circuit;
 mod sink;
@@ -287,19 +288,48 @@ fn settle_program(mut whole: Whole, last_home: Option<files::FileId>) -> Settled
     }
     settling.uses.splice(0..0, whole.uses.iter().copied());
     let work = whole.facts.len() as u32 - 1;
+    let order = (0..originals).chain(copies_in_order.iter().map(|&copy| originals + copy));
+    let (functions, locals_taken) = match whole.alone {
+        true => settle_in_order(&whole, settling, facts, order, last_home),
+        false => {
+            let side = SideBySide::new(settling, order.collect(), facts);
+            let settle = |simplifier: &mut Simplifier, function: &mut Function| {
+                simplifier.source_ranks.home = last_home;
+                simplifier.settle_function(function);
+            };
+            let settled = side.settle_all(&whole, rayon::current_num_threads(), &settle);
+            let (start, _) = whole.locals.range(work);
+            let taken = [(start, 0)].into_iter().chain(settled.taken);
+            (settled.functions, taken.collect())
+        }
+    };
+    let mut taken: Vec<Vec<(u32, u32)>> = whole.taken.iter_mut().map(take_ranges).collect();
+    *taken.last_mut().expect("invariant violated: settling is a piece of work") = locals_taken;
+    let (first, stride) = whole.locals.layout();
+    let locals = LocalNumbering::new(first, stride, &taken, whole.locals.in_order());
+    Settled { functions, locals, copies, spellings: whole.take_spellings() }
+}
+
+/// Settles the functions one after another in `order`: the settled functions, by index, with the
+/// ids taken for their locals.
+fn settle_in_order(
+    whole: &Whole,
+    settling: Settling,
+    facts: LocalFacts,
+    order: impl Iterator<Item = usize>,
+    last_home: Option<files::FileId>,
+) -> (Vec<Function>, Vec<(u32, u32)>) {
+    let work = whole.facts.len() as u32 - 1;
     let _asking = AskingAs::work(work);
-    let mut simplifier = Simplifier::new(&whole, work, View::Settling(settling));
+    let mut simplifier = Simplifier::new(whole, work, View::Settling(settling));
     if !whole.alone {
         simplifier.absorb(facts);
     }
-    simplifier.records_settled = true;
-    simplifier.fuel = 0;
     simplifier.source_ranks.home = last_home;
-    let order = (0..originals).chain(copies_in_order.iter().map(|&copy| originals + copy));
     for index in order {
         simplifier.settle(index);
     }
-    let locals_taken = simplifier.locals.taken.clone();
+    let locals_taken = std::mem::take(&mut simplifier.locals.taken);
     let View::Settling(settling) = simplifier.functions.view else {
         unreachable!("invariant violated: the program settles as a whole")
     };
@@ -307,12 +337,7 @@ fn settle_program(mut whole: Whole, last_home: Option<files::FileId>) -> Settled
         .functions
         .into_iter()
         .map(|function| function.expect("invariant violated: function lost during simplification"));
-    let functions = functions.collect();
-    let mut taken: Vec<Vec<(u32, u32)>> = whole.taken.iter_mut().map(take_ranges).collect();
-    *taken.last_mut().expect("invariant violated: settling is a piece of work") = locals_taken;
-    let (first, stride) = whole.locals.layout();
-    let locals = LocalNumbering::new(first, stride, &taken, whole.locals.in_order());
-    Settled { functions, locals, copies, spellings: whole.take_spellings() }
+    (functions.collect(), locals_taken)
 }
 
 fn take_ranges(taken: &mut OnceLock<Vec<(u32, u32)>>) -> Vec<(u32, u32)> {
@@ -390,11 +415,13 @@ struct Simplifier<'m> {
 }
 
 /// The functions a simplifier sees as they stand.
-enum View {
+enum View<'m> {
     /// The members of the component being simplified; every other function it sees finished.
     Component(Vec<Member>),
     /// Every function of the program, settled one after another.
     Settling(Settling),
+    /// Every function of the program, this one settling beside the others.
+    Beside(settling::Beside<'m>),
 }
 
 struct Member {
@@ -469,7 +496,7 @@ struct AdoptedName {
 }
 
 impl<'m> Simplifier<'m> {
-    fn new(whole: &'m Whole<'m>, work: u32, view: View) -> Simplifier<'m> {
+    fn new(whole: &'m Whole<'m>, work: u32, view: View<'m>) -> Simplifier<'m> {
         let inlined_lines = whole
             .keeping_lines
             .as_ref()
@@ -574,14 +601,16 @@ impl Turns<'_> {
 struct Functions<'m> {
     whole: &'m Whole<'m>,
     work: u32,
-    view: View,
+    view: View<'m>,
 }
 
 impl<'m> Functions<'m> {
     fn members(&mut self) -> &mut Vec<Member> {
         match &mut self.view {
             View::Component(members) => members,
-            View::Settling(_) => unreachable!("invariant violated: settling has no component"),
+            View::Settling(_) | View::Beside(_) => {
+                unreachable!("invariant violated: settling has no component")
+            }
         }
     }
 
@@ -597,6 +626,7 @@ impl<'m> Functions<'m> {
     fn get(&self, id: FunctionId) -> Option<&Function> {
         match &self.view {
             View::Settling(settling) => settling.functions.get(id.0 as usize)?.as_ref(),
+            View::Beside(beside) => beside.get(id),
             View::Component(_) => match self.member(id) {
                 Some(member) => member.function.as_ref(),
                 None => self.finished(id),
@@ -625,6 +655,7 @@ impl<'m> Functions<'m> {
         let whole = self.whole;
         match &self.view {
             View::Settling(settling) => settling.sizes[id.0 as usize],
+            View::Beside(beside) => beside.size(id),
             View::Component(_) => match (self.member(id), id.0.checked_sub(whole.originals)) {
                 (Some(member), _) => member.size,
                 (None, Some(copy)) => whole.copy(copy).size.load(Ordering::Relaxed),
@@ -638,6 +669,7 @@ impl<'m> Functions<'m> {
         let whole = self.whole;
         match &self.view {
             View::Settling(settling) => settling.recursive[id.0 as usize],
+            View::Beside(beside) => beside.unsettled().recursive[id.0 as usize],
             View::Component(_) => match (self.member(id), id.0.checked_sub(whole.originals)) {
                 (Some(member), _) => member.recursive,
                 (None, Some(copy)) => whole.copy(copy).recursive,
@@ -653,6 +685,7 @@ impl<'m> Functions<'m> {
     fn uses(&self, id: FunctionId) -> usize {
         match (&self.view, id.0.checked_sub(self.whole.originals)) {
             (View::Settling(settling), _) => settling.uses[id.0 as usize],
+            (View::Beside(beside), _) => beside.unsettled().uses[id.0 as usize],
             (View::Component(_), Some(copy)) => self.whole.copy(copy).uses,
             (View::Component(_), None) => self.whole.uses[id.0 as usize],
         }
@@ -665,6 +698,7 @@ impl<'m> Functions<'m> {
         }
         match &self.view {
             View::Settling(settling) => settling.parameter_counts.get(id.0 as usize).copied(),
+            View::Beside(beside) => beside.unsettled().parameter_counts.get(id.0 as usize).copied(),
             View::Component(_) => self.member(id).map(|member| member.parameter_count),
         }
     }
@@ -673,6 +707,7 @@ impl<'m> Functions<'m> {
 impl<'m> Simplifier<'m> {
     /// A copy of `original`'s function, of `size`, that the work is about to simplify.
     fn make_copy(&mut self, original: FunctionId, size: usize, recursive: bool) -> FunctionId {
+        self.await_earlier_settling();
         let uses = self.functions.uses(original);
         let made = self.made();
         let copy = Copy {
@@ -704,26 +739,38 @@ impl<'m> Simplifier<'m> {
         Made { work: self.work, order: self.made }
     }
 
+    /// Waits, while the function settles beside others, until every function before it settled:
+    /// what the program remembers and the copies it made are then as one thread would see them.
+    fn await_earlier_settling(&self) {
+        if let View::Beside(beside) = &self.functions.view {
+            beside.await_earlier();
+        }
+    }
+
     /// What the program remembers for calls with known arguments.
     fn remembered(&self) -> std::sync::MutexGuard<'m, Remembered> {
+        self.await_earlier_settling();
         self.whole.remembered.lock().expect("invariant violated: a piece of work panicked")
     }
 
     fn is_thunk_parameter(&self, local: LocalId) -> bool {
         self.thunk_parameters.contains(&local)
             || self.whole.thunk_parameters.contains(&local)
+            || self.noted_beside_that(|facts| facts.thunk_parameters.contains(&local))
             || self.noted_elsewhere(local, |facts| facts.thunk_parameters.contains(&local))
     }
 
     /// Whether applying the local runs an action in pure code, as the work that bound it found.
     fn is_unsafely_effectful(&self, local: LocalId) -> bool {
         self.unsafely_effectful_locals.contains(&local)
+            || self.noted_beside_that(|facts| facts.unsafely_effectful_locals.contains(&local))
             || self.noted_elsewhere(local, |facts| facts.unsafely_effectful_locals.contains(&local))
     }
 
     fn is_terminating(&self, local: LocalId) -> bool {
         self.terminating_locals.contains(&local)
             || self.whole.terminating_locals.contains(&local)
+            || self.noted_beside_that(|facts| facts.terminating_locals.contains(&local))
             || self.noted_elsewhere(local, |facts| facts.terminating_locals.contains(&local))
     }
 
@@ -732,11 +779,27 @@ impl<'m> Simplifier<'m> {
         if let Some(adopted) = self.names.get(&local) {
             return Some(adopted);
         }
+        if let Some(adopted) = self.noted_beside(|facts| facts.names.get(&local)) {
+            return Some(adopted);
+        }
         if self.names_apart || self.whole.alone {
             return None;
         }
         let work = self.whole.work_of_local(local).filter(|&work| work != self.work)?;
         self.whole.facts[work as usize].get()?.names.get(&local)
+    }
+
+    /// The fact `lookup` finds among the facts noted by the settling of the functions read and
+    /// by the components, while the function settles beside the others.
+    fn noted_beside<T>(&self, lookup: impl Fn(&'m LocalFacts) -> Option<T>) -> Option<T> {
+        match &self.functions.view {
+            View::Beside(beside) => beside.noted(lookup),
+            _ => None,
+        }
+    }
+
+    fn noted_beside_that(&self, holds: impl Fn(&LocalFacts) -> bool) -> bool {
+        self.noted_beside(|facts| holds(facts).then_some(())).is_some()
     }
 
     /// Whether the work that bound the local, another than this, noted a fact about it.
@@ -754,8 +817,9 @@ impl<'m> Simplifier<'m> {
 
     /// Hands what the work did to the work after it: the component's functions, the facts noted
     /// about their locals, the choices found to stay, and the ids taken.
-    fn publish(self) {
+    fn publish(mut self) {
         let whole = self.whole;
+        let facts = self.noted_facts();
         let View::Component(members) = self.functions.view else {
             unreachable!("invariant violated: only a component publishes")
         };
@@ -767,19 +831,6 @@ impl<'m> Simplifier<'m> {
             }
         }
         let choices = self.inlined_lines.map(|lines| lines.choices).unwrap_or_default();
-        let facts = LocalFacts {
-            record_orders: self.record_orders,
-            narrowed_records: self.narrowed_records,
-            record_views: self.record_views,
-            view_fields: self.view_fields,
-            unsafely_effectful_locals: self.unsafely_effectful_locals,
-            thunk_parameters: self.thunk_parameters,
-            terminating_locals: self.terminating_locals,
-            names: self.names,
-            copies: self.copies,
-            forwarded: self.forwarded,
-            appenders: self.appenders,
-        };
         let published = match whole.alone {
             true => {
                 whole.locals.stop(self.locals.next());
@@ -793,6 +844,23 @@ impl<'m> Simplifier<'m> {
         };
         let published = published && whole.taken[self.work as usize].set(self.locals.taken).is_ok();
         assert!(published, "invariant violated: a piece of work publishes once");
+    }
+
+    /// The facts the work noted about its locals.
+    fn noted_facts(&mut self) -> LocalFacts {
+        LocalFacts {
+            record_orders: std::mem::take(&mut self.record_orders),
+            narrowed_records: std::mem::take(&mut self.narrowed_records),
+            record_views: std::mem::take(&mut self.record_views),
+            view_fields: std::mem::take(&mut self.view_fields),
+            unsafely_effectful_locals: std::mem::take(&mut self.unsafely_effectful_locals),
+            thunk_parameters: std::mem::take(&mut self.thunk_parameters),
+            terminating_locals: std::mem::take(&mut self.terminating_locals),
+            names: std::mem::take(&mut self.names),
+            copies: std::mem::take(&mut self.copies),
+            forwarded: std::mem::take(&mut self.forwarded),
+            appenders: std::mem::take(&mut self.appenders),
+        }
     }
 
     /// Takes over the facts every piece of work noted, to settle the whole program.
@@ -819,18 +887,26 @@ impl<'m> Simplifier<'m> {
         let mut current = settling.functions[index]
             .take()
             .expect("invariant violated: function lost during simplification");
-        self.erase_copies_of_unshared_arrays(&mut current.body);
-        self.sequence_folds(&mut current.body);
-        self.settle_records(&mut current.body);
-        self.sink_lets(&mut current.body);
-        self.write_boolean_choices_as_conditions(&mut current.body);
-        self.share_repeated_calls(&mut current.body);
-        if self.whole.writes.in_place() {
-            thaw::thaw_fresh_arrays_in_place(&mut current.body, self.monotypes);
-        }
+        self.settle_function(&mut current);
         let View::Settling(settling) = &mut self.functions.view else { unreachable!() };
         settling.sizes[index] = size(&current.body);
         settling.functions[index] = Some(current);
+    }
+
+    /// Settles a function: its records take their final field order, its lets sink to their
+    /// uses, and its repeated calls are shared.
+    fn settle_function(&mut self, function: &mut Function) {
+        self.records_settled = true;
+        self.fuel = 0;
+        self.erase_copies_of_unshared_arrays(&mut function.body);
+        self.sequence_folds(&mut function.body);
+        self.settle_records(&mut function.body);
+        self.sink_lets(&mut function.body);
+        self.write_boolean_choices_as_conditions(&mut function.body);
+        self.share_repeated_calls(&mut function.body);
+        if self.whole.writes.in_place() {
+            thaw::thaw_fresh_arrays_in_place(&mut function.body, self.monotypes);
+        }
     }
 }
 
@@ -840,15 +916,14 @@ impl<'m> Simplifier<'m> {
     /// to what `args` names after its type, `array`, and the Go variable is `argv`.
     fn substituting_alias(&mut self, alias: &Local, value: &Expression) {
         let ExpressionKind::Local(mut target) = value.kind else { return };
-        while let Some(&next) = self.forwarded.get(&target) {
+        while let Some(next) = self.forwarded_to(target) {
             target = next;
         }
         self.forwarded.insert(alias.id, target);
-        let own = AdoptedName {
-            name: alias.name.clone(),
-            written_here: !self.copies.contains(&alias.id),
-        };
-        let adopted = match self.names.get(&alias.id) {
+        let own = AdoptedName { name: alias.name.clone(), written_here: !self.is_copied(alias.id) };
+        let noted = self.names.get(&alias.id);
+        let adopted = match noted.or_else(|| self.noted_beside(|facts| facts.names.get(&alias.id)))
+        {
             Some(_) if own.written_here && self.says_what_it_is(&own, alias.monotype) => own,
             Some(adopted) => adopted.clone(),
             None => own,
@@ -856,16 +931,28 @@ impl<'m> Simplifier<'m> {
         if !self.says_what_it_is(&adopted, alias.monotype) {
             return;
         }
-        match self.names.entry(target) {
-            Entry::Vacant(entry) => {
-                entry.insert(adopted);
-            }
-            Entry::Occupied(mut entry) => {
-                if adopted.written_here && !entry.get().written_here {
-                    entry.insert(adopted);
-                }
-            }
+        let noted = self.names.get(&target);
+        let noted = noted.or_else(|| self.noted_beside(|facts| facts.names.get(&target)));
+        if noted.is_none_or(|noted| adopted.written_here && !noted.written_here) {
+            self.names.insert(target, adopted);
         }
+    }
+
+    fn is_view_field(&self, local: LocalId) -> bool {
+        self.view_fields.contains(&local)
+            || self.noted_beside_that(|facts| facts.view_fields.contains(&local))
+    }
+
+    /// The local an alias was replaced by.
+    fn forwarded_to(&self, alias: LocalId) -> Option<LocalId> {
+        let forwarded = self.forwarded.get(&alias).copied();
+        forwarded.or_else(|| self.noted_beside(|facts| facts.forwarded.get(&alias).copied()))
+    }
+
+    /// Whether the local binds a copy of code written elsewhere.
+    fn is_copied(&self, local: LocalId) -> bool {
+        self.copies.contains(&local)
+            || self.noted_beside_that(|facts| facts.copies.contains(&local))
     }
 
     /// Whether a local's name is one the compiler gives a value nothing else names: after its
@@ -1363,8 +1450,19 @@ impl<'m> Simplifier<'m> {
             matches!(simplified.kind, ExpressionKind::If { .. } | ExpressionKind::Case { .. });
         chooses
             && simplified.position.is_some_and(|position| {
-                lines.choices.contains(&position) || self.whole.choice_stays(position, self.work)
+                lines.choices.contains(&position)
+                    || self.whole.choice_stays(position, self.work)
+                    || self.chosen_beside(position)
             })
+    }
+
+    /// Whether the settling of a function before this one, which settles beside the others, found
+    /// that a choice written at `position` stays there.
+    fn chosen_beside(&self, position: SourcePosition) -> bool {
+        match &self.functions.view {
+            View::Beside(beside) => beside.chosen_before(position),
+            _ => false,
+        }
     }
 
     fn keeps_own_position(
@@ -2005,7 +2103,7 @@ impl<'m> Simplifier<'m> {
             let named_choice = self.is_named_choice(&binding, &body);
             let reused = uses.total > 1 || uses.under_lambda > 0;
             let materialized_at_each_use = reused && self.is_viewed_record(&binding.value);
-            let view_field = uses.total > 0 && self.view_fields.contains(&binding.local.id);
+            let view_field = uses.total > 0 && self.is_view_field(binding.local.id);
             let stays_bound = named_choice || materialized_at_each_use || view_field;
             let substitutable = substitutable && !stays_bound;
             let built_in_place = uses.total == 1
