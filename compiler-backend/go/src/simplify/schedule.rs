@@ -52,6 +52,13 @@ pub(super) struct Schedule {
 struct Queue {
     ready: BinaryHeap<Reverse<u32>>,
     unfinished: usize,
+    waiting: Vec<Waiting>,
+}
+
+struct Waiting {
+    work: u32,
+    blocking: u32,
+    woken: Arc<Condvar>,
 }
 
 struct Reaching {
@@ -115,7 +122,7 @@ impl Schedule {
             simplified_references: (0..waits_by.len()).map(|_| OnceLock::new()).collect(),
             reaching: Mutex::new(FxHashMap::default()),
             unreaching: Mutex::new(FxHashSet::default()),
-            queue: Mutex::new(Queue { ready, unfinished: components.len() }),
+            queue: Mutex::new(Queue { ready, unfinished: components.len(), waiting: vec![] }),
             progress: Condvar::new(),
             failed: AtomicBool::new(false),
         }
@@ -190,7 +197,9 @@ fn run_guarded(whole: &Whole, work: u32, run: &(dyn Fn(&Whole, u32) + Sync)) {
     let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(whole, work)));
     if let Err(panic) = ran {
         schedule.failed.store(true, Ordering::Relaxed);
-        let _queue = schedule.queue.lock();
+        if let Ok(queue) = schedule.queue.lock() {
+            queue.waiting.iter().for_each(|waiting| waiting.woken.notify_one());
+        }
         schedule.progress.notify_all();
         std::panic::resume_unwind(panic);
     }
@@ -221,6 +230,12 @@ fn finish(schedule: &Schedule, work: u32) {
     let mut queue = schedule.queue.lock().expect("invariant violated: poisoned");
     queue.ready.extend(ready.into_iter().map(Reverse));
     queue.unfinished -= 1;
+    let least_ready = queue.ready.peek().map(|&Reverse(least)| least);
+    for waiting in &queue.waiting {
+        if waiting.blocking == work || least_ready.is_some_and(|least| least < waiting.work) {
+            waiting.woken.notify_one();
+        }
+    }
     schedule.progress.notify_all();
 }
 
@@ -243,14 +258,16 @@ pub(super) fn await_turn(
         "invariant violated: work asks about a function none of its functions refers to"
     );
     let unfinished = |earlier: usize| !schedule.finished[earlier].load(Ordering::Acquire);
+    let mut cleared = 0;
     loop {
-        let from = schedule.finished_before.load(Ordering::Acquire);
+        let from = schedule.finished_before.load(Ordering::Acquire).max(cleared);
         let blocking = (from..work as usize).find(|&earlier| {
             reaching.components[earlier]
                 && unfinished(earlier)
                 && still_reaches(whole, earlier as u32, function, &reaching)
         });
         let Some(blocking) = blocking else { return };
+        cleared = blocking;
         let helped = {
             // A piece of work marks itself finished before it takes the queue to wake the waiting,
             // so a test made while holding the queue misses no wake-up.
@@ -266,9 +283,11 @@ pub(super) fn await_turn(
                     Some(earlier)
                 }
                 _ => {
-                    // Woken by any work finishing; the search above then runs again.
-                    let _queue =
-                        schedule.progress.wait(queue).expect("invariant violated: poisoned");
+                    let woken = Arc::new(Condvar::new());
+                    let blocking = blocking as u32;
+                    queue.waiting.push(Waiting { work, blocking, woken: Arc::clone(&woken) });
+                    let mut queue = woken.wait(queue).expect("invariant violated: poisoned");
+                    queue.waiting.retain(|waiting| !Arc::ptr_eq(&waiting.woken, &woken));
                     None
                 }
             }
