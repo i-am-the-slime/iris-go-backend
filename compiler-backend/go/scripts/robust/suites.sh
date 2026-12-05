@@ -5,7 +5,7 @@
 #
 #   suite | js | go | detail
 #
-# where `go` is one of OK (same stdout and exit status as JS), IRIS ERROR, GO BUILD ERROR,
+# where `go` is one of OK (same stdout and exit status as JS), GOOGOO ERROR, GO BUILD ERROR,
 # RUNTIME PANIC, EXIT MISMATCH or OUTPUT MISMATCH, and `detail` names the first blocker or the
 # first differing lines.
 #
@@ -33,15 +33,14 @@
 # corefn of string literals holding lone surrogates (strings' CodePoints tests), which purs
 # encodes as arrays of code units.
 #
-# Environment: IRIS, GO_SUPPORT, WORK (kept between runs; repositories are
+# Environment: GOOGOO, GO_SUPPORT, WORK (kept between runs; repositories are
 # cloned once), JOBS, TIMEOUT, GOEXPERIMENT (default simd).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
-[ -x "$IRIS" ] || IRIS=/Users/mark/Developer/purescript-iris/target/release/iris
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 export GOEXPERIMENT="${GOEXPERIMENT:-simd}"
 WORK="${WORK:-${TMPDIR:-/tmp}/iris-robust-suites}"
@@ -202,7 +201,7 @@ require github.com/i-am-the-slime/iris-go v0.0.0
 
 replace github.com/i-am-the-slime/iris-go => $GO_SUPPORT
 GOMOD
-  if ! (cd "$project" && IRIS_GO_ANY_CENSUS=1 timeout 600 "$IRIS" go --entry "$entry.main" "$out") >"$out/../iris.log" 2>&1; then
+  if ! (cd "$project" && IRIS_GO_ANY_CENSUS=1 timeout 600 "$GOOGOO" go --entry "$entry.main" "$out") >"$out/../iris.log" 2>&1; then
     echo iris >"$out/../stage"; return
   fi
   if ! (cd "$out" && go build -o program .) >"$out/../gobuild.log" 2>&1; then
@@ -234,7 +233,7 @@ run_suite() {
   while read -r unit entry; do run_unit "$project" "$unit" "$entry"; done <"$project/units.txt"
 }
 export -f run_suite run_unit make_project build_js build_go clone dependencies_of
-export HERE IRIS GO_SUPPORT WORK TIMEOUT PACKAGE_SET SEED SUITES SPLITS
+export HERE GOOGOO GO_SUPPORT WORK TIMEOUT PACKAGE_SET SEED SUITES SPLITS
 
 first_error() { grep -v '^go:' "$1" | grep -m1 -iE 'cannot|error|unknown|not ' | cut -c1-200; }
 
@@ -243,7 +242,7 @@ classify() {
   local dir="$1" js
   js="$(if [ "$(cat "$dir/js.status")" = 0 ]; then echo pass; else echo "fail (exit $(cat "$dir/js.status"))"; fi)"
   case "$(cat "$dir/stage" 2>/dev/null)" in
-    iris) echo "$js|IRIS ERROR|$(first_error "$dir/iris.log")"; return ;;
+    iris) echo "$js|GOOGOO ERROR|$(first_error "$dir/iris.log")"; return ;;
     go-build) echo "$js|GO BUILD ERROR|$(grep -m1 -v '^#' "$dir/gobuild.log" | cut -c1-200)"; return ;;
     built) ;;
     *) echo "$js|-|not run"; return ;;

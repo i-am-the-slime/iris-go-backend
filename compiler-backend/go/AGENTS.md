@@ -91,7 +91,7 @@ Run only what the change touches. Never run the full suites locally; CI runs the
 just integration --test go <fixture-dir>           # one Go fixture, e.g. 1794566171_recursive_newtypes
 just integration --test go_style <fixture-dir>     # one style-suite fixture
 just t go <fixture-dir>                            # same, and update its snapshot (read the diff)
-IRIS=$PWD/target/release/googoo JOBS=4 \
+GOOGOO=$PWD/target/release/googoo JOBS=4 \
   compiler-backend/go/scripts/run-examples.sh Tco01 Array01   # selected iris-go examples vs JS
 ```
 

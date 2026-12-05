@@ -36,7 +36,7 @@
 #   compiler-backend/go/scripts/robust/scaling.sh compat TailRec
 #   SKIP_BUILD=1 ...                                                    # reuse WORK's builds
 #
-# Environment: IRIS, GO_SUPPORT, PURS_BACKEND_ES, WORK (default $TMPDIR/iris-robust-scaling),
+# Environment: GOOGOO, GO_SUPPORT, PURS_BACKEND_ES, WORK (default $TMPDIR/iris-robust-scaling),
 # REPETITIONS (3), GO_RATIO, JS_RATIO, MIN_MS (5), GROW_MS, CALIBRATE_MS, TIMEOUT (180 s per run),
 # JOBS, NO_DENO=1.
 
@@ -45,7 +45,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GO_DIR="$(cd "$HERE/../.." && pwd)"
 ROOT="$(cd "$GO_DIR/../.." && pwd)"
-export IRIS="${IRIS:-$ROOT/target/release/iris}"
+export GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 export GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 export PURS_BACKEND_ES="${PURS_BACKEND_ES:-/Users/mark/Developer/markgraf-gates/npm/node_modules/.bin/purs-backend-es}"
 WORK="${WORK:-${TMPDIR:-/tmp}/iris-robust-scaling}"
@@ -238,7 +238,7 @@ build_compat_scale() { # step programs...
   done < <(compat_entries)
   echo "building compat scale $step ..." >&2
   # Go builds land in WORK/compat-<step>/go/<program>/program and the JS build in
-  # WORK/compat-<step>/es; the corpus's own OK / IRIS ERROR / ... table is in compat-build-<step>.log.
+  # WORK/compat-<step>/es; the corpus's own OK / GOOGOO ERROR / ... table is in compat-build-<step>.log.
   WORK="$WORK/compat-$step" JOBS="$JOBS" "$copy/run.sh" "$@" >"$WORK/compat-build-$step.log" 2>&1
   return 0
 }

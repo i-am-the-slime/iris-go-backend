@@ -16,7 +16,7 @@
 #   pathological  every pathological benchmark: vet and race build; runs RACE_PATHO (Aff.*, Om.*
 #                 and the Persistent/Lazy ones by default) once each
 #
-# Environment: IRIS, GO_SUPPORT, EXAMPLES, MARKGRAF (pinned.sh), WORK (kept; default
+# Environment: GOOGOO, GO_SUPPORT, EXAMPLES, MARKGRAF (pinned.sh), WORK (kept; default
 # $TMPDIR/iris-race), JOBS, TIMEOUT (seconds per race run, default 600), MARKGRAF_INPUTS (files),
 # GOEXPERIMENT (default simd).
 #
@@ -28,7 +28,7 @@ export LC_ALL=C
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GO_DIR="$(cd "$HERE/../.." && pwd)"
 ROOT="$(cd "$GO_DIR/../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 EXAMPLES="${EXAMPLES:-/Users/mark/Developer/iris-go/examples}"
 export GOEXPERIMENT="${GOEXPERIMENT:-simd}"
@@ -39,7 +39,7 @@ RACE_PATHO="${RACE_PATHO:-Aff. Om. Persistent. Lazy. Exception.}"
 # halt_on_error=0: report every race of a run, not only the first.
 export GORACE="halt_on_error=0 history_size=2"
 mkdir -p "$WORK"
-export IRIS GO_SUPPORT EXAMPLES WORK GOEXPERIMENT TIMEOUT
+export GOOGOO GO_SUPPORT EXAMPLES WORK GOEXPERIMENT TIMEOUT
 
 
 go_mod() { # module-name go-support-dir
@@ -128,7 +128,7 @@ target_markgraf() {
   source "$GO_DIR/scripts/markgraf/pinned.sh" || return
   local out="$WORK/markgraf"
   rm -rf "$out"
-  if ! IRIS="$IRIS" GO_SUPPORT="$GO_SUPPORT" "$GO_DIR/scripts/markgraf/build-go-cli.sh" "$out/go" >"$out.build.log" 2>&1; then
+  if ! GOOGOO="$GOOGOO" GO_SUPPORT="$GO_SUPPORT" "$GO_DIR/scripts/markgraf/build-go-cli.sh" "$out/go" >"$out.build.log" 2>&1; then
     echo "markgraf: build-go-cli.sh failed (see $out.build.log)" >>"$WORK/failures.txt"; return
   fi
   vet_into "$out/go" "$out.vet"
@@ -193,7 +193,7 @@ build_example() { # manifest line
   local out="$WORK/examples/$name"
   rm -rf "$out"; mkdir -p "$out"
   go_mod example.com/t "$GO_SUPPORT" >"$out/go.mod"
-  if ! (cd "$EXAMPLES/$name" && timeout 120 "$IRIS" go --entry "$entry" "$out") >"$out/compile.log" 2>&1; then
+  if ! (cd "$EXAMPLES/$name" && timeout 120 "$GOOGOO" go --entry "$entry" "$out") >"$out/compile.log" 2>&1; then
     echo "example $name: iris go failed" >>"$WORK/failures.txt"; return
   fi
   vet_into "$out" "$out/vet.txt"
@@ -219,7 +219,7 @@ build_patho() { # module
   local name="$1" out="$WORK/pathological/$1" here="$GO_DIR/benchmarks/pathological"
   rm -rf "$out"; mkdir -p "$out"
   go_mod patho.example/bench "$GO_SUPPORT" >"$out/go.mod"
-  if ! (cd "$here" && timeout 300 "$IRIS" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
+  if ! (cd "$here" && timeout 300 "$GOOGOO" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
     echo "pathological $name: iris go failed: $(grep -v '^go:' "$out/compile.log" | head -1 | cut -c1-160)" >>"$WORK/failures.txt"; return
   fi
   vet_into "$out" "$out/vet.txt"

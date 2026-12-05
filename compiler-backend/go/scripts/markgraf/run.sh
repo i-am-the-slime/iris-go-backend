@@ -4,7 +4,7 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 source "$(dirname "${BASH_SOURCE[0]}")/pinned.sh"
 LAYERED_LAYOUT="${LAYERED_LAYOUT:-$MARKGRAF/.spago/p/layered-layout/d7cf719be196556fe9e2d55b6ea1d6f4ca5a5713}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
@@ -31,7 +31,7 @@ require github.com/i-am-the-slime/iris-go v0.0.0
 replace github.com/i-am-the-slime/iris-go => $GO_SUPPORT
 GOMOD
 started=$(perl -MTime::HiRes=time -e 'printf "%.0f", time*1000')
-"$IRIS" go --entry CompactionDriver.main "$WORK/go"
+"$GOOGOO" go --entry CompactionDriver.main "$WORK/go"
 finished=$(perl -MTime::HiRes=time -e 'printf "%.0f", time*1000')
 (cd "$WORK/go" && GOGC=400 go build -gcflags="all=-c=$(sysctl -n hw.ncpu) -dwarf=false" -ldflags=-w -o compaction .)
 "$WORK/go/compaction" >"$WORK/actual.txt"

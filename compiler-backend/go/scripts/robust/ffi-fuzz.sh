@@ -20,14 +20,14 @@
 # `__proto__` key, which a JS object literal treats as its prototype; and those where Bun and
 # Deno disagree with each other.
 #
-# Environment: IRIS, GO_SUPPORT, PURS_BACKEND_ES, WORK (kept), JOBS, FUZZ_SEED, FUZZ_RANDOM,
+# Environment: GOOGOO, GO_SUPPORT, PURS_BACKEND_ES, WORK (kept), JOBS, FUZZ_SEED, FUZZ_RANDOM,
 # FUZZ_CHUNK (cases per program), FUZZ_GO_TAGS (go build tags), GOEXPERIMENT (default simd).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 export GOEXPERIMENT="${GOEXPERIMENT:-simd}"
 PURS_BACKEND_ES="${PURS_BACKEND_ES:-${MARKGRAF_GATES:-/Users/mark/Developer/markgraf-gates}/npm/node_modules/.bin/purs-backend-es}"
@@ -38,7 +38,7 @@ RANDOM_CASES="${FUZZ_RANDOM:-24}"
 PROJECT="$WORK/project"
 mkdir -p "$PROJECT/src/Fuzz" "$WORK/go" "$WORK/results"
 
-[ -x "$IRIS" ] || { echo "no iris binary at $IRIS (cargo build --release -p iris-cli)"; exit 1; }
+[ -x "$GOOGOO" ] || { echo "no iris binary at $GOOGOO (cargo build --release -p iris-cli)"; exit 1; }
 
 build_javascript() {
   cp "$HERE/ffi-fuzz/spago.yaml" "$PROJECT/spago.yaml"
@@ -73,7 +73,7 @@ require github.com/i-am-the-slime/iris-go v0.0.0
 
 replace github.com/i-am-the-slime/iris-go => $GO_SUPPORT
 GOMOD
-  if ! (cd "$PROJECT" && timeout 600 "$IRIS" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
+  if ! (cd "$PROJECT" && timeout 600 "$GOOGOO" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
     echo iris >"$out/stage"; return
   fi
   if ! (cd "$out" && go build ${FUZZ_GO_TAGS:+-tags "$FUZZ_GO_TAGS"} -o program .) >"$out/build.log" 2>&1; then
@@ -82,7 +82,7 @@ GOMOD
   echo built >"$out/stage"
 }
 export -f build_go
-export PROJECT IRIS GO_SUPPORT WORK FUZZ_GO_TAGS
+export PROJECT GOOGOO GO_SUPPORT WORK FUZZ_GO_TAGS
 
 run_both() {
   local name="$1" result="$WORK/results/$1"

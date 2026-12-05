@@ -61,7 +61,7 @@ export type Toolchain = {
 };
 
 export const defaultToolchain = (): Toolchain => ({
-  iris: process.env.IRIS ?? join(FUZZ_DIRECTORY, "..", "..", "..", "target", "release", "iris"),
+  iris: process.env.GOOGOO ?? join(FUZZ_DIRECTORY, "..", "..", "..", "target", "release", "googoo"),
   goSupport: process.env.GO_SUPPORT ?? "/Users/mark/Developer/iris-go",
   timeouts: { build: 300_000, irisGo: 120_000, goBuild: 300_000, run: Number(process.env.FUZZ_RUN_TIMEOUT ?? 30_000) },
 });

@@ -13,7 +13,7 @@
 #   compiler-backend/go/scripts/markgraf/compare-js-runtimes.sh            # default files
 #   compiler-backend/go/scripts/markgraf/compare-js-runtimes.sh a.markgraf # chosen files
 #
-# Environment: IRIS, MARKGRAF (checkout; pinned.sh), GO_SUPPORT, MARKGRAF_GO (a Go CLI;
+# Environment: GOOGOO, MARKGRAF (checkout; pinned.sh), GO_SUPPORT, MARKGRAF_GO (a Go CLI;
 # built with build-go-cli.sh when unset), WORK, TIMEOUT (seconds per run,
 # default 600), KEEP=1 keeps the work directory. Timing:
 # one warm-up run each, and an export where Go looks slower than a JavaScript

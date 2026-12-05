@@ -8,14 +8,14 @@
 #   compiler-backend/go/scripts/same-output.sh record DIR   # write DIR
 #   compiler-backend/go/scripts/same-output.sh check DIR    # diff against DIR
 #
-# Environment: IRIS (compiler binary), EXAMPLES (iris-go/examples),
+# Environment: GOOGOO (compiler binary), EXAMPLES (iris-go/examples),
 # MARKGRAF (checkout; pinned.sh), JOBS (parallel workers).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 EXAMPLES="${EXAMPLES:-/Users/mark/Developer/iris-go/examples}"
 JOBS="${JOBS:-8}"
 source "$HERE/markgraf/pinned.sh"
@@ -32,14 +32,14 @@ generate() {
   rm -rf "$out"
   mkdir -p "$out/markgraf" "$out/examples"
   printf 'module markgraf.example/cli\n\ngo 1.27.0\n' > "$out/markgraf/go.mod"
-  (cd "$MARKGRAF/cli" && "$IRIS" go --entry Main.run "$out/markgraf") >"$out/markgraf.log" 2>&1 \
+  (cd "$MARKGRAF/cli" && "$GOOGOO" go --entry Main.run "$out/markgraf") >"$out/markgraf.log" 2>&1 \
     || echo "markgraf: iris go failed (see $out/markgraf.log)"
   cut -d'|' -f1,2 "$EXAMPLES/examples.txt" | tr '|' ' ' \
-    | OUT="$out" EXAMPLES="$EXAMPLES" IRIS="$IRIS" xargs -P "$JOBS" -n 2 sh -c '
+    | OUT="$out" EXAMPLES="$EXAMPLES" GOOGOO="$GOOGOO" xargs -P "$JOBS" -n 2 sh -c '
         name="$0"; entry="$1"; dir="$OUT/examples/$name"
         mkdir -p "$dir"
         printf "module example.com/t\n\ngo 1.27.0\n" > "$dir/go.mod"
-        (cd "$EXAMPLES/$name" && "$IRIS" go --entry "$entry" "$dir") >"$dir.log" 2>&1 \
+        (cd "$EXAMPLES/$name" && "$GOOGOO" go --entry "$entry" "$dir") >"$dir.log" 2>&1 \
           || echo "$name: iris go failed"
       '
 }

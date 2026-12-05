@@ -5,13 +5,13 @@
 #
 #   compiler-backend/go/scripts/markgraf/build-go-cli.sh OUT_DIR
 #
-# Environment: IRIS, MARKGRAF (checkout; pinned.sh), GO_SUPPORT, GOEXPERIMENT (default simd).
+# Environment: GOOGOO, MARKGRAF (checkout; pinned.sh), GO_SUPPORT, GOEXPERIMENT (default simd).
 
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 source "$(dirname "${BASH_SOURCE[0]}")/pinned.sh"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 # go-support scans strings sixteen bytes at a time with SIMD, an experiment
@@ -31,7 +31,7 @@ require github.com/i-am-the-slime/iris-go v0.0.0
 
 replace github.com/i-am-the-slime/iris-go => $GO_SUPPORT
 GOMOD
-(cd "$MARKGRAF/cli" && IRIS_GO_ANY_CENSUS=1 "$IRIS" go --entry Main.run "$OUT") 2>&1 | tee "$OUT/compile.log" >&2
+(cd "$MARKGRAF/cli" && IRIS_GO_ANY_CENSUS=1 "$GOOGOO" go --entry Main.run "$OUT") 2>&1 | tee "$OUT/compile.log" >&2
 [ "${PIPESTATUS[0]}" = 0 ] || exit 1
 cp "$HERE/host/host.go" "$OUT/"
 for font in Ilisarniq-Demi.otf Ilisarniq-Italic.otf VictorMono-Medium.ttf VictorMono-Bold.ttf \

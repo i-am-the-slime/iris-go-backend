@@ -16,14 +16,14 @@
 #   PATHO_SIZE=40000 ...                                                  # replace each benchmark's size
 #   BUILD_ONLY=1 ...                                                      # build into WORK, run nothing
 #
-# Environment: IRIS, GO_SUPPORT, PURS_BACKEND_ES, WORK (build directory, kept), JOBS,
+# Environment: GOOGOO, GO_SUPPORT, PURS_BACKEND_ES, WORK (build directory, kept), JOBS,
 # GOEXPERIMENT (default simd).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 # go-support scans strings sixteen bytes at a time with SIMD, an experiment
 # in Go 1.27.0 (simd/archsimd) whose API may change in later releases.
@@ -82,7 +82,7 @@ require github.com/i-am-the-slime/iris-go v0.0.0
 
 replace github.com/i-am-the-slime/iris-go => $GO_SUPPORT
 GOMOD
-  if ! (cd "$HERE" && IRIS_GO_ANY_CENSUS=1 timeout 300 "$IRIS" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
+  if ! (cd "$HERE" && IRIS_GO_ANY_CENSUS=1 timeout 300 "$GOOGOO" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
     echo "$name: iris go failed: $(grep -v '^go:' "$out/compile.log" | head -1 | cut -c1-200)"
     return 1
   fi
@@ -92,7 +92,7 @@ GOMOD
   fi
 }
 export -f build_go
-export HERE IRIS GO_SUPPORT WORK
+export HERE GOOGOO GO_SUPPORT WORK
 
 # Runs one benchmark under one runtime and records its stdout and its BENCH line.
 run_one() {

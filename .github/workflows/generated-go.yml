@@ -228,7 +228,7 @@ jobs:
       - name: Build and run iris-go's examples
         id: examples
         env:
-          IRIS: ${{ github.workspace }}/target/debug/googoo
+          GOOGOO: ${{ github.workspace }}/target/debug/googoo
           EXAMPLES: ${{ github.workspace }}/iris-go-runtime/examples
           GO_SUPPORT: ${{ github.workspace }}/iris-go-runtime
           JOBS: "4"

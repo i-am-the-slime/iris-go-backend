@@ -11,7 +11,7 @@
 #   compiler-backend/go/scripts/run-examples.sh Tco01 Array01 # selected examples
 #   KEEP=1 ...                                                # keep generated Go
 #
-# Environment: IRIS (compiler binary), EXAMPLES (iris-go/examples),
+# Environment: GOOGOO (compiler binary), EXAMPLES (iris-go/examples),
 # GO_SUPPORT (an iris-go checkout), JOBS (parallel workers), GOEXPERIMENT
 # (default simd).
 
@@ -19,7 +19,7 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 EXAMPLES="${EXAMPLES:-/Users/mark/Developer/iris-go/examples}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 # go-support scans strings sixteen bytes at a time with SIMD, an experiment
@@ -48,7 +48,7 @@ replace github.com/i-am-the-slime/iris-go => $GO_SUPPORT
 GOMOD
   local started finished
   started=$(perl -MTime::HiRes=time -e 'printf "%.0f", time*1000')
-  if ! (cd "$project" && IRIS_GO_ANY_CENSUS=1 timeout 120 "$IRIS" go --entry "$entry" "$out") >"$out/compile.log" 2>&1; then
+  if ! (cd "$project" && IRIS_GO_ANY_CENSUS=1 timeout 120 "$GOOGOO" go --entry "$entry" "$out") >"$out/compile.log" 2>&1; then
     printf '%-26s %-8s %6s  %s\n' "$name" "COMPILE" "-" "$(grep -v '^go:' "$out/compile.log" | head -1 | cut -c1-150)"
     return 1
   fi
@@ -79,7 +79,7 @@ GOMOD
   printf '%-26s %-8s %6s\n' "$name" "PASS" "$elapsed"
 }
 export -f run_one
-export IRIS EXAMPLES GO_SUPPORT WORK EXAMPLE_TIMEOUT HERE FLOAT_TOLERANCE
+export GOOGOO EXAMPLES GO_SUPPORT WORK EXAMPLE_TIMEOUT HERE FLOAT_TOLERANCE
 
 manifest() {
   cat "$EXAMPLES/examples.txt"

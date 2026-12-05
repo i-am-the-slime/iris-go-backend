@@ -3,7 +3,7 @@
 # Compiles every compatibility program with purs-backend-es (run under Bun) and with `iris go`,
 # runs both, and reports per program one of
 #
-#   OK | FLOAT CLOSE | JS FAILS | IRIS ERROR <category> | GO BUILD ERROR | RUNTIME PANIC | OUTPUT MISMATCH
+#   OK | FLOAT CLOSE | JS FAILS | GOOGOO ERROR <category> | GO BUILD ERROR | RUNTIME PANIC | OUTPUT MISMATCH
 #
 # followed by a summary by category. FLOAT CLOSE passes: the outputs differ only in the last digits
 # of their numbers, by at most FLOAT_TOLERANCE relative (default 1e-12), as Go's fused
@@ -14,14 +14,14 @@
 #   compiler-backend/go/benchmarks/compat/run.sh Hyrule Optics   # module name filters
 #   SKIP_JS=1 ...                                                # reuse WORK's JavaScript build
 #
-# Environment: IRIS, GO_SUPPORT, PURS_BACKEND_ES, WORK (build directory, kept), JOBS, TIMEOUT,
+# Environment: GOOGOO, GO_SUPPORT, PURS_BACKEND_ES, WORK (build directory, kept), JOBS, TIMEOUT,
 # GOEXPERIMENT (default simd).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 export GOEXPERIMENT="${GOEXPERIMENT:-simd}"
 PURS_BACKEND_ES="${PURS_BACKEND_ES:-/Users/mark/Developer/markgraf/npm/node_modules/.bin/purs-backend-es}"
@@ -83,7 +83,7 @@ require github.com/i-am-the-slime/iris-go v0.0.0
 
 replace github.com/i-am-the-slime/iris-go => $GO_SUPPORT
 GOMOD
-  (cd "$HERE" && IRIS_GO_ANY_CENSUS=1 timeout 300 "$IRIS" go -p "$package" --entry "$name.main" "$out") \
+  (cd "$HERE" && IRIS_GO_ANY_CENSUS=1 timeout 300 "$GOOGOO" go -p "$package" --entry "$name.main" "$out") \
     >"$out/compile.log" 2>&1
   local status=$?
   if [ "$status" = 124 ]; then echo "iris timed out after 300 s" >>"$out/compile.log"; fi
@@ -127,7 +127,7 @@ classify() {
   local name="$1" out="$WORK/go/$1" result="$WORK/results/$1"
   if [ "$(cat "$result.js.status")" != 0 ]; then echo "JS FAILS"; return; fi
   case "$(cat "$out/stage")" in
-    iris) echo "IRIS ERROR $(iris_category "$out/compile.log")"; return ;;
+    iris) echo "GOOGOO ERROR $(iris_category "$out/compile.log")"; return ;;
     go-build) echo "GO BUILD ERROR"; return ;;
   esac
   if [ "$(cat "$result.go.status")" != 0 ]; then
@@ -147,7 +147,7 @@ detail() {
   local name="$1" out="$WORK/go/$1" result="$WORK/results/$1"
   case "$2" in
     "JS FAILS") head -c 300 "$result.js.err" | tr '\n' ' ' ;;
-    "IRIS ERROR"*) grep -m1 '^cannot specialize ' "$out/compile.log" | cut -c1-240 ;;
+    "GOOGOO ERROR"*) grep -m1 '^cannot specialize ' "$out/compile.log" | cut -c1-240 ;;
     "GO BUILD ERROR") grep -m1 -v '^#' "$out/build.log" | cut -c1-240 ;;
     "RUNTIME PANIC"*) grep -m1 -A1 '^panic: \|^fatal error: ' "$result.go.err" | tr '\n' ' ' | cut -c1-240 ;;
     "FLOAT CLOSE") bun "$HERE/../../scripts/markgraf/float-close.ts" "$result.js.out" "$result.go.out" "$FLOAT_TOLERANCE" ;;
@@ -156,7 +156,7 @@ detail() {
 }
 
 export -f build_go
-export HERE IRIS GO_SUPPORT WORK
+export HERE GOOGOO GO_SUPPORT WORK
 
 names=()
 while IFS= read -r name; do names+=("$name"); done < <(selected "$@")

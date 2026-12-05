@@ -22,14 +22,14 @@
 #   BUILD_ONLY=1 ...                                                # build into WORK, run nothing
 #   RUNTIMES="go hand" ...                                          # which runtimes to run (default: go hand bun deno)
 #
-# Environment: IRIS, GO_SUPPORT, PURS_BACKEND_ES, WORK (build directory, kept), JOBS,
+# Environment: GOOGOO, GO_SUPPORT, PURS_BACKEND_ES, WORK (build directory, kept), JOBS,
 # GOEXPERIMENT (default simd).
 
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../../.." && pwd)"
-IRIS="${IRIS:-$ROOT/target/release/iris}"
+GOOGOO="${GOOGOO:-$ROOT/target/release/googoo}"
 GO_SUPPORT="${GO_SUPPORT:-/Users/mark/Developer/iris-go}"
 export GOEXPERIMENT="${GOEXPERIMENT:-simd}"
 PURS_BACKEND_ES="${PURS_BACKEND_ES:-${MARKGRAF_GATES:-/Users/mark/Developer/markgraf-gates}/npm/node_modules/.bin/purs-backend-es}"
@@ -96,7 +96,7 @@ build_go() {
   rm -rf "$out"
   mkdir -p "$out"
   go_mod bench > "$out/go.mod"
-  if ! (cd "$HERE" && IRIS_GO_ANY_CENSUS=1 timeout 300 "$IRIS" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
+  if ! (cd "$HERE" && IRIS_GO_ANY_CENSUS=1 timeout 300 "$GOOGOO" go --entry "$name.main" "$out") >"$out/compile.log" 2>&1; then
     echo "$name: iris go failed: $(grep -v '^go:' "$out/compile.log" | head -1 | cut -c1-200)"
     return 1
   fi
@@ -106,7 +106,7 @@ build_go() {
   fi
 }
 export -f build_go go_mod
-export HERE IRIS GO_SUPPORT WORK
+export HERE GOOGOO GO_SUPPORT WORK
 
 # The hand-written references share one module; a go.mod is written next to a copy so that the
 # checked-in sources carry no machine-specific path to go-support.

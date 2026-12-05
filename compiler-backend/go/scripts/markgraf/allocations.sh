@@ -8,7 +8,7 @@
 #   compiler-backend/go/scripts/markgraf/allocations.sh              # default files
 #   compiler-backend/go/scripts/markgraf/allocations.sh a.markgraf   # chosen files
 #
-# Environment: IRIS, MARKGRAF (checkout; pinned.sh), GO_SUPPORT, WORK (kept when set).
+# Environment: GOOGOO, MARKGRAF (checkout; pinned.sh), GO_SUPPORT, WORK (kept when set).
 
 set -euo pipefail
 export LC_ALL=C
