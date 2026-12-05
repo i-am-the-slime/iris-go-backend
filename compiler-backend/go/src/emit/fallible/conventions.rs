@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::survey::{Candidate, Survey, unmark_sides};
@@ -43,14 +44,17 @@ impl Conventions {
         fixed_signatures: &FxHashSet<String>,
     ) -> Conventions {
         let mut conventions = Conventions { marks, ..Conventions::default() };
-        let mut binders: Vec<FxHashMap<String, usize>> = vec![];
-        for declaration in declarations.iter_mut() {
+        let binders = declarations.par_iter_mut().map(|declaration| {
             let mut counts: FxHashMap<String, usize> = FxHashMap::default();
             declaration.for_each_name_mut(&mut |name| {
                 if let Name::Binder(name) = name {
                     *counts.entry(name.clone()).or_default() += 1;
                 }
             });
+            counts
+        });
+        let binders: Vec<FxHashMap<String, usize>> = binders.collect();
+        for (declaration, counts) in declarations.iter().zip(&binders) {
             if let GoDeclaration::Function { name, parameters, result, .. } = declaration
                 && !fixed_signatures.contains(name)
             {
@@ -71,13 +75,11 @@ impl Conventions {
                     conventions.parameters.insert(name.clone(), slots);
                 }
             }
-            binders.push(counts);
         }
-        for declaration in declarations.iter_mut() {
+        let scoped = declarations.par_iter_mut().zip(&binders).map(|(declaration, counts)| {
             let mut locals = FxHashMap::default();
             let names = declaration.all_names();
             if let GoDeclaration::Function { body, .. } = declaration {
-                let counts = &binders[conventions.locals.len()];
                 every_block(body, &mut |block| {
                     for statement in block.iter() {
                         if let GoStatement::Define { names: defined, values } = statement
@@ -94,11 +96,14 @@ impl Conventions {
                     }
                 });
             }
-            for name in &names {
-                if binders[conventions.locals.len()].contains_key(name) {
-                    conventions.functions.remove(name);
-                    conventions.parameters.remove(name);
-                }
+            let shadowed = names.into_iter().filter(|name| counts.contains_key(name));
+            (locals, shadowed.collect::<Vec<String>>())
+        });
+        let scoped: Vec<(FxHashMap<String, String>, Vec<String>)> = scoped.collect();
+        for (locals, shadowed) in scoped {
+            for name in &shadowed {
+                conventions.functions.remove(name);
+                conventions.parameters.remove(name);
             }
             conventions.locals.push(locals);
         }

@@ -13,6 +13,7 @@
 //! value with `EFromResults`. A type stays `Either` where the program calls a value whose type
 //! comes out of a foreign function untold, or keeps one that a foreign function built.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::EitherShape;
@@ -70,15 +71,18 @@ pub(super) fn lower_function_values(
             }
         }
     }
+    let mut first = true;
     loop {
-        let mut typer = Typer::new(&program, &lowered, foreign, variants, shapes, false);
-        for declaration in declarations.iter_mut() {
-            typer.declaration(declaration);
-        }
-        if typer.removed.is_empty() {
+        let typing = Typing { program: &program, lowered: &lowered, foreign, variants, shapes };
+        let removed = match first {
+            true => typing.one_after_another(declarations),
+            false => typing.side_by_side(declarations),
+        };
+        first = false;
+        if removed.is_empty() {
             break;
         }
-        for index in typer.removed {
+        for index in removed {
             lowered[index] = false;
         }
     }
@@ -127,6 +131,42 @@ pub(super) fn lower_function_values(
         each_type_in_declaration(declaration, &mut retype);
     }
     lowered
+}
+
+struct Typing<'t> {
+    program: &'t Program,
+    lowered: &'t [bool],
+    foreign: &'t ForeignPackages,
+    variants: &'t Variants,
+    shapes: &'t FxHashMap<String, EitherShape>,
+}
+
+impl Typing<'_> {
+    fn typer(&self) -> Typer<'_> {
+        Typer::new(self.program, self.lowered, self.foreign, self.variants, self.shapes, false)
+    }
+
+    fn one_after_another(&self, declarations: &mut [GoDeclaration]) -> FxHashSet<usize> {
+        let mut typer = self.typer();
+        for declaration in declarations.iter_mut() {
+            typer.declaration(declaration);
+        }
+        typer.removed
+    }
+
+    fn side_by_side(&self, declarations: &mut [GoDeclaration]) -> FxHashSet<usize> {
+        let removes = declarations.par_iter_mut().map_init(
+            || self.typer(),
+            |typer, declaration| {
+                typer.declaration(declaration);
+                !typer.removed.is_empty()
+            },
+        );
+        match removes.any(|removes| removes) {
+            true => self.one_after_another(declarations),
+            false => FxHashSet::default(),
+        }
+    }
 }
 
 /// The `Either` a candidate function type returns.

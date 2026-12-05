@@ -29,6 +29,7 @@ mod values;
 mod variants;
 mod zeros;
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 pub(super) use values::lower_type;
 
@@ -208,8 +209,8 @@ where
         };
         let conventions = Conventions::choose(declarations, &shapes, marks, &support.names);
         let zeros = Zeros::new(&self.type_declarations);
-        let mut converters: FxHashMap<(String, Conversion), String> = FxHashMap::default();
-        for (position, declaration) in declarations.iter_mut().enumerate() {
+        let rewritten = declarations.par_iter_mut().enumerate().map(|(position, declaration)| {
+            let mut converters = FxHashMap::default();
             let mut rewrite = Rewrite::new(
                 &shapes,
                 &conventions,
@@ -219,7 +220,11 @@ where
                 declaration.all_names(),
             );
             rewrite.declaration(declaration);
-        }
+            converters
+        });
+        let rewritten: Vec<FxHashMap<(String, Conversion), String>> = rewritten.collect();
+        let mut converters: FxHashMap<(String, Conversion), String> = FxHashMap::default();
+        rewritten.into_iter().for_each(|wanted| converters.extend(wanted));
         NestedResults::new(&shapes, &zeros, &mut converters).flatten(declarations, &conventions);
         values::unmark(declarations);
         let mut wanted: Vec<((String, Conversion), String)> = converters.into_iter().collect();
