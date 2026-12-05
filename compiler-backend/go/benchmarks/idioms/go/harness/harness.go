@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"time"
 
-	_ "github.com/i-am-the-slime/iris-go/gctune"
+	// The heap floor every generated program starts with, so that the Go baselines run with
+	// the garbage collector pacing the generated code gets.
+	_ "github.com/i-am-the-slime/iris-go/heapfloor"
 )
 
 func Run(size int, workload func(n int) string) {

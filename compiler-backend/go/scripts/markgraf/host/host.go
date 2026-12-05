@@ -7,8 +7,8 @@ package main
 import (
 	_ "embed"
 
-	// Throughput-oriented garbage collector pacing, unless GOGC is set.
-	_ "github.com/i-am-the-slime/iris-go/gctune"
+	// The heap floor every generated program starts with, unless GOGC is set.
+	_ "github.com/i-am-the-slime/iris-go/heapfloor"
 	"github.com/i-am-the-slime/iris-go/tauri"
 )
 
