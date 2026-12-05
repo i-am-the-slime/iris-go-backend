@@ -1,3 +1,6 @@
+use std::collections::VecDeque;
+
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::analysis::Analysis;
@@ -49,6 +52,25 @@ pub(super) enum Place {
 
 /// How often a function's entry may grow before its changing constraints are dropped.
 const WIDEN_ENTRY_AFTER: usize = 3;
+
+/// How many declarations waiting each thread analyses ahead of their turn.
+const SPECULATED_PER_THREAD: usize = 4;
+
+/// A declaration's analysis: the facts its calls give, and the declaration rewritten when it
+/// rewrites.
+struct Analysed {
+    calls: FxHashMap<String, Entry>,
+    copy: Option<GoDeclaration>,
+}
+
+/// What the analyses ahead of their turn read.
+struct Ahead<'a, 'k> {
+    plans: &'a [Plan],
+    keeping: &'a Keeping<'k>,
+    pending: &'a VecDeque<usize>,
+    entries: &'a FxHashMap<String, Entry>,
+    ahead: usize,
+}
 
 impl FunctionTable {
     pub(super) fn of(
@@ -185,27 +207,33 @@ impl FunctionTable {
         let mut updates: FxHashMap<String, usize> = FxHashMap::default();
         // Callers first, so that most functions are interpreted once, under their final entry.
         let pending = (0..declarations.len()).filter(|position| plans[*position].interpret);
-        let mut pending: std::collections::VecDeque<usize> = pending.collect();
+        let mut pending: VecDeque<usize> = pending.collect();
         pending.make_contiguous().sort_by_key(|position| {
             matches!(&declarations[*position], GoDeclaration::Function { name, .. }
                 if self.internal.contains(name.as_str()))
         });
         let mut rewritten = Rewritten::default();
         let mut queued: Vec<bool> = plans.iter().map(|plan| plan.interpret).collect();
-        while let Some(position) = pending.pop_front() {
-            queued[position] = false;
-            let declaration = &mut declarations[position];
-            let Some(entry) = self.entry_of(declaration, &entries) else { continue };
-            let rewrites = plans[position].rewrites;
-            let mut analysis = Analysis::new(self, keeping, rewrites);
-            if rewrites {
-                let mut copy = declaration.clone();
-                analysis.declaration(&mut copy, entry.clone());
-                rewritten.insert(position, (entry, copy));
-            } else {
-                analysis.declaration(declaration, entry);
+        let ahead = SPECULATED_PER_THREAD * rayon::current_num_threads();
+        let mut analysed: FxHashMap<usize, Analysed> = FxHashMap::default();
+        while let Some(&position) = pending.front() {
+            let Some(entry) = self.entry_of(&declarations[position], &entries) else {
+                pending.pop_front();
+                queued[position] = false;
+                continue;
+            };
+            if !analysed.contains_key(&position) {
+                let ahead = Ahead { plans, keeping, pending: &pending, entries: &entries, ahead };
+                self.analyse_ahead(declarations, ahead, &mut analysed);
             }
-            for (callee, facts) in analysis.calls {
+            pending.pop_front();
+            queued[position] = false;
+            let Analysed { calls, copy } =
+                analysed.remove(&position).expect("invariant violated: the next one is analysed");
+            if let Some(copy) = copy {
+                rewritten.insert(position, (entry, copy));
+            }
+            for (callee, facts) in calls {
                 let merged = match entries.get(&callee) {
                     None => facts,
                     Some(old) => {
@@ -222,16 +250,55 @@ impl FunctionTable {
                 }
                 *updates.entry(callee.clone()).or_default() += 1;
                 entries.insert(callee.clone(), merged);
-                if let Some(&callee_position) = positions.get(&callee)
-                    && plans[callee_position].interpret
-                    && !queued[callee_position]
-                {
+                let Some(&callee_position) = positions.get(&callee) else { continue };
+                analysed.remove(&callee_position);
+                if plans[callee_position].interpret && !queued[callee_position] {
                     queued[callee_position] = true;
                     pending.push_back(callee_position);
                 }
             }
         }
         (entries, rewritten)
+    }
+
+    /// The analyses of the next `ahead` declarations waiting, under the entries they have now,
+    /// side by side: each stands while its entry stays as it is.
+    fn analyse_ahead(
+        &self,
+        declarations: &mut [GoDeclaration],
+        ahead: Ahead<'_, '_>,
+        analysed: &mut FxHashMap<usize, Analysed>,
+    ) {
+        let Ahead { plans, keeping, pending, entries, ahead } = ahead;
+        let waiting =
+            pending.iter().take(ahead).filter(|position| !analysed.contains_key(position));
+        let waiting = waiting.filter_map(|&position| {
+            let entry = self.entry_of(&declarations[position], entries)?;
+            Some((position, entry))
+        });
+        let mut waiting: Vec<(usize, Option<Entry>)> = waiting.collect();
+        waiting.sort_unstable_by_key(|(position, _)| *position);
+        let positions: Vec<usize> = waiting.iter().map(|(position, _)| *position).collect();
+        let picked = disjoint(declarations, &positions).into_iter().zip(waiting);
+        let picked: Vec<_> = picked.collect();
+        let found = picked.into_par_iter().map(|(declaration, (position, entry))| {
+            let rewrites = plans[position].rewrites;
+            let mut analysis = Analysis::new(self, keeping, rewrites);
+            let copy = match rewrites {
+                true => {
+                    let mut copy = declaration.clone();
+                    analysis.declaration(&mut copy, entry);
+                    Some(copy)
+                }
+                false => {
+                    analysis.declaration(declaration, entry);
+                    None
+                }
+            };
+            (position, Analysed { calls: analysis.calls, copy })
+        });
+        let found: Vec<(usize, Analysed)> = found.collect();
+        analysed.extend(found);
     }
 
     /// The facts to analyse a declaration under: none for code anything may run, the calls'
@@ -293,4 +360,22 @@ fn used_as_values(declarations: &mut [GoDeclaration]) -> FxHashSet<String> {
         go_traversal::declaration(&mut values, declaration);
     }
     values.0
+}
+
+/// The declarations at `positions`, in increasing order, each borrowed on its own.
+fn disjoint<'d>(
+    declarations: &'d mut [GoDeclaration],
+    positions: &[usize],
+) -> Vec<&'d mut GoDeclaration> {
+    let mut picked = Vec::with_capacity(positions.len());
+    let mut rest = declarations;
+    let mut offset = 0;
+    for &position in positions {
+        let (_, from) = rest.split_at_mut(position - offset);
+        let (first, after) = from.split_at_mut(1);
+        picked.push(&mut first[0]);
+        rest = after;
+        offset = position + 1;
+    }
+    picked
 }
