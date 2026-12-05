@@ -50,6 +50,7 @@
 
 use std::sync::{Arc, OnceLock};
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
@@ -539,7 +540,7 @@ struct Layouts {
     known: FxHashMap<MonotypeId, Arc<Layout>>,
     /// The types whose layouts are being made, so that a type that holds itself has no slots.
     visiting: FxHashSet<MonotypeId>,
-    pub(super) unfoldings: FxHashMap<MonotypeId, MonotypeId>,
+    pub(super) unfoldings: Arc<FxHashMap<MonotypeId, MonotypeId>>,
 }
 
 /// The labels a product's fields have where it holds Go maps and is a record.
@@ -648,7 +649,26 @@ impl Layouts {
                 unfoldings.insert(unfolding, unfolding);
             }
         }
+        let unfoldings = Arc::new(unfoldings);
         Layouts { known: FxHashMap::default(), visiting: FxHashSet::default(), unfoldings }
+    }
+
+    fn sharing_unfoldings(&self) -> Layouts {
+        let unfoldings = Arc::clone(&self.unfoldings);
+        Layouts { known: FxHashMap::default(), visiting: FxHashSet::default(), unfoldings }
+    }
+
+    fn holds_maps(
+        &mut self,
+        known: &Layouts,
+        monotypes: &Monotypes,
+        shapes: &FxHashMap<MonotypeId, MapShape>,
+        monotype: MonotypeId,
+    ) -> bool {
+        match known.known.get(&monotype) {
+            Some(layout) => layout.width > 0,
+            None => self.layout(monotypes, shapes, monotype).width > 0,
+        }
     }
 
     fn layout(
@@ -783,6 +803,14 @@ enum FoldStep<'p> {
     Applied { function: FunctionId, applied: &'p [Expression] },
 }
 
+#[derive(Clone)]
+struct Unchecked<'p> {
+    slots: Vec<Node>,
+    local: &'p Local,
+    scope: Scope<'p>,
+    current: Option<FunctionId>,
+}
+
 /// A local that the slots of a map, or of a record's field, are bound to, which must use them
 /// linearly.
 #[derive(Clone)]
@@ -860,6 +888,7 @@ struct Webs<'p> {
     /// in, which a conversion there would not allow.
     ordered_roots: FxHashSet<Node>,
     linear: Vec<Linear>,
+    unchecked: Vec<Unchecked<'p>>,
     /// The map operations the program calls, each with the node of the map it works on.
     calls: Vec<(FunctionId, Node)>,
     /// The calls of the program's own functions with all their parameters.
@@ -1061,6 +1090,7 @@ impl<'p> Webs<'p> {
             walks_kept_in_order: true,
             ordered_roots: FxHashSet::default(),
             linear: vec![],
+            unchecked: vec![],
             calls: vec![],
             sites: vec![],
             site_of: FxHashMap::default(),
@@ -1361,6 +1391,7 @@ impl<'p> Webs<'p> {
             self.tying = called[index];
             self.function(id, function);
         }
+        self.check_linearity();
         self.tying = true;
         let seeds = std::mem::take(&mut self.record_seeds);
         for (seed, monotype, slots) in seeds {
@@ -1466,33 +1497,57 @@ impl<'p> Webs<'p> {
 
     /// The local must use the maps it holds linearly: a map as a whole, a record each map it
     /// holds by the fields that lead to it.
-    fn require_linear(&mut self, slots: &[Node], local: &Local, scope: Scope<'p>) {
+    fn require_linear(&mut self, slots: &[Node], local: &'p Local, scope: Scope<'p>) {
         let at = ScopeAt::of(scope);
         let layout = self.layout(local.monotype);
-        let (layouts, monotypes, shapes) = (&mut self.layouts, self.monotypes, self.shapes);
-        let mut holds = |monotype| layouts.layout(monotypes, shapes, monotype).width > 0;
-        let mut reads = Reads {
-            program: self.program,
-            operations: self.operations,
-            readers: self.readers,
-            holds: &mut holds,
-            copies: &mut self.copies,
-            copying: None,
-        };
-        let mut nonlinear = vec![];
         for (&node, path) in slots.iter().zip(&layout.paths) {
             self.linear.push(Linear { node, local: local.id, path: path.clone(), scope: at });
-            if !is_linear(&mut reads, local.id, path, scope) {
-                nonlinear.push((node, path.clone()));
+        }
+        let current = self.current;
+        self.unchecked.push(Unchecked { slots: slots.to_vec(), local, scope, current });
+    }
+
+    fn check_linearity(&mut self) {
+        let unchecked = std::mem::take(&mut self.unchecked);
+        let (program, operations, readers) = (self.program, self.operations, self.readers);
+        let (monotypes, shapes, layouts) = (self.monotypes, self.shapes, &self.layouts);
+        let checked = unchecked.par_iter().map_init(
+            || layouts.sharing_unfoldings(),
+            |own, unchecked| {
+                let layout = own.layout(monotypes, shapes, unchecked.local.monotype);
+                let mut holds = |monotype| own.holds_maps(layouts, monotypes, shapes, monotype);
+                let mut copies = FxHashSet::default();
+                let mut reads = Reads {
+                    program,
+                    operations,
+                    readers,
+                    holds: &mut holds,
+                    copies: &mut copies,
+                    copying: None,
+                };
+                let local = unchecked.local.id;
+                let paths = layout.paths.iter().take(unchecked.slots.len()).enumerate();
+                let nonlinear =
+                    paths.filter(|(_, path)| !is_linear(&mut reads, local, path, unchecked.scope));
+                let nonlinear: Vec<usize> = nonlinear.map(|(slot, _)| slot).collect();
+                (nonlinear, copies)
+            },
+        );
+        let checked: Vec<(Vec<usize>, FxHashSet<At>)> = checked.collect();
+        for (unchecked, (nonlinear, copies)) in unchecked.into_iter().zip(checked) {
+            self.copies.extend(copies);
+            if nonlinear.is_empty() {
+                continue;
             }
-        }
-        if nonlinear.is_empty() {
-            return;
-        }
-        let why = self.nonlinear_why(local, scope);
-        for (node, path) in nonlinear {
-            let copied = self.copied_hand_overs(local, &path, scope);
-            self.nonlinear.push((node, why.clone(), copied));
+            let walking = std::mem::replace(&mut self.current, unchecked.current);
+            let why = self.nonlinear_why(unchecked.local, unchecked.scope);
+            let layout = self.layout(unchecked.local.monotype);
+            for slot in nonlinear {
+                let path = &layout.paths[slot];
+                let copied = self.copied_hand_overs(unchecked.local, path, unchecked.scope);
+                self.nonlinear.push((unchecked.slots[slot], why.clone(), copied));
+            }
+            self.current = walking;
         }
     }
 
@@ -2933,22 +2988,13 @@ impl<'p> Webs<'p> {
         loop {
             let settled = self.settle(Hope::None);
             let mut forced = vec![];
-            for linear in &self.linear {
+            let native = self.linear.iter().filter_map(|linear| {
                 let root = root_of(&mut self.parents, linear.node);
-                if settled.tree[root] {
-                    continue;
-                }
-                let (layouts, monotypes, shapes) = (&mut self.layouts, self.monotypes, self.shapes);
-                let mut holds = |monotype| layouts.layout(monotypes, shapes, monotype).width > 0;
-                let mut shapes = Ordering {
-                    program: self.program,
-                    operations: self.operations,
-                    readers: self.readers,
-                    to_tree: &settled.to_tree,
-                    holds: &mut holds,
-                };
-                let ordered =
-                    is_linear(&mut shapes, linear.local, &linear.path, linear.scope.scope());
+                (!settled.tree[root]).then_some((linear, root))
+            });
+            let native: Vec<(&Linear, Node)> = native.collect();
+            let ordered = self.ordered_uses(&native, &settled.to_tree);
+            for ((linear, root), ordered) in native.into_iter().zip(ordered) {
                 let frozen = self.frozen.contains(&root)
                     && converted_once(root, &settled, repetition, &mut self.parents);
                 if !ordered && !frozen {
@@ -2995,6 +3041,21 @@ impl<'p> Webs<'p> {
                 }
             }
         }
+    }
+
+    fn ordered_uses(&self, native: &[(&Linear, Node)], to_tree: &FxHashSet<At>) -> Vec<bool> {
+        let (program, operations, readers) = (self.program, self.operations, self.readers);
+        let (monotypes, shapes, layouts) = (self.monotypes, self.shapes, &self.layouts);
+        let ordered = native.par_iter().map_init(
+            || layouts.sharing_unfoldings(),
+            |own, (linear, _)| {
+                let mut holds = |monotype| own.holds_maps(layouts, monotypes, shapes, monotype);
+                let mut ordering =
+                    Ordering { program, operations, readers, to_tree, holds: &mut holds };
+                is_linear(&mut ordering, linear.local, &linear.path, linear.scope.scope())
+            },
+        );
+        ordered.collect()
     }
 
     /// The Go maps that folds of maps walked as trees answer, with why: a Go map is walked as a
