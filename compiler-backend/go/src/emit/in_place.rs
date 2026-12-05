@@ -422,8 +422,11 @@ fn take_over_at(block: &mut Vec<GoStatement>, position: usize, pointer: &str) ->
             if targets.len() == 1 && is_pointee(&targets[0], pointer) && is_named(&values[0], &copy))
     };
     let order = TakeOver { copy: &copy, pointer, storing_back: &storing_back };
-    if order.statements(&mut rest, Drift::default()).is_none() {
-        return false;
+    // Running off the end of the block leaves it too: a loop's step goes round again, a
+    // branch goes on after it and a body returns, each reading the pointee as it was.
+    match order.statements(&mut rest, Drift::default()) {
+        Some(left) if left.is_none() || diverges(&rest) => {}
+        _ => return false,
     }
     block.remove(position);
     let mut retarget = Through { pointer: &copy };
@@ -519,6 +522,9 @@ impl TakeOver<'_> {
             }
             return Some(after);
         }
+        if escapes(statement) && (!drift.is_none() || writes(statement, self.copy)) {
+            return None;
+        }
         if writes_through(statement, self.pointer) {
             return None;
         }
@@ -541,6 +547,38 @@ impl TakeOver<'_> {
             drift.whole = true;
         }
         Some(drift)
+    }
+}
+
+/// Whether the statement can leave the block it stands in other than by running on to the
+/// next statement: by `continue` or `break` to a loop around it, or by a `return` in a loop or
+/// a type test that `TakeOver` does not look into.
+fn escapes(statement: &GoStatement) -> bool {
+    let leaves = |statement: &GoStatement| {
+        matches!(
+            statement,
+            GoStatement::Return(_)
+                | GoStatement::Continue
+                | GoStatement::Break
+                | GoStatement::BreakTo(_)
+        )
+    };
+    let mut found = leaves(statement);
+    go_traversal::each_block(&mut vec![statement.clone()], |block| {
+        found |= block.iter().any(leaves);
+    });
+    found
+}
+
+/// Whether every way through the block ends in a `return`, so that none runs off its end.
+fn diverges(block: &[GoStatement]) -> bool {
+    match block.last() {
+        Some(GoStatement::Return(_)) => true,
+        Some(GoStatement::If { then, otherwise, .. }) => diverges(then) && diverges(otherwise),
+        Some(GoStatement::Switch { cases, default: Some(default), .. }) => {
+            cases.iter().all(|case| diverges(&case.body)) && diverges(&default.body)
+        }
+        _ => false,
     }
 }
 

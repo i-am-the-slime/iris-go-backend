@@ -83,6 +83,24 @@ fn an_update_returned_on_one_path_only_is_stored_on_that_path_only() {
     assert!(rendered.contains("*machine = updated"), "{rendered}");
 }
 
+/// `choose` tries candidates in a loop: a rejected update goes round again from the state as
+/// it was, so the copy that holds it must not write through to the state.
+#[test]
+fn an_update_a_loop_rejects_leaves_the_state_as_it_was() {
+    let rendered = rendered(vec![choosing_loop(vec![]), choosing_caller()]);
+    assert!(rendered.contains("chooseInPlace(&machine"), "{rendered}");
+    assert!(rendered.contains("updated := *machine"), "{rendered}");
+    assert!(rendered.contains("*machine = updated"), "{rendered}");
+}
+
+/// The same holds where the rejected update leaves the loop's step by `continue`.
+#[test]
+fn an_update_a_continue_skips_leaves_the_state_as_it_was() {
+    let rendered = rendered(vec![choosing_loop(vec![GoStatement::Continue]), choosing_caller()]);
+    assert!(rendered.contains("updated := *machine"), "{rendered}");
+    assert!(rendered.contains("*machine = updated"), "{rendered}");
+}
+
 #[test]
 fn a_small_struct_stays_a_value() {
     let mut structs = Structs::default();
@@ -124,6 +142,60 @@ fn stepping_loop(before: Vec<GoStatement>) -> GoDeclaration {
             }],
         },
     ]));
+    function("run", vec![("machine", machine())], None, body)
+}
+
+/// `func choose(machine Machine, tries int) Machine { for { if tries == 0 { return machine };
+/// updated := machine; updated.Counter = machine.Counter + 1; if updated.Counter < 10 { return
+/// updated } else { <rejected> }; tries = tries - 1 } }`, a recursion over candidates that
+/// keeps the first update it accepts.
+fn choosing_loop(rejected: Vec<GoStatement>) -> GoDeclaration {
+    let step = vec![
+        GoStatement::If {
+            condition: GoExpression::Binary {
+                operator: GoBinaryOperator::Equal,
+                left: Box::new(identifier("tries")),
+                right: Box::new(GoExpression::Integer(0)),
+            },
+            then: vec![GoStatement::Return(Some(identifier("machine")))],
+            otherwise: vec![],
+        },
+        define("updated", identifier("machine")),
+        GoStatement::Assign {
+            targets: vec![field("updated", "Counter")],
+            values: vec![plus_one(field("machine", "Counter"))],
+        },
+        GoStatement::If {
+            condition: GoExpression::Binary {
+                operator: GoBinaryOperator::LessThan,
+                left: Box::new(field("updated", "Counter")),
+                right: Box::new(GoExpression::Integer(10)),
+            },
+            then: vec![GoStatement::Return(Some(identifier("updated")))],
+            otherwise: rejected,
+        },
+        GoStatement::Assign {
+            targets: vec![identifier("tries")],
+            values: vec![GoExpression::Binary {
+                operator: GoBinaryOperator::Subtract,
+                left: Box::new(identifier("tries")),
+                right: Box::new(GoExpression::Integer(1)),
+            }],
+        },
+    ];
+    let parameters = vec![("machine", machine()), ("tries", GoType::Int)];
+    function("choose", parameters, Some(machine()), vec![GoStatement::Loop(step)])
+}
+
+/// `for { machine = choose(machine, 3) }`
+fn choosing_caller() -> GoDeclaration {
+    let body = vec![GoStatement::Loop(vec![GoStatement::Assign {
+        targets: vec![identifier("machine")],
+        values: vec![GoExpression::Call {
+            function: Box::new(identifier("choose")),
+            arguments: vec![identifier("machine"), GoExpression::Integer(3)],
+        }],
+    }])];
     function("run", vec![("machine", machine())], None, body)
 }
 
