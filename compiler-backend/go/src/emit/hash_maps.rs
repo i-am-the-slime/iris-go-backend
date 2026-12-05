@@ -803,6 +803,16 @@ enum FoldStep<'p> {
     Applied { function: FunctionId, applied: &'p [Expression] },
 }
 
+#[derive(Default)]
+struct Fixed {
+    handing: Vec<(Node, Vec<Node>)>,
+    pairs: Vec<(Node, Node)>,
+    edge_pairs: Vec<usize>,
+    ends: FxHashMap<At, End>,
+}
+
+type End = (Option<usize>, Option<usize>, bool);
+
 #[derive(Clone)]
 struct Unchecked<'p> {
     slots: Vec<Node>,
@@ -889,6 +899,7 @@ struct Webs<'p> {
     ordered_roots: FxHashSet<Node>,
     linear: Vec<Linear>,
     unchecked: Vec<Unchecked<'p>>,
+    fixed: Option<Arc<Fixed>>,
     /// The map operations the program calls, each with the node of the map it works on.
     calls: Vec<(FunctionId, Node)>,
     /// The calls of the program's own functions with all their parameters.
@@ -1091,6 +1102,7 @@ impl<'p> Webs<'p> {
             ordered_roots: FxHashSet::default(),
             linear: vec![],
             unchecked: vec![],
+            fixed: None,
             calls: vec![],
             sites: vec![],
             site_of: FxHashMap::default(),
@@ -1427,6 +1439,47 @@ impl<'p> Webs<'p> {
                 None => self.force_tree(node, why),
             }
         }
+        self.fixed();
+    }
+
+    fn fixed(&mut self) -> Arc<Fixed> {
+        if let Some(fixed) = &self.fixed {
+            return Arc::clone(fixed);
+        }
+        let mut handing = Vec::with_capacity(self.handing.len());
+        for &(node, map) in &self.handing {
+            let root = root_of(&mut self.parents, node);
+            let value = self.shapes[&map].value;
+            let layout = self.layouts.layout(self.monotypes, self.shapes, value);
+            let knots = layout.knots.iter().flatten();
+            let webs: Vec<Node> = knots.filter_map(|knot| self.knots.get(knot).copied()).collect();
+            let webs = webs.into_iter().map(|web| root_of(&mut self.parents, web)).collect();
+            handing.push((root, webs));
+        }
+        let mut pairs = vec![];
+        let mut edge_pairs = vec![0];
+        for edge in &self.soft {
+            for (&from, &to) in edge.from.iter().zip(&edge.to) {
+                pairs.push((root_of(&mut self.parents, from), root_of(&mut self.parents, to)));
+            }
+            edge_pairs.push(pairs.len());
+        }
+        let mut ends: FxHashMap<At, End> = FxHashMap::default();
+        for (index, edge) in self.soft.iter().enumerate() {
+            let own = &self.expressions[&edge.at];
+            let end = ends.entry(edge.at).or_default();
+            if *own == edge.to {
+                end.0 = Some(index);
+            } else {
+                end.1 = Some(index);
+            }
+        }
+        for (_, at) in &self.escapes {
+            ends.entry(*at).or_default().2 = true;
+        }
+        let fixed = Arc::new(Fixed { handing, pairs, edge_pairs, ends });
+        self.fixed = Some(Arc::clone(&fixed));
+        fixed
     }
 
     /// The webs whose maps stay as they were made: nothing writes them in place, and they are
@@ -3268,6 +3321,7 @@ impl<'p> Webs<'p> {
     /// and every escape of one, becomes a tree there; a tree that seeds a fold that is a Go map
     /// becomes one there.
     fn settle(&mut self, hope: Hope) -> Settled {
+        let fixed = self.fixed();
         let tree = (0..self.parents.len()).map(|node| {
             let root = self.root(node);
             self.tree[root]
@@ -3298,20 +3352,16 @@ impl<'p> Webs<'p> {
         let mut flows: Vec<(Node, Node, Option<usize>)> = vec![];
         loop {
             let mut changed = false;
-            for &(node, map) in &self.handing {
-                if !tree[root_of(&mut self.parents, node)] {
+            for &(node, ref webs) in &fixed.handing {
+                if !tree[node] {
                     continue;
                 }
-                let value = self.shapes[&map].value;
-                let layout = self.layouts.layout(self.monotypes, self.shapes, value);
-                for knot in layout.knots.iter().flatten() {
-                    let Some(&web) = self.knots.get(knot) else { continue };
-                    let web = root_of(&mut self.parents, web);
+                for &web in webs {
                     if !tree[web] {
                         tree[web] = true;
                         changed = true;
                         if explaining {
-                            flows.push((web, root_of(&mut self.parents, node), None));
+                            flows.push((web, node, None));
                         }
                     }
                 }
@@ -3335,9 +3385,8 @@ impl<'p> Webs<'p> {
                 if !passes_trees && !passes_back {
                     continue;
                 }
-                for (&from, &to) in edge.from.iter().zip(&edge.to) {
-                    let from = root_of(&mut self.parents, from);
-                    let to = root_of(&mut self.parents, to);
+                let pairs = &fixed.pairs[fixed.edge_pairs[index]..fixed.edge_pairs[index + 1]];
+                for &(from, to) in pairs {
                     let object = self.objects[from] || self.objects[to];
                     let forward =
                         passes_trees || (object && edge.flow == Flow::Seed) || self.arrays[to];
@@ -3375,49 +3424,51 @@ impl<'p> Webs<'p> {
                 read_as_trees.push(at);
             }
         }
-        let mut representations = |slots: &[Node]| -> Representations {
-            let representations = slots.iter().map(|&node| {
-                let root = root_of(&mut self.parents, node);
-                if tree[root] {
-                    Representation::Tree
-                } else if ordered[root] {
-                    Representation::Ordered
-                } else {
-                    Representation::GoMap
-                }
-            });
-            representations.collect()
+        let mut representation = |node: Node| {
+            let root = root_of(&mut self.parents, node);
+            if tree[root] {
+                Representation::Tree
+            } else if ordered[root] {
+                Representation::Ordered
+            } else {
+                Representation::GoMap
+            }
         };
         // An expression may both take its value from elsewhere (a call's result, a field) and
         // hand it on (an argument, a field): it converts from the first to the second. A map
         // whose order is read but that is not kept in order is the tree there.
-        let mut ends: FxHashMap<At, (Option<&Slots>, Option<&Slots>, bool)> = FxHashMap::default();
-        for edge in &self.soft {
-            let own = &self.expressions[&edge.at];
-            let end = ends.entry(edge.at).or_default();
-            if *own == edge.to {
-                end.0 = Some(&edge.from);
-            } else {
-                end.1 = Some(&edge.to);
-            }
-        }
-        for (_, at) in &self.escapes {
-            ends.entry(*at).or_default().2 = true;
-        }
+        let mut ends = fixed.ends.clone();
         for at in read_as_trees {
             ends.entry(at).or_default().2 = true;
         }
         let mut conversions: FxHashMap<At, Conversion> = FxHashMap::default();
         let mut converted_slots = vec![];
-        for (at, (from_slots, to_slots, escaped)) in ends {
+        for (at, (from_edge, to_edge, escaped)) in ends {
             let own = &self.expressions[&at];
-            let from_slots = from_slots.unwrap_or(own);
-            let to_slots = to_slots.unwrap_or(own);
-            let from = representations(from_slots);
+            let from_slots = from_edge.map_or(own, |edge| &self.soft[edge].from);
+            let to_slots = to_edge.map_or(own, |edge| &self.soft[edge].to);
+            let differs = match escaped {
+                true => {
+                    from_slots.len() != own.len()
+                        || from_slots.iter().any(|&node| representation(node).is_native())
+                }
+                false => {
+                    from_slots.len() != to_slots.len()
+                        || from_slots
+                            .iter()
+                            .zip(to_slots)
+                            .any(|(&from, &to)| representation(from) != representation(to))
+                }
+            };
+            if !differs {
+                continue;
+            }
+            let from: Representations =
+                from_slots.iter().map(|&node| representation(node)).collect();
             let to = if escaped {
                 vec![Representation::Tree; own.len()]
             } else {
-                representations(to_slots)
+                to_slots.iter().map(|&node| representation(node)).collect()
             };
             if from != to {
                 for slot in (0..from.len()).filter(|&slot| from[slot] != to[slot]) {
@@ -3448,14 +3499,10 @@ impl<'p> Webs<'p> {
     /// of a web that it flows to or from without a conversion.
     fn reads_order(&mut self, tree: &[bool], walks: bool) -> Vec<bool> {
         let mut groups: Vec<Node> = (0..self.parents.len()).collect();
-        for edge in &self.soft {
-            for (&from, &to) in edge.from.iter().zip(&edge.to) {
-                let from = root_of(&mut self.parents, from);
-                let to = root_of(&mut self.parents, to);
-                if !tree[from] && !tree[to] {
-                    let (from, to) = (root_of(&mut groups, from), root_of(&mut groups, to));
-                    groups[to] = from;
-                }
+        for &(from, to) in &self.fixed().pairs {
+            if !tree[from] && !tree[to] {
+                let (from, to) = (root_of(&mut groups, from), root_of(&mut groups, to));
+                groups[to] = from;
             }
         }
         let mut read = FxHashSet::default();
@@ -3485,17 +3532,14 @@ impl<'p> Webs<'p> {
         for &root in &self.ordered_roots {
             ordered[root] = !tree[root];
         }
+        let fixed = self.fixed();
         loop {
             let mut changed = false;
-            for edge in &self.soft {
-                for (&from, &to) in edge.from.iter().zip(&edge.to) {
-                    let from = root_of(&mut self.parents, from);
-                    let to = root_of(&mut self.parents, to);
-                    if !tree[from] && !tree[to] && ordered[from] != ordered[to] {
-                        ordered[from] = true;
-                        ordered[to] = true;
-                        changed = true;
-                    }
+            for &(from, to) in &fixed.pairs {
+                if !tree[from] && !tree[to] && ordered[from] != ordered[to] {
+                    ordered[from] = true;
+                    ordered[to] = true;
+                    changed = true;
                 }
             }
             if !changed {
@@ -3567,14 +3611,10 @@ impl Webs<'_> {
         let mut idle = vec![];
         let mut groups: Vec<Node> = (0..self.parents.len()).collect();
         let hoped = hope != Hope::None;
-        for edge in &self.soft {
-            for (&from, &to) in edge.from.iter().zip(&edge.to) {
-                let from = root_of(&mut self.parents, from);
-                let to = root_of(&mut self.parents, to);
-                if hoped || (!tree[from] && !tree[to]) {
-                    let (from, to) = (root_of(&mut groups, from), root_of(&mut groups, to));
-                    groups[to] = from;
-                }
+        for &(from, to) in &self.fixed().pairs {
+            if hoped || (!tree[from] && !tree[to]) {
+                let (from, to) = (root_of(&mut groups, from), root_of(&mut groups, to));
+                groups[to] = from;
             }
         }
         let mut busy = FxHashSet::default();
