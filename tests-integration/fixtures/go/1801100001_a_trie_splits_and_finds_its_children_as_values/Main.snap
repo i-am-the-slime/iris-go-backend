@@ -56,27 +56,25 @@ func initializeMain_() int {
 	trie2 := array.Foldl(func(trie Trie, i int) Trie {
 		return function(trie)(i)
 	}, emptyTrie, mapped)
-	scrutinee := mainGo(trie2.Children)
+	scrutineeValue, scrutineeFound := mainGoFound(trie2.Children)
 	var result int
 matched:
 	switch {
 	default:
-		if scrutinee != nil {
-			field := *scrutinee
-			result = field.Passing
+		if scrutineeFound {
+			result = scrutineeValue.Passing
 			break matched
 		}
 		result = 0
 		break matched
 	}
-	scrutinee2 := mainGo2(trie2.Children)
+	scrutineeValue2, scrutineeFound2 := mainGo2Found(trie2.Children)
 	var result2 int
 matched2:
 	switch {
 	default:
-		if scrutinee2 != nil {
-			field := *scrutinee2
-			result2 = field.Passing
+		if scrutineeFound2 {
+			result2 = scrutineeValue2.Passing
 			break matched2
 		}
 		result2 = 0
@@ -169,12 +167,10 @@ func unsafeSplitCompare(k int, m *Map) Split {
 	return Split{MaybeTrie: scrutinee2.MaybeTrie, MapIntTrie1: unsafeBalancedNode(mk, mv, ml, scrutinee2.MapIntTrie1), MapIntTrie2: scrutinee2.MapIntTrie2}
 }
 
-func mainGo(value *Map) *Trie {
-	var carriedJust Trie
-foundJust:
+func mainGoFound(value *Map) (Trie, bool) {
 	for {
 		if value == sharedMapLeaf {
-			return nil
+			return Trie{}, false
 		}
 		mk := value.Int3
 		mv := value.Trie
@@ -185,21 +181,16 @@ foundJust:
 			continue
 		}
 		if 3 == mk {
-			carriedJust = mv
-			break foundJust
+			return mv, true
 		}
 		value = mr
 	}
-	returnedJust := carriedJust
-	return &returnedJust
 }
 
-func mainGo2(value *Map) *Trie {
-	var carriedJust Trie
-foundJust:
+func mainGo2Found(value *Map) (Trie, bool) {
 	for {
 		if value == sharedMapLeaf {
-			return nil
+			return Trie{}, false
 		}
 		mk := value.Int3
 		mv := value.Trie
@@ -210,13 +201,10 @@ foundJust:
 			continue
 		}
 		if 30 == mk {
-			carriedJust = mv
-			break foundJust
+			return mv, true
 		}
 		value = mr
 	}
-	returnedJust := carriedJust
-	return &returnedJust
 }
 
 func unsafeBalancedNodeRotateLeft(k int, v Trie, l *Map, rk int, rv Trie, rl *Map, rr *Map) *Map {

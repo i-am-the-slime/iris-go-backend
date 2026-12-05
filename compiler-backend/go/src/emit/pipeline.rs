@@ -12,11 +12,11 @@ use super::{
     branch_tests, buffers, builders, carried_maybes, cells, chunked_walks, chunks, code_points,
     composites, conditions, counted_appends, diverging, divisions, filled_objects, first_found,
     forwarders, fresh, fused_loops, groups, guards, hash_maps, headers, in_place, index_arrays,
-    inlining, intervals, joins, known, lanes, lengths, lines, maybe, merging, narrow_fields,
-    prefix_counts, probes, range_steps, ranges, references, reserved_appends, returned_justs,
-    reuse, scalars, scratch_keys, shorthands, singletons, sized_foreign_calls, stacks, streams,
-    string_comparisons, string_walks, text, unbuilt_ranges, unpacked, unreferenced, updates,
-    upsert, vector, wide_parameters, wrappers,
+    inlining, intervals, joins, justs_apart, known, lanes, lengths, lines, maybe, merging,
+    narrow_fields, prefix_counts, probes, range_steps, ranges, references, reserved_appends,
+    returned_justs, reuse, scalars, scratch_keys, shorthands, singletons, sized_foreign_calls,
+    stacks, streams, string_comparisons, string_walks, text, unbuilt_ranges, unpacked,
+    unreferenced, updates, upsert, vector, wide_parameters, wrappers,
 };
 use crate::arity::Arities;
 use crate::error::GoResult;
@@ -65,7 +65,7 @@ where
     emitter.prepare()?;
     let mut declarations = emitter.declarations()?;
     let mut lines_aside = emitter.await_fibers_and_set_lines_aside(plan, &mut declarations);
-    emitter.simplify_statements(plan, &mut declarations);
+    emitter.simplify_statements(plan, &mut declarations, &mut lines_aside);
     emitter.keep_cells_in_locals(plan, &mut declarations);
     let effects = std::mem::take(&mut emitter.effects);
     let pure_helpers = headers::keeping_helpers(&mut emitter.type_declarations, &effects);
@@ -217,7 +217,12 @@ where
         every_line.then(set_aside).flatten()
     }
 
-    fn simplify_statements(&self, plan: &Plan, declarations: &mut Vec<GoDeclaration>) {
+    fn simplify_statements(
+        &mut self,
+        plan: &Plan,
+        declarations: &mut Vec<GoDeclaration>,
+        lines_aside: &mut Option<SetAside>,
+    ) {
         let structs = scalars::structs_of(&self.type_declarations);
         let boxed_justs = self.boxed_justs();
         let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
@@ -234,6 +239,13 @@ where
         run(PassId::SubstituteAliases, &|d| aliases::substitute_aliases(d));
         run(PassId::UpdateInPlace, &|d| updates::update_in_place(d));
         run(PassId::SplitStructLocals, &|d| scalars::split_struct_locals(d, &structs));
+        let global_names = &self.global_names;
+        let taken = |name: &str| global_names.contains(name) || IMPORTED_PACKAGES.contains(&name);
+        let apart = plan.run(PassId::ReturnJustsApart, declarations, |declarations| {
+            justs_apart::return_justs_apart(declarations, &boxed_justs, &taken)
+        });
+        self.adopt_workers(apart.unwrap_or_default(), lines_aside);
+        let mut run = |id, pass: &dyn Fn(&mut Vec<GoDeclaration>)| plan.run(id, declarations, pass);
         run(PassId::CarryMaybesApart, &|d| carried_maybes::carry_maybes_apart(d, &boxed_justs));
         run(PassId::BuildReturnedJustsOutsideLoops, &|d| {
             returned_justs::build_returned_justs_outside_loops(d, &boxed_justs)

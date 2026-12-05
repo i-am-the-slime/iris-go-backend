@@ -192,6 +192,8 @@ passes! {
     UpdateInPlace = "update-in-place", Optional, Persistent;
     /// Keeps a struct local as one Go local per field.
     SplitStructLocals = "split-struct-locals", Optional, Persistent;
+    /// Calls a variant returning a record and whether there is one for a Maybe only tested and read.
+    ReturnJustsApart = "return-justs-apart", Optional, Persistent;
     /// Carries a local `Maybe` of a record as whether it is a `Just` and the record.
     CarryMaybesApart = "carry-maybes-apart", Optional, Persistent;
     /// Boxes a `Just` of a record that a function's final loop returns once the loop is left.
