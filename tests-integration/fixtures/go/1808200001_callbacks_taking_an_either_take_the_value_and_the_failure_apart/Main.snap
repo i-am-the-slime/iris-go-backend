@@ -43,14 +43,6 @@ type ErrorFailure struct {
 	Left   exception.Error
 }
 
-func Right(int_ int) ErrorOrInt {
-	return ErrorOrInt{Tag: ErrorOrIntRight, Int: int_}
-}
-
-func Left(error_ exception.Error) ErrorOrInt {
-	return ErrorOrInt{Tag: ErrorOrIntLeft, Error: error_}
-}
-
 // Effect/Aff/aff.go
 package effectaff
 
@@ -117,21 +109,20 @@ func main_() string {
 					effect()
 				}
 			})
-			failed := direct.CatchError(func() either.ErrorOrInt {
+			i4, err := direct.CatchErrorResults(func() (int, either.ErrorFailure) {
 				i3 := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
 					k(0, either.ErrorFailure{Failed: true, Left: exception.NewError("too many: 3")})
 					return effectaff.NonCanceler
 				})
-				return either.Right(i3)
-			}, func(x exception.Error) either.ErrorOrInt {
-				return either.Left(x)
+				return i3, either.ErrorFailure{}
+			}, func(x exception.Error) (int, either.ErrorFailure) {
+				return 0, either.ErrorFailure{Failed: true, Left: x}
 			})
-			switch failed.Tag {
-			case either.ErrorOrIntLeft:
-				mainNote(seen, strconv.Itoa(i+i2)+" then "+exception.Message(failed.Error))
-			default: // either.ErrorOrIntRight
-				mainNote(seen, strconv.Itoa(failed.Int))
+			if err.Failed {
+				mainNote(seen, strconv.Itoa(i+i2)+" then "+exception.Message(err.Left))
+				return
 			}
+			mainNote(seen, strconv.Itoa(i4))
 		}()
 		return struct{}{}
 	})
@@ -140,21 +131,20 @@ func main_() string {
 	})
 	run2()
 	fiber4 := aff.NewFiber(func() struct{} {
-		either2 := direct.CatchError(func() either.ErrorOrInt {
+		i2, err := direct.CatchErrorResults(func() (int, either.ErrorFailure) {
 			i := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
 				k(0, either.ErrorFailure{Failed: true, Left: exception.NewError("too many: 4")})
 				return effectaff.NonCanceler
 			})
-			return either.Right(i)
-		}, func(x exception.Error) either.ErrorOrInt {
-			return either.Left(x)
+			return i, either.ErrorFailure{}
+		}, func(x exception.Error) (int, either.ErrorFailure) {
+			return 0, either.ErrorFailure{Failed: true, Left: x}
 		})
 		var result string
-		switch either2.Tag {
-		case either.ErrorOrIntLeft:
-			result = "failed: " + exception.Message(either2.Error)
-		default: // either.ErrorOrIntRight
-			result = "got " + strconv.Itoa(either2.Int)
+		if err.Failed {
+			result = "failed: " + exception.Message(err.Left)
+		} else {
+			result = "got " + strconv.Itoa(i2)
 		}
 		mainNote(seen, result)
 		return struct{}{}

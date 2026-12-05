@@ -28,32 +28,29 @@ const (
 	ErrorOrIntRight
 )
 
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
+}
+
 type StringFailure struct {
 	Failed bool
 	Left   string
 }
 
-func LeftErrorOrInt(error_ exception.Error) ErrorOrInt {
-	return ErrorOrInt{Tag: ErrorOrIntLeft, Error: error_}
-}
-
-func RightErrorOrInt(int_ int) ErrorOrInt {
-	return ErrorOrInt{Tag: ErrorOrIntRight, Int: int32(int_)}
-}
-
-func RightStringOrInt(int_ int) StringOrInt {
+func Right(int_ int) StringOrInt {
 	return StringOrInt{Tag: StringOrIntRight, Int: int32(int_)}
 }
 
-func LeftStringOrInt(string_ string) StringOrInt {
+func Left(string_ string) StringOrInt {
 	return StringOrInt{Tag: StringOrIntLeft, String: string_}
 }
 
 func StringOrIntFromResults(value int, err StringFailure) StringOrInt {
 	if err.Failed {
-		return LeftStringOrInt(err.Left)
+		return Left(err.Left)
 	}
-	return RightStringOrInt(value)
+	return Right(value)
 }
 
 func StringOrIntResults(either StringOrInt) (int, StringFailure) {
@@ -133,49 +130,47 @@ func main() {
 		result5 = "(Right " + strconv.Itoa(i6) + ")"
 	}
 	journal.Log(result5)
-	either2 := direct.CatchException(func(x exception.Error) either.ErrorOrInt {
-		return either.LeftErrorOrInt(x)
-	}, func() either.ErrorOrInt {
+	i7, err3 := direct.CatchExceptionResults(func(x exception.Error) (int, either.ErrorFailure) {
+		return 0, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (int, either.ErrorFailure) {
 		panic(exception.NewError("no"))
 	})
 	var result6 string
-	switch either2.Tag {
-	case either.ErrorOrIntLeft:
+	if err3.Failed {
 		result6 = "(Left " + prim.ShowString("thrown") + ")"
-	default: // either.ErrorOrIntRight
-		result6 = "(Right " + strconv.Itoa(int(either2.Int)) + ")"
+	} else {
+		result6 = "(Right " + strconv.Itoa(i7) + ")"
 	}
 	journal.Log(result6)
-	either3 := direct.CatchException(func(x exception.Error) either.ErrorOrInt {
-		return either.LeftErrorOrInt(x)
-	}, func() either.ErrorOrInt {
-		return either.RightErrorOrInt(5)
+	i8, err3 := direct.CatchExceptionResults(func(x exception.Error) (int, either.ErrorFailure) {
+		return 0, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (int, either.ErrorFailure) {
+		return 5, either.ErrorFailure{}
 	})
-	var i7 int
-	var err3 either.StringFailure
-	switch either3.Tag {
-	case either.ErrorOrIntLeft:
-		err3 = either.StringFailure{Failed: true, Left: "thrown"}
-	default: // either.ErrorOrIntRight
-		i7, err3 = int(either3.Int), either.StringFailure{}
-	}
-	var i8 int
+	var i9 int
 	var err4 either.StringFailure
 	if err3.Failed {
-		err4 = err3
+		err4 = either.StringFailure{Failed: true, Left: "thrown"}
 	} else {
-		b := i7
+		i9, err4 = i8, either.StringFailure{}
+	}
+	var i10 int
+	var err5 either.StringFailure
+	if err4.Failed {
+		err5 = err4
+	} else {
+		b := i9
 		if b&1 == 0 {
-			i8, err4 = b>>1, either.StringFailure{}
+			i10, err5 = b>>1, either.StringFailure{}
 		} else {
-			err4 = either.StringFailure{Failed: true, Left: "odd " + strconv.Itoa(b)}
+			err5 = either.StringFailure{Failed: true, Left: "odd " + strconv.Itoa(b)}
 		}
 	}
 	var result7 string
-	if err4.Failed {
-		result7 = "(Left " + prim.ShowString(err4.Left) + ")"
+	if err5.Failed {
+		result7 = "(Left " + prim.ShowString(err5.Left) + ")"
 	} else {
-		result7 = "(Right " + strconv.Itoa(i8) + ")"
+		result7 = "(Right " + strconv.Itoa(i10) + ")"
 	}
 	journal.Log(result7)
 	journal.Log("3")
@@ -202,12 +197,12 @@ func retrying(attempts int, step func(int) (int, either.StringFailure), n int) (
 }
 
 func runAll(start int) (int, either.StringFailure) {
-	accumulator := either.RightStringOrInt(start)
+	accumulator := either.Right(start)
 	for _, a := range pipeline {
 		var next either.StringOrInt
 		switch accumulator.Tag {
 		case either.StringOrIntLeft:
-			next = either.LeftStringOrInt(accumulator.String)
+			next = either.Left(accumulator.String)
 		default: // either.StringOrIntRight
 			next = either.StringOrIntFromResults(a(int(accumulator.Int)))
 		}

@@ -1,0 +1,170 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+import "github.com/i-am-the-slime/iris-go/exception"
+
+type ErrorOrInt struct {
+	Error exception.Error
+	Int   int
+	Tag   uint8
+}
+
+const (
+	ErrorOrIntLeft = iota
+	ErrorOrIntRight
+)
+
+type ErrorOrUnit struct {
+	Unit  struct{}
+	Error exception.Error
+	Tag   uint8
+}
+
+const (
+	ErrorOrUnitLeft = iota
+	ErrorOrUnitRight
+)
+
+type OnComplete struct {
+	Handler func(func(struct{}, ErrorFailure))
+	Rethrow bool
+}
+
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
+}
+
+// Effect/Aff/aff.go
+package effectaff
+
+import (
+	"fixture/Data/Either"
+	"github.com/i-am-the-slime/iris-go/exception"
+)
+
+type Fiber struct {
+	IsSuspended func() bool
+	Join        func(func(struct{}, either.ErrorFailure)) func()
+	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
+	OnComplete  func(either.OnComplete) func()
+	Run         func()
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/aff"
+	"github.com/i-am-the-slime/iris-go/direct"
+	"github.com/i-am-the-slime/iris-go/eventloop"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+func main_() string {
+	seen := &shared.Ref[string]{Value: ""}
+	i2, err := direct.CatchExceptionResults(func(x exception.Error) (int, either.ErrorFailure) {
+		return 0, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (int, either.ErrorFailure) {
+		i := halve(8)
+		return i, either.ErrorFailure{}
+	})
+	var result string
+	if err.Failed {
+		result = "threw " + exception.Message(err.Left)
+	} else {
+		result = "got " + strconv.Itoa(i2)
+	}
+	mainNote(seen, result)
+	i3, err := direct.CatchExceptionResults(func(x exception.Error) (int, either.ErrorFailure) {
+		return 0, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (int, either.ErrorFailure) {
+		i := halve(3)
+		return i, either.ErrorFailure{}
+	})
+	var result2 string
+	if err.Failed {
+		result2 = "threw " + exception.Message(err.Left)
+	} else {
+		result2 = "got " + strconv.Itoa(i3)
+	}
+	mainNote(seen, result2)
+	fiber := aff.NewFiber(func() struct{} {
+		i4, err2 := direct.CatchErrorResults(func() (int, either.ErrorFailure) {
+			i := halveLater(6)
+			return i, either.ErrorFailure{}
+		}, func(x exception.Error) (int, either.ErrorFailure) {
+			return 0, either.ErrorFailure{Failed: true, Left: x}
+		})
+		var result3 string
+		if err2.Failed {
+			result3 = "threw " + exception.Message(err2.Left)
+		} else {
+			result3 = "got " + strconv.Itoa(i4)
+		}
+		mainNote(seen, result3)
+		i5, err2 := direct.CatchErrorResults(func() (int, either.ErrorFailure) {
+			i := halveLater(5)
+			return i, either.ErrorFailure{}
+		}, func(x exception.Error) (int, either.ErrorFailure) {
+			return 0, either.ErrorFailure{Failed: true, Left: x}
+		})
+		var result4 string
+		if err2.Failed {
+			result4 = "threw " + exception.Message(err2.Left)
+		} else {
+			result4 = "got " + strconv.Itoa(i5)
+		}
+		mainNote(seen, result4)
+		return struct{}{}
+	})
+	_, _, _, _, run := aff.FiberFieldsResults(fiber, func(value either.OnComplete) func(func(struct{}, either.ErrorFailure)) {
+		return value.Handler
+	})
+	run()
+	return seen.Value
+}
+
+func halve(n int) int {
+	if n&1 == 1 {
+		panic(exception.NewError("odd: " + strconv.Itoa(n)))
+	}
+	return n >> 1
+}
+
+func halveLater(n int) int {
+	if n&1 == 1 {
+		panic(exception.NewError("odd later: " + strconv.Itoa(n)))
+	}
+	return n >> 1
+}
+
+func mainNote(seen *shared.Ref[string], line string) {
+	s := seen.Value
+	s_ := prim.Concat(s, line, ";")
+	seen.Value = s_
+}
+
+func main() {
+	defer eventloop.Await()
+	main_()
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}
+
+type StateValue struct {
+	State string
+	Value string
+}

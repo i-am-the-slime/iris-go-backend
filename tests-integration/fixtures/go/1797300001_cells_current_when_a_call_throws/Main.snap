@@ -17,12 +17,9 @@ const (
 	ErrorOrUnitRight
 )
 
-func Left(error_ exception.Error) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
-}
-
-func Right(unit struct{}) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // main.go
@@ -39,18 +36,17 @@ import (
 
 func main_() int {
 	total := &shared.Ref[int]{Value: 0}
-	either2 := direct.CatchException(func(x exception.Error) either.ErrorOrUnit {
-		return either.Left(x)
-	}, func() either.ErrorOrUnit {
+	_, err := direct.CatchExceptionResults(func(x exception.Error) (struct{}, either.ErrorFailure) {
+		return struct{}{}, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (struct{}, either.ErrorFailure) {
 		addCodes(total, "abc", 0)
-		return either.Right(struct{}{})
+		return struct{}{}, either.ErrorFailure{}
 	})
 	read := total.Value
 	var result int
-	switch either2.Tag {
-	case either.ErrorOrUnitLeft:
+	if err.Failed {
 		result = 1
-	default: // either.ErrorOrUnitRight
+	} else {
 		result = 0
 	}
 	return read + result

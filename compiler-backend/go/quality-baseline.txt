@@ -2,7 +2,7 @@ examples any 562
 examples any:boxing 111
 examples any:empty-data 0
 examples any:existential 10
-examples any:foreign 79
+examples any:foreign 108
 examples any:free-value 96
 examples any:polymorphic-recursion 34
 examples any:rank-n 58

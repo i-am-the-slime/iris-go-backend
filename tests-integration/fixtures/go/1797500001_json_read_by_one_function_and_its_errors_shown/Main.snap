@@ -17,8 +17,9 @@ const (
 	ErrorOrForeignRight
 )
 
-func Left(error_ exception.Error) ErrorOrForeign {
-	return ErrorOrForeign{Tag: ErrorOrForeignLeft, Error: error_}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // Data/Monoid/monoid.go
@@ -335,18 +336,16 @@ func ReadJSON(text string) (shared.Todo, foreign.NonEmptyFailure) {
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
 	}
-	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
-		return either.Left(x)
-	}, func() either.ErrorOrForeign {
+	argument2, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
 		argument := foreignvalue.ParseJSON(text)
-		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
+		return argument, either.ErrorFailure{}
 	})
-	switch performed.Tag {
-	case either.ErrorOrForeignLeft:
-		return shared.Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: foreign.SharedListNil}}
-	default: // either.ErrorOrForeignRight
-		return ReadImpl(performed.Right)
+	if err.Failed {
+		return shared.Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
 	}
+	return ReadImpl(argument2)
 }
 
 func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {

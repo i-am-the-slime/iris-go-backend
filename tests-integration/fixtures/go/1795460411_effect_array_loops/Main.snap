@@ -28,20 +28,9 @@ const (
 	ErrorOrArrayIntRight
 )
 
-func LeftErrorOrUnit(error_ exception.Error) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
-}
-
-func RightErrorOrUnit(unit struct{}) ErrorOrUnit {
-	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
-}
-
-func LeftErrorOrArrayInt(error_ exception.Error) ErrorOrArrayInt {
-	return ErrorOrArrayInt{Tag: ErrorOrArrayIntLeft, Error: error_}
-}
-
-func RightErrorOrArrayInt(ints []int) ErrorOrArrayInt {
-	return ErrorOrArrayInt{Tag: ErrorOrArrayIntRight, Ints: ints}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // Data/Maybe/maybe.go
@@ -262,9 +251,9 @@ func traversals() {
 func failures() {
 	journal.Log("throws midway")
 	visited := []int{}
-	outcome := direct.CatchException(func(x exception.Error) either.ErrorOrUnit {
-		return either.LeftErrorOrUnit(x)
-	}, func() either.ErrorOrUnit {
+	_, err := direct.CatchExceptionResults(func(x exception.Error) (struct{}, either.ErrorFailure) {
+		return struct{}{}, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (struct{}, either.ErrorFailure) {
 		for _, i := range []int{1, 2, 3, 4} {
 			s := visited
 			visited = arraypkg.Append(s, []int{i})
@@ -272,23 +261,22 @@ func failures() {
 				effectexception.Throw("three")
 			}
 		}
-		return either.RightErrorOrUnit(struct{}{})
+		return struct{}{}, either.ErrorFailure{}
 	})
 	seen := visited
 	var text []byte
-	switch outcome.Tag {
-	case either.ErrorOrUnitLeft:
-		text = prim.AppendString(text, exception.Message(outcome.Error))
-	default: // either.ErrorOrUnitRight
+	if err.Failed {
+		text = prim.AppendString(text, exception.Message(err.Left))
+	} else {
 		text = append(text, "no error"...)
 	}
 	text = append(text, " after "...)
 	text = show.AppendShowArrayInt(text, seen)
 	journal.Log(string(text))
 	traversed := []int{}
-	traverseOutcome := direct.CatchException(func(x exception.Error) either.ErrorOrArrayInt {
-		return either.LeftErrorOrArrayInt(x)
-	}, func() either.ErrorOrArrayInt {
+	array_, err := direct.CatchExceptionResults(func(x exception.Error) ([]int, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() ([]int, either.ErrorFailure) {
 		array := []int{1, 2, 3}
 		collected := make([]int, len(array))
 		for index, i := range array {
@@ -299,15 +287,14 @@ func failures() {
 			}
 			collected[index] = i
 		}
-		return either.RightErrorOrArrayInt(collected)
+		return collected, either.ErrorFailure{}
 	})
 	traversedSeen := traversed
 	var text2 []byte
-	switch traverseOutcome.Tag {
-	case either.ErrorOrArrayIntLeft:
-		text2 = prim.AppendString(text2, exception.Message(traverseOutcome.Error))
-	default: // either.ErrorOrArrayIntRight
-		text2 = show.AppendShowArrayInt(text2, traverseOutcome.Ints)
+	if err.Failed {
+		text2 = prim.AppendString(text2, exception.Message(err.Left))
+	} else {
+		text2 = show.AppendShowArrayInt(text2, array_)
 	}
 	text2 = append(text2, " after "...)
 	text2 = show.AppendShowArrayInt(text2, traversedSeen)

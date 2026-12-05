@@ -6,12 +6,33 @@ use crate::foreign::ForeignPackages;
 use crate::go_traversal;
 use crate::naming::capitalise;
 use crate::primitives::RESULTS_VARIANTS;
-use crate::syntax::{GoDeclaration, GoExpression, GoQualifier, GoType};
+use crate::syntax::{GoDeclaration, GoExpression, GoType};
 
 struct Variant {
     package: String,
     foreign: String,
     results: String,
+}
+
+/// The runtime functions with a results variant: their package, name and the variant's name.
+/// Effect.Exception's `try` and MonadError's `try` for Effect and Aff catch with these, so their
+/// result reads as `value, err := direct.CatchExceptionResults(...)`.
+const RUNTIME_RESULTS_VARIANTS: &[(&str, &str, &str)] = &[
+    ("direct", "CatchException", "CatchExceptionResults"),
+    ("direct", "CatchError", "CatchErrorResults"),
+];
+
+impl Variant {
+    /// The variant's function in place of the call's, in the call's package.
+    fn function(&self, function: &GoExpression) -> GoExpression {
+        match function.unattributed() {
+            GoExpression::Qualified { package, .. } => {
+                GoExpression::Qualified { package: package.clone(), name: self.results.clone() }
+            }
+            GoExpression::Instantiation { function, .. } => self.function(function),
+            _ => unreachable!("invariant violated: a results variant is a qualified function"),
+        }
+    }
 }
 
 pub(super) struct Variants {
@@ -29,7 +50,12 @@ impl Variants {
                 results: capitalise(known.results),
             })
             .filter(|variant| foreign.signature(&variant.package, &variant.results).is_some());
-        Variants { variants: variants.collect() }
+        let runtime = RUNTIME_RESULTS_VARIANTS.iter().map(|&(package, foreign, results)| Variant {
+            package: package.into(),
+            foreign: foreign.into(),
+            results: results.into(),
+        });
+        Variants { variants: variants.chain(runtime).collect() }
     }
 
     pub(super) fn either_built(
@@ -75,10 +101,7 @@ impl Variants {
         let GoExpression::Call { function, arguments } = expression else { return None };
         let variant = self.variant(function)?;
         let shape = either_every_literal_builds(arguments, shapes)?;
-        let function = GoExpression::Qualified {
-            package: GoQualifier::Named(variant.package.clone()),
-            name: variant.results.clone(),
-        };
+        let function = variant.function(function);
         let literals = std::mem::take(arguments)
             .into_iter()
             .map(|literal| marked(LITERAL_MARK, &shape, vec![literal]));

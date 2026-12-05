@@ -17,8 +17,9 @@ const (
 	ErrorOrForeignRight
 )
 
-func Left(error_ exception.Error) ErrorOrForeign {
-	return ErrorOrForeign{Tag: ErrorOrForeignLeft, Error: error_}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // Data/Maybe/maybe.go
@@ -403,66 +404,60 @@ func initializeMain_() []string {
 	default: // maybe.TagJust
 		result4 = nullable.Int
 	}
-	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
-		return either.Left(x)
-	}, func() either.ErrorOrForeign {
+	r, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
 		argument := foreignvalue.ParseJSON("\"a\"")
-		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
+		return argument, either.ErrorFailure{}
 	})
 	var char rune
-	var err foreign.NonEmptyFailure
-	switch performed.Tag {
-	case either.ErrorOrForeignLeft:
-		err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: foreign.SharedListNil}}
-	default: // either.ErrorOrForeignRight
-		r := performed.Right
-		if foreignvalue.TagOf(r) == "String" {
-			a, found := prim.CodeUnitToChar(r.(string))
-			if found {
-				char, err = a, foreign.NonEmptyFailure{}
-			} else {
-				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
-			}
+	var err2 foreign.NonEmptyFailure
+	if err.Failed {
+		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
+	} else if foreignvalue.TagOf(r) == "String" {
+		a, found := prim.CodeUnitToChar(r.(string))
+		if found {
+			char, err2 = a, foreign.NonEmptyFailure{}
 		} else {
-			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
+			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
 		}
+	} else {
+		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
 	}
 	var result5 string
-	if err.Failed {
-		result5 = "(Left " + foreign.ShowNonEmptyListForeignError(err.Left) + ")"
+	if err2.Failed {
+		result5 = "(Left " + foreign.ShowNonEmptyListForeignError(err2.Left) + ")"
 	} else {
 		result5 = "(Right " + prim.ShowChar(char) + ")"
 	}
-	performed2 := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
-		return either.Left(x)
-	}, func() either.ErrorOrForeign {
+	r2, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
 		argument := foreignvalue.ParseJSON("{\"big\":12}")
-		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
+		return argument, either.ErrorFailure{}
 	})
 	var result6 string
-	switch performed2.Tag {
-	case either.ErrorOrForeignLeft:
-		result6 = "(Left " + foreign.ShowNonEmptyListForeignError(foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed2.Error)), ListForeignError: foreign.SharedListNil}) + ")"
-	default: // either.ErrorOrForeignRight
-		r := performed2.Right
+	if err.Failed {
+		result6 = "(Left " + foreign.ShowNonEmptyListForeignError(foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}) + ")"
+	} else {
 		unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
-			return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(r)), ListForeignError: foreign.SharedListNil})
-		}, foreign.Pure, "big", r)
+			return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(r2)), ListForeignError: foreign.SharedListNil})
+		}, foreign.Pure, "big", r2)
 		var bigInt *big.Int
-		var err2 foreign.NonEmptyFailure
+		var err3 foreign.NonEmptyFailure
 		switch unsafeReadPropImpl.Tag {
 		case foreign.NonEmptyListForeignErrorOrForeignLeft:
-			bigInt, err2 = mainJoin(unsafeReadPropImpl.NonEmptyListForeignError)
+			bigInt, err3 = mainJoin(unsafeReadPropImpl.NonEmptyListForeignError)
 		default: // foreign.NonEmptyListForeignErrorOrForeignRight
-			bigInt2, err3 := json.ReadImpl(unsafeReadPropImpl.Right)
-			if err3.Failed {
-				bigInt, err2 = mainJoin(err3.Left)
+			bigInt2, err4 := json.ReadImpl(unsafeReadPropImpl.Right)
+			if err4.Failed {
+				bigInt, err3 = mainJoin(err4.Left)
 			} else {
-				bigInt, err2 = bigInt2, foreign.NonEmptyFailure{}
+				bigInt, err3 = bigInt2, foreign.NonEmptyFailure{}
 			}
 		}
-		if err2.Failed {
-			result6 = "(Left " + foreign.ShowNonEmptyListForeignError(err2.Left) + ")"
+		if err3.Failed {
+			result6 = "(Left " + foreign.ShowNonEmptyListForeignError(err3.Left) + ")"
 		} else {
 			result6 = "(Right { big: " + jsbigint.ToString(bigInt) + " })"
 		}

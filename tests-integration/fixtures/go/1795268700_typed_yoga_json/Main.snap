@@ -17,8 +17,9 @@ const (
 	ErrorOrForeignRight
 )
 
-func Left(error_ exception.Error) ErrorOrForeign {
-	return ErrorOrForeign{Tag: ErrorOrForeignLeft, Error: error_}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // Data/Maybe/maybe.go
@@ -691,42 +692,39 @@ func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
 	}
-	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
-		return either.Left(x)
-	}, func() either.ErrorOrForeign {
+	r, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
 		argument := foreignvalue.ParseJSON(text)
-		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
+		return argument, either.ErrorFailure{}
 	})
-	switch performed.Tag {
-	case either.ErrorOrForeignLeft:
-		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: foreign.SharedListNil}}
-	default: // either.ErrorOrForeignRight
-		r := performed.Right
-		if foreignvalue.IsArray(r) {
-			array := r.([]any)
-			array_ := maybe.MemptyItem
-			var err foreign.NonEmptyFailure
-			array_ = slices.Grow(slices.Clip(array_), len(array))
-			for index, element := range array {
-				elem := foreign.NonEmptyListForeignErrorOrItemFromResults(ReadAtIdxItem(index, element))
-				if err.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrItemLeft {
-					err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err.Left.ForeignError, ListForeignError: ReadJSONGoArrayItemReusing(foreign.Cons(elem.NonEmptyListForeignError.ForeignError, elem.NonEmptyListForeignError.ListForeignError), ReadJSONGoArrayItem(foreign.SharedListNil, err.Left.ListForeignError))}}
-				} else if err.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrItemRight {
-				} else if !err.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrItemRight {
-					if len(array_) == cap(array_) {
-						array_ = slices.Grow(array_, len(array_)+1)
-					}
-					array_ = array_[:len(array_)+1]
-					array_[len(array_)-1] = elem.Right
-					err = foreign.NonEmptyFailure{}
-				} else {
-					err = foreign.NonEmptyFailure{Failed: true, Left: elem.NonEmptyListForeignError}
-				}
-			}
-			return array_, err
-		}
-		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("array", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
+	if err.Failed {
+		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
 	}
+	if foreignvalue.IsArray(r) {
+		array := r.([]any)
+		array_ := maybe.MemptyItem
+		var err2 foreign.NonEmptyFailure
+		array_ = slices.Grow(slices.Clip(array_), len(array))
+		for index, element := range array {
+			elem := foreign.NonEmptyListForeignErrorOrItemFromResults(ReadAtIdxItem(index, element))
+			if err2.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrItemLeft {
+				err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err2.Left.ForeignError, ListForeignError: ReadJSONGoArrayItemReusing(foreign.Cons(elem.NonEmptyListForeignError.ForeignError, elem.NonEmptyListForeignError.ListForeignError), ReadJSONGoArrayItem(foreign.SharedListNil, err2.Left.ListForeignError))}}
+			} else if err2.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrItemRight {
+			} else if !err2.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrItemRight {
+				if len(array_) == cap(array_) {
+					array_ = slices.Grow(array_, len(array_)+1)
+				}
+				array_ = array_[:len(array_)+1]
+				array_[len(array_)-1] = elem.Right
+				err2 = foreign.NonEmptyFailure{}
+			} else {
+				err2 = foreign.NonEmptyFailure{Failed: true, Left: elem.NonEmptyListForeignError}
+			}
+		}
+		return array_, err2
+	}
+	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("array", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
 }
 
 func ReadAtIdxItem(i int, f any) (maybe.Item, foreign.NonEmptyFailure) {

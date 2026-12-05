@@ -17,8 +17,9 @@ const (
 	ErrorOrForeignRight
 )
 
-func Left(error_ exception.Error) ErrorOrForeign {
-	return ErrorOrForeign{Tag: ErrorOrForeignLeft, Error: error_}
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
 }
 
 // Data/Maybe/maybe.go
@@ -346,18 +347,16 @@ func ReadJSONPair(text string) (shared.Pair, foreign.NonEmptyFailure) {
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
 	}
-	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
-		return either.Left(x)
-	}, func() either.ErrorOrForeign {
+	argument2, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
 		argument := foreignvalue.ParseJSON(text)
-		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
+		return argument, either.ErrorFailure{}
 	})
-	switch performed.Tag {
-	case either.ErrorOrForeignLeft:
-		return shared.Pair{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: foreign.SharedListNil}}
-	default: // either.ErrorOrForeignRight
-		return ReadImplPair(performed.Right)
+	if err.Failed {
+		return shared.Pair{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
 	}
+	return ReadImplPair(argument2)
 }
 
 func ReadJSONTriple(text string) (shared.Triple, foreign.NonEmptyFailure) {
@@ -365,18 +364,16 @@ func ReadJSONTriple(text string) (shared.Triple, foreign.NonEmptyFailure) {
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
 	}
-	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
-		return either.Left(x)
-	}, func() either.ErrorOrForeign {
+	argument2, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
 		argument := foreignvalue.ParseJSON(text)
-		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
+		return argument, either.ErrorFailure{}
 	})
-	switch performed.Tag {
-	case either.ErrorOrForeignLeft:
-		return shared.Triple{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: foreign.SharedListNil}}
-	default: // either.ErrorOrForeignRight
-		return ReadImplTriple(performed.Right)
+	if err.Failed {
+		return shared.Triple{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
 	}
+	return ReadImplTriple(argument2)
 }
 
 func ReadJSONHeader(text string) (shared.Header, foreign.NonEmptyFailure) {
@@ -384,18 +381,16 @@ func ReadJSONHeader(text string) (shared.Header, foreign.NonEmptyFailure) {
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
 	}
-	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
-		return either.Left(x)
-	}, func() either.ErrorOrForeign {
+	argument2, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
 		argument := foreignvalue.ParseJSON(text)
-		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
+		return argument, either.ErrorFailure{}
 	})
-	switch performed.Tag {
-	case either.ErrorOrForeignLeft:
-		return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: foreign.SharedListNil}}
-	default: // either.ErrorOrForeignRight
-		return ReadImplHeader(performed.Right)
+	if err.Failed {
+		return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
 	}
+	return ReadImplHeader(argument2)
 }
 
 func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
