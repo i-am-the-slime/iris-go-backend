@@ -59,6 +59,7 @@ pub(super) fn specialise(
     let mut versions = Versions::new(program);
     let mut specialised = Program { functions: program.functions.clone(), entry: program.entry };
     let mut redirects = wanted;
+    let mut analysed = None;
     for _ in 0..ROUNDS {
         if redirects.is_empty() || versions.variants.len() >= VARIANT_LIMIT {
             break;
@@ -67,9 +68,13 @@ pub(super) fn specialise(
         let (decided, hopes) =
             analyse_hopefully(&specialised, monotypes, operations, shapes, summaries, explaining);
         redirects = versions.wanted(&specialised, &decided, &hopes);
+        analysed = Some(decided);
     }
     loop {
-        let decided = analyse(&specialised, monotypes, operations, shapes, summaries, explaining);
+        let decided = match analysed.take() {
+            Some(decided) => decided,
+            None => analyse(&specialised, monotypes, operations, shapes, summaries, explaining),
+        };
         let folded = versions.alike(&specialised, &decided);
         if folded.is_empty() {
             if versions.variants.is_empty() {

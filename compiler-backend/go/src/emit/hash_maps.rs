@@ -48,7 +48,6 @@
 //!
 //! With `IRIS_GO_EXPLAIN`, the webs also note why each tree is one ([`explain`]).
 
-use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -239,38 +238,33 @@ fn analyse_hopefully(
 ) -> (Decided, Hopes) {
     let readers = readers(program, monotypes, operations, shapes, summaries);
     let repetition = OnceLock::new();
-    let webs =
-        || Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
-    let kept_in_order = || {
-        let mut finder = webs();
-        finder.find();
+    let mut found =
+        Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    found.find();
+    let kept_in_order = |mut finder: Webs| {
         let calls = finder.settle(Hope::Calls).tree;
         finder.could_take = calls.clone();
         let hopes = Hopes { results: finder.settle(Hope::Results).tree, calls };
         (finder.decide(), hopes)
     };
-    with_walks_as_trees(operations, kept_in_order, || {
-        let mut finder = webs();
-        finder.walks_kept_in_order = false;
-        finder.find();
-        let calls = finder.settle(Hope::Calls).tree;
-        finder.could_take = calls;
-        finder.decide()
-    })
+    with_walks_as_trees(operations, found, kept_in_order)
 }
 
 /// The webs decided with the walks of the maps a write follows kept in order, or, where that
 /// leaves no more writes to Go maps or maps kept in order, decided again with them trees: a Go
 /// map that only its walks ask to keep in order is walked once it is built, and converted there.
-fn with_walks_as_trees<Found: Send>(
+fn with_walks_as_trees<'p, Found: Send>(
     operations: &FxHashMap<FunctionId, MapOperation>,
-    kept_in_order: impl FnOnce() -> (Decided, Found) + Send,
-    trees: impl FnOnce() -> Decided + Send,
+    found: Webs<'p>,
+    kept_in_order: impl FnOnce(Webs<'p>) -> (Decided, Found) + Send,
 ) -> (Decided, Found) {
     if !operations.values().any(|operation| operation.walks()) {
-        return kept_in_order();
+        return kept_in_order(found);
     }
-    let ((kept_in_order, found), trees) = rayon::join(kept_in_order, trees);
+    let mut walked_as_trees = found.clone();
+    walked_as_trees.walks_kept_in_order = false;
+    let ((kept_in_order, found), trees) =
+        rayon::join(|| kept_in_order(found), || walked_as_trees.decide());
     let native_writes = |decided: &Decided| {
         let writes = decided.calls.iter().filter(|&&(id, node)| {
             !operations[&id].reads() && decided.representation(node).is_native()
@@ -294,19 +288,10 @@ fn analyse(
 ) -> Decided {
     let readers = readers(program, monotypes, operations, shapes, summaries);
     let repetition = OnceLock::new();
-    let webs =
-        || Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
-    let kept_in_order = || {
-        let mut finder = webs();
-        finder.find();
-        (finder.decide(), ())
-    };
-    let (decided, ()) = with_walks_as_trees(operations, kept_in_order, || {
-        let mut finder = webs();
-        finder.walks_kept_in_order = false;
-        finder.find();
-        finder.decide()
-    });
+    let mut found =
+        Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    found.find();
+    let (decided, ()) = with_walks_as_trees(operations, found, |finder| (finder.decide(), ()));
     decided
 }
 
@@ -549,8 +534,9 @@ struct Knot {
 }
 
 /// The layouts of the types met, made at first need.
+#[derive(Clone)]
 struct Layouts {
-    known: FxHashMap<MonotypeId, Rc<Layout>>,
+    known: FxHashMap<MonotypeId, Arc<Layout>>,
     /// The types whose layouts are being made, so that a type that holds itself has no slots.
     visiting: FxHashSet<MonotypeId>,
     pub(super) unfoldings: FxHashMap<MonotypeId, MonotypeId>,
@@ -670,9 +656,9 @@ impl Layouts {
         monotypes: &Monotypes,
         shapes: &FxHashMap<MonotypeId, MapShape>,
         monotype: MonotypeId,
-    ) -> Rc<Layout> {
+    ) -> Arc<Layout> {
         if let Some(layout) = self.known.get(&monotype) {
-            return Rc::clone(layout);
+            return Arc::clone(layout);
         }
         let layout = if let Some(shape) = shapes.get(&monotype) {
             let objects = vec![shape.object];
@@ -698,8 +684,8 @@ impl Layouts {
         } else {
             Layout::default()
         };
-        let layout = Rc::new(layout);
-        self.known.insert(monotype, Rc::clone(&layout));
+        let layout = Arc::new(layout);
+        self.known.insert(monotype, Arc::clone(&layout));
         layout
     }
 
@@ -754,6 +740,7 @@ enum Flow {
     Seed,
 }
 
+#[derive(Clone)]
 struct SoftEdge {
     from: Slots,
     to: Slots,
@@ -768,7 +755,7 @@ struct SoftEdge {
 enum ScopeAt {
     Expression(At),
     Run(At),
-    Guarded(*const Guarded),
+    Guarded(usize),
 }
 
 impl ScopeAt {
@@ -776,7 +763,7 @@ impl ScopeAt {
         match scope {
             Scope::Expression(expression) => ScopeAt::Expression(At::of(expression)),
             Scope::Run(expression) => ScopeAt::Run(At::of(expression)),
-            Scope::Guarded(guarded) => ScopeAt::Guarded(guarded),
+            Scope::Guarded(guarded) => ScopeAt::Guarded(std::ptr::from_ref(guarded) as usize),
         }
     }
 
@@ -785,7 +772,7 @@ impl ScopeAt {
         match self {
             ScopeAt::Expression(expression) => Scope::Expression(unsafe { &*expression.pointer() }),
             ScopeAt::Run(expression) => Scope::Run(unsafe { &*expression.pointer() }),
-            ScopeAt::Guarded(guarded) => Scope::Guarded(unsafe { &*guarded }),
+            ScopeAt::Guarded(guarded) => Scope::Guarded(unsafe { &*(guarded as *const Guarded) }),
         }
     }
 }
@@ -798,6 +785,7 @@ enum FoldStep<'p> {
 
 /// A local that the slots of a map, or of a record's field, are bound to, which must use them
 /// linearly.
+#[derive(Clone)]
 struct Linear {
     node: Node,
     local: LocalId,
@@ -819,6 +807,7 @@ impl At {
     }
 }
 
+#[derive(Clone)]
 struct Webs<'p> {
     program: &'p Program,
     monotypes: &'p Monotypes,
@@ -912,6 +901,7 @@ struct Webs<'p> {
 }
 
 /// A map operation's call, as the line of its web names it ([`explain`]).
+#[derive(Clone)]
 struct WebSite {
     node: Node,
     /// The map operation's function, or the name of an array's or object's operation.
@@ -940,6 +930,7 @@ pub(super) struct Hopes {
 
 /// A call of one of the program's functions with all its parameters: the slots of each
 /// argument that hands its maps to the parameter.
+#[derive(Clone)]
 pub(super) struct CallSite {
     pub(super) call: At,
     pub(super) callee: FunctionId,
@@ -1099,7 +1090,7 @@ impl<'p> Webs<'p> {
         self.shapes.contains_key(&monotype)
     }
 
-    fn layout(&mut self, monotype: MonotypeId) -> Rc<Layout> {
+    fn layout(&mut self, monotype: MonotypeId) -> Arc<Layout> {
         self.layouts.layout(self.monotypes, self.shapes, monotype)
     }
 
