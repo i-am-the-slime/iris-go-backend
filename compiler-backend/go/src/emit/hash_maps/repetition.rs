@@ -1,3 +1,4 @@
+use super::At;
 use rustc_hash::FxHashMap;
 
 use crate::graph::{on_cycles, strongly_connected};
@@ -7,7 +8,7 @@ use crate::monomorphic::{Expression, ExpressionKind, FunctionId, Program};
 pub(super) type RepetitionScope = usize;
 
 pub(super) struct Repetition {
-    scope_of: FxHashMap<*const Expression, RepetitionScope>,
+    scope_of: FxHashMap<At, RepetitionScope>,
     enclosing: Vec<Option<RepetitionScope>>,
     repeats: Vec<bool>,
 }
@@ -24,7 +25,7 @@ impl Repetition {
         repetition
     }
 
-    pub(super) fn scope(&self, expression: *const Expression) -> Option<RepetitionScope> {
+    pub(super) fn scope(&self, expression: At) -> Option<RepetitionScope> {
         self.scope_of.get(&expression).copied()
     }
 
@@ -50,7 +51,7 @@ impl Repetition {
     }
 
     fn enter(&mut self, expression: &Expression, scope: RepetitionScope) {
-        self.scope_of.insert(std::ptr::from_ref(expression), scope);
+        self.scope_of.insert(At::of(expression), scope);
         match &expression.kind {
             ExpressionKind::Lambda { body, .. } => {
                 let inner = self.open(Some(scope), true);

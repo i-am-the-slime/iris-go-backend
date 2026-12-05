@@ -5,6 +5,7 @@
 //! `insertWith`, `alter` and `update` become the lookups and writes that do them, with the
 //! function they apply bound to what it is given.
 
+use super::At;
 use std::sync::Arc;
 
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -103,12 +104,8 @@ impl<'r> Rewrite<'r> {
         // The analysis knows each body by where it stood before anything moved: the functions
         // move out to be rewritten, and the conversions that rewriting adds as functions may
         // move the vector that holds the others.
-        let bodies: Vec<*const Expression> = self
-            .program
-            .functions
-            .iter()
-            .map(|function| std::ptr::from_ref(&function.body))
-            .collect();
+        let bodies: Vec<At> =
+            self.program.functions.iter().map(|function| At::of(&function.body)).collect();
         self.tie_knots();
         let mut retyped = FxHashSet::default();
         let original = self.program.functions.len();
@@ -307,12 +304,12 @@ impl<'r> Rewrite<'r> {
     }
 
     fn expression(&mut self, expression: &mut Expression) {
-        let at = std::ptr::from_ref(expression);
+        let at = At::of(expression);
         self.expression_at(expression, at);
     }
 
     /// The expression that the analysis saw at `at`.
-    fn expression_at(&mut self, expression: &mut Expression, at: *const Expression) {
+    fn expression_at(&mut self, expression: &mut Expression, at: At) {
         let slots = self.decided.expressions.get(&at);
         let own = slots.map(|slots| self.decided.representations(slots));
         let conversion = self.decided.conversions.remove(&at);

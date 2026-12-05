@@ -13,6 +13,7 @@
 //! the summaries of the program as it was, in which the call only read its map: the webs then
 //! check it with the summaries of the program as it is.
 
+use super::At;
 use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
 
@@ -79,7 +80,7 @@ fn in_place_calls(
     program: &Program,
     operations: &FxHashMap<FunctionId, MapOperation>,
     readers: &Readers,
-) -> FxHashMap<*const Expression, FunctionId> {
+) -> FxHashMap<At, FunctionId> {
     let mut calls = FxHashMap::default();
     for (index, function) in program.functions.iter().enumerate() {
         if operations.contains_key(&FunctionId(index as u32)) {
@@ -102,7 +103,7 @@ fn in_place_calls(
 }
 
 struct Candidate {
-    call: *const Expression,
+    call: At,
     callee: FunctionId,
     local: LocalId,
     path: Vec<SmolStr>,
@@ -115,7 +116,7 @@ struct Finder<'p> {
     scopes: FxHashMap<LocalId, Scope<'p>>,
     candidates: Vec<Candidate>,
     /// The copies of a map that an operation or a fold has just made, which nothing else holds.
-    fresh: Vec<(*const Expression, FunctionId)>,
+    fresh: Vec<(At, FunctionId)>,
 }
 
 impl<'p> Finder<'p> {
@@ -176,7 +177,7 @@ impl<'p> Finder<'p> {
         if !fits {
             return;
         }
-        let at = std::ptr::from_ref(call);
+        let at = At::of(call);
         match followed(&arguments[1]) {
             Some((local, path)) => {
                 self.candidates.push(Candidate { call: at, callee, local, path })
@@ -225,10 +226,10 @@ fn followed(argument: &Expression) -> Option<(LocalId, Vec<SmolStr>)> {
 
 fn retarget(
     expression: &mut Expression,
-    calls: &FxHashMap<*const Expression, FunctionId>,
+    calls: &FxHashMap<At, FunctionId>,
     copies: &FxHashMap<FunctionId, FunctionId>,
 ) {
-    if let Some(callee) = calls.get(&std::ptr::from_ref(expression))
+    if let Some(callee) = calls.get(&At::of(expression))
         && let ExpressionKind::Apply { function, .. } = &mut expression.kind
     {
         function.kind = ExpressionKind::Function(copies[callee]);
@@ -242,12 +243,12 @@ struct Consuming<'o> {
     program: &'o Program,
     operations: &'o FxHashMap<FunctionId, MapOperation>,
     readers: &'o Readers,
-    call: *const Expression,
+    call: At,
 }
 
 impl Consuming<'_> {
     fn reads(&self, call: &Expression, argument: &Expression) -> bool {
-        !std::ptr::eq(call, self.call)
+        At::of(call) != self.call
             && read_by(self.program, self.operations, self.readers, call, argument)
     }
 }

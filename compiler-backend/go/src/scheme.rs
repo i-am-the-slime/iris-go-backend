@@ -1,5 +1,4 @@
-use std::cell::RefCell;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use building_types::QueryResult;
 use checking::TypeId;
@@ -49,7 +48,7 @@ pub struct SchemeInstantiations {
     runtime_dictionaries: FxHashMap<SchemeKey, Arc<[MonotypeId]>>,
     version: u32,
     written: FxHashMap<Decision, u32>,
-    reads: RefCell<Vec<Read>>,
+    reads: ReadLog,
 }
 
 /// One answer the schemes give, which specialization reads and growth may
@@ -88,9 +87,22 @@ pub struct ExistsFamily {
     pub continuations: Vec<SchemeKey>,
 }
 
+#[derive(Debug, Default)]
+struct ReadLog(Mutex<Vec<Read>>);
+
+impl Clone for ReadLog {
+    fn clone(&self) -> ReadLog {
+        ReadLog(Mutex::new(self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()))
+    }
+}
+
 impl SchemeInstantiations {
+    fn reads_mut(&self) -> MutexGuard<'_, Vec<Read>> {
+        self.reads.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     fn note_read(&self, decision: Decision) {
-        self.reads.borrow_mut().push(Read::Decision(decision, self.version));
+        self.reads_mut().push(Read::Decision(decision, self.version));
     }
 
     fn note_write(&mut self, decision: Decision) {
@@ -99,19 +111,19 @@ impl SchemeInstantiations {
     }
 
     pub fn note_cached(&self, read: Read) {
-        self.reads.borrow_mut().push(read);
+        self.reads_mut().push(read);
     }
 
     pub fn read_count(&self) -> usize {
-        self.reads.borrow().len()
+        self.reads_mut().len()
     }
 
     pub fn reads_since(&self, start: usize) -> Vec<Read> {
-        self.reads.borrow()[start..].to_vec()
+        self.reads_mut()[start..].to_vec()
     }
 
     pub fn take_reads(&self) -> Vec<Read> {
-        std::mem::take(&mut *self.reads.borrow_mut())
+        std::mem::take(&mut *self.reads_mut())
     }
 
     /// The number of writes so far; equal before and after a round that grew

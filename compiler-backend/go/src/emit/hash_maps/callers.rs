@@ -11,6 +11,7 @@
 //! that takes and gives what its function does is folded back into it. Nothing changes where no
 //! variant takes or gives a Go map that its function does not.
 
+use super::At;
 use rustc_hash::FxHashMap;
 use smol_str::SmolStr;
 
@@ -81,7 +82,7 @@ pub(super) fn specialise(
 }
 
 /// A call to send to another version of its function, by the call's address.
-type Redirect = (*const Expression, Version);
+type Redirect = (At, Version);
 
 /// A version of a function: the function itself, or the variant for the representation of the
 /// maps its parameters are passed.
@@ -163,7 +164,7 @@ impl Versions {
     /// their functions.
     fn redirect(&mut self, program: &mut Program, redirects: Vec<Redirect>) {
         let mut made = vec![];
-        let mut targets: FxHashMap<*const Expression, FunctionId> = FxHashMap::default();
+        let mut targets: FxHashMap<At, FunctionId> = FxHashMap::default();
         for (call, version) in redirects {
             let id = match self.id(&version) {
                 Some(id) => id,
@@ -295,8 +296,8 @@ fn given_by(decided: &Decided, id: FunctionId) -> Natives {
     decided.results.get(&id).map(|slots| decided.natives(slots)).unwrap_or_default()
 }
 
-fn redirect_calls(expression: &mut Expression, targets: &FxHashMap<*const Expression, FunctionId>) {
-    if let Some(&target) = targets.get(&std::ptr::from_ref(expression))
+fn redirect_calls(expression: &mut Expression, targets: &FxHashMap<At, FunctionId>) {
+    if let Some(&target) = targets.get(&At::of(expression))
         && let ExpressionKind::Apply { function, .. } = &mut expression.kind
     {
         function.kind = ExpressionKind::Function(target);

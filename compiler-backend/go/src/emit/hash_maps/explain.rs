@@ -27,7 +27,7 @@
 //! see has its byte offset instead of the line. Nothing is noted, and no name is spelled, without
 //! the variable.
 
-use std::rc::Rc;
+use super::At;
 use std::sync::Arc;
 
 use files::FileId;
@@ -160,16 +160,16 @@ pub(crate) struct Explained {
 }
 
 /// A tree's explanation, where one is noted.
-pub(crate) type Why = Option<Rc<Explained>>;
+pub(crate) type Why = Option<Arc<Explained>>;
 
 impl Explained {
-    pub(crate) fn direct(reason: Reason, at: Site) -> Rc<Explained> {
-        Rc::new(Explained { reason, how: How::Direct, at, via: None })
+    pub(crate) fn direct(reason: Reason, at: Site) -> Arc<Explained> {
+        Arc::new(Explained { reason, how: How::Direct, at, via: None })
     }
 
     /// The same reason, reaching another web `how`, by way of `via`.
-    pub(crate) fn reaching(&self, how: How, via: Option<Site>) -> Rc<Explained> {
-        Rc::new(Explained { reason: self.reason, how, at: self.at.clone(), via })
+    pub(crate) fn reaching(&self, how: How, via: Option<Site>) -> Arc<Explained> {
+        Arc::new(Explained { reason: self.reason, how, at: self.at.clone(), via })
     }
 }
 
@@ -224,22 +224,18 @@ fn spelled_name(monotypes: &Monotypes, name: &SmolStr) -> SmolStr {
 }
 
 /// The expression whose child `at` is, in `body`.
-pub(crate) fn parent_of(body: &Expression, at: *const Expression) -> Option<&Expression> {
+pub(crate) fn parent_of(body: &Expression, at: At) -> Option<&Expression> {
     let mut found = None;
     find_parent(body, at, &mut found);
     found
 }
 
-fn find_parent<'p>(
-    expression: &'p Expression,
-    at: *const Expression,
-    found: &mut Option<&'p Expression>,
-) {
+fn find_parent<'p>(expression: &'p Expression, at: At, found: &mut Option<&'p Expression>) {
     for_each_child(expression, &mut |child| {
         if found.is_some() {
             return;
         }
-        if std::ptr::eq(child, at) {
+        if At::of(child) == at {
             *found = Some(expression);
         } else {
             find_parent(child, at, found);
@@ -440,9 +436,9 @@ impl<'p> Webs<'p> {
     }
 
     /// The place of an expression the webs met, with a detail.
-    pub(super) fn site_of_expression(&self, at: *const Expression, detail: &str) -> Site {
+    pub(super) fn site_of_expression(&self, at: At, detail: &str) -> Site {
         // SAFETY: the program is borrowed for the whole analysis, and `at` is in it.
-        let expression = unsafe { &*at };
+        let expression = unsafe { &*at.pointer() };
         let function = self.expression_functions.get(&at).copied();
         let binding = match expression.kind {
             ExpressionKind::Local(id) => self.local_names.get(&id).cloned(),
@@ -514,7 +510,7 @@ impl<'p> Webs<'p> {
 
     /// Why a map that goes where only a tree may go, at `at`, must be the tree there: what the
     /// expression around it does with it.
-    pub(super) fn escape_why(&self, at: *const Expression) -> Why {
+    pub(super) fn escape_why(&self, at: At) -> Why {
         self.explaining?;
         let program = self.program;
         let function = self.expression_functions.get(&at).copied();
@@ -676,7 +672,7 @@ impl<'p> Webs<'p> {
             None => {
                 let mut site = via.clone().unwrap_or_default();
                 site.detail = Some(SmolStr::new("its copies need no Go map"));
-                Some(Rc::new(Explained {
+                Some(Arc::new(Explained {
                     reason: Reason::OnlyCopied,
                     how: How::CopiedIntoTree,
                     at: site,
@@ -688,13 +684,13 @@ impl<'p> Webs<'p> {
 
     /// Why a family of Go maps that nothing writes is trees, being sorted into trees at `sorts`
     /// ([`Webs::sorted_again`]): the first conversion in the source, and the next one.
-    pub(super) fn sorted_again_why(&self, sorts: &FxHashSet<*const Expression>) -> Why {
+    pub(super) fn sorted_again_why(&self, sorts: &FxHashSet<At>) -> Why {
         self.explaining?;
-        let mut sorts: Vec<*const Expression> = sorts.iter().copied().collect();
+        let mut sorts: Vec<At> = sorts.iter().copied().collect();
         sorts.sort_by_key(|&at| position_key(at));
         let at = self.site_of_expression(sorts[0], "sorted into a tree here");
         let via = self.site_of_expression(sorts[1], "and sorted again here");
-        Some(Rc::new(Explained {
+        Some(Arc::new(Explained {
             reason: Reason::SortedAgain,
             how: How::Direct,
             at,
@@ -740,7 +736,7 @@ impl<'p> Webs<'p> {
             let Some(source) = why[from].clone() else { continue };
             let reached = match edge {
                 Some(edge) => source.reaching(How::FlowsIn, Some(self.edge_site(&self.soft[edge]))),
-                None => Rc::new(Explained {
+                None => Arc::new(Explained {
                     reason: Reason::NestedMaps,
                     how: How::FlowsIn,
                     at: source.at.clone(),
@@ -760,7 +756,7 @@ impl<'p> Webs<'p> {
             Flow::Seed => "a tree seeds a fold here",
         };
         // SAFETY: the program is borrowed for the whole analysis, and the edge is in it.
-        let expression = unsafe { &*edge.at };
+        let expression = unsafe { &*edge.at.pointer() };
         let binding = match expression.kind {
             ExpressionKind::Local(id) => self.local_names.get(&id).cloned(),
             _ => None,
@@ -772,9 +768,9 @@ impl<'p> Webs<'p> {
 }
 
 /// An order of expressions by where they are written, those written nowhere last.
-fn position_key(at: *const Expression) -> (bool, Option<FileId>, u32) {
+fn position_key(at: At) -> (bool, Option<FileId>, u32) {
     // SAFETY: the program is borrowed for the whole analysis, and `at` is in it.
-    let position = unsafe { &*at }.position;
+    let position = unsafe { &*at.pointer() }.position;
     (position.is_none(), position.map(|position| position.file), position.map_or(0, |p| p.offset))
 }
 

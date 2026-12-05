@@ -48,9 +48,8 @@
 //!
 //! With `IRIS_GO_EXPLAIN`, the webs also note why each tree is one ([`explain`]).
 
-use std::cell::OnceCell;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
@@ -239,38 +238,39 @@ fn analyse_hopefully(
     explaining: Option<&Explaining>,
 ) -> (Decided, Hopes) {
     let readers = readers(program, monotypes, operations, shapes, summaries);
-    let repetition = OnceCell::new();
-    let mut finder =
-        Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
-    finder.find();
-    let calls = finder.settle(Hope::Calls).tree;
-    finder.could_take = calls.clone();
-    let hopes = Hopes { results: finder.settle(Hope::Results).tree, calls };
-    let kept_in_order = finder.decide();
-    let decided = with_walks_as_trees(kept_in_order, operations, || {
-        let mut finder =
-            Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    let repetition = OnceLock::new();
+    let webs =
+        || Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    let kept_in_order = || {
+        let mut finder = webs();
+        finder.find();
+        let calls = finder.settle(Hope::Calls).tree;
+        finder.could_take = calls.clone();
+        let hopes = Hopes { results: finder.settle(Hope::Results).tree, calls };
+        (finder.decide(), hopes)
+    };
+    with_walks_as_trees(operations, kept_in_order, || {
+        let mut finder = webs();
         finder.walks_kept_in_order = false;
         finder.find();
         let calls = finder.settle(Hope::Calls).tree;
         finder.could_take = calls;
         finder.decide()
-    });
-    (decided, hopes)
+    })
 }
 
 /// The webs decided with the walks of the maps a write follows kept in order, or, where that
 /// leaves no more writes to Go maps or maps kept in order, decided again with them trees: a Go
 /// map that only its walks ask to keep in order is walked once it is built, and converted there.
-fn with_walks_as_trees(
-    kept_in_order: Decided,
+fn with_walks_as_trees<Found: Send>(
     operations: &FxHashMap<FunctionId, MapOperation>,
-    trees: impl FnOnce() -> Decided,
-) -> Decided {
+    kept_in_order: impl FnOnce() -> (Decided, Found) + Send,
+    trees: impl FnOnce() -> Decided + Send,
+) -> (Decided, Found) {
     if !operations.values().any(|operation| operation.walks()) {
-        return kept_in_order;
+        return kept_in_order();
     }
-    let trees = trees();
+    let ((kept_in_order, found), trees) = rayon::join(kept_in_order, trees);
     let native_writes = |decided: &Decided| {
         let writes = decided.calls.iter().filter(|&&(id, node)| {
             !operations[&id].reads() && decided.representation(node).is_native()
@@ -278,8 +278,8 @@ fn with_walks_as_trees(
         writes.count()
     };
     match native_writes(&kept_in_order) > native_writes(&trees) {
-        true => kept_in_order,
-        false => trees,
+        true => (kept_in_order, found),
+        false => (trees, found),
     }
 }
 
@@ -293,17 +293,21 @@ fn analyse(
     explaining: Option<&Explaining>,
 ) -> Decided {
     let readers = readers(program, monotypes, operations, shapes, summaries);
-    let repetition = OnceCell::new();
-    let mut finder =
-        Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
-    finder.find();
-    with_walks_as_trees(finder.decide(), operations, || {
-        let mut finder =
-            Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    let repetition = OnceLock::new();
+    let webs =
+        || Webs::new(program, monotypes, operations, shapes, &readers, &repetition, explaining);
+    let kept_in_order = || {
+        let mut finder = webs();
+        finder.find();
+        (finder.decide(), ())
+    };
+    let (decided, ()) = with_walks_as_trees(operations, kept_in_order, || {
+        let mut finder = webs();
         finder.walks_kept_in_order = false;
         finder.find();
         finder.decide()
-    })
+    });
+    decided
 }
 
 /// The key and value of a map type that some map operation works on.
@@ -754,7 +758,7 @@ struct SoftEdge {
     from: Slots,
     to: Slots,
     flow: Flow,
-    at: *const Expression,
+    at: At,
     /// The function the edge is in, when explaining.
     function: Option<FunctionId>,
 }
@@ -762,16 +766,16 @@ struct SoftEdge {
 /// The code a local is used in, by address.
 #[derive(Clone, Copy)]
 enum ScopeAt {
-    Expression(*const Expression),
-    Run(*const Expression),
+    Expression(At),
+    Run(At),
     Guarded(*const Guarded),
 }
 
 impl ScopeAt {
     fn of(scope: Scope<'_>) -> ScopeAt {
         match scope {
-            Scope::Expression(expression) => ScopeAt::Expression(expression),
-            Scope::Run(expression) => ScopeAt::Run(expression),
+            Scope::Expression(expression) => ScopeAt::Expression(At::of(expression)),
+            Scope::Run(expression) => ScopeAt::Run(At::of(expression)),
             Scope::Guarded(guarded) => ScopeAt::Guarded(guarded),
         }
     }
@@ -779,8 +783,8 @@ impl ScopeAt {
     /// SAFETY of the pointers: the program is borrowed for the whole analysis.
     fn scope<'p>(self) -> Scope<'p> {
         match self {
-            ScopeAt::Expression(expression) => Scope::Expression(unsafe { &*expression }),
-            ScopeAt::Run(expression) => Scope::Run(unsafe { &*expression }),
+            ScopeAt::Expression(expression) => Scope::Expression(unsafe { &*expression.pointer() }),
+            ScopeAt::Run(expression) => Scope::Run(unsafe { &*expression.pointer() }),
             ScopeAt::Guarded(guarded) => Scope::Guarded(unsafe { &*guarded }),
         }
     }
@@ -802,6 +806,19 @@ struct Linear {
 }
 
 /// What the program does with its map values, as webs of nodes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct At(usize);
+
+impl At {
+    pub(crate) fn of(expression: &Expression) -> At {
+        At(std::ptr::from_ref(expression) as usize)
+    }
+
+    pub(crate) fn pointer(self) -> *const Expression {
+        self.0 as *const Expression
+    }
+}
+
 struct Webs<'p> {
     program: &'p Program,
     monotypes: &'p Monotypes,
@@ -817,9 +834,9 @@ struct Webs<'p> {
     locals: FxHashMap<LocalId, Slots>,
     results: FxHashMap<FunctionId, Slots>,
     /// The slots of every expression whose type has some.
-    expressions: FxHashMap<*const Expression, Slots>,
+    expressions: FxHashMap<At, Slots>,
     /// The expressions whose value, with its maps, goes somewhere only a tree may go.
-    escapes: Vec<(Slots, *const Expression)>,
+    escapes: Vec<(Slots, At)>,
     soft: Vec<SoftEdge>,
     /// The nodes that a map operation reads or writes.
     operated: Vec<Node>,
@@ -828,9 +845,9 @@ struct Webs<'p> {
     /// The nodes of locals that do not use their maps linearly, each with why, and with the
     /// hand-overs that copies of the map would make linear, if there are such: trees, unless
     /// their webs are never written ([`Webs::frozen_webs`]) or those copies are made.
-    nonlinear: Vec<(Node, Why, Option<Vec<*const Expression>>)>,
+    nonlinear: Vec<(Node, Why, Option<Vec<At>>)>,
     /// What code runs repeatedly, once a hand-over is to be copied ([`Webs::copied_hand_overs`]).
-    repetition: &'p OnceCell<Repetition>,
+    repetition: &'p OnceLock<Repetition>,
     /// The roots of the webs that are never written ([`Webs::frozen_webs`]), once found.
     frozen: FxHashSet<Node>,
     /// The nodes of the maps that folds' steps close over ([`Webs::captured`]), each with why.
@@ -838,14 +855,14 @@ struct Webs<'p> {
     /// The lookups and membership tests of a map, each with the node of the map, the call and
     /// how many lookups a sort of the map costs as much as: what a Go map hashes where a tree
     /// compares down a path ([`Webs::sorted_again`]).
-    lookups: Vec<(Node, *const Expression, usize)>,
+    lookups: Vec<(Node, At, usize)>,
     /// The nodes that a map operation reads the order of, each with the map's expression there.
-    ordering: Vec<(Node, *const Expression)>,
+    ordering: Vec<(Node, At)>,
     /// The nodes that an operation reads the order of other than by walking the map's values.
     searched: Vec<Node>,
     /// The maps' expressions where an operation walks their values, which a Go map that is
     /// read in order nowhere else walks sorted rather than as the tree.
-    walked_at: FxHashSet<*const Expression>,
+    walked_at: FxHashSet<At>,
     /// Whether a Go map whose values are walked where a write follows is kept in order, or a
     /// tree: the first spares the tree's copies of a map a loop writes, the second keeps the Go
     /// map's own lookups for one that is walked only once it is built ([`analyse`]).
@@ -858,21 +875,21 @@ struct Webs<'p> {
     calls: Vec<(FunctionId, Node)>,
     /// The calls of the program's own functions with all their parameters.
     sites: Vec<CallSite>,
-    site_of: FxHashMap<*const Expression, usize>,
+    site_of: FxHashMap<At, usize>,
     /// Whether each web is a tree under [`Hope::Calls`], once that is settled.
     could_take: Vec<bool>,
     /// The seeds of folds that closures read off maps they close over ([`Decided::copies`]).
-    copies: FxHashSet<*const Expression>,
-    record_seeds: Vec<(*const Expression, MonotypeId, Slots)>,
+    copies: FxHashSet<At>,
+    record_seeds: Vec<(At, MonotypeId, Slots)>,
     knots: FxHashMap<Knot, Node>,
     built_anew: FxHashSet<FunctionId>,
     tying: bool,
     /// Whether the sum being found is read out of a map only to be read ([`Webs::borrows`]).
-    borrowing: Option<(*const Expression, MonotypeId)>,
+    borrowing: Option<(At, MonotypeId)>,
     handing: Vec<(Node, MonotypeId)>,
     bound_steps: FxHashMap<LocalId, &'p Expression>,
     /// The node of the map each filter or map of values makes ([`Webs::copy_of`]), by its call.
-    copied: FxHashMap<*const Expression, Node>,
+    copied: FxHashMap<At, Node>,
     /// The node of the map each copy reads, with the node of the map it makes.
     copy_nodes: Vec<(Node, Node)>,
     /// The node of the map each fold of a map walks, with the slots of its accumulator, which
@@ -887,7 +904,7 @@ struct Webs<'p> {
     /// The PureScript names of the locals that hold maps, while explaining.
     local_names: FxHashMap<LocalId, SmolStr>,
     /// The function each expression with slots is in, while explaining.
-    expression_functions: FxHashMap<*const Expression, FunctionId>,
+    expression_functions: FxHashMap<At, FunctionId>,
     /// Each map operation the program calls, where it is, while explaining.
     /// The one tree web of each map type that has no [`MapShape`], while explaining.
     unshaped: FxHashMap<MonotypeId, Node>,
@@ -924,7 +941,7 @@ pub(super) struct Hopes {
 /// A call of one of the program's functions with all its parameters: the slots of each
 /// argument that hands its maps to the parameter.
 pub(super) struct CallSite {
-    pub(super) call: *const Expression,
+    pub(super) call: At,
     pub(super) callee: FunctionId,
     pub(super) arguments: Vec<Option<Slots>>,
     /// Each node of the arguments with the node of the parameter it is handed to.
@@ -966,15 +983,15 @@ struct Decided {
     native_nodes: FxHashSet<Node>,
     /// The roots of the native webs that are kept in order.
     ordered_nodes: FxHashSet<Node>,
-    expressions: FxHashMap<*const Expression, Slots>,
+    expressions: FxHashMap<At, Slots>,
     locals: FxHashMap<LocalId, Slots>,
     results: FxHashMap<FunctionId, Slots>,
-    conversions: FxHashMap<*const Expression, Conversion>,
+    conversions: FxHashMap<At, Conversion>,
     parents: Vec<Node>,
     calls: Vec<(FunctionId, Node)>,
     sites: Vec<CallSite>,
     /// The seeds of folds that a closure reads off a map it closes over, which the fold copies.
-    copies: FxHashSet<*const Expression>,
+    copies: FxHashSet<At>,
     knots: FxHashMap<Knot, Node>,
     built_anew: FxHashSet<FunctionId>,
     /// Why each tree is one, by its root, when explaining.
@@ -1021,7 +1038,7 @@ impl<'p> Webs<'p> {
         operations: &'p FxHashMap<FunctionId, MapOperation>,
         shapes: &'p FxHashMap<MonotypeId, MapShape>,
         readers: &'p Readers,
-        repetition: &'p OnceCell<Repetition>,
+        repetition: &'p OnceLock<Repetition>,
         explaining: Option<&'p Explaining>,
     ) -> Webs<'p> {
         Webs {
@@ -1194,7 +1211,7 @@ impl<'p> Webs<'p> {
     /// container's, and every version of a sum is of one representation.
     fn force_sum_trees(&mut self, monotype: MonotypeId, slots: &[Node], at: &Expression) {
         let borrowed = match self.borrowing {
-            Some((scrutinee, value)) if scrutinee == std::ptr::from_ref(at) => {
+            Some((scrutinee, value)) if scrutinee == At::of(at) => {
                 self.layout(value).knots.iter().flatten().copied().collect()
             }
             _ => FxHashSet::default(),
@@ -1316,7 +1333,7 @@ impl<'p> Webs<'p> {
     }
 
     fn soft(&mut self, from: Slots, to: Slots, flow: Flow, at: &Expression) {
-        let at = std::ptr::from_ref(at);
+        let at = At::of(at);
         let function = self.current;
         self.soft.push(SoftEdge { from, to, flow, at, function });
     }
@@ -1499,7 +1516,7 @@ impl<'p> Webs<'p> {
         local: &Local,
         path: &[SmolStr],
         scope: Scope<'p>,
-    ) -> Option<Vec<*const Expression>> {
+    ) -> Option<Vec<At>> {
         let layout = self.layout(local.monotype);
         let unfoldings = &self.layouts.unfoldings;
         let record = matches!(self.monotypes.get(local.monotype), Monotype::Record(_));
@@ -1516,7 +1533,7 @@ impl<'p> Webs<'p> {
         let (layouts, monotypes, shapes) = (&mut self.layouts, self.monotypes, self.shapes);
         let mut holds = |monotype| layouts.layout(monotypes, shapes, monotype).width > 0;
         let mut ignored = FxHashSet::default();
-        let mut linear_with = |excluded: Option<*const Expression>| {
+        let mut linear_with = |excluded: Option<At>| {
             let copying = Copying { repetition, excluded, copied: vec![] };
             let mut reads = Reads {
                 program: self.program,
@@ -1535,7 +1552,7 @@ impl<'p> Webs<'p> {
         for expression in scope.expressions() {
             visit(expression, &mut |expression| {
                 let next = order.len();
-                order.entry(std::ptr::from_ref(expression)).or_insert(next);
+                order.entry(At::of(expression)).or_insert(next);
             });
         }
         let last = every.iter().copied().max_by_key(|at| order.get(at).copied());
@@ -1572,11 +1589,11 @@ impl<'p> Webs<'p> {
     fn value(&mut self, expression: &'p Expression) -> Slots {
         let slots = stack::guarded(|| self.value_unrecorded(expression));
         self.tie_slots(expression.monotype, &slots);
-        self.expressions.insert(std::ptr::from_ref(expression), slots.clone());
+        self.expressions.insert(At::of(expression), slots.clone());
         if self.explaining.is_some()
             && let Some(function) = self.current
         {
-            self.expression_functions.insert(std::ptr::from_ref(expression), function);
+            self.expression_functions.insert(At::of(expression), function);
         }
         slots
     }
@@ -1878,7 +1895,7 @@ impl<'p> Webs<'p> {
         if matches!(operation, MapOperation::Lookup | MapOperation::Member) {
             let map = operation.map_position().map(|position| arguments[position].monotype);
             let sort = map.map_or(SORT_AS_LOOKUPS, |map| self.sort_as_lookups(map));
-            self.lookups.push((node, std::ptr::from_ref(call), sort));
+            self.lookups.push((node, At::of(call), sort));
         }
         if let ExpressionKind::Function(id) = function.kind {
             self.calls.push((id, node));
@@ -1905,7 +1922,7 @@ impl<'p> Webs<'p> {
             self.force_tree(node, why.clone());
             return self.fresh_tree(why);
         }
-        let at = std::ptr::from_ref(call);
+        let at = At::of(call);
         if let Some(&made) = self.copied.get(&at) {
             return made;
         }
@@ -1996,11 +2013,11 @@ impl<'p> Webs<'p> {
             self.force_tree(node, why);
         }
         if operation.reads_order() {
-            self.ordering.push((node, std::ptr::from_ref(&arguments[position])));
+            self.ordering.push((node, At::of(&arguments[position])));
             if !operation.walks() {
                 self.searched.push(node);
             } else {
-                self.walked_at.insert(std::ptr::from_ref(&arguments[position]));
+                self.walked_at.insert(At::of(&arguments[position]));
             }
         }
         if let Some(other) = operation.other_position() {
@@ -2157,7 +2174,7 @@ impl<'p> Webs<'p> {
                 self.expression(argument);
             }
         }
-        let call = std::ptr::from_ref(call);
+        let call = At::of(call);
         self.site_of.insert(call, self.sites.len());
         self.sites.push(CallSite { call, callee: id, arguments: passed, handed });
     }
@@ -2310,7 +2327,7 @@ impl<'p> Webs<'p> {
         let seeded = self.value(seed);
         let seeds_array = self.shapes.get(&seed.monotype).is_some_and(|shape| shape.array);
         if !self.is_map(seed.monotype) || seeds_array {
-            self.record_seeds.push((std::ptr::from_ref(seed), seed.monotype, seeded.clone()));
+            self.record_seeds.push((At::of(seed), seed.monotype, seeded.clone()));
         }
         self.soft(seeded, fold.clone(), Flow::Seed, seed);
         let Some(step) = self.fold_step(callback) else {
@@ -2476,7 +2493,7 @@ impl<'p> Webs<'p> {
             let slots = if self.holds_maps(scrutinee.monotype) {
                 let borrowing = self
                     .borrows(scrutinee, position, alternatives)
-                    .map(|value| (std::ptr::from_ref(scrutinee), value));
+                    .map(|value| (At::of(scrutinee), value));
                 let outer = std::mem::replace(&mut self.borrowing, borrowing);
                 let slots = self.value(scrutinee);
                 self.borrowing = outer;
@@ -2724,11 +2741,11 @@ impl<'p> Webs<'p> {
                 let root = self.root(node);
                 self.objects[root]
             }) {
-                let why = self.escape_why(std::ptr::from_ref(expression));
+                let why = self.escape_why(At::of(expression));
                 self.force_object_trees(&slots, &why);
             }
             self.force_knotted_trees(expression, &slots);
-            self.escapes.push((slots, std::ptr::from_ref(expression)));
+            self.escapes.push((slots, At::of(expression)));
             return;
         }
         match &expression.kind {
@@ -3105,7 +3122,7 @@ impl<'p> Webs<'p> {
                 }
             }
         }
-        let mut sorts: FxHashMap<Node, FxHashSet<*const Expression>> = FxHashMap::default();
+        let mut sorts: FxHashMap<Node, FxHashSet<At>> = FxHashMap::default();
         for converted in &settled.converted_slots {
             if converted.into_native {
                 continue;
@@ -3218,7 +3235,7 @@ impl<'p> Webs<'p> {
         };
         // Whether a call hands a Go map to a parameter of its callee that could take one, so
         // that a variant of the callee could take it and give Go maps back.
-        let hands_on_hoped_maps = |call: *const Expression, tree: &[bool]| {
+        let hands_on_hoped_maps = |call: At, tree: &[bool]| {
             self.site_of.get(&call).is_some_and(|&site| {
                 handed[site].iter().any(|&(from, to)| !tree[from] && !self.could_take[to])
             })
@@ -3322,8 +3339,7 @@ impl<'p> Webs<'p> {
         // An expression may both take its value from elsewhere (a call's result, a field) and
         // hand it on (an argument, a field): it converts from the first to the second. A map
         // whose order is read but that is not kept in order is the tree there.
-        let mut ends: FxHashMap<*const Expression, (Option<&Slots>, Option<&Slots>, bool)> =
-            FxHashMap::default();
+        let mut ends: FxHashMap<At, (Option<&Slots>, Option<&Slots>, bool)> = FxHashMap::default();
         for edge in &self.soft {
             let own = &self.expressions[&edge.at];
             let end = ends.entry(edge.at).or_default();
@@ -3339,7 +3355,7 @@ impl<'p> Webs<'p> {
         for at in read_as_trees {
             ends.entry(at).or_default().2 = true;
         }
-        let mut conversions: FxHashMap<*const Expression, Conversion> = FxHashMap::default();
+        let mut conversions: FxHashMap<At, Conversion> = FxHashMap::default();
         let mut converted_slots = vec![];
         for (at, (from_slots, to_slots, escaped)) in ends {
             let own = &self.expressions[&at];
@@ -3472,15 +3488,15 @@ struct Settled {
     /// Whether each native web is kept in order, by its root.
     ordered: Vec<bool>,
     /// The expressions where some Go map, or map kept in order, becomes a tree.
-    to_tree: FxHashSet<*const Expression>,
-    conversions: FxHashMap<*const Expression, Conversion>,
+    to_tree: FxHashSet<At>,
+    conversions: FxHashMap<At, Conversion>,
     converted_slots: Vec<ConvertedSlot>,
     /// Why each tree is one, by its root, while explaining.
     why: Vec<Why>,
 }
 
 struct ConvertedSlot {
-    at: *const Expression,
+    at: At,
     from: Node,
     to: Node,
     into_native: bool,
@@ -3607,7 +3623,7 @@ fn seeds(call: &Expression, argument: &Expression) -> bool {
     }
 }
 
-fn taken_entries(program: &Program) -> FxHashSet<*const Expression> {
+fn taken_entries(program: &Program) -> FxHashSet<At> {
     let mut taken = FxHashSet::default();
     for function in &program.functions {
         visit(&function.body, &mut |expression| {
@@ -3627,7 +3643,7 @@ fn taken_entries(program: &Program) -> FxHashSet<*const Expression> {
                     && matches!(arguments[0].kind, ExpressionKind::Local(id) if id == array)
                     && arguments[1] == *index
                 {
-                    taken.insert(std::ptr::from_ref(read));
+                    taken.insert(At::of(read));
                 }
             });
         });
@@ -3725,7 +3741,7 @@ struct Readers {
     /// their results, with those constructors ([`Summaries::answering`]).
     answering: FxHashMap<LocalId, Vec<usize>>,
     handing: FxHashSet<MonotypeId>,
-    taken: FxHashSet<*const Expression>,
+    taken: FxHashSet<At>,
 }
 
 /// The parameters that passing a map, or a record holding maps, to is a read of it: those their
@@ -3804,7 +3820,7 @@ fn read_by(
         if let Some(operation) = ArrayOperation::of(foreign, arguments) {
             let hands_out = operation.reads_entries()
                 && readers.handing.contains(&argument.monotype)
-                && !readers.taken.contains(&std::ptr::from_ref(call));
+                && !readers.taken.contains(&At::of(call));
             return operation.reads() && position == Some(operation.array_position()) && !hands_out;
         }
         let operation = ObjectOperation::of(foreign, arguments);
@@ -3917,7 +3933,7 @@ struct Reads<'o> {
     /// Which types hold maps, where a closure that only reads a local peeks at it.
     holds: &'o mut dyn FnMut(MonotypeId) -> bool,
     /// The seeds of folds such a closure reads, which the folds copy.
-    copies: &'o mut FxHashSet<*const Expression>,
+    copies: &'o mut FxHashSet<At>,
     /// The hand-overs taken to be copies, which are reads then ([`Webs::copied_hand_overs`]).
     copying: Option<Copying<'o>>,
 }
@@ -3926,8 +3942,8 @@ struct Reads<'o> {
 struct Copying<'o> {
     repetition: &'o Repetition,
     /// The hand-over that hands on the map itself.
-    excluded: Option<*const Expression>,
-    copied: Vec<*const Expression>,
+    excluded: Option<At>,
+    copied: Vec<At>,
 }
 
 impl Copying<'_> {
@@ -3940,7 +3956,7 @@ impl Copying<'_> {
         call: &Expression,
         argument: &Expression,
     ) -> bool {
-        let at = std::ptr::from_ref(argument);
+        let at = At::of(argument);
         let once = self.repetition.scope(at).is_some_and(|scope| !self.repetition.repeats(scope));
         let called = match &call.kind {
             ExpressionKind::Apply { function, arguments } => match function.kind {
@@ -3996,7 +4012,7 @@ impl Shapes for Reads<'_> {
 
     fn only_reads(&mut self, call: &Expression, argument: &Expression) -> bool {
         if seeds(call, argument) {
-            self.copies.insert(std::ptr::from_ref(argument));
+            self.copies.insert(At::of(argument));
             return true;
         }
         read_by(self.program, self.operations, self.readers, call, argument)
@@ -4023,20 +4039,20 @@ struct Ordering<'o> {
     program: &'o Program,
     operations: &'o FxHashMap<FunctionId, MapOperation>,
     readers: &'o Readers,
-    to_tree: &'o FxHashSet<*const Expression>,
+    to_tree: &'o FxHashSet<At>,
     holds: &'o mut dyn FnMut(MonotypeId) -> bool,
 }
 
 impl Shapes for Ordering<'_> {
     fn inspects(&mut self, call: &Expression, argument: &Expression) -> bool {
-        if self.to_tree.contains(&std::ptr::from_ref(argument)) {
+        if self.to_tree.contains(&At::of(argument)) {
             return false;
         }
         matches!(call.kind, ExpressionKind::Apply { .. } | ExpressionKind::Foreign { .. })
     }
 
     fn ignores(&mut self, call: &Expression, argument: &Expression) -> bool {
-        !self.to_tree.contains(&std::ptr::from_ref(argument))
+        !self.to_tree.contains(&At::of(argument))
             && read_by(self.program, self.operations, self.readers, call, argument)
     }
 
@@ -4071,7 +4087,7 @@ impl Shapes for Ordering<'_> {
     /// A closure that reads a map, which nothing writes or hands on then, reads it as it is
     /// whenever it runs, but converts it each time it runs: that is no read.
     fn only_reads(&mut self, call: &Expression, argument: &Expression) -> bool {
-        !self.to_tree.contains(&std::ptr::from_ref(argument))
+        !self.to_tree.contains(&At::of(argument))
             && (seeds(call, argument)
                 || read_by(self.program, self.operations, self.readers, call, argument))
     }
