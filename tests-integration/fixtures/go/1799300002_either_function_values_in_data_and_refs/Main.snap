@@ -4,15 +4,15 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type Either struct {
+type StringOrInt struct {
 	String string
 	Int    int
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrIntLeft = iota
+	StringOrIntRight
 )
 
 type StringFailure struct {
@@ -41,15 +41,15 @@ const (
 	StepDone
 )
 
-type Either struct {
+type StringOrStep struct {
 	String string
 	Step   Step
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrStepLeft = iota
+	StringOrStepRight
 )
 
 func Emit(int_ int) Step {

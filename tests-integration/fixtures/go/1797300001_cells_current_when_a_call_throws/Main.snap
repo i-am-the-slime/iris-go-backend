@@ -6,23 +6,23 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type Either struct {
+type ErrorOrUnit struct {
 	Unit  struct{}
 	Error exception.Error
 	Tag   uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	ErrorOrUnitLeft = iota
+	ErrorOrUnitRight
 )
 
-func Left(error_ exception.Error) Either {
-	return Either{Tag: EitherLeft, Error: error_}
+func Left(error_ exception.Error) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
 }
 
-func Right(unit struct{}) Either {
-	return Either{Tag: EitherRight, Unit: unit}
+func Right(unit struct{}) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
 }
 
 // main.go
@@ -39,18 +39,18 @@ import (
 
 func main_() int {
 	total := &shared.Ref[int]{Value: 0}
-	either2 := direct.CatchException(func(x exception.Error) either.Either {
+	either2 := direct.CatchException(func(x exception.Error) either.ErrorOrUnit {
 		return either.Left(x)
-	}, func() either.Either {
+	}, func() either.ErrorOrUnit {
 		addCodes(total, "abc", 0)
 		return either.Right(struct{}{})
 	})
 	read := total.Value
 	var result int
 	switch either2.Tag {
-	case either.EitherLeft:
+	case either.ErrorOrUnitLeft:
 		result = 1
-	default: // either.EitherRight
+	default: // either.ErrorOrUnitRight
 		result = 0
 	}
 	return read + result

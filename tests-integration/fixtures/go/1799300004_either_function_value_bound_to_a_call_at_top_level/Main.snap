@@ -4,15 +4,15 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type Either struct {
+type StringOrInt struct {
 	String string
 	Int    int
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrIntLeft = iota
+	StringOrIntRight
 )
 
 type StringFailure struct {
@@ -20,12 +20,12 @@ type StringFailure struct {
 	Left   string
 }
 
-func Right(int_ int) Either {
-	return Either{Tag: EitherRight, Int: int_}
+func Right(int_ int) StringOrInt {
+	return StringOrInt{Tag: StringOrIntRight, Int: int_}
 }
 
-func Left(string_ string) Either {
-	return Either{Tag: EitherLeft, String: string_}
+func Left(string_ string) StringOrInt {
+	return StringOrInt{Tag: StringOrIntLeft, String: string_}
 }
 
 // Data/List/Types/types.go
@@ -38,12 +38,12 @@ import (
 	"strconv"
 )
 
-type ListEitherStringInt struct {
-	EitherStringInt     dataeither.Either
-	ListEitherStringInt *ListEitherStringInt
+type ListStringOrInt struct {
+	StringOrInt     dataeither.StringOrInt
+	ListStringOrInt *ListStringOrInt
 }
 
-var SharedListEitherStringIntNil = &ListEitherStringInt{}
+var SharedListStringOrIntNil = &ListStringOrInt{}
 
 type ListInt struct {
 	ListInt *ListInt
@@ -52,15 +52,15 @@ type ListInt struct {
 
 var SharedListIntNil = &ListInt{}
 
-type Either struct {
+type StringOrListInt struct {
 	String  string
 	ListInt *ListInt
 	Tag     uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrListIntLeft = iota
+	StringOrListIntRight
 )
 
 type AccInit struct {
@@ -75,27 +75,27 @@ type ListString struct {
 
 var SharedListStringNil = &ListString{}
 
-func ConsListEitherStringInt(eitherStringInt dataeither.Either, listEitherStringInt *ListEitherStringInt) *ListEitherStringInt {
-	return &ListEitherStringInt{EitherStringInt: eitherStringInt, ListEitherStringInt: listEitherStringInt}
+func ConsListStringOrInt(stringOrInt dataeither.StringOrInt, listStringOrInt *ListStringOrInt) *ListStringOrInt {
+	return &ListStringOrInt{StringOrInt: stringOrInt, ListStringOrInt: listStringOrInt}
 }
 
-func Right(listInt *ListInt) Either {
-	return Either{Tag: EitherRight, ListInt: listInt}
+func Right(listInt *ListInt) StringOrListInt {
+	return StringOrListInt{Tag: StringOrListIntRight, ListInt: listInt}
 }
 
-func Left(string_ string) Either {
-	return Either{Tag: EitherLeft, String: string_}
+func Left(string_ string) StringOrListInt {
+	return StringOrListInt{Tag: StringOrListIntLeft, String: string_}
 }
 
 func ConsListInt(int_ int, listInt *ListInt) *ListInt {
 	return &ListInt{Int: int_, ListInt: listInt}
 }
 
-func Show(either Either) string {
+func Show(either StringOrListInt) string {
 	switch either.Tag {
-	case EitherLeft:
+	case StringOrListIntLeft:
 		return "(Left " + prim.ShowString(either.String) + ")"
-	default: // EitherRight
+	default: // StringOrListIntRight
 		var result string
 		if either.ListInt == SharedListIntNil {
 			result = "Nil"
@@ -126,12 +126,12 @@ func Show(either Either) string {
 
 var Sequence = InitializeSequence()
 
-func InitializeSequence() func(*ListEitherStringInt) (*ListInt, dataeither.StringFailure) {
+func InitializeSequence() func(*ListStringOrInt) (*ListInt, dataeither.StringFailure) {
 	acc := Right(SharedListIntNil)
-	g := func(value *ListEitherStringInt) (*ListInt, dataeither.StringFailure) {
+	g := func(value *ListStringOrInt) (*ListInt, dataeither.StringFailure) {
 		return SequenceGo2(acc, value)
 	}
-	return func(x *ListEitherStringInt) (*ListInt, dataeither.StringFailure) {
+	return func(x *ListStringOrInt) (*ListInt, dataeither.StringFailure) {
 		list, err := g(x)
 		if err.Failed {
 			return nil, err
@@ -170,24 +170,24 @@ func SequenceGo(b *ListInt, value *ListInt) *ListInt {
 	}
 }
 
-func SequenceGo2(acc Either, value *ListEitherStringInt) (*ListInt, dataeither.StringFailure) {
+func SequenceGo2(acc StringOrListInt, value *ListStringOrInt) (*ListInt, dataeither.StringFailure) {
 	for {
-		if value == SharedListEitherStringIntNil {
-			return EitherResults(acc)
+		if value == SharedListStringOrIntNil {
+			return StringOrListIntResults(acc)
 		}
-		a := value.EitherStringInt
-		as := value.ListEitherStringInt
-		var result Either
+		a := value.StringOrInt
+		as := value.ListStringOrInt
+		var result StringOrListInt
 		switch acc.Tag {
-		case EitherLeft:
+		case StringOrListIntLeft:
 			field0 := acc.String
 			result = Left(field0)
-		default: // EitherRight
+		default: // StringOrListIntRight
 			field0 := acc.ListInt
 			switch a.Tag {
-			case dataeither.EitherLeft:
+			case dataeither.StringOrIntLeft:
 				result = Left(a.String)
-			default: // dataeither.EitherRight
+			default: // dataeither.StringOrIntRight
 				result = Right(ConsListInt(a.Int, field0))
 			}
 		}
@@ -195,15 +195,15 @@ func SequenceGo2(acc Either, value *ListEitherStringInt) (*ListInt, dataeither.S
 	}
 }
 
-func EitherFromResults(value *ListInt, err dataeither.StringFailure) Either {
+func StringOrListIntFromResults(value *ListInt, err dataeither.StringFailure) StringOrListInt {
 	if err.Failed {
 		return Left(err.Left)
 	}
 	return Right(value)
 }
 
-func EitherResults(either Either) (*ListInt, dataeither.StringFailure) {
-	if either.Tag == EitherLeft {
+func StringOrListIntResults(either StringOrListInt) (*ListInt, dataeither.StringFailure) {
+	if either.Tag == StringOrListIntLeft {
 		return nil, dataeither.StringFailure{Failed: true, Left: either.String}
 	}
 	return either.ListInt, dataeither.StringFailure{}
@@ -219,6 +219,6 @@ import (
 )
 
 func main() {
-	journal.Log(types.Show(types.EitherFromResults(types.Sequence(types.ConsListEitherStringInt(either.Right(1), types.ConsListEitherStringInt(either.Left("x"), types.SharedListEitherStringIntNil))))))
-	journal.Log(types.Show(types.EitherFromResults(types.Sequence(types.ConsListEitherStringInt(either.Right(1), types.ConsListEitherStringInt(either.Right(2), types.SharedListEitherStringIntNil))))))
+	journal.Log(types.Show(types.StringOrListIntFromResults(types.Sequence(types.ConsListStringOrInt(either.Right(1), types.ConsListStringOrInt(either.Left("x"), types.SharedListStringOrIntNil))))))
+	journal.Log(types.Show(types.StringOrListIntFromResults(types.Sequence(types.ConsListStringOrInt(either.Right(1), types.ConsListStringOrInt(either.Right(2), types.SharedListStringOrIntNil))))))
 }

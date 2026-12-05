@@ -19,15 +19,15 @@ const (
 	ProblemTooLarge
 )
 
-type Either struct {
+type ProblemOrInt struct {
 	Problem Problem
 	Int     int32
 	Tag     uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	ProblemOrIntLeft = iota
+	ProblemOrIntRight
 )
 
 type Routes struct {

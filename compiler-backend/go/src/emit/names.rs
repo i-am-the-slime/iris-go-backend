@@ -223,6 +223,13 @@ where
         &mut self,
         data: &crate::monotype::DataType,
     ) -> GoResult<Vec<NamePart>> {
+        if let [left, right] = *data.arguments
+            && self.context.is_type(data.file_id, data.item, "Data.Either", "Either")?
+        {
+            let mut parts = vec![];
+            self.either_parts(left, right, &mut parts)?;
+            return Ok(parts);
+        }
         let name = self.context.type_name(data.file_id, data.item)?.to_string();
         let mut parts = vec![NamePart::Text(name)];
         for &argument in data.arguments.iter() {
@@ -244,6 +251,9 @@ where
         if let Some(spelled) = self.context.signed_long_name(type_id)? {
             parts.push(NamePart::Text(spelled.into()));
             return Ok(());
+        }
+        if let Some((left, right)) = self.either_arguments(type_id)? {
+            return self.either_parts(left, right, parts);
         }
         match self.context.types.lookup(type_id).clone() {
             Type::Application(function, argument) => {
@@ -274,6 +284,35 @@ where
             }
         }
         Ok(())
+    }
+
+    /// An `Either` reads as its two outcomes, `ErrorOrString`: both always, since a name that
+    /// drops the failure says nothing of what can go wrong.
+    fn either_parts(
+        &mut self,
+        left: checking::TypeId,
+        right: checking::TypeId,
+        parts: &mut Vec<NamePart>,
+    ) -> GoResult<()> {
+        self.type_parts(left, parts)?;
+        parts.push(NamePart::Text("Or".into()));
+        self.type_parts(right, parts)
+    }
+
+    /// The left and right types of a fully applied `Data.Either.Either`.
+    fn either_arguments(
+        &mut self,
+        type_id: checking::TypeId,
+    ) -> GoResult<Option<(checking::TypeId, checking::TypeId)>> {
+        use checking::core::Type;
+        let (head, arguments) = self.context.types.spine(type_id);
+        let (Type::Constructor(file_id, item), [left, right]) =
+            (self.context.types.lookup(head).clone(), arguments.as_slice())
+        else {
+            return Ok(None);
+        };
+        let either = self.context.is_type(file_id, item, "Data.Either", "Either")?;
+        Ok(either.then_some((*left, *right)))
     }
 
     /// Spells every pending global among `declared`: a record by its ladder,

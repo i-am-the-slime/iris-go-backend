@@ -6,23 +6,23 @@ package either
 
 import "fixture/Data/Maybe"
 
-type Either struct {
+type MaybeStringOrArrayMaybeBoolean struct {
 	MaybeString   maybe.String
 	MaybeBooleans []maybe.Boolean
 	Tag           uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	MaybeStringOrArrayMaybeBooleanLeft = iota
+	MaybeStringOrArrayMaybeBooleanRight
 )
 
-func Right(maybeBooleans []maybe.Boolean) Either {
-	return Either{Tag: EitherRight, MaybeBooleans: maybeBooleans}
+func Right(maybeBooleans []maybe.Boolean) MaybeStringOrArrayMaybeBoolean {
+	return MaybeStringOrArrayMaybeBoolean{Tag: MaybeStringOrArrayMaybeBooleanRight, MaybeBooleans: maybeBooleans}
 }
 
-func Left(maybeString maybe.String) Either {
-	return Either{Tag: EitherLeft, MaybeString: maybeString}
+func Left(maybeString maybe.String) MaybeStringOrArrayMaybeBoolean {
+	return MaybeStringOrArrayMaybeBoolean{Tag: MaybeStringOrArrayMaybeBooleanLeft, MaybeString: maybeString}
 }
 
 // Data/Foldable/foldable.go
@@ -111,7 +111,7 @@ type Payload struct {
 	IntArrays   [][]int
 	MaybeString maybe.String
 	MaybeInts   []maybe.Int
-	Either      dataeither.Either
+	Either      dataeither.MaybeStringOrArrayMaybeBoolean
 	Tag         uint8
 	Boolean     bool
 }
@@ -188,7 +188,7 @@ func Flag(boolean bool) *Payload {
 	return &Payload{Tag: PayloadFlag, Boolean: boolean}
 }
 
-func Outcome(either dataeither.Either) *Payload {
+func Outcome(either dataeither.MaybeStringOrArrayMaybeBoolean) *Payload {
 	return &Payload{Tag: PayloadOutcome, Either: either}
 }
 
@@ -380,9 +380,9 @@ func size(value *Payload) int {
 		return 0
 	default: // PayloadOutcome
 		switch value.Either.Tag {
-		case dataeither.EitherLeft:
+		case dataeither.MaybeStringOrArrayMaybeBooleanLeft:
 			return 1
-		default: // dataeither.EitherRight
+		default: // dataeither.MaybeStringOrArrayMaybeBooleanRight
 			return len(value.Either.MaybeBooleans)
 		}
 	}

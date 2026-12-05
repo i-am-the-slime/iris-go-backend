@@ -6,29 +6,29 @@ package either
 
 import "fixture/Data/Maybe"
 
-type Either struct {
+type StringOrArrayInt struct {
 	String string
 	Ints   []int
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrArrayIntLeft = iota
+	StringOrArrayIntRight
 )
 
 type MainResult struct {
 	Doubled []maybe.ArrayInt
 	Present maybe.ArrayInt
-	Valid   []Either
+	Valid   []StringOrArrayInt
 }
 
-func Right(ints []int) Either {
-	return Either{Tag: EitherRight, Ints: ints}
+func Right(ints []int) StringOrArrayInt {
+	return StringOrArrayInt{Tag: StringOrArrayIntRight, Ints: ints}
 }
 
-func Left(string_ string) Either {
-	return Either{Tag: EitherLeft, String: string_}
+func Left(string_ string) StringOrArrayInt {
+	return StringOrArrayInt{Tag: StringOrArrayIntLeft, String: string_}
 }
 
 // Data/Maybe/maybe.go
@@ -204,7 +204,7 @@ func main_() either.MainResult {
 			}
 		}
 	}
-	if accumulator4.Tag != either.EitherLeft {
+	if accumulator4.Tag != either.StringOrArrayIntLeft {
 		if carried4 == nil {
 			carried4 = make([]int, length4)
 		}
@@ -238,13 +238,13 @@ func main_() either.MainResult {
 			}
 		}
 	}
-	if accumulator5.Tag != either.EitherLeft {
+	if accumulator5.Tag != either.StringOrArrayIntLeft {
 		if carried5 == nil {
 			carried5 = make([]int, length5)
 		}
 		accumulator5.Ints = carried5
 	}
-	return either.MainResult{Doubled: []maybe.ArrayInt{accumulator, accumulator2}, Present: accumulator3, Valid: []either.Either{accumulator4, accumulator5}}
+	return either.MainResult{Doubled: []maybe.ArrayInt{accumulator, accumulator2}, Present: accumulator3, Valid: []either.StringOrArrayInt{accumulator4, accumulator5}}
 }
 
 func main() {

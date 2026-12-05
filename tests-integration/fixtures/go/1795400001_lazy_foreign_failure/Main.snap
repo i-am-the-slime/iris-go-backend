@@ -33,27 +33,27 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type Either struct {
+type NonEmptyListForeignErrorOrForeign struct {
 	NonEmptyListForeignError NonEmpty
 	Right                    any
 	Tag                      uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	NonEmptyListForeignErrorOrForeignLeft = iota
+	NonEmptyListForeignErrorOrForeignRight
 )
 
 func TypeMismatch(string1 string, string2 string) *ForeignError {
 	return &ForeignError{Tag: ForeignErrorTypeMismatch, String1: string1, String2: string2}
 }
 
-func Left(nonEmptyListForeignError NonEmpty) Either {
-	return Either{Tag: EitherLeft, NonEmptyListForeignError: nonEmptyListForeignError}
+func Left(nonEmptyListForeignError NonEmpty) NonEmptyListForeignErrorOrForeign {
+	return NonEmptyListForeignErrorOrForeign{Tag: NonEmptyListForeignErrorOrForeignLeft, NonEmptyListForeignError: nonEmptyListForeignError}
 }
 
-func Pure(x any) Either {
-	return Either{Tag: EitherRight, Right: x}
+func Pure(x any) NonEmptyListForeignErrorOrForeign {
+	return NonEmptyListForeignErrorOrForeign{Tag: NonEmptyListForeignErrorOrForeignRight, Right: x}
 }
 
 // main.go
@@ -68,12 +68,12 @@ import (
 
 func main() {
 	value := direct.ForeignRecord([]string{"name"}, []any{"iris"})
-	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.Either {
+	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
 		return foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(value)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "name", value)
 	switch unsafeReadPropImpl.Tag {
-	case foreign.EitherLeft:
+	case foreign.NonEmptyListForeignErrorOrForeignLeft:
 		panic(exception.NewError("reading a present property fails"))
-	default: // foreign.EitherRight
+	default: // foreign.NonEmptyListForeignErrorOrForeignRight
 	}
 }

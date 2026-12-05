@@ -6,26 +6,26 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type EitherString struct {
+type StringOrInt struct {
 	String string
 	Int    int32
 	Tag    uint8
 }
 
 const (
-	EitherStringLeft = iota
-	EitherStringRight
+	StringOrIntLeft = iota
+	StringOrIntRight
 )
 
-type EitherError struct {
+type ErrorOrInt struct {
 	Error exception.Error
 	Int   int32
 	Tag   uint8
 }
 
 const (
-	EitherErrorLeft = iota
-	EitherErrorRight
+	ErrorOrIntLeft = iota
+	ErrorOrIntRight
 )
 
 type StringFailure struct {
@@ -33,31 +33,31 @@ type StringFailure struct {
 	Left   string
 }
 
-func LeftEitherError(error_ exception.Error) EitherError {
-	return EitherError{Tag: EitherErrorLeft, Error: error_}
+func LeftErrorOrInt(error_ exception.Error) ErrorOrInt {
+	return ErrorOrInt{Tag: ErrorOrIntLeft, Error: error_}
 }
 
-func RightEitherError(int_ int) EitherError {
-	return EitherError{Tag: EitherErrorRight, Int: int32(int_)}
+func RightErrorOrInt(int_ int) ErrorOrInt {
+	return ErrorOrInt{Tag: ErrorOrIntRight, Int: int32(int_)}
 }
 
-func RightEitherString(int_ int) EitherString {
-	return EitherString{Tag: EitherStringRight, Int: int32(int_)}
+func RightStringOrInt(int_ int) StringOrInt {
+	return StringOrInt{Tag: StringOrIntRight, Int: int32(int_)}
 }
 
-func LeftEitherString(string_ string) EitherString {
-	return EitherString{Tag: EitherStringLeft, String: string_}
+func LeftStringOrInt(string_ string) StringOrInt {
+	return StringOrInt{Tag: StringOrIntLeft, String: string_}
 }
 
-func EitherStringFromResults(value int, err StringFailure) EitherString {
+func StringOrIntFromResults(value int, err StringFailure) StringOrInt {
 	if err.Failed {
-		return LeftEitherString(err.Left)
+		return LeftStringOrInt(err.Left)
 	}
-	return RightEitherString(value)
+	return RightStringOrInt(value)
 }
 
-func EitherStringResults(either EitherString) (int, StringFailure) {
-	if either.Tag == EitherStringLeft {
+func StringOrIntResults(either StringOrInt) (int, StringFailure) {
+	if either.Tag == StringOrIntLeft {
 		return 0, StringFailure{Failed: true, Left: either.String}
 	}
 	return int(either.Int), StringFailure{}
@@ -133,30 +133,30 @@ func main() {
 		result5 = "(Right " + strconv.Itoa(i6) + ")"
 	}
 	journal.Log(result5)
-	either2 := direct.CatchException(func(x exception.Error) either.EitherError {
-		return either.LeftEitherError(x)
-	}, func() either.EitherError {
+	either2 := direct.CatchException(func(x exception.Error) either.ErrorOrInt {
+		return either.LeftErrorOrInt(x)
+	}, func() either.ErrorOrInt {
 		panic(exception.NewError("no"))
 	})
 	var result6 string
 	switch either2.Tag {
-	case either.EitherErrorLeft:
+	case either.ErrorOrIntLeft:
 		result6 = "(Left " + prim.ShowString("thrown") + ")"
-	default: // either.EitherErrorRight
+	default: // either.ErrorOrIntRight
 		result6 = "(Right " + strconv.Itoa(int(either2.Int)) + ")"
 	}
 	journal.Log(result6)
-	either3 := direct.CatchException(func(x exception.Error) either.EitherError {
-		return either.LeftEitherError(x)
-	}, func() either.EitherError {
-		return either.RightEitherError(5)
+	either3 := direct.CatchException(func(x exception.Error) either.ErrorOrInt {
+		return either.LeftErrorOrInt(x)
+	}, func() either.ErrorOrInt {
+		return either.RightErrorOrInt(5)
 	})
 	var i7 int
 	var err3 either.StringFailure
 	switch either3.Tag {
-	case either.EitherErrorLeft:
+	case either.ErrorOrIntLeft:
 		err3 = either.StringFailure{Failed: true, Left: "thrown"}
-	default: // either.EitherErrorRight
+	default: // either.ErrorOrIntRight
 		i7, err3 = int(either3.Int), either.StringFailure{}
 	}
 	var i8 int
@@ -202,18 +202,18 @@ func retrying(attempts int, step func(int) (int, either.StringFailure), n int) (
 }
 
 func runAll(start int) (int, either.StringFailure) {
-	accumulator := either.RightEitherString(start)
+	accumulator := either.RightStringOrInt(start)
 	for _, a := range pipeline {
-		var next either.EitherString
+		var next either.StringOrInt
 		switch accumulator.Tag {
-		case either.EitherStringLeft:
-			next = either.LeftEitherString(accumulator.String)
-		default: // either.EitherStringRight
-			next = either.EitherStringFromResults(a(int(accumulator.Int)))
+		case either.StringOrIntLeft:
+			next = either.LeftStringOrInt(accumulator.String)
+		default: // either.StringOrIntRight
+			next = either.StringOrIntFromResults(a(int(accumulator.Int)))
 		}
 		accumulator = next
 	}
-	return either.EitherStringResults(accumulator)
+	return either.StringOrIntResults(accumulator)
 }
 
 var pipeline []func(int) (int, either.StringFailure) = []func(int) (int, either.StringFailure){addOne, halve, func(n int) (int, either.StringFailure) {

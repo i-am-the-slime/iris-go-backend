@@ -6,52 +6,52 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type EitherInt struct {
+type ErrorOrInt struct {
 	Error exception.Error
 	Int   int
 	Tag   uint8
 }
 
 const (
-	EitherIntLeft = iota
-	EitherIntRight
+	ErrorOrIntLeft = iota
+	ErrorOrIntRight
 )
 
-type EitherUnit struct {
+type ErrorOrUnit struct {
 	Unit  struct{}
 	Error exception.Error
 	Tag   uint8
 }
 
 const (
-	EitherUnitLeft = iota
-	EitherUnitRight
+	ErrorOrUnitLeft = iota
+	ErrorOrUnitRight
 )
 
 type OnCompleteInt struct {
-	Handler func(func(EitherInt))
+	Handler func(func(ErrorOrInt))
 	Rethrow bool
 }
 
 type OnCompleteUnit struct {
-	Handler func(func(EitherUnit))
+	Handler func(func(ErrorOrUnit))
 	Rethrow bool
 }
 
-func LeftEitherInt(error_ exception.Error) EitherInt {
-	return EitherInt{Tag: EitherIntLeft, Error: error_}
+func LeftErrorOrInt(error_ exception.Error) ErrorOrInt {
+	return ErrorOrInt{Tag: ErrorOrIntLeft, Error: error_}
 }
 
-func RightEitherInt(int_ int) EitherInt {
-	return EitherInt{Tag: EitherIntRight, Int: int_}
+func RightErrorOrInt(int_ int) ErrorOrInt {
+	return ErrorOrInt{Tag: ErrorOrIntRight, Int: int_}
 }
 
-func RightEitherUnit(unit struct{}) EitherUnit {
-	return EitherUnit{Tag: EitherUnitRight, Unit: unit}
+func RightErrorOrUnit(unit struct{}) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
 }
 
-func LeftEitherUnit(error_ exception.Error) EitherUnit {
-	return EitherUnit{Tag: EitherUnitLeft, Error: error_}
+func LeftErrorOrUnit(error_ exception.Error) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
 }
 
 // Effect/Aff/aff.go
@@ -64,16 +64,16 @@ import (
 
 type FiberInt struct {
 	IsSuspended func() bool
-	Join        func(func(either.EitherInt)) func()
-	Kill        func(exception.Error) func(func(either.EitherUnit)) func()
+	Join        func(func(either.ErrorOrInt)) func()
+	Kill        func(exception.Error) func(func(either.ErrorOrUnit)) func()
 	OnComplete  func(either.OnCompleteInt) func()
 	Run         func()
 }
 
 type FiberUnit struct {
 	IsSuspended func() bool
-	Join        func(func(either.EitherUnit)) func()
-	Kill        func(exception.Error) func(func(either.EitherUnit)) func()
+	Join        func(func(either.ErrorOrUnit)) func()
+	Kill        func(exception.Error) func(func(either.ErrorOrUnit)) func()
 	OnComplete  func(either.OnCompleteUnit) func()
 	Run         func()
 }
@@ -98,21 +98,21 @@ func main_() int {
 		fiber := aff.ForkFiber(true, func() int {
 			return 2
 		})
-		isSuspended, join, kill, onComplete, run := aff.FiberFields(fiber, func(payload exception.Error) either.EitherInt {
-			return either.LeftEitherInt(payload)
-		}, func(payload int) either.EitherInt {
-			return either.RightEitherInt(payload)
-		}, either.RightEitherUnit(struct{}{}), func(value either.OnCompleteInt) func(func(either.EitherInt)) {
+		isSuspended, join, kill, onComplete, run := aff.FiberFields(fiber, func(payload exception.Error) either.ErrorOrInt {
+			return either.LeftErrorOrInt(payload)
+		}, func(payload int) either.ErrorOrInt {
+			return either.RightErrorOrInt(payload)
+		}, either.RightErrorOrUnit(struct{}{}), func(value either.OnCompleteInt) func(func(either.ErrorOrInt)) {
 			return value.Handler
 		})
 		fiber2 := effectaff.FiberInt{IsSuspended: isSuspended, Join: join, Kill: kill, OnComplete: onComplete, Run: run}
-		joined := aff.MakeAffDirect(func(value either.EitherInt) bool {
-			return value.Tag == either.EitherIntLeft
-		}, func(value either.EitherInt) exception.Error {
+		joined := aff.MakeAffDirect(func(value either.ErrorOrInt) bool {
+			return value.Tag == either.ErrorOrIntLeft
+		}, func(value either.ErrorOrInt) exception.Error {
 			return value.Error
-		}, func(value either.EitherInt) int {
+		}, func(value either.ErrorOrInt) int {
 			return value.Int
-		}, func(k func(either.EitherInt)) func(exception.Error) {
+		}, func(k func(either.ErrorOrInt)) func(exception.Error) {
 			effect := fiber2.Join(k)
 			return func(_ exception.Error) {
 				effect()
@@ -121,11 +121,11 @@ func main_() int {
 		mainStep(steps, joined)
 		return struct{}{}
 	})
-	_, _, _, _, run2 := aff.FiberFields(fiber3, func(payload exception.Error) either.EitherUnit {
-		return either.LeftEitherUnit(payload)
-	}, func(payload struct{}) either.EitherUnit {
-		return either.RightEitherUnit(payload)
-	}, either.RightEitherUnit(struct{}{}), func(value either.OnCompleteUnit) func(func(either.EitherUnit)) {
+	_, _, _, _, run2 := aff.FiberFields(fiber3, func(payload exception.Error) either.ErrorOrUnit {
+		return either.LeftErrorOrUnit(payload)
+	}, func(payload struct{}) either.ErrorOrUnit {
+		return either.RightErrorOrUnit(payload)
+	}, either.RightErrorOrUnit(struct{}{}), func(value either.OnCompleteUnit) func(func(either.ErrorOrUnit)) {
 		return value.Handler
 	})
 	run2()

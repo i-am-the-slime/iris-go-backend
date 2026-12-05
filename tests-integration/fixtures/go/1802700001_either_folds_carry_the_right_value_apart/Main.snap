@@ -4,22 +4,22 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type Either struct {
+type IntOrInt struct {
 	Int int
 	Tag uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	IntOrIntLeft = iota
+	IntOrIntRight
 )
 
-func Right(int_ int) Either {
-	return Either{Tag: EitherRight, Int: int_}
+func Right(int_ int) IntOrInt {
+	return IntOrInt{Tag: IntOrIntRight, Int: int_}
 }
 
-func Left(int_ int) Either {
-	return Either{Tag: EitherLeft, Int: int_}
+func Left(int_ int) IntOrInt {
+	return IntOrInt{Tag: IntOrIntLeft, Int: int_}
 }
 
 // main.go
@@ -30,7 +30,7 @@ import (
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 )
 
-func main_() []either.Either {
+func main_() []either.IntOrInt {
 	lowest := -1
 	numbers := arraypkg.Range(lowest, 3)
 	array := arraypkg.Slice(1, len(numbers), numbers)
@@ -44,7 +44,7 @@ func main_() []either.Either {
 			carried += a
 		}
 	}
-	if accumulator.Tag != either.EitherLeft {
+	if accumulator.Tag != either.IntOrIntLeft {
 		accumulator.Int = carried
 	}
 	accumulator2 := either.Right(0)
@@ -57,10 +57,10 @@ func main_() []either.Either {
 			carried2 += a
 		}
 	}
-	if accumulator2.Tag != either.EitherLeft {
+	if accumulator2.Tag != either.IntOrIntLeft {
 		accumulator2.Int = carried2
 	}
-	return []either.Either{accumulator, accumulator2}
+	return []either.IntOrInt{accumulator, accumulator2}
 }
 
 func main() {

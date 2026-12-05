@@ -6,19 +6,19 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type Either struct {
+type ErrorOrForeign struct {
 	Error exception.Error
 	Right any
 	Tag   uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	ErrorOrForeignLeft = iota
+	ErrorOrForeignRight
 )
 
-func Left(error_ exception.Error) Either {
-	return Either{Tag: EitherLeft, Error: error_}
+func Left(error_ exception.Error) ErrorOrForeign {
+	return ErrorOrForeign{Tag: ErrorOrForeignLeft, Error: error_}
 }
 
 // Data/Monoid/monoid.go
@@ -66,15 +66,15 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type EitherTodo struct {
+type NonEmptyListForeignErrorOrTodo struct {
 	NonEmptyListForeignError NonEmpty
 	Right                    shared.Todo
 	Tag                      uint8
 }
 
 const (
-	EitherTodoLeft = iota
-	EitherTodoRight
+	NonEmptyListForeignErrorOrTodoLeft = iota
+	NonEmptyListForeignErrorOrTodoRight
 )
 
 func ShowNonEmptyListForeignError(errors NonEmpty) string {
@@ -90,59 +90,59 @@ func ShowNonEmptyListForeignError(errors NonEmpty) string {
 	return foreignvalue.ShowErrors(shown)
 }
 
-type EitherForeign struct {
+type NonEmptyListForeignErrorOrForeign struct {
 	NonEmptyListForeignError NonEmpty
 	Right                    any
 	Tag                      uint8
 }
 
 const (
-	EitherForeignLeft = iota
-	EitherForeignRight
+	NonEmptyListForeignErrorOrForeignLeft = iota
+	NonEmptyListForeignErrorOrForeignRight
 )
 
-type EitherFnEmptyTitle struct {
+type NonEmptyListForeignErrorOrFnEmptyTitle struct {
 	NonEmptyListForeignError NonEmpty
 	Right                    func(shared.Empty) shared.Title
 	Tag                      uint8
 }
 
 const (
-	EitherFnEmptyTitleLeft = iota
-	EitherFnEmptyTitleRight
+	NonEmptyListForeignErrorOrFnEmptyTitleLeft = iota
+	NonEmptyListForeignErrorOrFnEmptyTitleRight
 )
 
-type EitherArrayString struct {
+type NonEmptyListForeignErrorOrArrayString struct {
 	NonEmptyListForeignError NonEmpty
 	Strings                  []string
 	Tag                      uint8
 }
 
 const (
-	EitherArrayStringLeft = iota
-	EitherArrayStringRight
+	NonEmptyListForeignErrorOrArrayStringLeft = iota
+	NonEmptyListForeignErrorOrArrayStringRight
 )
 
-type EitherString struct {
+type NonEmptyListForeignErrorOrString struct {
 	NonEmptyListForeignError NonEmpty
 	String                   string
 	Tag                      uint8
 }
 
 const (
-	EitherStringLeft = iota
-	EitherStringRight
+	NonEmptyListForeignErrorOrStringLeft = iota
+	NonEmptyListForeignErrorOrStringRight
 )
 
-type EitherFnEmptyTagsTitle struct {
+type NonEmptyListForeignErrorOrFnEmptyTagsTitle struct {
 	NonEmptyListForeignError NonEmpty
 	Right                    func(shared.Empty) shared.TagsTitle
 	Tag                      uint8
 }
 
 const (
-	EitherFnEmptyTagsTitleLeft = iota
-	EitherFnEmptyTagsTitleRight
+	NonEmptyListForeignErrorOrFnEmptyTagsTitleLeft = iota
+	NonEmptyListForeignErrorOrFnEmptyTagsTitleRight
 )
 
 type NonEmptyFailure struct {
@@ -158,8 +158,8 @@ func TypeMismatch(string1 string, string2 string) *ForeignError {
 	return &ForeignError{Tag: ForeignErrorTypeMismatch, String1: string1, String2: string2}
 }
 
-func LeftEitherForeign(nonEmptyListForeignError NonEmpty) EitherForeign {
-	return EitherForeign{Tag: EitherForeignLeft, NonEmptyListForeignError: nonEmptyListForeignError}
+func LeftNonEmptyListForeignErrorOrForeign(nonEmptyListForeignError NonEmpty) NonEmptyListForeignErrorOrForeign {
+	return NonEmptyListForeignErrorOrForeign{Tag: NonEmptyListForeignErrorOrForeignLeft, NonEmptyListForeignError: nonEmptyListForeignError}
 }
 
 func Cons(foreignError *ForeignError, listForeignError *List) *List {
@@ -174,20 +174,20 @@ func ErrorAtProperty(string3 string, foreignError2 *ForeignError) *ForeignError 
 	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String3: string3, ForeignError2: foreignError2}
 }
 
-func LeftEitherString(nonEmptyListForeignError NonEmpty) EitherString {
-	return EitherString{Tag: EitherStringLeft, NonEmptyListForeignError: nonEmptyListForeignError}
+func LeftNonEmptyListForeignErrorOrString(nonEmptyListForeignError NonEmpty) NonEmptyListForeignErrorOrString {
+	return NonEmptyListForeignErrorOrString{Tag: NonEmptyListForeignErrorOrStringLeft, NonEmptyListForeignError: nonEmptyListForeignError}
 }
 
-func Right(string_ string) EitherString {
-	return EitherString{Tag: EitherStringRight, String: string_}
+func Right(string_ string) NonEmptyListForeignErrorOrString {
+	return NonEmptyListForeignErrorOrString{Tag: NonEmptyListForeignErrorOrStringRight, String: string_}
 }
 
 func Show(foreignError *ForeignError) string {
 	return prim.BufferString(AppendShow(nil, foreignError))
 }
 
-func Pure(x any) EitherForeign {
-	return EitherForeign{Tag: EitherForeignRight, Right: x}
+func Pure(x any) NonEmptyListForeignErrorOrForeign {
+	return NonEmptyListForeignErrorOrForeign{Tag: NonEmptyListForeignErrorOrForeignRight, Right: x}
 }
 
 func MapFunction(i int, value NonEmpty) NonEmpty {
@@ -262,9 +262,9 @@ func AppendShow(buffer []byte, foreignError *ForeignError) []byte {
 	return buffer
 }
 
-func EitherStringFromResults(value string, err NonEmptyFailure) EitherString {
+func NonEmptyListForeignErrorOrStringFromResults(value string, err NonEmptyFailure) NonEmptyListForeignErrorOrString {
 	if err.Failed {
-		return LeftEitherString(err.Left)
+		return LeftNonEmptyListForeignErrorOrString(err.Left)
 	}
 	return Right(value)
 }
@@ -335,30 +335,30 @@ func ReadJSON(text string) (shared.Todo, foreign.NonEmptyFailure) {
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
 	}
-	performed := direct.CatchException(func(x exception.Error) either.Either {
+	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
 		return either.Left(x)
-	}, func() either.Either {
+	}, func() either.ErrorOrForeign {
 		argument := foreignvalue.ParseJSON(text)
-		return either.Either{Tag: either.EitherRight, Right: argument}
+		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
 	})
 	switch performed.Tag {
-	case either.EitherLeft:
+	case either.ErrorOrForeignLeft:
 		return shared.Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: foreign.SharedListNil}}
-	default: // either.EitherRight
+	default: // either.ErrorOrForeignRight
 		return ReadImpl(performed.Right)
 	}
 }
 
 func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
-	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
+	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
+		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "title", o)
 	var f func(shared.Empty) shared.Title
 	var err foreign.NonEmptyFailure
 	switch unsafeReadPropImpl.Tag {
-	case foreign.EitherForeignLeft:
+	case foreign.NonEmptyListForeignErrorOrForeignLeft:
 		err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("title", unsafeReadPropImpl.NonEmptyListForeignError)}
-	default: // foreign.EitherForeignRight
+	default: // foreign.NonEmptyListForeignErrorOrForeignRight
 		b := unsafeReadPropImpl.Right
 		if foreignvalue.TagOf(b) == "String" {
 			f, err = func(_ shared.Empty) shared.Title {
@@ -368,15 +368,15 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("title", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
 		}
 	}
-	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
+	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
+		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "tags", o)
 	var array_ []string
 	var err2 foreign.NonEmptyFailure
 	switch unsafeReadPropImpl2.Tag {
-	case foreign.EitherForeignLeft:
+	case foreign.NonEmptyListForeignErrorOrForeignLeft:
 		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("tags", unsafeReadPropImpl2.NonEmptyListForeignError)}
-	default: // foreign.EitherForeignRight
+	default: // foreign.NonEmptyListForeignErrorOrForeignRight
 		b := unsafeReadPropImpl2.Right
 		if foreignvalue.IsArray(b) {
 			array := b.([]any)
@@ -384,11 +384,11 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 			var err3 foreign.NonEmptyFailure
 			array_2 = slices.Grow(slices.Clip(array_2), len(array))
 			for index, element := range array {
-				elem := foreign.EitherStringFromResults(ReadAtIdx(index, element))
-				if err3.Failed && elem.Tag == foreign.EitherStringLeft {
+				elem := foreign.NonEmptyListForeignErrorOrStringFromResults(ReadAtIdx(index, element))
+				if err3.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrStringLeft {
 					err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err3.Left.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(elem.NonEmptyListForeignError.ForeignError, elem.NonEmptyListForeignError.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(foreign.SharedListNil, err3.Left.ListForeignError))}}
-				} else if err3.Failed && elem.Tag == foreign.EitherStringRight {
-				} else if !err3.Failed && elem.Tag == foreign.EitherStringRight {
+				} else if err3.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrStringRight {
+				} else if !err3.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrStringRight {
 					if len(array_2) == cap(array_2) {
 						array_2 = slices.Grow(array_2, len(array_2)+1)
 					}
@@ -424,13 +424,13 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 			return shared.TagsTitle{Title: f(x).Title, Tags: array_}
 		}, foreign.NonEmptyFailure{}
 	}
-	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.EitherForeign {
-		return foreign.LeftEitherForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
+	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
+		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "done", o)
 	switch unsafeReadPropImpl3.Tag {
-	case foreign.EitherForeignLeft:
+	case foreign.NonEmptyListForeignErrorOrForeignLeft:
 		return ReadImplJoin(f2, err4, foreign.MapFunction2("done", unsafeReadPropImpl3.NonEmptyListForeignError))
-	default: // foreign.EitherForeignRight
+	default: // foreign.NonEmptyListForeignErrorOrForeignRight
 		b := unsafeReadPropImpl3.Right
 		if foreignvalue.TagOf(b) == "Boolean" {
 			if err4.Failed {

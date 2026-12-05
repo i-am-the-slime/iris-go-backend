@@ -4,25 +4,25 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type EitherInt struct {
+type IntOrInt struct {
 	Int int32
 	Tag uint8
 }
 
 const (
-	EitherIntLeft = iota
-	EitherIntRight
+	IntOrIntLeft = iota
+	IntOrIntRight
 )
 
-type EitherString struct {
-	String       string
-	EitherIntInt EitherInt
-	Tag          uint8
+type StringOrIntOrInt struct {
+	String   string
+	IntOrInt IntOrInt
+	Tag      uint8
 }
 
 const (
-	EitherStringLeft = iota
-	EitherStringRight
+	StringOrIntOrIntLeft = iota
+	StringOrIntOrIntRight
 )
 
 type IntFailure struct {

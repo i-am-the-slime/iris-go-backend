@@ -6,7 +6,7 @@ package checks
 
 import "fixture/Data/Either"
 
-func Value(n int) either.Either {
+func Value(n int) either.StringOrInt {
 	for {
 		if n > 100 {
 			return either.Left("too big")
@@ -27,15 +27,15 @@ import (
 	"strconv"
 )
 
-type Either struct {
+type StringOrInt struct {
 	String string
 	Int    int32
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrIntLeft = iota
+	StringOrIntRight
 )
 
 type StringFailure struct {
@@ -43,15 +43,15 @@ type StringFailure struct {
 	Left   string
 }
 
-func Left(string_ string) Either {
-	return Either{Tag: EitherLeft, String: string_}
+func Left(string_ string) StringOrInt {
+	return StringOrInt{Tag: StringOrIntLeft, String: string_}
 }
 
-func Right(int_ int) Either {
-	return Either{Tag: EitherRight, Int: int32(int_)}
+func Right(int_ int) StringOrInt {
+	return StringOrInt{Tag: StringOrIntRight, Int: int32(int_)}
 }
 
-func AppendShowArrayEitherStringInt(buffer []byte, array []Either) []byte {
+func AppendShowArrayEitherStringInt(buffer []byte, array []StringOrInt) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
@@ -61,7 +61,7 @@ func AppendShowArrayEitherStringInt(buffer []byte, array []Either) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = AppendShowEitherStringInt(buffer, int(element.Int), EitherFailure(element))
+		buffer = AppendShowEitherStringInt(buffer, int(element.Int), StringOrIntFailure(element))
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -80,12 +80,12 @@ func AppendShowEitherStringInt(buffer []byte, i int, err StringFailure) []byte {
 	return buffer
 }
 
-func ArrayEitherStringInt(array []Either) string {
+func ArrayEitherStringInt(array []StringOrInt) string {
 	return string(AppendShowArrayEitherStringInt(nil, array))
 }
 
-func EitherFailure(either Either) StringFailure {
-	if either.Tag == EitherLeft {
+func StringOrIntFailure(either StringOrInt) StringFailure {
+	if either.Tag == StringOrIntLeft {
 		return StringFailure{Failed: true, Left: either.String}
 	}
 	return StringFailure{}
@@ -101,5 +101,5 @@ import (
 )
 
 func main() {
-	journal.Log(either.ArrayEitherStringInt([]either.Either{checks.Value(5), checks.Value(-3), checks.Value(200)}))
+	journal.Log(either.ArrayEitherStringInt([]either.StringOrInt{checks.Value(5), checks.Value(-3), checks.Value(200)}))
 }

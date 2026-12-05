@@ -6,26 +6,26 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type EitherString struct {
+type StringOrInt struct {
 	String string
 	Int    int
 	Tag    uint8
 }
 
 const (
-	EitherStringLeft = iota
-	EitherStringRight
+	StringOrIntLeft = iota
+	StringOrIntRight
 )
 
-type EitherError struct {
-	Error           exception.Error
-	EitherStringInt EitherString
-	Tag             uint8
+type ErrorOrStringOrInt struct {
+	Error       exception.Error
+	StringOrInt StringOrInt
+	Tag         uint8
 }
 
 const (
-	EitherErrorLeft = iota
-	EitherErrorRight
+	ErrorOrStringOrIntLeft = iota
+	ErrorOrStringOrIntRight
 )
 
 type ErrorFailure struct {
@@ -38,15 +38,15 @@ type StringFailure struct {
 	Left   string
 }
 
-func Left(string_ string) EitherString {
-	return EitherString{Tag: EitherStringLeft, String: string_}
+func Left(string_ string) StringOrInt {
+	return StringOrInt{Tag: StringOrIntLeft, String: string_}
 }
 
-func Right(int_ int) EitherString {
-	return EitherString{Tag: EitherStringRight, Int: int_}
+func Right(int_ int) StringOrInt {
+	return StringOrInt{Tag: StringOrIntRight, Int: int_}
 }
 
-func EitherStringFromResults(value int, err StringFailure) EitherString {
+func StringOrIntFromResults(value int, err StringFailure) StringOrInt {
 	if err.Failed {
 		return Left(err.Left)
 	}
@@ -67,16 +67,16 @@ import (
 
 func main() {
 	for _, i := range []int{1, 3, -1} {
-		either3, err := internal.CatchResultsImpl(func(failure exception.Error) (either.EitherString, either.ErrorFailure) {
-			return either.EitherString{}, either.ErrorFailure{Failed: true, Left: failure}
-		}, func() (either.EitherString, either.ErrorFailure) {
-			either2 := either.EitherStringFromResults(check(i))
+		either3, err := internal.CatchResultsImpl(func(failure exception.Error) (either.StringOrInt, either.ErrorFailure) {
+			return either.StringOrInt{}, either.ErrorFailure{Failed: true, Left: failure}
+		}, func() (either.StringOrInt, either.ErrorFailure) {
+			either2 := either.StringOrIntFromResults(check(i))
 			return either2, either.ErrorFailure{}
 		})
 		var result string
 		if err.Failed {
 			result = "threw " + exception.Message(err.Left)
-		} else if !err.Failed && either3.Tag == either.EitherStringLeft {
+		} else if !err.Failed && either3.Tag == either.StringOrIntLeft {
 			result = "failed " + either3.String
 		} else {
 			result = "got " + strconv.Itoa(either3.Int)

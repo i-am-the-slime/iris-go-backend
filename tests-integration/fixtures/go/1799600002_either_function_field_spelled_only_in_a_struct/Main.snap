@@ -48,15 +48,15 @@ const (
 	ReadErrorEmpty
 )
 
-type Either struct {
+type ReadErrorOrInt struct {
 	ReadError ReadError
 	Int       int32
 	Tag       uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	ReadErrorOrIntLeft = iota
+	ReadErrorOrIntRight
 )
 
 type Reader struct {

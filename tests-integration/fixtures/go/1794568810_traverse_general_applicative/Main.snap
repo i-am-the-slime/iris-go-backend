@@ -4,23 +4,23 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type Either struct {
+type StringOrArrayInt struct {
 	String string
 	Ints   []int
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrArrayIntLeft = iota
+	StringOrArrayIntRight
 )
 
-func Right(ints []int) Either {
-	return Either{Tag: EitherRight, Ints: ints}
+func Right(ints []int) StringOrArrayInt {
+	return StringOrArrayInt{Tag: StringOrArrayIntRight, Ints: ints}
 }
 
-func Left(string_ string) Either {
-	return Either{Tag: EitherLeft, String: string_}
+func Left(string_ string) StringOrArrayInt {
+	return StringOrArrayInt{Tag: StringOrArrayIntLeft, String: string_}
 }
 
 // Data/Traversable/traversable.go
@@ -31,7 +31,7 @@ import (
 	"strconv"
 )
 
-func TraversePositive(array []int) either.Either {
+func TraversePositive(array []int) either.StringOrArrayInt {
 	accumulator := either.Right([]int{})
 	length := len(array)
 	var carried []int
@@ -60,7 +60,7 @@ func TraversePositive(array []int) either.Either {
 			}
 		}
 	}
-	if accumulator.Tag != either.EitherLeft {
+	if accumulator.Tag != either.StringOrArrayIntLeft {
 		if carried == nil {
 			carried = make([]int, length)
 		}
@@ -79,8 +79,8 @@ import (
 
 var main_ = initializeMain_()
 
-func initializeMain_() []either.Either {
-	return []either.Either{traversable.TraversePositive([]int{1, 2, 3}), traversable.TraversePositive([]int{1, -2, 3})}
+func initializeMain_() []either.StringOrArrayInt {
+	return []either.StringOrArrayInt{traversable.TraversePositive([]int{1, 2, 3}), traversable.TraversePositive([]int{1, -2, 3})}
 }
 
 func main() {

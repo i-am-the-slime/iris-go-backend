@@ -6,42 +6,42 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type EitherUnit struct {
+type ErrorOrUnit struct {
 	Unit  struct{}
 	Error exception.Error
 	Tag   uint8
 }
 
 const (
-	EitherUnitLeft = iota
-	EitherUnitRight
+	ErrorOrUnitLeft = iota
+	ErrorOrUnitRight
 )
 
-type EitherArrayInt struct {
+type ErrorOrArrayInt struct {
 	Error exception.Error
 	Ints  []int
 	Tag   uint8
 }
 
 const (
-	EitherArrayIntLeft = iota
-	EitherArrayIntRight
+	ErrorOrArrayIntLeft = iota
+	ErrorOrArrayIntRight
 )
 
-func LeftEitherUnit(error_ exception.Error) EitherUnit {
-	return EitherUnit{Tag: EitherUnitLeft, Error: error_}
+func LeftErrorOrUnit(error_ exception.Error) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
 }
 
-func RightEitherUnit(unit struct{}) EitherUnit {
-	return EitherUnit{Tag: EitherUnitRight, Unit: unit}
+func RightErrorOrUnit(unit struct{}) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
 }
 
-func LeftEitherArrayInt(error_ exception.Error) EitherArrayInt {
-	return EitherArrayInt{Tag: EitherArrayIntLeft, Error: error_}
+func LeftErrorOrArrayInt(error_ exception.Error) ErrorOrArrayInt {
+	return ErrorOrArrayInt{Tag: ErrorOrArrayIntLeft, Error: error_}
 }
 
-func RightEitherArrayInt(ints []int) EitherArrayInt {
-	return EitherArrayInt{Tag: EitherArrayIntRight, Ints: ints}
+func RightErrorOrArrayInt(ints []int) ErrorOrArrayInt {
+	return ErrorOrArrayInt{Tag: ErrorOrArrayIntRight, Ints: ints}
 }
 
 // Data/Maybe/maybe.go
@@ -262,9 +262,9 @@ func traversals() {
 func failures() {
 	journal.Log("throws midway")
 	visited := []int{}
-	outcome := direct.CatchException(func(x exception.Error) either.EitherUnit {
-		return either.LeftEitherUnit(x)
-	}, func() either.EitherUnit {
+	outcome := direct.CatchException(func(x exception.Error) either.ErrorOrUnit {
+		return either.LeftErrorOrUnit(x)
+	}, func() either.ErrorOrUnit {
 		for _, i := range []int{1, 2, 3, 4} {
 			s := visited
 			visited = arraypkg.Append(s, []int{i})
@@ -272,23 +272,23 @@ func failures() {
 				effectexception.Throw("three")
 			}
 		}
-		return either.RightEitherUnit(struct{}{})
+		return either.RightErrorOrUnit(struct{}{})
 	})
 	seen := visited
 	var text []byte
 	switch outcome.Tag {
-	case either.EitherUnitLeft:
+	case either.ErrorOrUnitLeft:
 		text = prim.AppendString(text, exception.Message(outcome.Error))
-	default: // either.EitherUnitRight
+	default: // either.ErrorOrUnitRight
 		text = append(text, "no error"...)
 	}
 	text = append(text, " after "...)
 	text = show.AppendShowArrayInt(text, seen)
 	journal.Log(string(text))
 	traversed := []int{}
-	traverseOutcome := direct.CatchException(func(x exception.Error) either.EitherArrayInt {
-		return either.LeftEitherArrayInt(x)
-	}, func() either.EitherArrayInt {
+	traverseOutcome := direct.CatchException(func(x exception.Error) either.ErrorOrArrayInt {
+		return either.LeftErrorOrArrayInt(x)
+	}, func() either.ErrorOrArrayInt {
 		array := []int{1, 2, 3}
 		collected := make([]int, len(array))
 		for index, i := range array {
@@ -299,14 +299,14 @@ func failures() {
 			}
 			collected[index] = i
 		}
-		return either.RightEitherArrayInt(collected)
+		return either.RightErrorOrArrayInt(collected)
 	})
 	traversedSeen := traversed
 	var text2 []byte
 	switch traverseOutcome.Tag {
-	case either.EitherArrayIntLeft:
+	case either.ErrorOrArrayIntLeft:
 		text2 = prim.AppendString(text2, exception.Message(traverseOutcome.Error))
-	default: // either.EitherArrayIntRight
+	default: // either.ErrorOrArrayIntRight
 		text2 = show.AppendShowArrayInt(text2, traverseOutcome.Ints)
 	}
 	text2 = append(text2, " after "...)

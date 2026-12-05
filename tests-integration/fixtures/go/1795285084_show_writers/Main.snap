@@ -10,15 +10,15 @@ import (
 	"strconv"
 )
 
-type Either struct {
+type IntOrString struct {
 	String string
 	Int    int
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	IntOrStringLeft = iota
+	IntOrStringRight
 )
 
 type IntFailure struct {
@@ -26,15 +26,15 @@ type IntFailure struct {
 	Left   int
 }
 
-func Left(int_ int) Either {
-	return Either{Tag: EitherLeft, Int: int_}
+func Left(int_ int) IntOrString {
+	return IntOrString{Tag: IntOrStringLeft, Int: int_}
 }
 
-func Right(string_ string) Either {
-	return Either{Tag: EitherRight, String: string_}
+func Right(string_ string) IntOrString {
+	return IntOrString{Tag: IntOrStringRight, String: string_}
 }
 
-func AppendShowArrayEitherIntString(buffer []byte, array []Either) []byte {
+func AppendShowArrayEitherIntString(buffer []byte, array []IntOrString) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
@@ -44,7 +44,7 @@ func AppendShowArrayEitherIntString(buffer []byte, array []Either) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = AppendShowEitherIntString(buffer, element.String, EitherFailure(element))
+		buffer = AppendShowEitherIntString(buffer, element.String, IntOrStringFailure(element))
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -63,8 +63,8 @@ func AppendShowEitherIntString(buffer []byte, s string, err IntFailure) []byte {
 	return buffer
 }
 
-func EitherFailure(either Either) IntFailure {
-	if either.Tag == EitherLeft {
+func IntOrStringFailure(either IntOrString) IntFailure {
+	if either.Tag == IntOrStringLeft {
 		return IntFailure{Failed: true, Left: either.Int}
 	}
 	return IntFailure{}
@@ -329,7 +329,7 @@ func initializeMain_() []string {
 	text = append(text, ", z: "...)
 	text = show.AppendShowArrayNumber(text, []float64{1.5})
 	text = append(text, " }"...)
-	text2 := either.AppendShowArrayEitherIntString(nil, []either.Either{either.Left(1), either.Right("x")})
+	text2 := either.AppendShowArrayEitherIntString(nil, []either.IntOrString{either.Left(1), either.Right("x")})
 	text2 = maybe_tuple.AppendShowArrayTupleCharArrayMaybeNumber(text2, []maybe_tuple.Tuple{{Char: 'a', MaybeNumbers: []maybe.Number{maybe.JustNumber(2.5)}}})
 	text3 := appendShowArrayNumber(nil, []float64{1.0})
 	text3 = show.AppendShowArrayNumber(text3, []float64{1.0})

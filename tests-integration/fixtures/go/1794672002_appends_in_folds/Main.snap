@@ -4,26 +4,26 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type Either struct {
+type StringOrArrayInt struct {
 	String string
 	Ints   []int
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrArrayIntLeft = iota
+	StringOrArrayIntRight
 )
 
 type MainResult struct {
 	Appended []int
-	Combined Either
+	Combined StringOrArrayInt
 	Escaping [][]int
 	Snocs    []int
 }
 
-func Right(ints []int) Either {
-	return Either{Tag: EitherRight, Ints: ints}
+func Right(ints []int) StringOrArrayInt {
+	return StringOrArrayInt{Tag: StringOrArrayIntRight, Ints: ints}
 }
 
 // main.go

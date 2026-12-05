@@ -9,14 +9,14 @@ import (
 	"strconv"
 )
 
-type Either struct {
+type IntOrInt struct {
 	Int int
 	Tag uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	IntOrIntLeft = iota
+	IntOrIntRight
 )
 
 type IntFailure struct {
@@ -24,15 +24,15 @@ type IntFailure struct {
 	Left   int
 }
 
-func Left(int_ int) Either {
-	return Either{Tag: EitherLeft, Int: int_}
+func Left(int_ int) IntOrInt {
+	return IntOrInt{Tag: IntOrIntLeft, Int: int_}
 }
 
-func Right(int_ int) Either {
-	return Either{Tag: EitherRight, Int: int_}
+func Right(int_ int) IntOrInt {
+	return IntOrInt{Tag: IntOrIntRight, Int: int_}
 }
 
-func AppendShowArrayEitherIntInt(buffer []byte, array []Either) []byte {
+func AppendShowArrayEitherIntInt(buffer []byte, array []IntOrInt) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
@@ -42,7 +42,7 @@ func AppendShowArrayEitherIntInt(buffer []byte, array []Either) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = AppendShowEitherIntInt(buffer, element.Int, EitherFailure(element))
+		buffer = AppendShowEitherIntInt(buffer, element.Int, IntOrIntFailure(element))
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -61,12 +61,12 @@ func AppendShowEitherIntInt(buffer []byte, i int, err IntFailure) []byte {
 	return buffer
 }
 
-func ArrayEitherIntInt(array []Either) string {
+func ArrayEitherIntInt(array []IntOrInt) string {
 	return string(AppendShowArrayEitherIntInt(nil, array))
 }
 
-func EitherFailure(either Either) IntFailure {
-	if either.Tag == EitherLeft {
+func IntOrIntFailure(either IntOrInt) IntFailure {
+	if either.Tag == IntOrIntLeft {
 		return IntFailure{Failed: true, Left: either.Int}
 	}
 	return IntFailure{}
@@ -82,12 +82,12 @@ import (
 )
 
 func main() {
-	journal.Log(either.ArrayEitherIntInt(array.Apply([]func(int) either.Either{tenfoldAboveOne, func(x int) either.Either {
+	journal.Log(either.ArrayEitherIntInt(array.Apply([]func(int) either.IntOrInt{tenfoldAboveOne, func(x int) either.IntOrInt {
 		return either.Left(x + 100)
 	}}, []int{1, 2, 3})))
 }
 
-func tenfoldAboveOne(x int) either.Either {
+func tenfoldAboveOne(x int) either.IntOrInt {
 	if x > 1 {
 		return either.Right(x * 10)
 	}

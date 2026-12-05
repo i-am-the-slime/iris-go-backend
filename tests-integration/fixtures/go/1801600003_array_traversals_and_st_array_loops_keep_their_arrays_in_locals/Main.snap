@@ -6,15 +6,15 @@ package either
 
 import "fixture/Data/Maybe"
 
-type Either struct {
+type StringOrArrayInt struct {
 	String string
 	Ints   []int
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrArrayIntLeft = iota
+	StringOrArrayIntRight
 )
 
 type MainResult struct {

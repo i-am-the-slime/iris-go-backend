@@ -6,19 +6,19 @@ package either
 
 import "fixture/Data/Maybe"
 
-type Either struct {
+type MaybeBooleanOrInt struct {
 	Int          int32
 	Tag          uint8
 	MaybeBoolean maybe.Boolean
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	MaybeBooleanOrIntLeft = iota
+	MaybeBooleanOrIntRight
 )
 
-func Left(maybeBoolean maybe.Boolean) Either {
-	return Either{Tag: EitherLeft, MaybeBoolean: maybeBoolean}
+func Left(maybeBoolean maybe.Boolean) MaybeBooleanOrInt {
+	return MaybeBooleanOrInt{Tag: MaybeBooleanOrIntLeft, MaybeBoolean: maybeBoolean}
 }
 
 // Data/Maybe/maybe.go
@@ -45,7 +45,7 @@ func main_() int {
 	scrutinee := either.Left(maybe.NoBoolean)
 	var result bool
 	switch scrutinee.Tag {
-	case either.EitherLeft:
+	case either.MaybeBooleanOrIntLeft:
 		if scrutinee.MaybeBoolean == maybe.NoBoolean {
 			result = false
 		} else {

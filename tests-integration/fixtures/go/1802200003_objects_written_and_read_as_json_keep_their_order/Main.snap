@@ -6,19 +6,19 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type Either struct {
+type ErrorOrForeign struct {
 	Error exception.Error
 	Right any
 	Tag   uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	ErrorOrForeignLeft = iota
+	ErrorOrForeignRight
 )
 
-func Left(error_ exception.Error) Either {
-	return Either{Tag: EitherLeft, Error: error_}
+func Left(error_ exception.Error) ErrorOrForeign {
+	return ErrorOrForeign{Tag: ErrorOrForeignLeft, Error: error_}
 }
 
 // Data/Maybe/maybe.go
@@ -99,7 +99,7 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type EitherObjectInt struct {
+type NonEmptyListForeignErrorOrObjectInt struct {
 	NonEmptyListForeignError NonEmpty
 	ObjectInt                *struct {
 	Index object.Index
@@ -111,24 +111,24 @@ type EitherObjectInt struct {
 }
 
 const (
-	EitherObjectIntLeft = iota
-	EitherObjectIntRight
+	NonEmptyListForeignErrorOrObjectIntLeft = iota
+	NonEmptyListForeignErrorOrObjectIntRight
 )
 
-type EitherInt struct {
+type NonEmptyListForeignErrorOrInt struct {
 	NonEmptyListForeignError NonEmpty
 	Int                      int
 	Tag                      uint8
 }
 
 const (
-	EitherIntLeft = iota
-	EitherIntRight
+	NonEmptyListForeignErrorOrIntLeft = iota
+	NonEmptyListForeignErrorOrIntRight
 )
 
 type Tuple struct {
 	String string
-	Either EitherInt
+	Either NonEmptyListForeignErrorOrInt
 }
 
 type NonEmptyFailure struct {
@@ -144,12 +144,12 @@ func TypeMismatch(string1 string, string2 string) *ForeignError {
 	return &ForeignError{Tag: ForeignErrorTypeMismatch, String1: string1, String2: string2}
 }
 
-func Left(nonEmptyListForeignError NonEmpty) EitherInt {
-	return EitherInt{Tag: EitherIntLeft, NonEmptyListForeignError: nonEmptyListForeignError}
+func Left(nonEmptyListForeignError NonEmpty) NonEmptyListForeignErrorOrInt {
+	return NonEmptyListForeignErrorOrInt{Tag: NonEmptyListForeignErrorOrIntLeft, NonEmptyListForeignError: nonEmptyListForeignError}
 }
 
-func Right(int_ int) EitherInt {
-	return EitherInt{Tag: EitherIntRight, Int: int_}
+func Right(int_ int) NonEmptyListForeignErrorOrInt {
+	return NonEmptyListForeignErrorOrInt{Tag: NonEmptyListForeignErrorOrIntRight, Int: int_}
 }
 
 func ErrorAtProperty(string3 string, foreignError2 *ForeignError) *ForeignError {
@@ -209,16 +209,16 @@ func ReadJSON(text string) (*struct {
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
 	}
-	performed := direct.CatchException(func(x exception.Error) either.Either {
+	performed := direct.CatchException(func(x exception.Error) either.ErrorOrForeign {
 		return either.Left(x)
-	}, func() either.Either {
+	}, func() either.ErrorOrForeign {
 		argument := foreignvalue.ParseJSON(text)
-		return either.Either{Tag: either.EitherRight, Right: argument}
+		return either.ErrorOrForeign{Tag: either.ErrorOrForeignRight, Right: argument}
 	})
 	switch performed.Tag {
-	case either.EitherLeft:
+	case either.ErrorOrForeignLeft:
 		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(performed.Error)), ListForeignError: SharedListNil}}
-	default: // either.EitherRight
+	default: // either.ErrorOrForeignRight
 		return ReadImpl(performed.Right)
 	}
 }
@@ -236,11 +236,11 @@ func ReadImpl(a any) (*struct {
 			Keys  []string
 			Vals  []any
 		})
-		values := make([]foreign.EitherInt, len(source.Vals))
+		values := make([]foreign.NonEmptyListForeignErrorOrInt, len(source.Vals))
 		for slot, value := range source.Vals {
 			key := source.Keys[slot]
 			error_ := foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: SharedListNil})
-			var result2 foreign.EitherInt
+			var result2 foreign.NonEmptyListForeignErrorOrInt
 			if foreignvalue.TagOf(value) == "Number" {
 				number := foreignvalue.Number(value)
 				var integer maybe.Int
@@ -258,9 +258,9 @@ func ReadImpl(a any) (*struct {
 			} else {
 				result2 = error_
 			}
-			var result foreign.EitherInt
+			var result foreign.NonEmptyListForeignErrorOrInt
 			switch result2.Tag {
-			case foreign.EitherIntLeft:
+			case foreign.NonEmptyListForeignErrorOrIntLeft:
 				cell := result2.NonEmptyListForeignError.ListForeignError
 				head := SharedListNil
 				var last *foreign.List
@@ -280,13 +280,13 @@ func ReadImpl(a any) (*struct {
 					cell = cell.ListForeignError
 				}
 				result = foreign.Left(foreign.NonEmpty{ForeignError: foreign.ErrorAtProperty(key, result2.NonEmptyListForeignError.ForeignError), ListForeignError: head})
-			default: // foreign.EitherIntRight
+			default: // foreign.NonEmptyListForeignErrorOrIntRight
 				result = foreign.Right(result2.Int)
 			}
 			values[slot] = result
 		}
 		mapped := object.WithValues(source, values)
-		xs := object.ToArrayWithKey(func(s string, either foreign.EitherInt) foreign.Tuple {
+		xs := object.ToArrayWithKey(func(s string, either foreign.NonEmptyListForeignErrorOrInt) foreign.Tuple {
 			return foreign.Tuple{String: s, Either: either}
 		}, mapped)
 		len_ := len(xs)
@@ -295,10 +295,10 @@ func ReadImpl(a any) (*struct {
 		var err foreign.NonEmptyFailure
 		object_ = object.Lend(object_)
 		for tupleIndex := range array {
-			if err.Failed && array[tupleIndex].Either.Tag == foreign.EitherIntLeft {
+			if err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrIntLeft {
 				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err.Left.ForeignError, ListForeignError: ReadImplGoIntReusing(foreign.Cons(array[tupleIndex].Either.NonEmptyListForeignError.ForeignError, array[tupleIndex].Either.NonEmptyListForeignError.ListForeignError), ReadImplGoInt(SharedListNil, err.Left.ListForeignError))}}
-			} else if err.Failed && array[tupleIndex].Either.Tag == foreign.EitherIntRight {
-			} else if !err.Failed && array[tupleIndex].Either.Tag == foreign.EitherIntRight {
+			} else if err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrIntRight {
+			} else if !err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrIntRight {
 				object_, err = object.InsertOwned(array[tupleIndex].String, array[tupleIndex].Either.Int, object_), foreign.NonEmptyFailure{}
 			} else {
 				err = foreign.NonEmptyFailure{Failed: true, Left: array[tupleIndex].Either.NonEmptyListForeignError}

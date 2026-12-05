@@ -6,15 +6,15 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type Either struct {
+type ErrorOrInt struct {
 	Error exception.Error
 	Int   int32
 	Tag   uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	ErrorOrIntLeft = iota
+	ErrorOrIntRight
 )
 
 // main.go

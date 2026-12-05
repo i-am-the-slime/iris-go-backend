@@ -224,6 +224,9 @@ where
         }
         Ok(Some(match nouns.as_slice() {
             [element] if primitive && name == "Array" => TypeNoun::array(element.clone()),
+            [left, right] if module.name.as_str() == "Data.Either" && name == "Either" => {
+                TypeNoun::either(left.clone(), right.clone())
+            }
             [] => TypeNoun::plain(&name),
             _ => TypeNoun::applied(&name, nouns),
         }))

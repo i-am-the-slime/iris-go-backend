@@ -553,6 +553,13 @@ impl TypeNoun {
         TypeNoun { head: go_field(head), singular: name.clone(), name }
     }
 
+    /// An `Either` by its two outcomes, `ErrorOrString`; `Either` when either has no name.
+    pub fn either(left: Option<TypeNoun>, right: Option<TypeNoun>) -> TypeNoun {
+        let (Some(left), Some(right)) = (left, right) else { return TypeNoun::plain("Either") };
+        let name = format!("{}Or{}", left.name, right.name);
+        TypeNoun { head: "Either".into(), singular: name.clone(), name }
+    }
+
     /// An array of the element, or `Array` when the element has no name.
     pub fn array(element: Option<TypeNoun>) -> TypeNoun {
         let Some(element) = element else { return TypeNoun::plain("Array") };
@@ -603,11 +610,11 @@ mod tests {
         assert_eq!(TypeNoun::applied("Map", vec![string(), int()]).slot_name(), "MapStringInt");
         assert_eq!(TypeNoun::applied("Maybe", vec![None]).slot_name(), "Maybe");
         assert_eq!(TypeNoun::array(None).slot_name(), "Array");
-        let long = TypeNoun::applied("Either", vec![string(), Some(TypeNoun::plain("Expression"))]);
-        assert_eq!(long.slot_name(), "EitherStringExpression");
-        let longer = TypeNoun::applied(
-            "Either",
-            vec![Some(TypeNoun::plain("ParseError")), Some(TypeNoun::plain("Expression"))],
+        let long = TypeNoun::either(string(), Some(TypeNoun::plain("Expression")));
+        assert_eq!(long.slot_name(), "StringOrExpression");
+        let longer = TypeNoun::either(
+            Some(TypeNoun::plain("SyntaxFailure")),
+            Some(TypeNoun::plain("Expression")),
         );
         assert_eq!(longer.slot_name(), "Either");
     }

@@ -65,15 +65,15 @@ const (
 	CommandBye
 )
 
-type EitherFnCommandCommand struct {
+type ReadErrorOrFnCommandCommand struct {
 	ReadError ReadError
 	Right     func(Command) Command
 	Tag       uint8
 }
 
 const (
-	EitherFnCommandCommandLeft = iota
-	EitherFnCommandCommandRight
+	ReadErrorOrFnCommandCommandLeft = iota
+	ReadErrorOrFnCommandCommandRight
 )
 
 type ReaderFnCommandCommand struct {
@@ -81,15 +81,15 @@ type ReaderFnCommandCommand struct {
 	Read func(string) (func(Command) Command, ReadErrorFailure)
 }
 
-type EitherFnFnCommandCommandFnCommandCommand struct {
+type ReadErrorOrFnFnCommandCommandFnCommandCommand struct {
 	ReadError ReadError
 	Right     func(func(Command) Command) func(Command) Command
 	Tag       uint8
 }
 
 const (
-	EitherFnFnCommandCommandFnCommandCommandLeft = iota
-	EitherFnFnCommandCommandFnCommandCommandRight
+	ReadErrorOrFnFnCommandCommandFnCommandCommandLeft = iota
+	ReadErrorOrFnFnCommandCommandFnCommandCommandRight
 )
 
 type ReaderFnFnCommandCommandFnCommandCommand struct {
@@ -97,15 +97,15 @@ type ReaderFnFnCommandCommandFnCommandCommand struct {
 	Read func(string) (func(func(Command) Command) func(Command) Command, ReadErrorFailure)
 }
 
-type EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand struct {
+type ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommand struct {
 	ReadError ReadError
 	Right     func(func(Command) Command) func(func(Command) Command) func(Command) Command
 	Tag       uint8
 }
 
 const (
-	EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft = iota
-	EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight
+	ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft = iota
+	ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight
 )
 
 type ReaderFnFnCommandCommandFnFnCommandCommandFnCommandCommand struct {
@@ -170,15 +170,15 @@ const (
 	ParserFnCommandCommandApply
 )
 
-type EitherCommand struct {
+type ReadErrorOrCommand struct {
 	ReadError ReadError
 	Tag       uint8
 	Command   Command
 }
 
 const (
-	EitherCommandLeft = iota
-	EitherCommandRight
+	ReadErrorOrCommandLeft = iota
+	ReadErrorOrCommandRight
 )
 
 type ReaderCommand struct {
@@ -208,7 +208,7 @@ type AppliedCommand struct {
 	ParserCommand *ParserCommand
 }
 
-type EitherReadError struct {
+type ReadErrorOr struct {
 	ReadError ReadError
 	Right     any
 	Origin    any
@@ -216,13 +216,13 @@ type EitherReadError struct {
 }
 
 const (
-	EitherReadErrorLeft = iota
-	EitherReadErrorRight
+	ReadErrorOrLeft = iota
+	ReadErrorOrRight
 )
 
 type ReaderOfFnStringEitherReadError struct {
 	Name string
-	Read func(string) *EitherReadError
+	Read func(string) *ReadErrorOr
 }
 
 type Parser struct {
@@ -237,24 +237,24 @@ const (
 	ParserApply
 )
 
-func convert(value EitherFnCommandCommand) *EitherReadError {
+func convert(value ReadErrorOrFnCommandCommand) *ReadErrorOr {
 	switch value.Tag {
-	case EitherFnCommandCommandLeft:
-		return &EitherReadError{Tag: EitherReadErrorLeft, ReadError: value.ReadError, Origin: value}
-	default: // EitherFnCommandCommandRight
-		return &EitherReadError{Tag: EitherReadErrorRight, Right: func(coerced any) any {
+	case ReadErrorOrFnCommandCommandLeft:
+		return &ReadErrorOr{Tag: ReadErrorOrLeft, ReadError: value.ReadError, Origin: value}
+	default: // ReadErrorOrFnCommandCommandRight
+		return &ReadErrorOr{Tag: ReadErrorOrRight, Right: func(coerced any) any {
 			return value.Right(coerced.(Command))
 		}, Origin: value}
 	}
 }
 
 func convert2(value ReaderFnCommandCommand) ReaderOfFnStringEitherReadError {
-	return ReaderOfFnStringEitherReadError{Name: value.Name, Read: func(coerced string) *EitherReadError {
-		return convert(EitherFnCommandCommandFromResults(value.Read(coerced)))
+	return ReaderOfFnStringEitherReadError{Name: value.Name, Read: func(coerced string) *ReadErrorOr {
+		return convert(ReadErrorOrFnCommandCommandFromResults(value.Read(coerced)))
 	}}
 }
 
-type EitherFn struct {
+type ReadErrorOrFn struct {
 	ReadError ReadError
 	Right     func(any) any
 	Origin    any
@@ -262,13 +262,13 @@ type EitherFn struct {
 }
 
 const (
-	EitherFnLeft = iota
-	EitherFnRight
+	ReadErrorOrFnLeft = iota
+	ReadErrorOrFnRight
 )
 
 type ReaderFn struct {
 	Name string
-	Read func(string) *EitherFn
+	Read func(string) *ReadErrorOrFn
 }
 
 type ParserFn struct {
@@ -289,12 +289,12 @@ type Applied struct {
 	Parser2 *Parser
 }
 
-func convert3(value EitherFnFnCommandCommandFnCommandCommand) *EitherFn {
+func convert3(value ReadErrorOrFnFnCommandCommandFnCommandCommand) *ReadErrorOrFn {
 	switch value.Tag {
-	case EitherFnFnCommandCommandFnCommandCommandLeft:
-		return &EitherFn{Tag: EitherFnLeft, ReadError: value.ReadError}
-	default: // EitherFnFnCommandCommandFnCommandCommandRight
-		return &EitherFn{Tag: EitherFnRight, Right: func(coerced any) any {
+	case ReadErrorOrFnFnCommandCommandFnCommandCommandLeft:
+		return &ReadErrorOrFn{Tag: ReadErrorOrFnLeft, ReadError: value.ReadError}
+	default: // ReadErrorOrFnFnCommandCommandFnCommandCommandRight
+		return &ReadErrorOrFn{Tag: ReadErrorOrFnRight, Right: func(coerced any) any {
 			original := coerced.(func(any) any)
 			original2 := value.Right(func(coerced2 Command) Command {
 				return original(coerced2).(Command)
@@ -307,17 +307,17 @@ func convert3(value EitherFnFnCommandCommandFnCommandCommand) *EitherFn {
 }
 
 func convert4(value ReaderFnFnCommandCommandFnCommandCommand) ReaderFn {
-	return ReaderFn{Name: value.Name, Read: func(coerced string) *EitherFn {
-		return convert3(EitherFnFnCommandCommandFnCommandCommandFromResults(value.Read(coerced)))
+	return ReaderFn{Name: value.Name, Read: func(coerced string) *ReadErrorOrFn {
+		return convert3(ReadErrorOrFnFnCommandCommandFnCommandCommandFromResults(value.Read(coerced)))
 	}}
 }
 
-func convert5(value EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand) *EitherFn {
+func convert5(value ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommand) *ReadErrorOrFn {
 	switch value.Tag {
-	case EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft:
-		return &EitherFn{Tag: EitherFnLeft, ReadError: value.ReadError}
-	default: // EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight
-		return &EitherFn{Tag: EitherFnRight, Right: func(coerced any) any {
+	case ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft:
+		return &ReadErrorOrFn{Tag: ReadErrorOrFnLeft, ReadError: value.ReadError}
+	default: // ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight
+		return &ReadErrorOrFn{Tag: ReadErrorOrFnRight, Right: func(coerced any) any {
 			original := coerced.(func(any) any)
 			original2 := value.Right(func(coerced2 Command) Command {
 				return original(coerced2).(Command)
@@ -336,8 +336,8 @@ func convert5(value EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand) 
 }
 
 func convert6(value ReaderFnFnCommandCommandFnFnCommandCommandFnCommandCommand) ReaderFn {
-	return ReaderFn{Name: value.Name, Read: func(coerced string) *EitherFn {
-		return convert5(EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandFromResults(value.Read(coerced)))
+	return ReaderFn{Name: value.Name, Read: func(coerced string) *ReadErrorOrFn {
+		return convert5(ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandFromResults(value.Read(coerced)))
 	}}
 }
 
@@ -426,38 +426,38 @@ func convert13(value *ParserFnCommandCommand) *Parser {
 	}
 }
 
-func convert14(value *EitherReadError) EitherFnCommandCommand {
-	if original, ok := value.Origin.(EitherFnCommandCommand); ok {
+func convert14(value *ReadErrorOr) ReadErrorOrFnCommandCommand {
+	if original, ok := value.Origin.(ReadErrorOrFnCommandCommand); ok {
 		return original
 	}
 	switch value.Tag {
-	case EitherReadErrorLeft:
-		return EitherFnCommandCommand{Tag: EitherFnCommandCommandLeft, ReadError: value.ReadError}
-	default: // EitherReadErrorRight
+	case ReadErrorOrLeft:
+		return ReadErrorOrFnCommandCommand{Tag: ReadErrorOrFnCommandCommandLeft, ReadError: value.ReadError}
+	default: // ReadErrorOrRight
 		original := value.Right.(func(any) any)
-		return EitherFnCommandCommand{Tag: EitherFnCommandCommandRight, Right: func(coerced Command) Command {
+		return ReadErrorOrFnCommandCommand{Tag: ReadErrorOrFnCommandCommandRight, Right: func(coerced Command) Command {
 			return original(coerced).(Command)
 		}}
 	}
 }
 
-func convert15(value *EitherFn) *EitherReadError {
+func convert15(value *ReadErrorOrFn) *ReadErrorOr {
 	if value == nil {
 		return nil
 	}
-	if original, ok := value.Origin.(*EitherReadError); ok {
+	if original, ok := value.Origin.(*ReadErrorOr); ok {
 		return original
 	}
 	switch value.Tag {
-	case EitherFnLeft:
-		return &EitherReadError{Tag: EitherReadErrorLeft, ReadError: value.ReadError, Origin: value}
-	default: // EitherFnRight
-		return &EitherReadError{Tag: EitherReadErrorRight, Right: value.Right, Origin: value}
+	case ReadErrorOrFnLeft:
+		return &ReadErrorOr{Tag: ReadErrorOrLeft, ReadError: value.ReadError, Origin: value}
+	default: // ReadErrorOrFnRight
+		return &ReadErrorOr{Tag: ReadErrorOrRight, Right: value.Right, Origin: value}
 	}
 }
 
 func convert16(value ReaderFn) ReaderOfFnStringEitherReadError {
-	return ReaderOfFnStringEitherReadError{Name: value.Name, Read: func(coerced string) *EitherReadError {
+	return ReaderOfFnStringEitherReadError{Name: value.Name, Read: func(coerced string) *ReadErrorOr {
 		return convert15(value.Read(coerced))
 	}}
 }
@@ -476,18 +476,18 @@ func convert17(value *ParserFn) *Parser {
 	}
 }
 
-func convert18(value *EitherReadError) *EitherFn {
+func convert18(value *ReadErrorOr) *ReadErrorOrFn {
 	if value == nil {
 		return nil
 	}
-	if original, ok := value.Origin.(*EitherFn); ok {
+	if original, ok := value.Origin.(*ReadErrorOrFn); ok {
 		return original
 	}
 	switch value.Tag {
-	case EitherReadErrorLeft:
-		return &EitherFn{Tag: EitherFnLeft, ReadError: value.ReadError, Origin: value}
-	default: // EitherReadErrorRight
-		return &EitherFn{Tag: EitherFnRight, Right: value.Right.(func(any) any), Origin: value}
+	case ReadErrorOrLeft:
+		return &ReadErrorOrFn{Tag: ReadErrorOrFnLeft, ReadError: value.ReadError, Origin: value}
+	default: // ReadErrorOrRight
+		return &ReadErrorOrFn{Tag: ReadErrorOrFnRight, Right: value.Right.(func(any) any), Origin: value}
 	}
 }
 
@@ -524,12 +524,12 @@ func OptionParserFnCommandCommand(option ReaderFnCommandCommand) *ParserFnComman
 	return &ParserFnCommandCommand{Tag: ParserFnCommandCommandOption, Option: option}
 }
 
-func Left(readError ReadError) EitherFnCommandCommand {
-	return EitherFnCommandCommand{Tag: EitherFnCommandCommandLeft, ReadError: readError}
+func Left(readError ReadError) ReadErrorOrFnCommandCommand {
+	return ReadErrorOrFnCommandCommand{Tag: ReadErrorOrFnCommandCommandLeft, ReadError: readError}
 }
 
-func Right(right func(Command) Command) EitherFnCommandCommand {
-	return EitherFnCommandCommand{Tag: EitherFnCommandCommandRight, Right: right}
+func Right(right func(Command) Command) ReadErrorOrFnCommandCommand {
+	return ReadErrorOrFnCommandCommand{Tag: ReadErrorOrFnCommandCommandRight, Right: right}
 }
 
 func main() {
@@ -664,16 +664,16 @@ func parseCommand(parser *ParserCommand, word string) (Command, ReadErrorFailure
 	case ParserCommandDone:
 		return parser.Command, ReadErrorFailure{}
 	default: // ParserCommandApply
-		original := func(parser2 *Parser) func(string) *EitherReadError {
-			return func(word2 string) *EitherReadError {
+		original := func(parser2 *Parser) func(string) *ReadErrorOr {
+			return func(word2 string) *ReadErrorOr {
 				return parseFnCommandCommand(parser2, word2)
 			}
 		}
 		scrutinee := convert14(original(convert13(parser.ExistsAppliedCommand.AppliedCommandCommand.Parser))(word))
 		switch scrutinee.Tag {
-		case EitherFnCommandCommandLeft:
+		case ReadErrorOrFnCommandCommandLeft:
 			return 0, ReadErrorFailure{Failed: true, Left: scrutinee.ReadError}
-		default: // EitherFnCommandCommandRight
+		default: // ReadErrorOrFnCommandCommandRight
 			command, err := parseCommand(parser.ExistsAppliedCommand.AppliedCommandCommand.ParserCommand, word)
 			if err.Failed {
 				return 0, err
@@ -708,30 +708,30 @@ func namesFnCommandCommand(value *Parser) []string {
 	}
 }
 
-func parseFnCommandCommand(parser *Parser, word string) *EitherReadError {
+func parseFnCommandCommand(parser *Parser, word string) *ReadErrorOr {
 	switch parser.Tag {
 	case ParserOption:
 		return parser.Option.Read(word)
 	case ParserDone:
-		return &EitherReadError{Tag: EitherReadErrorRight, Right: parser.Done}
+		return &ReadErrorOr{Tag: ReadErrorOrRight, Right: parser.Done}
 	default: // ParserApply
 		scrutinee := parser.Done.(*Applied)
-		original := func(parser2 *Parser) func(string) *EitherReadError {
-			return func(word2 string) *EitherReadError {
+		original := func(parser2 *Parser) func(string) *ReadErrorOr {
+			return func(word2 string) *ReadErrorOr {
 				return parseFnCommandCommand(parser2, word2)
 			}
 		}
 		scrutinee2 := convert18(original(convert17(scrutinee.Parser1))(word))
 		switch scrutinee2.Tag {
-		case EitherFnLeft:
-			return &EitherReadError{Tag: EitherReadErrorLeft, ReadError: scrutinee2.ReadError}
-		default: // EitherFnRight
+		case ReadErrorOrFnLeft:
+			return &ReadErrorOr{Tag: ReadErrorOrLeft, ReadError: scrutinee2.ReadError}
+		default: // ReadErrorOrFnRight
 			scrutinee3 := parseFnCommandCommand(scrutinee.Parser2, word)
 			switch scrutinee3.Tag {
-			case EitherReadErrorLeft:
-				return &EitherReadError{Tag: EitherReadErrorLeft, ReadError: scrutinee3.ReadError}
-			default: // EitherReadErrorRight
-				return &EitherReadError{Tag: EitherReadErrorRight, Right: scrutinee2.Right(scrutinee3.Right)}
+			case ReadErrorOrLeft:
+				return &ReadErrorOr{Tag: ReadErrorOrLeft, ReadError: scrutinee3.ReadError}
+			default: // ReadErrorOrRight
+				return &ReadErrorOr{Tag: ReadErrorOrRight, Right: scrutinee2.Right(scrutinee3.Right)}
 			}
 		}
 	}
@@ -741,23 +741,23 @@ func identity(x Command) Command {
 	return x
 }
 
-func EitherFnCommandCommandFromResults(value func(Command) Command, err ReadErrorFailure) EitherFnCommandCommand {
+func ReadErrorOrFnCommandCommandFromResults(value func(Command) Command, err ReadErrorFailure) ReadErrorOrFnCommandCommand {
 	if err.Failed {
 		return Left(err.Left)
 	}
 	return Right(value)
 }
 
-func EitherFnFnCommandCommandFnCommandCommandFromResults(value func(func(Command) Command) func(Command) Command, err ReadErrorFailure) EitherFnFnCommandCommandFnCommandCommand {
+func ReadErrorOrFnFnCommandCommandFnCommandCommandFromResults(value func(func(Command) Command) func(Command) Command, err ReadErrorFailure) ReadErrorOrFnFnCommandCommandFnCommandCommand {
 	if err.Failed {
-		return EitherFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnCommandCommandLeft, ReadError: err.Left}
+		return ReadErrorOrFnFnCommandCommandFnCommandCommand{Tag: ReadErrorOrFnFnCommandCommandFnCommandCommandLeft, ReadError: err.Left}
 	}
-	return EitherFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnCommandCommandRight, Right: value}
+	return ReadErrorOrFnFnCommandCommandFnCommandCommand{Tag: ReadErrorOrFnFnCommandCommandFnCommandCommandRight, Right: value}
 }
 
-func EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandFromResults(value func(func(Command) Command) func(func(Command) Command) func(Command) Command, err ReadErrorFailure) EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand {
+func ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandFromResults(value func(func(Command) Command) func(func(Command) Command) func(Command) Command, err ReadErrorFailure) ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommand {
 	if err.Failed {
-		return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft, ReadError: err.Left}
+		return ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandLeft, ReadError: err.Left}
 	}
-	return EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: EitherFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight, Right: value}
+	return ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommand{Tag: ReadErrorOrFnFnCommandCommandFnFnCommandCommandFnCommandCommandRight, Right: value}
 }

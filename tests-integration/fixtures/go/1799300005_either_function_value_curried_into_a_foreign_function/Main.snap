@@ -4,23 +4,23 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type Either struct {
+type StringOrInt struct {
 	String string
 	Int    int32
 	Tag    uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	StringOrIntLeft = iota
+	StringOrIntRight
 )
 
-func Right(int_ int) Either {
-	return Either{Tag: EitherRight, Int: int32(int_)}
+func Right(int_ int) StringOrInt {
+	return StringOrInt{Tag: StringOrIntRight, Int: int32(int_)}
 }
 
-func Left(string_ string) Either {
-	return Either{Tag: EitherLeft, String: string_}
+func Left(string_ string) StringOrInt {
+	return StringOrInt{Tag: StringOrIntLeft, String: string_}
 }
 
 // main.go
@@ -35,34 +35,34 @@ import (
 )
 
 func main() {
-	finished := outcome.OutcomeImpl(func(code int) func(string) either.Either {
-		return func(message string) either.Either {
+	finished := outcome.OutcomeImpl(func(code int) func(string) either.StringOrInt {
+		return func(message string) either.StringOrInt {
 			return failedWith(code, message)
 		}
 	}, either.Right(1), true)
 	var result string
 	switch finished.Tag {
-	case either.EitherLeft:
+	case either.StringOrIntLeft:
 		result = "(Left " + prim.ShowString(finished.String) + ")"
-	default: // either.EitherRight
+	default: // either.StringOrIntRight
 		result = "(Right " + strconv.Itoa(int(finished.Int)) + ")"
 	}
 	journal.Log(result)
-	broken := outcome.OutcomeImpl(func(code int) func(string) either.Either {
-		return func(message string) either.Either {
+	broken := outcome.OutcomeImpl(func(code int) func(string) either.StringOrInt {
+		return func(message string) either.StringOrInt {
 			return failedWith(code, message)
 		}
 	}, either.Right(1), false)
 	var result2 string
 	switch broken.Tag {
-	case either.EitherLeft:
+	case either.StringOrIntLeft:
 		result2 = "(Left " + prim.ShowString(broken.String) + ")"
-	default: // either.EitherRight
+	default: // either.StringOrIntRight
 		result2 = "(Right " + strconv.Itoa(int(broken.Int)) + ")"
 	}
 	journal.Log(result2)
 }
 
-func failedWith(code int, message string) either.Either {
+func failedWith(code int, message string) either.StringOrInt {
 	return either.Left(message + " (code " + strconv.Itoa(code) + ")")
 }

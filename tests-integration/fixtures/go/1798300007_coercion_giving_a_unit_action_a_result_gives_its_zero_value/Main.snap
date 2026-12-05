@@ -6,28 +6,28 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type Either struct {
+type ErrorOrUnit struct {
 	Unit  struct{}
 	Error exception.Error
 	Tag   uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	ErrorOrUnitLeft = iota
+	ErrorOrUnitRight
 )
 
 type OnComplete struct {
-	Handler func(func(Either))
+	Handler func(func(ErrorOrUnit))
 	Rethrow bool
 }
 
-func Left(error_ exception.Error) Either {
-	return Either{Tag: EitherLeft, Error: error_}
+func Left(error_ exception.Error) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitLeft, Error: error_}
 }
 
-func Right(unit struct{}) Either {
-	return Either{Tag: EitherRight, Unit: unit}
+func Right(unit struct{}) ErrorOrUnit {
+	return ErrorOrUnit{Tag: ErrorOrUnitRight, Unit: unit}
 }
 
 // Effect/Aff/aff.go
@@ -40,8 +40,8 @@ import (
 
 type Fiber struct {
 	IsSuspended func() bool
-	Join        func(func(either.Either)) func()
-	Kill        func(exception.Error) func(func(either.Either)) func()
+	Join        func(func(either.ErrorOrUnit)) func()
+	Kill        func(exception.Error) func(func(either.ErrorOrUnit)) func()
 	OnComplete  func(either.OnComplete) func()
 	Run         func()
 }
@@ -71,11 +71,11 @@ func main() {
 		journal.Log(strconv.Itoa(counted))
 		return struct{}{}
 	})
-	_, _, _, _, run := aff.FiberFields(fiber, func(payload exception.Error) either.Either {
+	_, _, _, _, run := aff.FiberFields(fiber, func(payload exception.Error) either.ErrorOrUnit {
 		return either.Left(payload)
-	}, func(payload struct{}) either.Either {
+	}, func(payload struct{}) either.ErrorOrUnit {
 		return either.Right(payload)
-	}, either.Right(struct{}{}), func(value either.OnComplete) func(func(either.Either)) {
+	}, either.Right(struct{}{}), func(value either.OnComplete) func(func(either.ErrorOrUnit)) {
 		return value.Handler
 	})
 	run()

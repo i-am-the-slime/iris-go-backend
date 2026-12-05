@@ -22,30 +22,30 @@ const (
 	FailureNoReply
 )
 
-type EitherInt struct {
+type FailureOrInt struct {
 	Failure Failure
 	Int     int
 	Tag     uint8
 }
 
 const (
-	EitherIntLeft = iota
-	EitherIntRight
+	FailureOrIntLeft = iota
+	FailureOrIntRight
 )
 
 type Client struct {
 	SendAll func(int, int) (int, FailureFailure)
 }
 
-type EitherUnit struct {
+type FailureOrUnit struct {
 	Unit    struct{}
 	Failure Failure
 	Tag     uint8
 }
 
 const (
-	EitherUnitLeft = iota
-	EitherUnitRight
+	FailureOrUnitLeft = iota
+	FailureOrUnitRight
 )
 
 type FailureFailure struct {
@@ -57,22 +57,22 @@ func Broken(string_ string) Failure {
 	return Failure{Tag: FailureBroken, String: string_}
 }
 
-func Left(failure Failure) EitherInt {
-	return EitherInt{Tag: EitherIntLeft, Failure: failure}
+func Left(failure Failure) FailureOrInt {
+	return FailureOrInt{Tag: FailureOrIntLeft, Failure: failure}
 }
 
-func Right(int_ int) EitherInt {
-	return EitherInt{Tag: EitherIntRight, Int: int_}
+func Right(int_ int) FailureOrInt {
+	return FailureOrInt{Tag: FailureOrIntRight, Int: int_}
 }
 
 func main() {
 	array := []Client{client(100), client(200)}
-	collected := make([][]EitherInt, len(array))
+	collected := make([][]FailureOrInt, len(array))
 	for index, client := range array {
 		array2 := []int{2, 5, -1}
-		collected2 := make([]EitherInt, len(array2))
+		collected2 := make([]FailureOrInt, len(array2))
 		for index2, i := range array2 {
-			value := EitherIntFromResults(client.SendAll(i, 3))
+			value := FailureOrIntFromResults(client.SendAll(i, 3))
 			collected2[index2] = value
 		}
 		collected[index] = collected2
@@ -127,7 +127,7 @@ func send(n int, r int) (struct{}, FailureFailure) {
 	}
 }
 
-func appendShowArrayEitherFailureInt(buffer []byte, array []EitherInt) []byte {
+func appendShowArrayEitherFailureInt(buffer []byte, array []FailureOrInt) []byte {
 	buffer = append(buffer, '[')
 	for index := range array {
 		element := &array[index]
@@ -138,7 +138,7 @@ func appendShowArrayEitherFailureInt(buffer []byte, array []EitherInt) []byte {
 			buffer = buffer[:len(buffer)+1]
 			buffer[len(buffer)-1] = ','
 		}
-		buffer = appendShowEitherFailureInt(buffer, element.Int, EitherIntFailure(*element))
+		buffer = appendShowEitherFailureInt(buffer, element.Int, FailureOrIntFailure(*element))
 	}
 	buffer = append(buffer, ']')
 	return buffer
@@ -165,7 +165,7 @@ func appendShowEitherFailureInt(buffer []byte, i int, err FailureFailure) []byte
 	return buffer
 }
 
-func appendShowArrayArrayEitherFailureInt(buffer []byte, array [][]EitherInt) []byte {
+func appendShowArrayArrayEitherFailureInt(buffer []byte, array [][]FailureOrInt) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {
 		if index > 0 {
@@ -181,18 +181,18 @@ func appendShowArrayArrayEitherFailureInt(buffer []byte, array [][]EitherInt) []
 	return buffer
 }
 
-func arrayArrayEitherFailureInt(array [][]EitherInt) string {
+func arrayArrayEitherFailureInt(array [][]FailureOrInt) string {
 	return string(appendShowArrayArrayEitherFailureInt(nil, array))
 }
 
-func EitherIntFailure(either EitherInt) FailureFailure {
-	if either.Tag == EitherIntLeft {
+func FailureOrIntFailure(either FailureOrInt) FailureFailure {
+	if either.Tag == FailureOrIntLeft {
 		return FailureFailure{Failed: true, Left: either.Failure}
 	}
 	return FailureFailure{}
 }
 
-func EitherIntFromResults(value int, err FailureFailure) EitherInt {
+func FailureOrIntFromResults(value int, err FailureFailure) FailureOrInt {
 	if err.Failed {
 		return Left(err.Left)
 	}

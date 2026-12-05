@@ -59,15 +59,15 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type Either struct {
+type NonEmptyListForeignErrorOrInt struct {
 	NonEmptyListForeignError NonEmpty
 	Int                      int32
 	Tag                      uint8
 }
 
 const (
-	EitherLeft = iota
-	EitherRight
+	NonEmptyListForeignErrorOrIntLeft = iota
+	NonEmptyListForeignErrorOrIntRight
 )
 
 func ShowNonEmptyListForeignError(errors NonEmpty) string {
