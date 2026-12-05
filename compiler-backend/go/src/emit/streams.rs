@@ -2248,10 +2248,14 @@ impl Streams<'_> {
         let mut substitutions = FxHashMap::default();
         for (local, value) in [(&step.state, state), (&step.element, element)] {
             // A value read once is read in its place, unless a lambda would read it every time it
-            // is called.
+            // is called. The state is the fold so far, which runs before the step does, so that
+            // an effect the steps perform, unsafely, comes in the order of the elements.
             let once =
                 count_mentions(&next, local.id) <= 1 && !mentioned_in_lambda(&next, local.id);
-            if once || matches!(value.kind, ExpressionKind::Local(_) | ExpressionKind::Literal(_)) {
+            let so_far = local.id == step.state.id;
+            let trivial =
+                matches!(value.kind, ExpressionKind::Local(_) | ExpressionKind::Literal(_));
+            if trivial || (once && !so_far) {
                 substitutions.insert(local.id, value);
             } else {
                 let bound = self.fresh(&local.name, local.monotype);
