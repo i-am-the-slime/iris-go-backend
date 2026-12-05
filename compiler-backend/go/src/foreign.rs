@@ -500,11 +500,22 @@ impl Operator {
 impl Foreign {
     /// The one static copy of this description, which expressions refer to:
     /// a boundary learned from a declaration is interned like the tables'.
+    /// Each thread remembers the copies it was given, so that threads simplifying side by side
+    /// do not queue for the shared table.
     pub fn interned(self) -> &'static Foreign {
         static INTERNED: OnceLock<Mutex<FxHashMap<Foreign, &'static Foreign>>> = OnceLock::new();
+        thread_local! {
+            static GIVEN: std::cell::RefCell<FxHashMap<Foreign, &'static Foreign>> =
+                std::cell::RefCell::new(FxHashMap::default());
+        }
+        if let Some(given) = GIVEN.with(|given| given.borrow().get(&self).copied()) {
+            return given;
+        }
         let interned = INTERNED.get_or_init(Mutex::default);
         let mut interned = interned.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-        interned.entry(self).or_insert_with(|| Box::leak(Box::new(self)))
+        let found = *interned.entry(self).or_insert_with(|| Box::leak(Box::new(self)));
+        GIVEN.with(|given| given.borrow_mut().insert(self, found));
+        found
     }
 
     /// Whether this calls the same Go function as `other`, whatever the
