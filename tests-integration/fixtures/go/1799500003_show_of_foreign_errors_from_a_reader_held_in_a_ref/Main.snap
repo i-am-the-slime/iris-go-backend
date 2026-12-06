@@ -31,13 +31,11 @@ import (
 )
 
 type ForeignError struct {
-	String1       string
-	String2       string
-	ForeignError1 *ForeignError
-	String3       string
-	ForeignError2 *ForeignError
-	Int           int32
-	Tag           uint8
+	String1      string
+	String2      string
+	ForeignError *ForeignError
+	Int          int32
+	Tag          uint8
 }
 
 const (
@@ -112,13 +110,13 @@ func AppendShow(buffer []byte, foreignError *ForeignError) []byte {
 		buffer = append(buffer, "(ErrorAtIndex "...)
 		buffer = strconv.AppendInt(buffer, int64(int(foreignError.Int)), 10)
 		buffer = append(buffer, ' ')
-		buffer = AppendShow(buffer, foreignError.ForeignError1)
+		buffer = AppendShow(buffer, foreignError.ForeignError)
 		buffer = append(buffer, ')')
 	case ForeignErrorErrorAtProperty:
 		buffer = append(buffer, "(ErrorAtProperty "...)
-		buffer = prim.AppendShowString(buffer, foreignError.String3)
+		buffer = prim.AppendShowString(buffer, foreignError.String1)
 		buffer = append(buffer, ' ')
-		buffer = AppendShow(buffer, foreignError.ForeignError2)
+		buffer = AppendShow(buffer, foreignError.ForeignError)
 		buffer = append(buffer, ')')
 	default: // ForeignErrorTypeMismatch
 		buffer = append(buffer, "(TypeMismatch "...)

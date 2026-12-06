@@ -39,10 +39,9 @@ import (
 )
 
 type Sequence struct {
-	Sequence1 *Sequence
-	One0      any
-	Sequence2 *Sequence
-	Tag       uint8
+	Sequence *Sequence
+	One0     any
+	Tag      uint8
 }
 
 const (
@@ -62,18 +61,18 @@ func initializeMain_() []int {
 		for _, a := range x {
 			switch accumulator.Tag {
 			case SequenceEmpty:
-				accumulator = &Sequence{Tag: SequenceOne, One0: a, Sequence2: &Sequence{Tag: SequenceEmpty}}
+				accumulator = &Sequence{Tag: SequenceOne, One0: a, Sequence: &Sequence{Tag: SequenceEmpty}}
 			case SequenceZero:
-				accumulator = sequenceCells.New(Sequence{Tag: SequenceOne, One0: a, Sequence2: accumulator.Sequence1})
+				accumulator = sequenceCells.New(Sequence{Tag: SequenceOne, One0: a, Sequence: accumulator.Sequence})
 			default: // SequenceOne
 				original := func(x2 any) func(*Sequence) *Sequence {
 					return func(value *Sequence) *Sequence {
 						return cons(x2, value)
 					}
 				}
-				accumulator = &Sequence{Tag: SequenceZero, Sequence1: func(coerced tuple.TupleInt) func(*Sequence) *Sequence {
+				accumulator = &Sequence{Tag: SequenceZero, Sequence: func(coerced tuple.TupleInt) func(*Sequence) *Sequence {
 					return original(tuple.Convert(coerced))
-				}(tuple.TupleInt{Int1: a, Int2: accumulator.One0.(int)})(accumulator.Sequence2)}
+				}(tuple.TupleInt{Int1: a, Int2: accumulator.One0.(int)})(accumulator.Sequence)}
 			}
 		}
 		var result int
@@ -87,9 +86,9 @@ func initializeMain_() []int {
 					break matched
 				}
 			}
-			if accumulator.Tag == SequenceOne && accumulator.Sequence2.Tag == SequenceOne {
+			if accumulator.Tag == SequenceOne && accumulator.Sequence.Tag == SequenceOne {
 				guarded := accumulator.One0.(int)
-				guarded2 := tuple.Convert2(accumulator.Sequence2.One0.(*tuple.Tuple))
+				guarded2 := tuple.Convert2(accumulator.Sequence.One0.(*tuple.Tuple))
 				result = guarded + guarded2.Int1*10 + guarded2.Int2
 				break matched
 			}
@@ -97,8 +96,8 @@ func initializeMain_() []int {
 				result = accumulator.One0.(int)
 				break matched
 			}
-			if accumulator.Tag == SequenceZero && accumulator.Sequence1.Tag == SequenceOne {
-				guarded := tuple.Convert2(accumulator.Sequence1.One0.(*tuple.Tuple))
+			if accumulator.Tag == SequenceZero && accumulator.Sequence.Tag == SequenceOne {
+				guarded := tuple.Convert2(accumulator.Sequence.One0.(*tuple.Tuple))
 				result = guarded.Int1 - guarded.Int2
 				break matched
 			}
@@ -113,18 +112,18 @@ func initializeMain_() []int {
 func cons(x any, value *Sequence) *Sequence {
 	switch value.Tag {
 	case SequenceEmpty:
-		return &Sequence{Tag: SequenceOne, One0: x, Sequence2: &Sequence{Tag: SequenceEmpty}}
+		return &Sequence{Tag: SequenceOne, One0: x, Sequence: &Sequence{Tag: SequenceEmpty}}
 	case SequenceZero:
-		return &Sequence{Tag: SequenceOne, One0: x, Sequence2: value.Sequence1}
+		return &Sequence{Tag: SequenceOne, One0: x, Sequence: value.Sequence}
 	default: // SequenceOne
 		original := func(x2 any) func(*Sequence) *Sequence {
 			return func(value2 *Sequence) *Sequence {
 				return cons(x2, value2)
 			}
 		}
-		return &Sequence{Tag: SequenceZero, Sequence1: func(coerced *tuple.Tuple) func(*Sequence) *Sequence {
+		return &Sequence{Tag: SequenceZero, Sequence: func(coerced *tuple.Tuple) func(*Sequence) *Sequence {
 			return original(coerced)
-		}(&tuple.Tuple{Tuple0: x, Tuple1: value.One0})(value.Sequence2)}
+		}(&tuple.Tuple{Tuple0: x, Tuple1: value.One0})(value.Sequence)}
 	}
 }
 

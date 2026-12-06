@@ -56,9 +56,8 @@ import (
 )
 
 type TreeInt struct {
-	String1  string
+	String   string
 	Leaf1    func(int) int
-	String2  string
 	TreeInts []*TreeInt
 	Tag      uint8
 }
@@ -82,9 +81,8 @@ func convert2(value *tuple.Tuple) Tuple {
 }
 
 type TreeString struct {
-	String1     string
+	String      string
 	Leaf1       func(int) string
-	String2     string
 	TreeStrings []*TreeString
 	Tag         uint8
 }
@@ -94,20 +92,20 @@ const (
 	TreeStringNode
 )
 
-func LeafTreeInt(string1 string, leaf1 func(int) int) *TreeInt {
-	return &TreeInt{Tag: TreeIntLeaf, String1: string1, Leaf1: leaf1}
+func LeafTreeInt(string_ string, leaf1 func(int) int) *TreeInt {
+	return &TreeInt{Tag: TreeIntLeaf, String: string_, Leaf1: leaf1}
 }
 
-func NodeTreeInt(string2 string, treeInts []*TreeInt) *TreeInt {
-	return &TreeInt{Tag: TreeIntNode, String2: string2, TreeInts: treeInts}
+func NodeTreeInt(string_ string, treeInts []*TreeInt) *TreeInt {
+	return &TreeInt{Tag: TreeIntNode, String: string_, TreeInts: treeInts}
 }
 
-func LeafTreeString(string1 string, leaf1 func(int) string) *TreeString {
-	return &TreeString{Tag: TreeStringLeaf, String1: string1, Leaf1: leaf1}
+func LeafTreeString(string_ string, leaf1 func(int) string) *TreeString {
+	return &TreeString{Tag: TreeStringLeaf, String: string_, Leaf1: leaf1}
 }
 
-func NodeTreeString(string2 string, treeStrings []*TreeString) *TreeString {
-	return &TreeString{Tag: TreeStringNode, String2: string2, TreeStrings: treeStrings}
+func NodeTreeString(string_ string, treeStrings []*TreeString) *TreeString {
+	return &TreeString{Tag: TreeStringNode, String: string_, TreeStrings: treeStrings}
 }
 
 func main() {
@@ -128,7 +126,7 @@ var collected Tuple = Tuple{Unit: struct{}{}, TreeInts: []*TreeInt{NodeTreeInt("
 func mapShow(tree *TreeInt) *TreeString {
 	switch tree.Tag {
 	case TreeIntLeaf:
-		return LeafTreeString(tree.String1, func(x int) string {
+		return LeafTreeString(tree.String, func(x int) string {
 			return strconv.Itoa(tree.Leaf1(x))
 		})
 	default: // TreeIntNode
@@ -136,16 +134,16 @@ func mapShow(tree *TreeInt) *TreeString {
 		for index, element := range tree.TreeInts {
 			mapped[index] = mapShow(element)
 		}
-		return NodeTreeString(tree.String2, mapped)
+		return NodeTreeString(tree.String, mapped)
 	}
 }
 
 func mainRun(tree *TreeString) string {
 	switch tree.Tag {
 	case TreeStringLeaf:
-		return tree.String1 + " " + tree.Leaf1(41)
+		return tree.String + " " + tree.Leaf1(41)
 	default: // TreeStringNode
-		text := prim.AppendString(nil, tree.String2)
+		text := prim.AppendString(nil, tree.String)
 		text = append(text, ' ')
 		mapped := make([]string, len(tree.TreeStrings))
 		for index, element := range tree.TreeStrings {

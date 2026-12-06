@@ -61,13 +61,11 @@ func ArrayString(array []string) string {
 package foreign
 
 type ForeignError struct {
-	String1       string
-	String2       string
-	ForeignError1 *ForeignError
-	String3       string
-	ForeignError2 *ForeignError
-	Int           int32
-	Tag           uint8
+	String1      string
+	String2      string
+	ForeignError *ForeignError
+	Int          int32
+	Tag          uint8
 }
 
 const (
@@ -124,8 +122,8 @@ func Right(int_ int) NonEmptyListForeignErrorOrInt {
 	return NonEmptyListForeignErrorOrInt{Tag: NonEmptyListForeignErrorOrIntRight, Int: int_}
 }
 
-func ErrorAtProperty(string3 string, foreignError2 *ForeignError) *ForeignError {
-	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String3: string3, ForeignError2: foreignError2}
+func ErrorAtProperty(string1 string, foreignError *ForeignError) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String1: string1, ForeignError: foreignError}
 }
 
 func Cons(foreignError *ForeignError, listForeignError *List) *List {

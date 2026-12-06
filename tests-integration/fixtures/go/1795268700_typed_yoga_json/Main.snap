@@ -158,13 +158,11 @@ import (
 )
 
 type ForeignError struct {
-	String1       string
-	String2       string
-	ForeignError1 *ForeignError
-	String3       string
-	ForeignError2 *ForeignError
-	Int           int
-	Tag           uint8
+	String1      string
+	String2      string
+	ForeignError *ForeignError
+	Int          int
+	Tag          uint8
 }
 
 const (
@@ -262,12 +260,12 @@ func RightNonEmptyListForeignErrorOrInt(int_ int) NonEmptyListForeignErrorOrInt 
 	return NonEmptyListForeignErrorOrInt{Tag: NonEmptyListForeignErrorOrIntRight, Int: int_}
 }
 
-func ErrorAtProperty(string3 string, foreignError2 *ForeignError) *ForeignError {
-	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String3: string3, ForeignError2: foreignError2}
+func ErrorAtProperty(string1 string, foreignError *ForeignError) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String1: string1, ForeignError: foreignError}
 }
 
-func ErrorAtIndex(int_ int, foreignError1 *ForeignError) *ForeignError {
-	return &ForeignError{Tag: ForeignErrorErrorAtIndex, Int: int_, ForeignError1: foreignError1}
+func ErrorAtIndex(int_ int, foreignError *ForeignError) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorErrorAtIndex, Int: int_, ForeignError: foreignError}
 }
 
 func LeftNonEmptyListForeignErrorOrMaybeBoolean(nonEmptyListForeignError NonEmpty) NonEmptyListForeignErrorOrMaybeBoolean {

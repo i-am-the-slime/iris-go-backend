@@ -224,6 +224,9 @@ impl Monotypes {
             let name = module.indexed.items[term].name.clone().unwrap_or_default();
             constructors.push(DataConstructor { term: Some(term), name, fields, refuted });
         }
+        if let Some(chosen) = self.spread_declarations.get(&(data.file_id, data.item)).cloned() {
+            constructors = self.spread_records(&constructors, &chosen);
+        }
         let constructors: Arc<[DataConstructor]> = Arc::from(constructors);
         self.constructors.insert(data.clone(), Arc::clone(&constructors));
         self.constructors_reads.insert(data.clone(), self.schemes.reads_since(reads_start));
@@ -254,6 +257,104 @@ impl Monotypes {
             .map(|(constructor, fields)| DataConstructor { fields, ..constructor.clone() });
         let redefined: Arc<[DataConstructor]> = redefined.collect();
         self.constructors.insert(data.clone(), redefined);
+    }
+
+    /// Which fields of each constructor of a data type the declaration spells as a record, such
+    /// as `AddItem { sku :: Sku }` or a synonym of one: a field whose type is a record however
+    /// the type is instantiated. A parameter that is instantiated with a record, as `Right a`
+    /// is, does not count. `None` for a variant, an existential family or a type with no
+    /// declared constructors.
+    pub fn declared_records<Q>(
+        &mut self,
+        context: &mut Context<'_, Q>,
+        data: &DataType,
+    ) -> Converted<Option<Vec<Vec<bool>>>>
+    where
+        Q: checking::ExternalQueries,
+    {
+        if self.exists_family(data).is_some() || self.variant_row(data).is_some() {
+            return Ok(None);
+        }
+        let constructors = self.constructors(context, data)?;
+        let module = context.module(data.file_id)?;
+        let IndexedTypeItemKind::Data { constructors: terms, .. } =
+            &module.indexed.items[data.item].kind
+        else {
+            return Ok(None);
+        };
+        if terms.len() != constructors.len() {
+            return Ok(None);
+        }
+        let mut declared = Vec::with_capacity(terms.len());
+        for (&term, constructor) in terms.iter().zip(constructors.iter()) {
+            if constructor.term != Some(term) {
+                return Ok(None);
+            }
+            let Some(signature) = module.checked.lookup_term_item_type(term) else {
+                return Ok(None);
+            };
+            let (_, mut current) = context.types.peel_quantifiers(signature);
+            let mut records = vec![];
+            while let Some((argument, result)) = context.types.function_parts(current) {
+                let parameter = matches!(context.types.lookup(argument), Type::Rigid(..));
+                records.push(!parameter);
+                current = result;
+            }
+            if records.len() != constructor.fields.len() {
+                return Ok(None);
+            }
+            let fields = constructor.fields.iter().zip(records);
+            let records = fields.map(|(&field, spelled)| {
+                spelled && matches!(self.get(field), Monotype::Record(fields) if !fields.is_empty())
+            });
+            declared.push(records.collect());
+        }
+        Ok(Some(declared))
+    }
+
+    /// The constructors with each chosen record field replaced by the record's fields, in the
+    /// record's order.
+    pub fn spread_records(
+        &self,
+        constructors: &[DataConstructor],
+        chosen: &[Vec<bool>],
+    ) -> Vec<DataConstructor> {
+        let spread = constructors.iter().zip(chosen).map(|(constructor, chosen)| {
+            let mut fields = vec![];
+            for (&field, &spread) in constructor.fields.iter().zip(chosen) {
+                match self.get(field) {
+                    Monotype::Record(record) if spread => {
+                        fields.extend(record.iter().map(|field| field.monotype))
+                    }
+                    _ => fields.push(field),
+                }
+            }
+            DataConstructor { fields, ..constructor.clone() }
+        });
+        spread.collect()
+    }
+
+    /// Spreads the chosen record fields of a declaration's constructors into fields of their own
+    /// ([`crate::simplify::spread`]) in every instance of it, those converted already and those
+    /// converted later, so that an `unsafeCoerce` between two instances still meets the same
+    /// fields in each.
+    pub fn spread_declaration(
+        &mut self,
+        declaration: (FileId, TypeItemId),
+        chosen: Vec<Vec<bool>>,
+    ) {
+        let instances: Vec<DataType> = self
+            .constructors
+            .keys()
+            .filter(|data| (data.file_id, data.item) == declaration)
+            .filter(|data| self.exists_family(data).is_none() && self.variant_row(data).is_none())
+            .cloned()
+            .collect();
+        for data in instances {
+            let spread = self.spread_records(&self.constructors[&data], &chosen);
+            self.constructors.insert(data, spread.into());
+        }
+        self.spread_declarations.insert(declaration, chosen.into());
     }
 
     pub fn constructor_name(&self, data: &DataType, constructor: usize) -> Option<SmolStr> {

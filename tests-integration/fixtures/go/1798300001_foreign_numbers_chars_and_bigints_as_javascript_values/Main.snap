@@ -41,13 +41,11 @@ import (
 )
 
 type ForeignError struct {
-	String1       string
-	String2       string
-	ForeignError1 *ForeignError
-	String3       string
-	ForeignError2 *ForeignError
-	Int           int32
-	Tag           uint8
+	String1      string
+	String2      string
+	ForeignError *ForeignError
+	Int          int32
+	Tag          uint8
 }
 
 const (
@@ -150,8 +148,8 @@ func Cons(foreignError *ForeignError, listForeignError *List) *List {
 	return &List{ForeignError: foreignError, ListForeignError: listForeignError}
 }
 
-func ErrorAtProperty(string3 string, foreignError2 *ForeignError) *ForeignError {
-	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String3: string3, ForeignError2: foreignError2}
+func ErrorAtProperty(string1 string, foreignError *ForeignError) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String1: string1, ForeignError: foreignError}
 }
 
 func Show(foreignError *ForeignError) string {
@@ -207,13 +205,13 @@ func AppendShow(buffer []byte, foreignError *ForeignError) []byte {
 		buffer = append(buffer, "(ErrorAtIndex "...)
 		buffer = strconv.AppendInt(buffer, int64(int(foreignError.Int)), 10)
 		buffer = append(buffer, ' ')
-		buffer = AppendShow(buffer, foreignError.ForeignError1)
+		buffer = AppendShow(buffer, foreignError.ForeignError)
 		buffer = append(buffer, ')')
 	case ForeignErrorErrorAtProperty:
 		buffer = append(buffer, "(ErrorAtProperty "...)
-		buffer = prim.AppendShowString(buffer, foreignError.String3)
+		buffer = prim.AppendShowString(buffer, foreignError.String1)
 		buffer = append(buffer, ' ')
-		buffer = AppendShow(buffer, foreignError.ForeignError2)
+		buffer = AppendShow(buffer, foreignError.ForeignError)
 		buffer = append(buffer, ')')
 	default: // ForeignErrorTypeMismatch
 		buffer = append(buffer, "(TypeMismatch "...)

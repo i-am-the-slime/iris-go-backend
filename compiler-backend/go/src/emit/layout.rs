@@ -5,9 +5,10 @@
 //! its pointers come first:
 //!
 //! - The tag is a `uint8` when the constructors fit in one.
-//! - Constructors whose fields have the same types, in the same order, store
-//!   them in the same slots, since a value holds one constructor at a time.
-//!   `Add Expr Expr | Mul Expr Expr` needs two slots, not four.
+//! - Constructors store fields of one type in the same slots, since a value
+//!   holds one constructor at a time ([`Assignment`]). `Add Expr Expr | Mul
+//!   Expr Expr` needs two slots, not four, and `Restock Sku Int | Rename Sku
+//!   String` two strings and an int.
 //! - Slots are declared in an order that leaves no padding between them, with
 //!   every slot that holds a pointer before every slot that holds none.
 //! - A boxed type of several constructors whose struct grows past a few hundred bytes holds its
@@ -151,7 +152,7 @@ where
     ) -> GoResult<SlotPlan> {
         let reserved = Reserved { tagged: constructors.len() > 1 };
         let keys =
-            keys::keys(constructors, groups_of_equal_fields(constructors, self.monotypes), tracked);
+            keys::keys(constructors, Assignment::by_type(constructors, self.monotypes), tracked);
         let mut nouns = vec![];
         for constructor in constructors {
             let mut fields = vec![];
@@ -504,40 +505,65 @@ fn maybe_shape(representation: super::maybe::Representation) -> Option<Shape> {
     }
 }
 
-/// The constructors with fields, grouped so that a group's constructors share its slots: each
-/// one's field types are those the group's first constructor starts with, `Ln Expr` beside
-/// `Add Expr Expr`, so the struct holds only the longest one's fields. Groups are in order of
-/// first appearance, and a group's first constructor is its longest.
-fn groups_of_equal_fields(
-    constructors: &[DataConstructor],
-    monotypes: &Monotypes,
-) -> Vec<Vec<usize>> {
-    let mut groups: Vec<Vec<usize>> = vec![];
-    for (index, constructor) in constructors.iter().enumerate() {
-        if constructor.fields.is_empty() {
-            continue;
-        }
-        let starts_with = |fields: &[MonotypeId], prefix: &[MonotypeId]| {
-            prefix.len() <= fields.len()
-                && prefix
-                    .iter()
-                    .zip(fields)
-                    .all(|(&field, &other)| monotypes.same_without_causes(field, other))
-        };
-        let fields = &constructor.fields;
-        let sharing = groups.iter_mut().find(|group| {
-            let longest = &constructors[group[0]].fields;
-            starts_with(longest, fields) || starts_with(fields, longest)
-        });
-        match sharing {
-            Some(group) if fields.len() > constructors[group[0]].fields.len() => {
-                group.insert(0, index);
+/// Which slot each field of each constructor keeps its value in.
+///
+/// A value holds one constructor at a time, so constructors share slots by type: a
+/// constructor's first field of a type takes that type's first slot, its second field of the
+/// type the second, and so on. The struct then holds, of each type, as many slots as the
+/// constructor with the most fields of it needs: `Restock Sku Int | Rename Sku String | Pay
+/// Int` needs two strings and an int, whatever order the fields come in. `Add Expr Expr | Mul
+/// Expr Expr` shares both slots.
+#[derive(Clone)]
+pub(super) struct Assignment {
+    /// Each slot, as the constructor and position that first use it, in order of first use.
+    pub slots: Vec<(usize, usize)>,
+    /// The slot of each field of each constructor.
+    pub constructors: Vec<Vec<usize>>,
+}
+
+impl Assignment {
+    fn by_type(constructors: &[DataConstructor], monotypes: &Monotypes) -> Assignment {
+        let mut assignment = Assignment { slots: vec![], constructors: vec![] };
+        let mut slot_types: Vec<MonotypeId> = vec![];
+        for (index, constructor) in constructors.iter().enumerate() {
+            let mut taken = vec![];
+            for (position, &field) in constructor.fields.iter().enumerate() {
+                let free = (0..slot_types.len()).find(|slot| {
+                    !taken.contains(slot) && monotypes.same_without_causes(slot_types[*slot], field)
+                });
+                let slot = free.unwrap_or_else(|| {
+                    slot_types.push(field);
+                    assignment.slots.push((index, position));
+                    slot_types.len() - 1
+                });
+                taken.push(slot);
             }
-            Some(group) => group.push(index),
-            None => groups.push(vec![index]),
+            assignment.constructors.push(taken);
         }
+        assignment
     }
-    groups
+
+    /// Every field in a slot of its own.
+    pub(super) fn unshared(constructors: &[DataConstructor]) -> Assignment {
+        let mut assignment = Assignment { slots: vec![], constructors: vec![] };
+        for (index, constructor) in constructors.iter().enumerate() {
+            let start = assignment.slots.len();
+            assignment
+                .slots
+                .extend((0..constructor.fields.len()).map(|position| (index, position)));
+            assignment.constructors.push((start..assignment.slots.len()).collect());
+        }
+        assignment
+    }
+
+    /// How many constructors use each slot.
+    pub(super) fn users(&self) -> Vec<usize> {
+        let mut users = vec![0; self.slots.len()];
+        for &slot in self.constructors.iter().flatten() {
+            users[slot] += 1;
+        }
+        users
+    }
 }
 
 /// The names of the slots, each constructor's and every slot's once.
@@ -552,30 +578,27 @@ const RESERVED_SLOTS: &[&str] = &["Tag", "Origin", "Unique"];
 impl NamedSlots {
     /// Every slot is named after the type it holds, `Number`, `Ints`, `MaybeString`, so that
     /// constructors sharing a slot share its name too. A type no name describes, a record or a
-    /// function, names its slot after the constructor: `Link` for its only field, else `Link0`,
-    /// `Link1` by position. Names that several slots take, or that the struct declares besides,
-    /// such as `Tag`, are numbered from 1 in slot order: `Number1`, `Number2`, `Tag1`, and
-    /// `Int64_1` after a digit.
+    /// function, names its slot after the constructor that first uses it: `Link` for its only
+    /// field, else `Link0`, `Link1` by position. Names that several slots take, or that the
+    /// struct declares besides, such as `Tag`, are numbered from 1 in slot order: `Number1`,
+    /// `Number2`, `Tag1`, and `Int64_1` after a digit.
     fn new(
         constructors: &[DataConstructor],
         keys: &keys::Keys,
         nouns: &[Vec<Option<String>>],
         reserved: Reserved,
     ) -> NamedSlots {
-        let groups = &keys.groups;
-        let mut named =
-            NamedSlots { constructors: vec![vec![]; constructors.len()], fields: vec![] };
+        let assignment = &keys.assignment;
+        let mut fields = vec![];
         let mut bases = vec![];
-        for group in groups {
-            let first = &constructors[group[0]];
-            for (position, &monotype) in first.fields.iter().enumerate() {
-                let base = match &nouns[group[0]][position] {
-                    Some(noun) => noun.clone(),
-                    None => constructor_slot(first, position),
-                };
-                bases.push(base.clone());
-                named.fields.push((base, monotype));
-            }
+        for &(constructor, position) in &assignment.slots {
+            let first = &constructors[constructor];
+            let base = match &nouns[constructor][position] {
+                Some(noun) => noun.clone(),
+                None => constructor_slot(first, position),
+            };
+            bases.push(base.clone());
+            fields.push((base, first.fields[position]));
         }
         let mut counts: FxHashMap<&str, usize> = FxHashMap::default();
         for base in &bases {
@@ -590,7 +613,7 @@ impl NamedSlots {
                 .filter(|&&name| reserved.contains(name))
                 .map(|name| name.to_string()),
         );
-        for (field, base) in named.fields.iter_mut().zip(&bases) {
+        for (field, base) in fields.iter_mut().zip(&bases) {
             if repeated(base) {
                 let separator = if base.ends_with(|character: char| character.is_ascii_digit()) {
                     "_"
@@ -605,21 +628,15 @@ impl NamedSlots {
                 taken.insert(field.0.clone());
             }
         }
-        for (field, key) in named.fields.iter_mut().zip(&keys.fields) {
+        for (field, key) in fields.iter_mut().zip(&keys.fields) {
             field.0 = crate::naming::slot_name(key, &field.0);
         }
-        let mut slot = 0;
-        for group in groups {
-            let width = constructors[group[0]].fields.len();
-            let names: Vec<String> =
-                named.fields[slot..slot + width].iter().map(|(name, _)| name.clone()).collect();
-            for &constructor in group {
-                let count = constructors[constructor].fields.len();
-                named.constructors[constructor] = names[..count].to_vec();
-            }
-            slot += width;
-        }
-        named
+        let constructors = assignment
+            .constructors
+            .iter()
+            .map(|slots| slots.iter().map(|&slot| fields[slot].0.clone()).collect())
+            .collect();
+        NamedSlots { constructors, fields }
     }
 }
 
@@ -642,4 +659,79 @@ impl Reserved {
 fn constructor_slot(constructor: &DataConstructor, position: usize) -> String {
     let name = crate::naming::go_field(&constructor.name);
     if constructor.fields.len() == 1 { name } else { format!("{name}{position}") }
+}
+
+impl<'q, Q> Emitter<'_, '_, 'q, Q>
+where
+    Q: checking::ExternalQueries,
+{
+    /// Which of the offered record fields of the data type's constructors to spread into slots
+    /// of their own, which other constructors' fields of their types share: those that make its
+    /// struct smaller than holding each record whole does, even where its largest records would
+    /// be held through pointers ([`Self::held_by_pointer`]). A record whose spreading saves
+    /// nothing stays whole, and keeps the names of its fields. `None` when spreading saves
+    /// nothing at all.
+    pub(super) fn records_worth_spreading(
+        &mut self,
+        data: &DataType,
+        offered: Vec<Vec<bool>>,
+    ) -> GoResult<Option<Vec<Vec<bool>>>> {
+        let constructors = self
+            .monotypes
+            .constructors(&mut self.context, data)
+            .map_err(Failure::in_code_generation)?;
+        let with_fields = constructors.iter().filter(|constructor| !constructor.fields.is_empty());
+        if with_fields.count() < 2 || self.erases_arguments(data)? {
+            return Ok(None);
+        }
+        let whole = self.held_size(data, &constructors)?;
+        let mut chosen = offered;
+        let mut size = self.spread_size(&constructors, &chosen)?;
+        if size >= whole {
+            return Ok(None);
+        }
+        for constructor in 0..chosen.len() {
+            for field in 0..chosen[constructor].len() {
+                if !chosen[constructor][field] {
+                    continue;
+                }
+                chosen[constructor][field] = false;
+                let kept_whole = self.spread_size(&constructors, &chosen)?;
+                if kept_whole <= size {
+                    size = kept_whole;
+                } else {
+                    chosen[constructor][field] = true;
+                }
+            }
+        }
+        Ok(chosen.iter().flatten().any(|&spread| spread).then_some(chosen))
+    }
+
+    fn spread_size(
+        &mut self,
+        constructors: &[DataConstructor],
+        chosen: &[Vec<bool>],
+    ) -> GoResult<usize> {
+        let spread = self.monotypes.spread_records(constructors, chosen);
+        Ok(self.plan_slots(&spread)?.shape.size())
+    }
+
+    /// The size of the data type's struct as it holds its records, after the largest are held
+    /// through pointers where it is a boxed type grown past [`POINTED_STRUCT_LIMIT`].
+    fn held_size(&mut self, data: &DataType, constructors: &[DataConstructor]) -> GoResult<usize> {
+        let plan = self.plan_slots(constructors)?;
+        let mut size = plan.shape.size();
+        if !self.is_boxed(data)? {
+            return Ok(size);
+        }
+        let pointed = self.held_by_pointer(&plan)?;
+        for slot in &plan.slots {
+            if let Slot::Field { name, monotype } = slot
+                && pointed.contains(name)
+            {
+                size -= self.value_shape(*monotype)?.size() - Shape::POINTER.size();
+            }
+        }
+        Ok(size)
+    }
 }

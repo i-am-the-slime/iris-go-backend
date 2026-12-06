@@ -190,6 +190,9 @@ pub struct Monotypes {
     converted_reads: FxHashMap<TypeId, Vec<Read>>,
     constructors: FxHashMap<DataType, Arc<[DataConstructor]>>,
     constructors_reads: FxHashMap<DataType, Vec<Read>>,
+    /// The record fields of each declaration's constructors that every instance of it has spread
+    /// into fields of their own ([`crate::simplify::spread`]).
+    spread_declarations: FxHashMap<(FileId, TypeItemId), Arc<[Vec<bool>]>>,
     used_parameters: FxHashMap<(FileId, TypeItemId), Arc<[bool]>>,
     unfolded: FxHashMap<DataType, MonotypeId>,
     unfolded_reads: FxHashMap<DataType, Vec<Read>>,

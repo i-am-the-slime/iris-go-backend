@@ -606,3 +606,65 @@ fn report_any_census(files: &[GoSourceFile]) {
         eprintln!("any-cause {} {count}", erasure.name());
     }
 }
+
+/// The record fields to spread into slots of their own, by declaration: of those every instance
+/// the program builds or matches offers (`None` where one offers none), the ones whose spreading
+/// makes the struct of every such instance smaller ([`Emitter::records_worth_spreading`]). Every
+/// instance of a declaration spreads the same fields, so that an `unsafeCoerce` between two of
+/// them, as `liftF` makes from a functor at its result type to one at `Val`, meets the same
+/// fields in both.
+pub(crate) fn records_worth_spreading<Q>(
+    program: &Program,
+    monotypes: &mut Monotypes,
+    queries: &Q,
+    foreign_packages: &ForeignPackages,
+    instances: crate::simplify::spread::Offers,
+) -> GoResult<Vec<(Declaration, Vec<Vec<bool>>)>>
+where
+    Q: checking::ExternalQueries,
+{
+    let mut probe = Emitter::new(program, monotypes, queries, foreign_packages, Arities::default());
+    probe.copied_by_containers = probe.data_copied_by_containers()?;
+    // A layout that erases arguments converts to and from the declaration's typed ones field by
+    // field, so a declaration any of whose types erases keeps its records whole in all of them.
+    let mut refused: FxHashSet<Declaration> = FxHashSet::default();
+    let ids: Vec<_> = probe.monotypes.ids().collect();
+    for id in ids {
+        if let crate::monotype::Monotype::Data(data) | crate::monotype::Monotype::Recursive(data) =
+            probe.monotypes.get(id).clone()
+            && probe.erases_arguments(&data)?
+        {
+            refused.insert((data.file_id, data.item));
+        }
+    }
+    let mut chosen: Vec<(Declaration, Vec<Vec<bool>>)> = vec![];
+    for (data, offered) in instances {
+        let declaration = (data.file_id, data.item);
+        if refused.contains(&declaration) {
+            continue;
+        }
+        let worth = match offered {
+            Some(offered) => probe.records_worth_spreading(&data, offered)?,
+            None => None,
+        };
+        let Some(worth) = worth else {
+            refused.insert(declaration);
+            continue;
+        };
+        match chosen.iter_mut().find(|(other, _)| *other == declaration) {
+            Some((_, spread)) => {
+                for (spread, worth) in spread.iter_mut().flatten().zip(worth.iter().flatten()) {
+                    *spread &= *worth;
+                }
+            }
+            None => chosen.push((declaration, worth)),
+        }
+    }
+    chosen.retain(|(declaration, spread)| {
+        !refused.contains(declaration) && spread.iter().flatten().any(|&spread| spread)
+    });
+    Ok(chosen)
+}
+
+/// A data type's declaration: its module's file and its item there.
+pub(crate) type Declaration = (files::FileId, indexing::TypeItemId);

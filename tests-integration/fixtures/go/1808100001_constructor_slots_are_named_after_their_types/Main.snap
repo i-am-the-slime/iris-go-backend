@@ -138,7 +138,6 @@ type Tagged struct {
 	Tag1    Tag
 	Int1    int
 	Int2    int32
-	Int3    int
 	Tag     uint8
 	Boolean bool
 }
@@ -198,8 +197,8 @@ func Pair(int1 int, int2 int) Tagged {
 	return Tagged{Tag: TaggedPair, Int1: int1, Int2: int32(int2)}
 }
 
-func Mixed(int3 int, boolean bool) Tagged {
-	return Tagged{Tag: TaggedMixed, Int3: int3, Boolean: boolean}
+func Mixed(int1 int, boolean bool) Tagged {
+	return Tagged{Tag: TaggedMixed, Int1: int1, Boolean: boolean}
 }
 
 func main() {
@@ -393,7 +392,7 @@ func weigh(value Tagged) int {
 	if value.Tag == TaggedPair {
 		return value.Int1 + int(value.Int2)
 	}
-	count := value.Int3
+	count := value.Int1
 	if value.Boolean {
 		return count
 	}

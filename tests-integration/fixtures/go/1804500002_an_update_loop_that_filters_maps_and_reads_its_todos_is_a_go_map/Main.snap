@@ -181,8 +181,7 @@ import (
 
 type Message struct {
 	String string
-	Int1   int32
-	Int2   int32
+	Int    int32
 	Tag    uint8
 }
 
@@ -195,16 +194,16 @@ const (
 	MessageView
 )
 
-func Add(string_ string, int1 int) Message {
-	return Message{Tag: MessageAdd, String: string_, Int1: int32(int1)}
+func Add(string_ string, int_ int) Message {
+	return Message{Tag: MessageAdd, String: string_, Int: int32(int_)}
 }
 
-func Toggle(int2 int) Message {
-	return Message{Tag: MessageToggle, Int2: int32(int2)}
+func Toggle(int_ int) Message {
+	return Message{Tag: MessageToggle, Int: int32(int_)}
 }
 
-func Remove(int2 int) Message {
-	return Message{Tag: MessageRemove, Int2: int32(int2)}
+func Remove(int_ int) Message {
+	return Message{Tag: MessageRemove, Int: int32(int_)}
 }
 
 var main_ = initializeMain_()
@@ -329,10 +328,10 @@ func main() {
 func updateInPlace(model *shared.Model, value Message) {
 	switch value.Tag {
 	case MessageAdd:
-		model.Todos.Insert(model.Next, shared.Todo{Title: value.String, Done: false, Effort: int(value.Int1)})
+		model.Todos.Insert(model.Next, shared.Todo{Title: value.String, Done: false, Effort: int(value.Int)})
 		model.Next += 1
 	case MessageToggle:
-		key := int(value.Int2)
+		key := int(value.Int)
 		value2, found := model.Todos.Lookup(key)
 		var entryFound bool
 		var entryValue shared.Todo
@@ -347,7 +346,7 @@ func updateInPlace(model *shared.Model, value Message) {
 			model.Todos.Insert(key, old)
 		}
 	case MessageRemove:
-		model.Todos.Delete(int(value.Int2))
+		model.Todos.Delete(int(value.Int))
 	case MessageClearCompleted:
 		keys, values := model.Todos.Entries()
 		for index, key := range keys {

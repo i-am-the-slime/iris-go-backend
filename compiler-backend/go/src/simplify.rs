@@ -74,6 +74,7 @@ mod renumber;
 mod schedule;
 mod settling;
 mod shared_calls;
+pub(crate) mod spread;
 mod short_circuit;
 mod sink;
 mod tail_choices;

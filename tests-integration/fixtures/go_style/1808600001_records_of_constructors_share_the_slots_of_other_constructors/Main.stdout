@@ -1,0 +1,19 @@
+-- a record's fields are read where the constructor is matched
+["hammer at 500","\"s-1\" +4","now rake","ada orders 1","note first","rake at 1200","bo orders 0","pay 7"]
+[(Just "s-1"),(Just "s-1"),(Just "s-2"),Nothing,Nothing,(Just "s-2"),Nothing,Nothing]
+-- a whole record leaves the constructor and is built again
+["\"s-1\" hammer 500 Tools","\"s-2\" rake 1200 Garden"]
+[[2],[]]
+["-","-","-","-","first and more","-","-","-"]
+-- a record built elsewhere goes into the constructor field by field
+[450,1150]
+true
+true
+8
+-- guards see the record a pattern names
+["hammer","-","-","rush for ada","-","rake","empty for bo","-"]
+[0,0,0,2,0,0,0,0]
+-- matches nested in records and records nested in matches
+[-1,-1,-1,-1,2,-1,-1,-1]
+21.0
+[2.0,2.0,1.5]

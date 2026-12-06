@@ -167,6 +167,7 @@ use crate::syntax::{
 pub use self::packages::GoSourceFile;
 pub use self::pipeline::{EmissionInputs, emit_program};
 pub(crate) use self::pipeline::Analysed;
+pub(crate) use self::pipeline::records_worth_spreading;
 pub use self::vector::{KERNEL_FILE_SUFFIXES, is_kernel_file};
 
 impl<Q> Emitter<'_, '_, '_, Q>

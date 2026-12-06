@@ -13,7 +13,6 @@ type Equal struct{}
 
 type Value struct {
 	IntValue0    Equal
-	StringValue0 Equal
 	String       string
 	ValueString1 *Value
 	ValueString2 *Value
@@ -28,8 +27,8 @@ const (
 	ValuePair
 )
 
-func StringValue(stringValue0 Equal, string_ string) *Value {
-	return &Value{Tag: ValueStringValue, StringValue0: stringValue0, String: string_}
+func StringValue(intValue0 Equal, string_ string) *Value {
+	return &Value{Tag: ValueStringValue, IntValue0: intValue0, String: string_}
 }
 
 var main_ = initializeMain_()
