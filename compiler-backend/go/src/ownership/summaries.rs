@@ -16,6 +16,7 @@
 //! were found in: `choose_hash_maps` replaces the program by one with variants of its functions,
 //! which `callers::specialise` analyses again, and a variant borrows what its function does.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 use smol_str::SmolStr;
 
@@ -249,7 +250,7 @@ impl<'p> Analysis<'p> {
             }
         }
         let seen_through =
-            program.functions.iter().map(|function| see_through_paths(&function.body));
+            program.functions.par_iter().map(|function| see_through_paths(&function.body));
         let seen_through = seen_through.collect();
         let answering = program.functions.iter().zip(&parameters).enumerate();
         let answering = answering.map(|(index, (function, parameters))| {
@@ -267,27 +268,49 @@ impl<'p> Analysis<'p> {
         Analysis { program, monotypes, operations, parameters, answering, seen_through }
     }
 
-    /// Every component's members analysed until their summaries stop rising, callees first.
+    /// Every component's members analysed until their summaries stop rising, callees first. The
+    /// components whose callees have all settled settle side by side, each seeing no summary but
+    /// its own members' and its callees', as it would one after another.
     fn settle(mut self) -> Analysis<'p> {
         let edges: Vec<Vec<usize>> = self.program.functions.iter().map(callees).collect();
-        for component in crate::graph::strongly_connected(&edges) {
-            let members: Vec<FunctionId> = component
-                .into_iter()
-                .map(|index| FunctionId(index as u32))
-                .filter(|&id| self.is_analysed(id))
-                .collect();
-            loop {
-                let mut rose = false;
-                for &member in &members {
-                    rose |= self.analyse(member);
-                    rose |= self.narrow(member);
-                }
-                if !rose {
-                    break;
-                }
-            }
+        for level in levels(&edges) {
+            let components = level.into_iter().map(|component| {
+                let members = component.into_iter().map(|index| FunctionId(index as u32));
+                members.filter(|&id| self.is_analysed(id)).collect::<Vec<FunctionId>>()
+            });
+            let components: Vec<Vec<FunctionId>> =
+                components.filter(|members| !members.is_empty()).collect();
+            let settled = components.into_par_iter().map(|members| self.settled(members));
+            let settled: Vec<Rising> = settled.collect();
+            settled.into_iter().for_each(|rising| self.adopt(rising));
         }
         self
+    }
+
+    /// One component's members analysed until their summaries stop rising.
+    fn settled(&self, members: Vec<FunctionId>) -> Rising {
+        let mut rising = Rising::of(self, members);
+        loop {
+            let mut rose = false;
+            for index in 0..rising.members.len() {
+                let member = rising.members[index];
+                rose |= self.analyse(member, &mut rising);
+                rose |= self.narrow(member, &mut rising);
+            }
+            if !rose {
+                return rising;
+            }
+        }
+    }
+
+    /// Takes a settled component's summaries as its members'.
+    fn adopt(&mut self, rising: Rising) {
+        let Rising { members, parameters, answering, .. } = rising;
+        let settled = members.into_iter().zip(parameters).zip(answering);
+        for ((member, parameters), answering) in settled {
+            self.parameters[member.0 as usize] = parameters;
+            self.answering[member.0 as usize] = answering;
+        }
     }
 
     /// A function with a parameter that holds a container, other than a map operation kept as a
@@ -301,16 +324,17 @@ impl<'p> Analysis<'p> {
 
     /// Analyses the function's body once more, raising what it does with each place; whether
     /// anything rose.
-    fn analyse(&mut self, id: FunctionId) -> bool {
+    fn analyse(&self, id: FunctionId, rising: &mut Rising) -> bool {
         let function = self.program.function(id);
+        let slot = rising.slots[&id];
         let mut rose = false;
         for (position, parameter) in function.parameters.iter().enumerate() {
-            let Parameter::Places(places) = &self.parameters[id.0 as usize][position] else {
+            let Parameter::Places(places) = &rising.parameters[slot][position] else {
                 continue;
             };
             let body = &self.seen_through[id.0 as usize];
-            let found = self.parameter_uses(body, parameter.id, places);
-            let Parameter::Places(places) = &mut self.parameters[id.0 as usize][position] else {
+            let found = self.parameter_uses(body, parameter.id, places, rising);
+            let Parameter::Places(places) = &mut rising.parameters[slot][position] else {
                 unreachable!("invariant violated: a parameter's places went away")
             };
             for ((_, used), found) in places.iter_mut().zip(found) {
@@ -331,21 +355,22 @@ impl<'p> Analysis<'p> {
         body: &Expression,
         parameter: LocalId,
         places: &[(Place, Use)],
+        rising: &Rising,
     ) -> Vec<Use> {
         let scope = Scope::Expression(body);
         let labelled: Option<Vec<Vec<SmolStr>>> =
             places.iter().map(|(place, _)| place.labels()).collect();
         let Some(labelled) = labelled else {
-            if let Some(uses) = self.destructured_uses(body, parameter, places) {
+            if let Some(uses) = self.destructured_uses(body, parameter, places, rising) {
                 return uses;
             }
             let relatives = pattern_aliases(self.monotypes, body, parameter);
-            let mut shapes = self.shapes(parameter, None);
+            let mut shapes = self.shapes(parameter, None, rising);
             let used = Use::of(uniqueness::usage(&mut shapes, parameter, None, &relatives, scope));
             return vec![used; places.len()];
         };
         let uses = labelled.into_iter().map(|labels| {
-            let mut shapes = self.shapes(parameter, Some(labels.clone()));
+            let mut shapes = self.shapes(parameter, Some(labels.clone()), rising);
             let usage = match labels.is_empty() {
                 true => {
                     let relatives = uniqueness::relatives(&mut shapes, parameter, &[], scope);
@@ -364,18 +389,20 @@ impl<'p> Analysis<'p> {
     /// Analyses the function's body once more for the constructors of its result on whose ways
     /// it only peeks at each parameter, dropping the others; whether any was dropped. A
     /// parameter it borrows anyway keeps them all.
-    fn narrow(&mut self, id: FunctionId) -> bool {
+    fn narrow(&self, id: FunctionId, rising: &mut Rising) -> bool {
         let function = self.program.function(id);
+        let slot = rising.slots[&id];
         let mut narrowed = false;
         for (position, parameter) in function.parameters.iter().enumerate() {
-            let constructors = &self.answering[id.0 as usize][position];
+            let constructors = &rising.answering[slot][position];
             if constructors.is_empty() {
                 continue;
             }
-            let Parameter::Places(places) = &self.parameters[id.0 as usize][position] else {
+            let parameter_use = &rising.parameters[slot][position];
+            let Parameter::Places(places) = parameter_use else {
                 continue;
             };
-            if self.parameters[id.0 as usize][position].use_of(&Place::whole()).borrows() {
+            if parameter_use.use_of(&Place::whole()).borrows() {
                 continue;
             }
             let body = &self.seen_through[id.0 as usize];
@@ -383,11 +410,11 @@ impl<'p> Analysis<'p> {
                 .iter()
                 .copied()
                 .filter(|&constructor| {
-                    self.peeks_answering(body, parameter.id, places, constructor)
+                    self.peeks_answering(body, parameter.id, places, constructor, rising)
                 })
                 .collect();
             if kept.len() < constructors.len() {
-                self.answering[id.0 as usize][position] = kept;
+                rising.answering[slot][position] = kept;
                 narrowed = true;
             }
         }
@@ -402,12 +429,13 @@ impl<'p> Analysis<'p> {
         parameter: LocalId,
         places: &[(Place, Use)],
         constructor: usize,
+        rising: &Rising,
     ) -> bool {
         let labelled: Option<Vec<Vec<SmolStr>>> =
             places.iter().map(|(place, _)| place.labels()).collect();
         let Some(labelled) = labelled else {
             let relatives = pattern_aliases(self.monotypes, body, parameter);
-            let mut shapes = self.shapes(parameter, None);
+            let mut shapes = self.shapes(parameter, None, rising);
             return uniqueness::only_peeks_answering(
                 &mut shapes,
                 parameter,
@@ -418,7 +446,7 @@ impl<'p> Analysis<'p> {
             );
         };
         labelled.into_iter().all(|labels| {
-            let mut shapes = self.shapes(parameter, Some(labels.clone()));
+            let mut shapes = self.shapes(parameter, Some(labels.clone()), rising);
             match labels.is_empty() {
                 true => {
                     let scope = Scope::Expression(body);
@@ -447,13 +475,18 @@ impl<'p> Analysis<'p> {
         })
     }
 
-    fn shapes(&self, target: LocalId, followed: Option<Vec<SmolStr>>) -> SummaryShapes<'_> {
+    fn shapes<'s>(
+        &'s self,
+        target: LocalId,
+        followed: Option<Vec<SmolStr>>,
+        rising: &'s Rising,
+    ) -> SummaryShapes<'s> {
+        let known = Known { parameters: &self.parameters, answering: &self.answering, rising };
         SummaryShapes {
             program: self.program,
             monotypes: self.monotypes,
             operations: self.operations,
-            parameters: &self.parameters,
-            answering: &self.answering,
+            known,
             target,
             followed,
         }
@@ -491,6 +524,75 @@ fn result_constructors(monotypes: &Monotypes, result: MonotypeId) -> Vec<usize> 
         Some(constructors) if constructors.len() > 1 => (0..constructors.len()).collect(),
         _ => vec![],
     }
+}
+
+/// The summaries of one component's members as they rise while it settles.
+#[derive(Default)]
+struct Rising {
+    members: Vec<FunctionId>,
+    /// Each member's place among them.
+    slots: FxHashMap<FunctionId, usize>,
+    parameters: Vec<Vec<Parameter>>,
+    answering: Vec<Vec<Vec<usize>>>,
+}
+
+impl Rising {
+    /// The members' summaries as the analysis starts them.
+    fn of(analysis: &Analysis<'_>, members: Vec<FunctionId>) -> Rising {
+        let slots = members.iter().enumerate().map(|(slot, &member)| (member, slot)).collect();
+        let parameters = members.iter().map(|member| analysis.parameters[member.0 as usize].clone());
+        let answering = members.iter().map(|member| analysis.answering[member.0 as usize].clone());
+        let (parameters, answering) = (parameters.collect(), answering.collect());
+        Rising { members, slots, parameters, answering }
+    }
+}
+
+/// The summaries found so far: those of the component settling as they rise, and the others'.
+#[derive(Clone, Copy)]
+struct Known<'s> {
+    parameters: &'s [Vec<Parameter>],
+    answering: &'s [Vec<Vec<usize>>],
+    rising: &'s Rising,
+}
+
+impl<'s> Known<'s> {
+    fn parameters(self, id: FunctionId) -> &'s [Parameter] {
+        match self.rising.slots.get(&id) {
+            Some(&slot) => &self.rising.parameters[slot],
+            None => &self.parameters[id.0 as usize],
+        }
+    }
+
+    fn answering(self, id: FunctionId) -> &'s [Vec<usize>] {
+        match self.rising.slots.get(&id) {
+            Some(&slot) => &self.rising.answering[slot],
+            None => &self.answering[id.0 as usize],
+        }
+    }
+}
+
+/// The call graph's strongly connected components by level, a component's callees all in
+/// earlier levels than its own.
+fn levels(edges: &[Vec<usize>]) -> Vec<Vec<Vec<usize>>> {
+    let components = crate::graph::strongly_connected(edges);
+    let mut component_of = vec![0; edges.len()];
+    for (component, members) in components.iter().enumerate() {
+        members.iter().for_each(|&member| component_of[member] = component);
+    }
+    // Each component comes after every component it calls.
+    let mut level_of = vec![0; components.len()];
+    let mut levels: Vec<Vec<Vec<usize>>> = vec![];
+    for (component, members) in components.into_iter().enumerate() {
+        let called = members.iter().flat_map(|&member| &edges[member]);
+        let called = called.map(|&callee| component_of[callee]).filter(|&other| other != component);
+        let level = called.map(|other| level_of[other] + 1).max().unwrap_or(0);
+        level_of[component] = level;
+        if levels.len() <= level {
+            levels.resize_with(level + 1, Vec::new);
+        }
+        levels[level].push(members);
+    }
+    levels
 }
 
 /// The functions a body refers to.
@@ -571,11 +673,9 @@ pub(crate) struct SummaryShapes<'s> {
     program: &'s Program,
     monotypes: &'s Monotypes,
     operations: &'s FxHashMap<FunctionId, MapOperation>,
-    /// What each function does with its parameters so far, by function.
-    parameters: &'s [Vec<Parameter>],
-    /// The constructors of each function's result on whose ways it only peeks at each
-    /// parameter so far, by function.
-    answering: &'s [Vec<Vec<usize>>],
+    /// What each function does with its parameters so far, and the constructors of its result
+    /// on whose ways it only peeks at each.
+    known: Known<'s>,
     /// The local followed, and the labels of its field followed instead of all of it.
     target: LocalId,
     followed: Option<Vec<SmolStr>>,
@@ -626,7 +726,7 @@ impl SummaryShapes<'_> {
         {
             return Use::Shared;
         }
-        let parameters = &self.parameters[id.0 as usize];
+        let parameters = self.known.parameters(id);
         parameters.get(position).map_or(Use::Shared, |parameter| parameter.use_of(place))
     }
 
@@ -727,7 +827,8 @@ impl Shapes for SummaryShapes<'_> {
         constructor: usize,
     ) -> bool {
         let Some((id, position)) = self.full_call(call, argument) else { return false };
-        self.answering[id.0 as usize].get(position).is_some_and(|kept| kept.contains(&constructor))
+        let answering = self.known.answering(id);
+        answering.get(position).is_some_and(|kept| kept.contains(&constructor))
     }
 }
 
@@ -910,12 +1011,13 @@ impl<'p> Uses<'p> {
             true => Scope::Run(scope),
             false => Scope::Expression(scope),
         };
+        let settled = Rising::default();
         let Some(labels) = place.labels() else {
             let relatives = pattern_aliases(self.analysis.monotypes, scope, local);
-            let mut shapes = self.analysis.shapes(local, None);
+            let mut shapes = self.analysis.shapes(local, None, &settled);
             return Use::of(uniqueness::usage(&mut shapes, local, None, &relatives, scope_of));
         };
-        let mut shapes = self.analysis.shapes(local, Some(labels.clone()));
+        let mut shapes = self.analysis.shapes(local, Some(labels.clone()), &settled);
         let usage = match labels.is_empty() {
             true => {
                 let relatives = uniqueness::relatives(&mut shapes, local, &[], scope_of);
@@ -990,6 +1092,7 @@ impl Analysis<'_> {
         body: &Expression,
         parameter: LocalId,
         places: &[(Place, Use)],
+        rising: &Rising,
     ) -> Option<Vec<Use>> {
         let mut cases = vec![];
         let mut mentions = 0;
@@ -1018,7 +1121,7 @@ impl Analysis<'_> {
                 }
                 let rest = Place(place.0[steps.len()..].to_vec());
                 let Some(labels) = rest.labels() else { return Use::Shared };
-                let mut shapes = self.shapes(*alias, Some(labels.clone()));
+                let mut shapes = self.shapes(*alias, Some(labels.clone()), rising);
                 let scope = Scope::Expression(case);
                 let usage = match labels.is_empty() {
                     true => {

@@ -170,7 +170,7 @@ fn compile_program_on_stack(
         tree_operations,
         keeping_lines,
     };
-    let program = simplification.simplify(specialized, &mut monotypes, &mut kept);
+    let (program, analysed) = simplification.simplify(specialized, &mut monotypes, &mut kept);
     let functions = program.functions.len();
     let inputs = emit::EmissionInputs {
         monotypes: &mut monotypes,
@@ -180,6 +180,7 @@ fn compile_program_on_stack(
         module_path,
         kept: &kept,
         plan: &plan,
+        analysed,
     };
     let (files, notes) = emit::emit_program(program, inputs)?;
     let go_path = |path: &str| {
@@ -222,25 +223,27 @@ struct Simplification<'a> {
 }
 
 impl Simplification<'_> {
+    /// The simplified program, and what the maps' analysis found of it when it dropped no map
+    /// operation: then emission takes the analysis as it is instead of making it again.
     fn simplify(
         &self,
         specialized: Specialized,
         monotypes: &mut monotype::Monotypes,
         kept: &mut maps::KeptOperations,
-    ) -> monomorphic::Program {
+    ) -> (monomorphic::Program, Option<emit::Analysed>) {
         // The map operations stay calls through simplification wherever a Go map may do them.
         // The program is simplified once: an operation the maps' analysis then leaves to the tree
         // stays a call of the tree's function, which emission writes like any other.
         let calls_kept: FxHashSet<_> = self.hash_operations.keys().copied().collect();
         let simplified = self.simplify_and_merge(specialized, monotypes, &calls_kept, kept);
         if kept.is_empty() {
-            return simplified;
+            return (simplified, None);
         }
         let operations = kept.find(&simplified, self.modules);
         let summaries = ownership::Summaries::analyse(&simplified, monotypes, &operations);
         let explaining = self.plan.explaining().then(|| Explaining::of(self.modules));
         let trees = FxHashSet::default();
-        let (used, lines) = emit::hash_maps::operations_used(
+        let analysis = emit::hash_maps::operations_used(
             &simplified,
             monotypes,
             &operations,
@@ -248,8 +251,9 @@ impl Simplification<'_> {
             emit::hash_maps::Limits { trees: &trees },
             explaining.as_ref(),
         );
+        let emit::hash_maps::Analysis { used, lines, decision } = analysis;
         if used.len() == operations.len() {
-            return simplified;
+            return (simplified, Some(emit::Analysed { summaries, decision }));
         }
         // A web whose operations are no longer kept is the tree in every later look at the maps,
         // which does not see it: its line is this one's.
@@ -259,7 +263,7 @@ impl Simplification<'_> {
         });
         self.plan.explain(dropped.collect());
         kept.retain(&used);
-        simplified
+        (simplified, None)
     }
 
     /// Simplifies the program and merges its identical functions, keeping the calls of the map

@@ -37,6 +37,14 @@ pub struct EmissionInputs<'a, Q> {
     pub module_path: &'a str,
     pub kept: &'a KeptOperations,
     pub plan: &'a Plan,
+    pub(crate) analysed: Option<Analysed>,
+}
+
+/// The ownership summaries of the simplified program and the maps' decision for it, as
+/// simplification made them, which hold for emission while no map operation was dropped.
+pub(crate) struct Analysed {
+    pub(crate) summaries: Summaries,
+    pub(crate) decision: Option<hash_maps::Decision>,
 }
 
 pub fn emit_program<Q>(
@@ -103,7 +111,11 @@ where
         let mut summaries = Summaries::default();
         if plan.writes().in_place() {
             let operations = self.kept.find(&program, self.modules);
-            summaries = Summaries::analyse(&program, self.monotypes, &operations);
+            let (analysed, decision) = match self.analysed.take() {
+                Some(Analysed { summaries, decision }) => (summaries, decision),
+                None => (Summaries::analyse(&program, self.monotypes, &operations), None),
+            };
+            summaries = analysed;
             let explaining = plan.explaining().then(|| Explaining::of(self.modules));
             let trees = self.kept.find_dropped(&program, self.modules);
             let limits = hash_maps::Limits { trees: &trees };
@@ -116,6 +128,7 @@ where
                     &summaries,
                     limits,
                     explaining,
+                    decision,
                 )
             });
             plan.explain(lines.unwrap_or_default());

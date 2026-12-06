@@ -88,6 +88,27 @@ pub(crate) struct Limits<'a> {
     pub(crate) trees: &'a FxHashSet<FunctionId>,
 }
 
+/// The maps' analysis of a program: the operations some Go map does, a line for every web when
+/// `explaining` ([`explain`]), and the decision itself, which [`choose_hash_maps`] carries out
+/// on the same program with the same operations instead of deciding again.
+pub(crate) struct Analysis {
+    pub(crate) used: FxHashSet<SmolStr>,
+    pub(crate) lines: Vec<Line>,
+    pub(crate) decision: Option<Decision>,
+}
+
+/// The maps of a program as decided: the program with its reads moved early, its in-place
+/// copies and its variants, and its webs, ready to be rewritten.
+pub(crate) struct Decision {
+    program: Program,
+    operations: FxHashMap<FunctionId, MapOperation>,
+    shapes: FxHashMap<MonotypeId, MapShape>,
+    /// The operation each copy that writes in place copies.
+    marked: FxHashMap<FunctionId, FunctionId>,
+    webs: Decided,
+    lines: Vec<Line>,
+}
+
 /// The names of the map operations that some Go map does, and, when `explaining`, a line for
 /// every web ([`explain`]).
 pub(crate) fn operations_used(
@@ -97,54 +118,15 @@ pub(crate) fn operations_used(
     summaries: &Summaries,
     limits: Limits<'_>,
     explaining: Option<&Explaining>,
-) -> (FxHashSet<SmolStr>, Vec<Line>) {
+) -> Analysis {
     if operations.is_empty() {
-        return (FxHashSet::default(), vec![]);
+        return Analysis { used: FxHashSet::default(), lines: vec![], decision: None };
     }
-    let mut early = Program { functions: program.functions.clone(), entry: program.entry };
-    let early_summaries = read_early(&mut early, monotypes, operations, summaries);
-    let (program, summaries) = match &early_summaries {
-        Some(early_summaries) => (&early, early_summaries),
-        None => (program, summaries),
-    };
-    let mut marked_program = Program { functions: vec![], entry: program.entry };
-    let mut marked_operations = FxHashMap::default();
-    let mut originals = FxHashMap::default();
-    if operations.values().any(|operation| operation.in_place().is_some()) {
-        marked_program.functions = program.functions.clone();
-        marked_operations = operations.clone();
-        originals = in_place::mark_in_place(
-            &mut marked_program,
-            monotypes,
-            &mut marked_operations,
-            summaries,
-        );
-    }
-    let remarked = (!originals.is_empty())
-        .then(|| Summaries::analyse(&marked_program, monotypes, &marked_operations));
-    let (program, operations) = match originals.is_empty() {
-        true => (program, operations),
-        false => (&marked_program, &marked_operations),
-    };
-    let summaries = remarked.as_ref().unwrap_or(summaries);
-    // A copy of an operation that writes in place is the operation it copies.
-    let original = |id: FunctionId| originals.get(&id).copied().unwrap_or(id);
-    let shapes = map_shapes(program, monotypes, operations);
-    // The map operations keep their places among the functions when variants are added.
-    let specialised =
-        callers::specialise(program, monotypes, operations, &shapes, summaries, limits, explaining);
-    let (decided, lines) = match specialised {
-        Specialised::Unchanged(decided) => {
-            let lines = explaining
-                .map(|explaining| decided.lines(program, monotypes, &original, explaining));
-            (decided, lines)
-        }
-        Specialised::Variants(specialised, decided) => {
-            let lines = explaining
-                .map(|explaining| decided.lines(&specialised, monotypes, &original, explaining));
-            (decided, lines)
-        }
-    };
+    let mut program = Program { functions: program.functions.clone(), entry: program.entry };
+    let prepared = prepare(&mut program, monotypes, operations, summaries);
+    let decision = prepared.decide(program, monotypes, summaries, limits, explaining);
+    let operations = &decision.operations;
+    let decided = &decision.webs;
     // A read of the order of a Go map is a read of the tree it is converted to, unless it is a
     // walk and the only read of its order: then it walks the map's entries sorted, which the
     // tree would have been built from.
@@ -162,17 +144,24 @@ pub(crate) fn operations_used(
         }
         Representation::Ordered => true,
     };
+    // A copy of an operation that writes in place is the operation it copies.
+    let original = |id: FunctionId| decision.marked.get(&id).copied().unwrap_or(id);
     let used = decided
         .calls
         .iter()
         .filter(|&&(id, node)| does(&id, node))
-        .map(|&(id, _)| program.function(original(id)).name.clone())
+        .map(|&(id, _)| decision.program.function(original(id)).name.clone())
         .collect();
-    (used, lines.unwrap_or_default())
+    let lines = decision.lines.clone();
+    // Without a map shape the maps' rewrite has nothing to do, and decides nothing.
+    let decision = (!decision.shapes.is_empty()).then_some(decision);
+    Analysis { used, lines, decision }
 }
 
 /// Rewrites the program so that the maps that may be Go maps are, and their operations Go map
-/// operations; when `explaining`, gives a line for every web ([`explain`]).
+/// operations; when `explaining`, gives a line for every web ([`explain`]). The `decision` that
+/// [`operations_used`] made for this program, with these operations and limits, is carried out
+/// as it is.
 pub(super) fn choose_hash_maps(
     program: &mut Program,
     monotypes: &mut Monotypes,
@@ -180,44 +169,87 @@ pub(super) fn choose_hash_maps(
     summaries: &Summaries,
     limits: Limits<'_>,
     explaining: Option<&Explaining>,
+    decision: Option<Decision>,
 ) -> Vec<Line> {
-    let early_summaries = read_early(program, monotypes, operations, summaries);
-    let summaries = early_summaries.as_ref().unwrap_or(summaries);
-    let mut operations = operations.clone();
-    let marked = in_place::mark_in_place(program, monotypes, &mut operations, summaries);
-    let remarked;
-    let summaries = match marked.is_empty() {
-        true => summaries,
-        false => {
-            remarked = Summaries::analyse(program, monotypes, &operations);
-            &remarked
+    let decision = match decision {
+        Some(decision) => decision,
+        None => {
+            let prepared = prepare(program, monotypes, operations, summaries);
+            if prepared.shapes.is_empty() {
+                return vec![];
+            }
+            let taken = Program { functions: std::mem::take(&mut program.functions), ..*program };
+            prepared.decide(taken, monotypes, summaries, limits, explaining)
         }
     };
-    let operations = &operations;
-    let shapes = map_shapes(program, monotypes, operations);
-    if shapes.is_empty() {
-        return vec![];
-    }
-    let specialised =
-        callers::specialise(program, monotypes, operations, &shapes, summaries, limits, explaining);
-    let webs = match specialised {
-        Specialised::Unchanged(decided) => decided,
-        Specialised::Variants(specialised, decided) => {
-            // The functions move with their program, so that the analysis still finds them.
-            *program = specialised;
-            decided
-        }
-    };
-    let original = |id: FunctionId| marked.get(&id).copied().unwrap_or(id);
-    let lines = match explaining {
-        Some(explaining) => webs.lines(program, monotypes, &original, explaining),
-        None => vec![],
-    };
+    let Decision { program: decided, operations, shapes, webs, lines, .. } = decision;
+    // The functions move with their program, so that the analysis still finds them.
+    *program = decided;
     if webs.native_nodes.is_empty() {
         return lines;
     }
-    Rewrite::new(program, monotypes, operations, &shapes, webs).rewrite();
+    Rewrite::new(program, monotypes, &operations, &shapes, webs).rewrite();
     lines
+}
+
+/// The program's map operations once their reads were moved early and the copies that write in
+/// place were made, with their shapes and the summaries of the program as it is then.
+struct Prepared {
+    operations: FxHashMap<FunctionId, MapOperation>,
+    /// The operation each copy that writes in place copies.
+    marked: FxHashMap<FunctionId, FunctionId>,
+    /// The program's summaries where moving reads or copying operations changed them.
+    summaries: Option<Summaries>,
+    shapes: FxHashMap<MonotypeId, MapShape>,
+}
+
+fn prepare(
+    program: &mut Program,
+    monotypes: &Monotypes,
+    operations: &FxHashMap<FunctionId, MapOperation>,
+    summaries: &Summaries,
+) -> Prepared {
+    let early_summaries = read_early(program, monotypes, operations, summaries);
+    let mut operations = operations.clone();
+    let summaries_now = early_summaries.as_ref().unwrap_or(summaries);
+    let marked = in_place::mark_in_place(program, monotypes, &mut operations, summaries_now);
+    let summaries = match marked.is_empty() {
+        true => early_summaries,
+        false => Some(Summaries::analyse(program, monotypes, &operations)),
+    };
+    let shapes = map_shapes(program, monotypes, &operations);
+    Prepared { operations, marked, summaries, shapes }
+}
+
+impl Prepared {
+    /// Decides the maps of the prepared program, adding the variants some callers call.
+    fn decide(
+        self,
+        program: Program,
+        monotypes: &Monotypes,
+        summaries: &Summaries,
+        limits: Limits<'_>,
+        explaining: Option<&Explaining>,
+    ) -> Decision {
+        let summaries = self.summaries.as_ref().unwrap_or(summaries);
+        let operations = &self.operations;
+        let shapes = &self.shapes;
+        let specialised = callers::specialise(
+            &program, monotypes, operations, shapes, summaries, limits, explaining,
+        );
+        let (program, webs) = match specialised {
+            Specialised::Unchanged(decided) => (program, decided),
+            Specialised::Variants(specialised, decided) => (specialised, decided),
+        };
+        let marked = self.marked;
+        let original = |id: FunctionId| marked.get(&id).copied().unwrap_or(id);
+        let lines = match explaining {
+            Some(explaining) => webs.lines(&program, monotypes, &original, explaining),
+            None => vec![],
+        };
+        let (operations, shapes) = (self.operations, self.shapes);
+        Decision { program, operations, shapes, marked, webs, lines }
+    }
 }
 
 /// Moves the reads of maps' old versions before the writes that follow them ([`early_reads`]);
