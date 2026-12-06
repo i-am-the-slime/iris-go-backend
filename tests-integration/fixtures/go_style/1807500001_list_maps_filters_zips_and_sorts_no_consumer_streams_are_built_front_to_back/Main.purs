@@ -48,3 +48,6 @@ main = do
   log (show (map _.name (byNameLength entries)))
   let kept = above 2 (scaledBy 2 numbers)
   log (show (List.length kept) <> " " <> show (List.reverse kept))
+  log (show (map (_ * 2) (List.filter (_ > 2) (List.zipWith (+) numbers numbers))))
+  log (show (List.filter (_ > 5) (map (_ + 1) (List.filter (_ /= 3) numbers))))
+  log (show (map (\x -> x - 1) (map (_ * 10) (List.filter (_ > 100) numbers))))

@@ -27,6 +27,10 @@
 //! }
 //! ```
 //!
+//! A map or a filter whose list is itself such a build of one list (or a `zipWith`, innermost)
+//! walks that build's list instead: `map f (filter p xs)` tests and maps each cell of `xs` in
+//! the one walk, inside an `if` for each test, and the filtered list is never made.
+//!
 //! Every cell of the chunk is reachable from `head`, so the chunk lives no longer than the list.
 //! Nothing else sees a cell before its tail is written.
 
@@ -38,7 +42,7 @@ use super::{Emitter, call, conjunction, identifier_expression};
 use crate::error::GoResult;
 use crate::foreign::Foreign;
 use crate::monomorphic::traversal::mentions_local;
-use crate::monomorphic::{Expression, Local, LocalId, Pattern, PatternKind};
+use crate::monomorphic::{Expression, ExpressionKind, Local, LocalId, Pattern, PatternKind};
 use crate::monotype::{DataType, Monotype, MonotypeId};
 use crate::syntax::{GoBinaryOperator, GoExpression, GoPackage, GoStatement, GoType};
 
@@ -67,19 +71,30 @@ where
         monotype: MonotypeId,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<Option<GoExpression>> {
-        let (building, callback, lists) = match (foreign, arguments) {
-            (Foreign::ListMap, [callback, list]) => (Building::Mapped, callback, vec![list]),
-            (Foreign::ListFilter, [callback, list]) => (Building::Kept, callback, vec![list]),
-            (Foreign::ListZipWith, [callback, left, right]) => {
-                (Building::Mapped, callback, vec![left, right])
-            }
-            _ => return Ok(None),
-        };
-        let Some(Found::Inline { parameters, body: computed_body }) =
-            self.callback(callback, lists.len())
-        else {
+        let Some((building, callback, lists)) = stage(foreign, arguments) else {
             return Ok(None);
         };
+        // The builds a single-list build reads straight from, innermost last: their elements
+        // are stepped through in the same walk, and their cells never made.
+        let mut stages = vec![(building, callback)];
+        let mut lists = lists;
+        while let [list] = lists[..] {
+            let ExpressionKind::Foreign { foreign, arguments } = &list.kind else { break };
+            let Some((building, callback, inner)) = stage(foreign, arguments) else { break };
+            if !matches!(self.callback(callback, inner.len()), Some(Found::Inline { .. })) {
+                break;
+            }
+            stages.push((building, callback));
+            lists = inner;
+        }
+        let mut inlined = vec![];
+        for (position, (_, callback)) in stages.iter().enumerate() {
+            let arity = if position + 1 == stages.len() { lists.len() } else { 1 };
+            let Some(Found::Inline { parameters, body }) = self.callback(callback, arity) else {
+                return Ok(None);
+            };
+            inlined.push((parameters, body));
+        }
         let Monotype::Data(data) = self.monotypes.get(monotype).clone() else { return Ok(None) };
         let Some((nil, cons)) = self.list_constructors(&data)? else { return Ok(None) };
         let empty = self.construct(&data, nil, vec![])?;
@@ -115,28 +130,41 @@ where
             then: vec![GoStatement::Break],
             otherwise: vec![],
         });
-        let mut elements = vec![];
-        for (parameter, (_, read)) in parameters.iter().zip(&walked) {
-            if building == Building::Mapped && !mentions_local(computed_body, parameter.id) {
-                elements.push(read.head.clone());
-                continue;
+        // Each kept test opens a block that only the elements it keeps run.
+        let mut blocks: Vec<(Option<GoExpression>, Vec<GoStatement>)> = vec![(None, step)];
+        let mut elements: Vec<GoExpression> =
+            walked.iter().map(|(_, read)| read.head.clone()).collect();
+        for ((building, _), (parameters, computed_body)) in
+            stages.iter().zip(&inlined).rev()
+        {
+            let Some((_, block)) = blocks.last_mut() else { return Ok(None) };
+            let mut bound = vec![];
+            for (parameter, element) in parameters.iter().zip(&elements) {
+                if *building == Building::Mapped && !mentions_local(computed_body, parameter.id) {
+                    bound.push(element.clone());
+                    continue;
+                }
+                let name = self.bind_local(parameter);
+                block.push(GoStatement::Define {
+                    names: vec![name.clone()],
+                    values: vec![element.clone()],
+                });
+                bound.push(identifier_expression(&name));
             }
-            let name = self.bind_local(parameter);
-            step.push(GoStatement::Define {
-                names: vec![name.clone()],
-                values: vec![read.head.clone()],
-            });
-            elements.push(identifier_expression(&name));
+            let saved = self.tail_loop.take();
+            let computed = self.value(computed_body, block);
+            self.tail_loop = saved;
+            let computed = computed?;
+            match building {
+                Building::Mapped => elements = vec![computed],
+                Building::Kept => {
+                    elements = bound;
+                    blocks.push((Some(computed), vec![]));
+                }
+            }
         }
-        let saved = self.tail_loop.take();
-        let computed = self.value(computed_body, &mut step);
-        self.tail_loop = saved;
-        let computed = computed?;
-        let element = match building {
-            Building::Mapped => computed.clone(),
-            Building::Kept => elements[0].clone(),
-        };
-        let constructed = self.construct(&data, cons, vec![element, empty.clone()])?;
+        let [element] = &elements[..] else { return Ok(None) };
+        let constructed = self.construct(&data, cons, vec![element.clone(), empty.clone()])?;
         let (allocated, cell_type) = match constructed {
             GoExpression::Address(composite) => {
                 let GoExpression::Composite { type_, .. } = &*composite else {
@@ -152,7 +180,7 @@ where
             constructed => (constructed, None),
         };
         let next = self.temporary("next");
-        let mut linking = vec![
+        let linking = vec![
             GoStatement::Define { names: vec![next.clone()], values: vec![allocated] },
             GoStatement::If {
                 condition: GoExpression::Binary {
@@ -174,12 +202,15 @@ where
                 values: vec![identifier_expression(&next)],
             },
         ];
-        match building {
-            Building::Mapped => step.append(&mut linking),
-            Building::Kept => {
-                step.push(GoStatement::If { condition: computed, then: linking, otherwise: vec![] })
-            }
+        if let Some((_, block)) = blocks.last_mut() {
+            block.extend(linking);
         }
+        while blocks.len() > 1 {
+            let Some((Some(condition), then)) = blocks.pop() else { return Ok(None) };
+            let Some((_, block)) = blocks.last_mut() else { return Ok(None) };
+            block.push(GoStatement::If { condition, then, otherwise: vec![] });
+        }
+        let Some((_, mut step)) = blocks.pop() else { return Ok(None) };
         for (cell, read) in walked {
             step.push(GoStatement::Assign {
                 targets: vec![identifier_expression(&cell)],
@@ -199,6 +230,7 @@ where
         out.push(GoStatement::Loop(step));
         Ok(Some(identifier_expression(&head)))
     }
+
 
     /// The positions of `Nil` and `Cons` among a list type's constructors.
     fn list_constructors(&mut self, data: &DataType) -> GoResult<Option<(usize, usize)>> {
@@ -243,5 +275,20 @@ where
         let Ok([(_, head), (_, tail)]) = <[_; 2]>::try_from(bindings) else { return Ok(None) };
         let Some(is_cons) = conjunction(tests) else { return Ok(None) };
         Ok(Some(ConsCell { is_cons, head, tail }))
+    }
+}
+
+/// What a `List.map`, `List.filter` or `List.zipWith` builds, its callback and its lists.
+fn stage<'e>(
+    foreign: &Foreign,
+    arguments: &'e [Expression],
+) -> Option<(Building, &'e Expression, Vec<&'e Expression>)> {
+    match (foreign, arguments) {
+        (Foreign::ListMap, [callback, list]) => Some((Building::Mapped, callback, vec![list])),
+        (Foreign::ListFilter, [callback, list]) => Some((Building::Kept, callback, vec![list])),
+        (Foreign::ListZipWith, [callback, left, right]) => {
+            Some((Building::Mapped, callback, vec![left, right]))
+        }
+        _ => None,
     }
 }
