@@ -267,9 +267,7 @@ import (
 type Entry struct {
 	String1 string
 	String2 string
-	String3 string
-	Int1    int32
-	Int2    int32
+	Int     int32
 	Tag     uint8
 }
 
@@ -279,16 +277,16 @@ const (
 	EntryMove
 )
 
-func Pay(string1 string, int1 int) Entry {
-	return Entry{Tag: EntryPay, String1: string1, Int1: int32(int1)}
+func Pay(string1 string, int_ int) Entry {
+	return Entry{Tag: EntryPay, String1: string1, Int: int32(int_)}
 }
 
-func Take(string1 string, int1 int) Entry {
-	return Entry{Tag: EntryTake, String1: string1, Int1: int32(int1)}
+func Take(string1 string, int_ int) Entry {
+	return Entry{Tag: EntryTake, String1: string1, Int: int32(int_)}
 }
 
-func Move(string2 string, string3 string, int2 int) Entry {
-	return Entry{Tag: EntryMove, String2: string2, String3: string3, Int2: int32(int2)}
+func Move(string1 string, string2 string, int_ int) Entry {
+	return Entry{Tag: EntryMove, String1: string1, String2: string2, Int: int32(int_)}
 }
 
 var main_ = initializeMain_()
@@ -312,18 +310,18 @@ func initializeMain_() tuple.MainResult {
 	array := arraypkg.Slice(0, 12, mapped)
 	accumulator := shared.Book{Balances: oamap.NewStrings[int](0), Refused: 0}
 	for _, element := range array {
-		accumulator = book(accumulator, &element)
+		accumulator = book(accumulator, element)
 	}
 	opened := internal.Book{Balances: internal.TreeFromTable(accumulator.Balances), Refused: accumulator.Refused}
 	array2 := arraypkg.Slice(12, len(mapped), mapped)
 	accumulator2 := shared.Book{Balances: internal.TableFromTree(opened.Balances), Refused: opened.Refused}
 	for _, element := range array2 {
-		accumulator2 = book(accumulator2, &element)
+		accumulator2 = book(accumulator2, element)
 	}
 	accumulator3 := internal.Audit{Current: internal.Book{Balances: internal.Empty, Refused: 0}, Refusals: []*internal.Map{}}
 	for elementIndex := range mapped {
 		element := &mapped[elementIndex]
-		auditInPlace(&accumulator3, element)
+		auditInPlace(&accumulator3, *element)
 	}
 	mapped2 := make([][]tuple.Tuple, len(accumulator3.Refusals))
 	for index, element := range accumulator3.Refusals {
@@ -332,7 +330,7 @@ func initializeMain_() tuple.MainResult {
 	return tuple.MainResult{Opened: mainEntriesOf(opened.Balances), Closed: mainEntriesOf(internal.TreeFromTable(accumulator2.Balances)), Refused: accumulator2.Refused, Refusals: mapped2}
 }
 
-func book(state shared.Book, entry *Entry) shared.Book {
+func book(state shared.Book, entry Entry) shared.Book {
 	if entry.Tag == EntryPay {
 		who := entry.String1
 		updated := state
@@ -340,7 +338,7 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		if !found {
 			result = 0
 		}
-		value := result + int(entry.Int1)
+		value := result + int(entry.Int)
 		if !state.Balances.PutBack(who, value) {
 			state.Balances.Insert(who, value)
 		}
@@ -349,7 +347,7 @@ func book(state shared.Book, entry *Entry) shared.Book {
 	}
 	if entry.Tag == EntryTake {
 		who := entry.String1
-		cents := int(entry.Int1)
+		cents := int(entry.Int)
 		result, found := state.Balances.Lookup(who)
 		if !found {
 			result = 0
@@ -371,9 +369,9 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		updated2.Balances = state.Balances
 		return updated2
 	}
-	from := entry.String2
-	to := entry.String3
-	cents2 := int(entry.Int2)
+	from := entry.String1
+	to := entry.String2
+	cents2 := int(entry.Int)
 	result3, found3 := state.Balances.Lookup(from)
 	if !found3 {
 		result3 = 0
@@ -433,7 +431,7 @@ func main() {
 	_ = main_
 }
 
-func auditInPlace(audit *internal.Audit, entry *Entry) {
+func auditInPlace(audit *internal.Audit, entry Entry) {
 	current := audit.Current
 	refusals := audit.Refusals
 	if entry.Tag == EntryTake {
@@ -445,7 +443,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Int
 		}
-		if result < int(entry.Int1) {
+		if result < int(entry.Int) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -453,7 +451,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		}
 	}
 	if entry.Tag == EntryMove {
-		scrutinee := internal.LookupGo(entry.String2, current.Balances)
+		scrutinee := internal.LookupGo(entry.String1, current.Balances)
 		var result int
 		switch scrutinee.Tag {
 		case maybe.TagNothing:
@@ -461,7 +459,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Int
 		}
-		if result < int(entry.Int2) {
+		if result < int(entry.Int) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = internal.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -479,7 +477,7 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Int
 		}
-		updated.Balances = internal.InsertGo(who, result+int(entry.Int1), current.Balances)
+		updated.Balances = internal.InsertGo(who, result+int(entry.Int), current.Balances)
 		*audit = internal.Audit{Current: updated, Refusals: refusals}
 		return
 	}
@@ -494,13 +492,13 @@ func auditInPlace(audit *internal.Audit, entry *Entry) {
 		default: // maybe.TagJust
 			result = scrutinee.Int
 		}
-		updated.Balances = internal.InsertGo(who, result+-int(entry.Int1), current.Balances)
+		updated.Balances = internal.InsertGo(who, result+-int(entry.Int), current.Balances)
 		*audit = internal.Audit{Current: updated, Refusals: refusals}
 		return
 	}
-	from := entry.String2
-	to := entry.String3
-	cents := int(entry.Int2)
+	from := entry.String1
+	to := entry.String2
+	cents := int(entry.Int)
 	updated2 := current
 	scrutinee2 := internal.LookupGo(from, current.Balances)
 	var result2 int

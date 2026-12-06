@@ -606,3 +606,42 @@ fn report_any_census(files: &[GoSourceFile]) {
         eprintln!("any-cause {} {count}", erasure.name());
     }
 }
+
+/// Of the record fields `candidates` offers for each data type, the ones whose spreading into
+/// slots of their own makes the data type's struct smaller ([`Emitter::records_worth_spreading`]),
+/// for the data types where any is.
+pub(crate) fn records_worth_spreading<Q>(
+    program: &Program,
+    monotypes: &mut Monotypes,
+    queries: &Q,
+    foreign_packages: &ForeignPackages,
+    candidates: Vec<(DataType, Vec<Vec<bool>>)>,
+) -> GoResult<Vec<(DataType, Vec<Vec<bool>>)>>
+where
+    Q: checking::ExternalQueries,
+{
+    let mut probe = Emitter::new(program, monotypes, queries, foreign_packages, Arities::default());
+    probe.copied_by_containers = probe.data_copied_by_containers()?;
+    // A layout that erases arguments converts to and from the declaration's typed ones field by
+    // field, so a declaration any of whose types erases keeps its records whole in all of them.
+    let mut erasing = FxHashSet::default();
+    let ids: Vec<_> = probe.monotypes.ids().collect();
+    for id in ids {
+        if let crate::monotype::Monotype::Data(data) | crate::monotype::Monotype::Recursive(data) =
+            probe.monotypes.get(id).clone()
+            && probe.erases_arguments(&data)?
+        {
+            erasing.insert((data.file_id, data.item));
+        }
+    }
+    let mut chosen = vec![];
+    for (data, offered) in candidates {
+        if erasing.contains(&(data.file_id, data.item)) {
+            continue;
+        }
+        if let Some(spread) = probe.records_worth_spreading(&data, offered)? {
+            chosen.push((data, spread));
+        }
+    }
+    Ok(chosen)
+}

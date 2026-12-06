@@ -115,6 +115,16 @@ fn compile_program_on_stack(
     let (functions, mut monotypes, mut next_local, thunk_parameters) = specializer.finish();
     monotypes.erased_newtypes = erased_newtypes;
     let mut program = monomorphic::Program { functions, entry };
+    plan.run(PassId::SpreadRecords, &mut program, |program| {
+        simplify::spread::spread_records(
+            program,
+            &mut monotypes,
+            queries,
+            foreign_packages,
+            &mut next_local,
+        )
+    })
+    .transpose()?;
     let writes = plan.writes();
     let coverage = foreign_packages.line_directives.as_ref().map(|directives| directives.coverage);
     // Without hash maps, as in a persistent program, every `Data.Map` stays a tree, so none of its

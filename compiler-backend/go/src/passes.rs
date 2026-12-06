@@ -137,6 +137,9 @@ macro_rules! passes {
 }
 
 passes! {
+    /// Spreads the record fields of a sum type's constructors into fields of their own, where
+    /// their slots shrink its struct.
+    SpreadRecords = "spread-records", Optional, Persistent;
     /// Lets a Go map do the `Data.Map` operations of maps nothing else sees, as HASHED variants.
     HashMaps = "hash-maps", Optional, InPlace;
     /// Folds a set by walking its map's tree in order instead of consing its keys into a list.

@@ -256,6 +256,88 @@ impl Monotypes {
         self.constructors.insert(data.clone(), redefined);
     }
 
+    /// Which fields of each constructor of a data type the declaration spells as a record, such
+    /// as `AddItem { sku :: Sku }` or a synonym of one: a field whose type is a record however
+    /// the type is instantiated. A parameter that is instantiated with a record, as `Right a`
+    /// is, does not count. `None` for a variant, an existential family or a type with no
+    /// declared constructors.
+    pub fn declared_records<Q>(
+        &mut self,
+        context: &mut Context<'_, Q>,
+        data: &DataType,
+    ) -> Converted<Option<Vec<Vec<bool>>>>
+    where
+        Q: checking::ExternalQueries,
+    {
+        if self.exists_family(data).is_some() || self.variant_row(data).is_some() {
+            return Ok(None);
+        }
+        let constructors = self.constructors(context, data)?;
+        let module = context.module(data.file_id)?;
+        let IndexedTypeItemKind::Data { constructors: terms, .. } =
+            &module.indexed.items[data.item].kind
+        else {
+            return Ok(None);
+        };
+        if terms.len() != constructors.len() {
+            return Ok(None);
+        }
+        let mut declared = Vec::with_capacity(terms.len());
+        for (&term, constructor) in terms.iter().zip(constructors.iter()) {
+            if constructor.term != Some(term) {
+                return Ok(None);
+            }
+            let Some(signature) = module.checked.lookup_term_item_type(term) else {
+                return Ok(None);
+            };
+            let (_, mut current) = context.types.peel_quantifiers(signature);
+            let mut records = vec![];
+            while let Some((argument, result)) = context.types.function_parts(current) {
+                let parameter = matches!(context.types.lookup(argument), Type::Rigid(..));
+                records.push(!parameter);
+                current = result;
+            }
+            if records.len() != constructor.fields.len() {
+                return Ok(None);
+            }
+            let fields = constructor.fields.iter().zip(records);
+            let records = fields.map(|(&field, spelled)| {
+                spelled && matches!(self.get(field), Monotype::Record(fields) if !fields.is_empty())
+            });
+            declared.push(records.collect());
+        }
+        Ok(Some(declared))
+    }
+
+    /// The constructors with each chosen record field replaced by the record's fields, in the
+    /// record's order.
+    pub fn spread_records(
+        &self,
+        constructors: &[DataConstructor],
+        chosen: &[Vec<bool>],
+    ) -> Vec<DataConstructor> {
+        let spread = constructors.iter().zip(chosen).map(|(constructor, chosen)| {
+            let mut fields = vec![];
+            for (&field, &spread) in constructor.fields.iter().zip(chosen) {
+                match self.get(field) {
+                    Monotype::Record(record) if spread => {
+                        fields.extend(record.iter().map(|field| field.monotype))
+                    }
+                    _ => fields.push(field),
+                }
+            }
+            DataConstructor { fields, ..constructor.clone() }
+        });
+        spread.collect()
+    }
+
+    /// Gives a data type the constructors whose record fields [`crate::simplify::spread`] spread
+    /// into fields of their own, for good: conversion never forgets them.
+    pub fn redefine_spread(&mut self, data: &DataType, constructors: Vec<DataConstructor>) {
+        self.constructors_reads.remove(data);
+        self.constructors.insert(data.clone(), constructors.into());
+    }
+
     pub fn constructor_name(&self, data: &DataType, constructor: usize) -> Option<SmolStr> {
         Some(self.constructors.get(data)?.get(constructor)?.name.clone())
     }

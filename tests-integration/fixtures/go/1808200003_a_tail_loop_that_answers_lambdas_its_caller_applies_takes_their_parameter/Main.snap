@@ -51,8 +51,9 @@ type TupleFnUnitRunParserStateTIntIdentityUnit struct {
 type RunParser struct {
 	More         func(struct{}) RunParser
 	Lift         func(int) TupleFnUnitRunParserStateTIntIdentityUnit
-	Stop0        shared.ParseState
+	String       string
 	StringOrUnit either.StringOrUnit
+	Int          int
 	Tag          uint8
 }
 
@@ -88,8 +89,8 @@ type TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState st
 	Int  int
 }
 
-func Stop(stop0 shared.ParseState, stringOrUnit either.StringOrUnit) RunParser {
-	return RunParser{Tag: RunParserStop, Stop0: stop0, StringOrUnit: stringOrUnit}
+func Stop(string_ string, int_ int, stringOrUnit either.StringOrUnit) RunParser {
+	return RunParser{Tag: RunParserStop, String: string_, Int: int_, StringOrUnit: stringOrUnit}
 }
 
 func Loop(loop func(struct{}) RunParser) Step {
@@ -112,10 +113,10 @@ func countAs(src string) int {
 	scrutinee := countAsLoopTuple(func(_ struct{}) RunParser {
 		return parserT(shared.ParseState{Input: src, Position: 0}, More, Lift, func(state2 shared.ParseState) func(string) RunParser {
 			return func(err string) RunParser {
-				return Stop(state2, either.Left(err))
+				return Stop(state2.Input, state2.Position, either.Left(err))
 			}
 		}, func(state2 shared.ParseState, res struct{}) RunParser {
-			return Stop(state2, either.Right(res))
+			return Stop(state2.Input, state2.Position, either.Right(res))
 		})
 	}, 0)
 	return scrutinee.Int
@@ -164,7 +165,7 @@ func countAsGo(step func(struct{}) RunParser, s int) TupleStepFnUnitRunParserSta
 			scrutinee2 := scrutinee.Lift(s)
 			return TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState{Step: Loop(scrutinee2.Tuple0), Int: scrutinee2.Int}
 		default: // RunParserStop
-			return TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState{Step: Done(either_tuple.TupleStringOrUnit{StringOrUnit: scrutinee.StringOrUnit, Tuple1: scrutinee.Stop0}), Int: s}
+			return TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState{Step: Done(either_tuple.TupleStringOrUnit{StringOrUnit: scrutinee.StringOrUnit, Tuple1: shared.ParseState{Input: scrutinee.String, Position: scrutinee.Int}}), Int: s}
 		}
 	}
 }

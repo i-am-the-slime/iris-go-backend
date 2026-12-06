@@ -69,9 +69,7 @@ import (
 type Entry struct {
 	String1 string
 	String2 string
-	String3 string
-	Int1    int32
-	Int2    int32
+	Int     int32
 	Tag     uint8
 }
 
@@ -81,16 +79,16 @@ const (
 	EntryMove
 )
 
-func Pay(string1 string, int1 int) Entry {
-	return Entry{Tag: EntryPay, String1: string1, Int1: int32(int1)}
+func Pay(string1 string, int_ int) Entry {
+	return Entry{Tag: EntryPay, String1: string1, Int: int32(int_)}
 }
 
-func Take(string1 string, int1 int) Entry {
-	return Entry{Tag: EntryTake, String1: string1, Int1: int32(int1)}
+func Take(string1 string, int_ int) Entry {
+	return Entry{Tag: EntryTake, String1: string1, Int: int32(int_)}
 }
 
-func Move(string2 string, string3 string, int2 int) Entry {
-	return Entry{Tag: EntryMove, String2: string2, String3: string3, Int2: int32(int2)}
+func Move(string1 string, string2 string, int_ int) Entry {
+	return Entry{Tag: EntryMove, String1: string1, String2: string2, Int: int32(int_)}
 }
 
 var main_ = initializeMain_()
@@ -115,18 +113,18 @@ func initializeMain_() tuple.MainResult {
 	owned.Balances = hashmap.Lend(owned.Balances)
 	array := arraypkg.Slice(0, 12, mapped)
 	for _, element := range array {
-		owned = book(owned, &element)
+		owned = book(owned, element)
 	}
 	owned2 := owned
 	owned2.Balances = hashmap.Lend(owned2.Balances)
 	array2 := arraypkg.Slice(12, len(mapped), mapped)
 	for _, element := range array2 {
-		owned2 = book(owned2, &element)
+		owned2 = book(owned2, element)
 	}
 	accumulator := shared.Audit{Current: shared.Book{Balances: hashmap.NativeEmpty[string, int](), Refused: 0}, Refusals: []hashmap.Native[string, int]{}}
 	for elementIndex := range mapped {
 		element := &mapped[elementIndex]
-		auditInPlace(&accumulator, element)
+		auditInPlace(&accumulator, *element)
 	}
 	mapped2 := make([][]tuple.Tuple, len(accumulator.Refusals))
 	for index, element := range accumulator.Refusals {
@@ -135,7 +133,7 @@ func initializeMain_() tuple.MainResult {
 	return tuple.MainResult{Opened: mainEntriesOf(owned.Balances), Closed: mainEntriesOf(owned2.Balances), Refused: owned2.Refused, Refusals: mapped2}
 }
 
-func book(state shared.Book, entry *Entry) shared.Book {
+func book(state shared.Book, entry Entry) shared.Book {
 	if entry.Tag == EntryPay {
 		who := entry.String1
 		updated := state
@@ -143,12 +141,12 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		if !found {
 			result = 0
 		}
-		updated.Balances = hashmap.NativeInsertOwned(nil, nil, who, result+int(entry.Int1), state.Balances)
+		updated.Balances = hashmap.NativeInsertOwned(nil, nil, who, result+int(entry.Int), state.Balances)
 		return updated
 	}
 	if entry.Tag == EntryTake {
 		who := entry.String1
-		cents := int(entry.Int1)
+		cents := int(entry.Int)
 		result, found := hashmap.NativeGet(nil, who, nil, state.Balances)
 		if !found {
 			result = 0
@@ -166,9 +164,9 @@ func book(state shared.Book, entry *Entry) shared.Book {
 		updated2.Balances = hashmap.NativeInsertOwned(nil, nil, who, result2+-cents, state.Balances)
 		return updated2
 	}
-	from := entry.String2
-	to := entry.String3
-	cents2 := int(entry.Int2)
+	from := entry.String1
+	to := entry.String2
+	cents2 := int(entry.Int)
 	result3, found3 := hashmap.NativeGet(nil, from, nil, state.Balances)
 	if !found3 {
 		result3 = 0
@@ -211,7 +209,7 @@ func main() {
 	_ = main_
 }
 
-func auditInPlace(audit *shared.Audit, entry *Entry) {
+func auditInPlace(audit *shared.Audit, entry Entry) {
 	current := audit.Current
 	refusals := audit.Refusals
 	if entry.Tag == EntryTake {
@@ -219,7 +217,7 @@ func auditInPlace(audit *shared.Audit, entry *Entry) {
 		if !found {
 			result = 0
 		}
-		if result < int(entry.Int1) {
+		if result < int(entry.Int) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -227,11 +225,11 @@ func auditInPlace(audit *shared.Audit, entry *Entry) {
 		}
 	}
 	if entry.Tag == EntryMove {
-		result, found := hashmap.NativeGet(nil, entry.String2, nil, current.Balances)
+		result, found := hashmap.NativeGet(nil, entry.String1, nil, current.Balances)
 		if !found {
 			result = 0
 		}
-		if result < int(entry.Int2) {
+		if result < int(entry.Int) {
 			updated := current
 			updated.Refused = current.Refused + 1
 			*audit = shared.Audit{Current: updated, Refusals: append(refusals, current.Balances)}
@@ -245,7 +243,7 @@ func auditInPlace(audit *shared.Audit, entry *Entry) {
 		if !found {
 			result = 0
 		}
-		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+int(entry.Int1), current.Balances)
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+int(entry.Int), current.Balances)
 		*audit = shared.Audit{Current: updated, Refusals: refusals}
 		return
 	}
@@ -256,13 +254,13 @@ func auditInPlace(audit *shared.Audit, entry *Entry) {
 		if !found {
 			result = 0
 		}
-		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-int(entry.Int1), current.Balances)
+		updated.Balances = hashmap.NativeInsert(nil, nil, who, result+-int(entry.Int), current.Balances)
 		*audit = shared.Audit{Current: updated, Refusals: refusals}
 		return
 	}
-	from := entry.String2
-	to := entry.String3
-	cents := int(entry.Int2)
+	from := entry.String1
+	to := entry.String2
+	cents := int(entry.Int)
 	updated2 := current
 	result2, found2 := hashmap.NativeGet(nil, from, nil, current.Balances)
 	if !found2 {
