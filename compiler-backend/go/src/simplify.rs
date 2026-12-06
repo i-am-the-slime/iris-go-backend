@@ -192,7 +192,7 @@ pub fn simplify(
     }
     direct_style::answer_continuations_directly(&mut functions, monotypes, &mut next_local);
     if lift_closed_values {
-        closed_values::lift_closed_values(&mut functions, monotypes);
+        closed_values::lift_closed_values(&mut functions, entry, monotypes);
     }
     lazy_fusion::force_deferred_values_where_forced(&mut functions);
     arity_raising::take_answered_lambdas_parameter(&mut functions, monotypes, &mut next_local, 0);

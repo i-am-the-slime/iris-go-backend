@@ -1,0 +1,151 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Int struct {
+	Int int
+	Tag uint8
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Int: just}
+}
+
+// Data/Show/show.go
+package show
+
+import (
+	"slices"
+	"strconv"
+)
+
+func AppendShowArrayBoolean(buffer []byte, array []bool) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+128)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
+		}
+		buffer = strconv.AppendBool(buffer, element)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayBoolean(array []bool) string {
+	return string(AppendShowArrayBoolean(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/Data/Show"
+	journal "fixture/Journal_ffi"
+	"github.com/i-am-the-slime/iris-go/lazy"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+	"strconv"
+)
+
+func main() {
+	ref := 3
+	journal.Log(strconv.Itoa(rounds(ref, 0)))
+	ref2 := []string{"do!", "if!"}
+	mapped := make([]bool, len(ref2))
+	for index, element := range ref2 {
+		mapped[index] = isKeyword(element)
+	}
+	journal.Log(show.ArrayBoolean(mapped))
+}
+
+func rounds(n int, total int) int {
+	for {
+		switch n {
+		case 0:
+			return total
+		default:
+			n, total = n-1, total+roundsValue()
+			continue
+		}
+	}
+}
+
+func isKeyword(word string) bool {
+	array := isKeywordValue()
+	found := maybe.NoInt
+	for index, value := range array {
+		if value == word {
+			found = maybe.JustInt(index)
+			break
+		}
+	}
+	switch found.Tag {
+	case maybe.TagNothing:
+		return false
+	default: // maybe.TagJust
+		return true
+	}
+}
+
+func chainOfThunks(n int, last func(struct{}) int) func(struct{}) int {
+	for {
+		lastCaptured := last
+		switch n {
+		case 0:
+			return lastCaptured
+		default:
+			n, last = n-1, func(_ struct{}) int {
+				return lastCaptured(struct{}{}) + 1
+			}
+			continue
+		}
+	}
+}
+
+var roundsValueCell = lazy.Unevaluated[int]()
+
+func roundsValue() int {
+	return roundsValueCell.ForceWith(computeRoundsValue)
+}
+
+func computeRoundsValue() int {
+	return chainOfThunks(1000, func(_ struct{}) int {
+		return 0
+	})(struct{}{})
+}
+
+var isKeywordValueCell = lazy.Unevaluated[[]string]()
+
+func isKeywordValue() []string {
+	return isKeywordValueCell.ForceWith(computeIsKeywordValue)
+}
+
+func computeIsKeywordValue() []string {
+	array := []string{"let", "in", "where", "do"}
+	mapped := []string{}
+	for _, value := range array {
+		if value != "" {
+			if len(mapped) == cap(mapped) {
+				mapped = slices.Grow(mapped, len(mapped)+8)
+			}
+			mapped = mapped[:len(mapped)+1]
+			mapped[len(mapped)-1] = value + "!"
+		}
+	}
+	sorted := slices.Clone(mapped)
+	slices.SortFunc(sorted, prim.CompareString)
+	return sorted
+}

@@ -173,6 +173,7 @@ impl World {
             result,
             body,
             position: None,
+            on_first_use: false,
         });
         FunctionId(self.functions.len() as u32 - 1)
     }

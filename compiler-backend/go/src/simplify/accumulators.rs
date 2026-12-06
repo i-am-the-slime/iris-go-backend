@@ -104,6 +104,7 @@ pub(crate) fn accumulate_associative_recursions(program: &mut Program, monotypes
             result: int,
             body,
             position: function.position,
+            on_first_use: false,
         };
         program.functions.push(worker_function);
     }

@@ -60,6 +60,9 @@ pub struct Function {
     pub result: MonotypeId,
     pub body: Expression,
     pub position: Option<SourcePosition>,
+    /// A constant computed on first use instead of before main: a value lifted out of a
+    /// function's code, which computed it only where and when that code reached it.
+    pub on_first_use: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

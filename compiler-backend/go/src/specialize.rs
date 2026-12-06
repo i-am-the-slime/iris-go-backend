@@ -367,6 +367,7 @@ where
                         result: erased,
                         body,
                         position: None,
+                        on_first_use: false,
                     }
                 }
             };
@@ -848,7 +849,7 @@ fn function_from_lambdas(
         body = *lambda_body;
     }
     let result = body.monotype;
-    Function { name, origin, parameters, result, body, position }
+    Function { name, origin, parameters, result, body, position, on_first_use: false }
 }
 
 fn mismatched_references(

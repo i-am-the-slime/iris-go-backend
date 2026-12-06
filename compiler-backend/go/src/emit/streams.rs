@@ -1962,6 +1962,7 @@ impl Streams<'_> {
             result,
             body: Expression::new(ExpressionKind::Unit, result),
             position,
+            on_first_use: false,
         });
         self.shapes.insert(id, Shape::Opaque);
         id

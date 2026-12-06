@@ -80,6 +80,7 @@ import (
 	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/lazy"
 	"github.com/i-am-the-slime/iris-go/oamap"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
@@ -304,47 +305,12 @@ func folds() {
 		journal.Log("left " + strconv.Itoa(x))
 	}
 	journal.Log("object")
-	object := oamap.NewStrings[int](0)
-	old, found := object.Lookup("a")
-	var result2 int
-	if found {
-		i := old
-		result2 = 1 + i
-	} else {
-		result2 = 1
-	}
-	object.Insert("a", result2)
-	old2, found2 := object.Lookup("b")
-	var result3 int
-	if found2 {
-		i := old2
-		result3 = 2 + i
-	} else {
-		result3 = 2
-	}
-	object.Insert("b", result3)
-	old3, found3 := object.Lookup("a")
-	var result4 int
-	if found3 {
-		i := old3
-		result4 = 30 + i
-	} else {
-		result4 = 30
-	}
-	object.Insert("a", result4)
-	x2, found4 := object.Lookup("a")
-	var result string
-	if found4 {
-		result = "(Just " + strconv.Itoa(x2) + ")"
-	} else {
-		result = "Nothing"
-	}
-	journal.Log(result)
+	journal.Log(foldsValue())
 }
 
 func large() {
 	journal.Log("large")
-	journal.Log(strconv.Itoa(stSum(arraypkg.Replicate(1000000, 1))))
+	journal.Log(largeValue())
 	array := arraypkg.Replicate(1000000, 2)
 	collected := make([]int, len(array))
 	for index, i := range array {
@@ -401,4 +367,59 @@ func stSum(values []int) int {
 		effect()
 	}
 	return total
+}
+
+var foldsValueCell = lazy.Unevaluated[string]()
+
+func foldsValue() string {
+	return foldsValueCell.ForceWith(computeFoldsValue)
+}
+
+func computeFoldsValue() string {
+	object := oamap.NewStrings[int](0)
+	old, found := object.Lookup("a")
+	var result2 int
+	if found {
+		i := old
+		result2 = 1 + i
+	} else {
+		result2 = 1
+	}
+	object.Insert("a", result2)
+	old2, found2 := object.Lookup("b")
+	var result3 int
+	if found2 {
+		i := old2
+		result3 = 2 + i
+	} else {
+		result3 = 2
+	}
+	object.Insert("b", result3)
+	old3, found3 := object.Lookup("a")
+	var result4 int
+	if found3 {
+		i := old3
+		result4 = 30 + i
+	} else {
+		result4 = 30
+	}
+	object.Insert("a", result4)
+	x, found4 := object.Lookup("a")
+	var result string
+	if found4 {
+		result = "(Just " + strconv.Itoa(x) + ")"
+	} else {
+		result = "Nothing"
+	}
+	return result
+}
+
+var largeValueCell = lazy.Unevaluated[string]()
+
+func largeValue() string {
+	return largeValueCell.ForceWith(computeLargeValue)
+}
+
+func computeLargeValue() string {
+	return strconv.Itoa(stSum(arraypkg.Replicate(1000000, 1)))
 }

@@ -356,7 +356,15 @@ impl World {
     fn declare(&mut self, name: &str, parameters: Vec<Local>, result: MonotypeId) -> FunctionId {
         let body = expression(ExpressionKind::Unit, self.int);
         let name = SmolStr::new(name);
-        let function = Function { name, origin: None, parameters, result, body, position: None };
+        let function = Function {
+            name,
+            origin: None,
+            parameters,
+            result,
+            body,
+            position: None,
+            on_first_use: false,
+        };
         self.functions.push(function);
         FunctionId(self.functions.len() as u32 - 1)
     }

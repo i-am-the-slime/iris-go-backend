@@ -209,7 +209,9 @@ where
                 .collect(),
             false => FxHashMap::default(),
         };
-        let conventions = Conventions::choose(declarations, &shapes, marks, &support.names);
+        let mut fixed_signatures = support.names.clone();
+        fixed_signatures.extend(self.lazy_computations.iter().cloned());
+        let conventions = Conventions::choose(declarations, &shapes, marks, &fixed_signatures);
         let zeros = Zeros::new(&self.type_declarations);
         let rewritten = declarations.par_iter_mut().enumerate().map(|(position, declaration)| {
             let mut converters = FxHashMap::default();

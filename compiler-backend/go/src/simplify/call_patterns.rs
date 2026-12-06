@@ -717,6 +717,7 @@ impl Simplifier<'_> {
             result: original.result,
             body,
             position: original.position,
+            on_first_use: false,
         };
         let copy = self.make_copy(callee, size(&function.body), true);
         let made = TopLevelCopy { original: callee, index, shape, kept, copy, monotype };

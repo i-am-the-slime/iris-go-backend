@@ -1460,6 +1460,7 @@ fn placeholder_function(unit: MonotypeId) -> Function {
         result: unit,
         body: Expression::new(ExpressionKind::Unit, unit),
         position: None,
+        on_first_use: false,
     }
 }
 

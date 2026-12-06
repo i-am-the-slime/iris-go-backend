@@ -75,6 +75,7 @@ impl Rewrite<'_> {
             result,
             body,
             position: None,
+            on_first_use: false,
         }
     }
 

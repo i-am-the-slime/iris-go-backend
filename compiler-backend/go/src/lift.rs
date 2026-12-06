@@ -279,6 +279,7 @@ impl Lifter<'_> {
                 result: lifted.monotype,
                 body: lifted,
                 position: written,
+                on_first_use: false,
             };
             self.created[first + position - self.created_base] = Some(absorb_lambdas(function));
         }

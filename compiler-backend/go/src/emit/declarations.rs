@@ -334,9 +334,9 @@ where
         owned
     }
 
-    /// A recursive constant: `name()` computes the value once, on first use, as
-    /// JavaScript's lazily initialised recursive bindings do, in a `lazy.Lazy` cell, so that
-    /// goroutines that run pure code may share it.
+    /// A recursive constant, or one lifted out of a function: `name()` computes the value once,
+    /// on first use, as JavaScript's lazily initialised recursive bindings do, in a `lazy.Lazy`
+    /// cell, so that goroutines that run pure code may share it.
     fn lazy_constant(&mut self, name: &str, function: &Function) -> GoResult<Vec<GoDeclaration>> {
         let type_ = self.go_type(function.result)?;
         let mut statements = vec![];
@@ -344,6 +344,7 @@ where
         statements.push(GoStatement::Return(Some(value)));
         let cell = self.global_name(Spelling::derived("", name.into(), "Cell"));
         let compute = self.global_name(Spelling::derived("compute", name.into(), ""));
+        self.lazy_computations.extend([name.to_string(), compute.clone()]);
         self.import(GoPackage::Lazy);
         let unevaluated = GoExpression::Instantiation {
             function: Box::new(GoExpression::qualified(GoPackage::Lazy, "Unevaluated")),
@@ -414,19 +415,17 @@ where
     }
 }
 
-/// The constants (parameterless, effect-free definitions) that belong to a
-/// reference cycle, found as strongly connected components (Tarjan).
-pub(super) fn recursive_constants(
-    program: &Program,
-    monotypes: &Monotypes,
-) -> FxHashSet<FunctionId> {
+/// The constants (parameterless, effect-free definitions) computed on first use: those that
+/// belong to a reference cycle, found as strongly connected components (Tarjan), and those
+/// lifted out of a function's code.
+pub(super) fn lazy_constants(program: &Program, monotypes: &Monotypes) -> FxHashSet<FunctionId> {
     let edges = reference_graph(&program.functions);
     let recursive = on_cycles(&edges, &strongly_connected(&edges));
     let mut constants = FxHashSet::default();
     for (position, function) in program.functions.iter().enumerate() {
         let pure = monotypes.effect_result(function.result).is_none();
         let constant = function.parameters.is_empty() && pure;
-        if recursive[position] && constant {
+        if (recursive[position] || function.on_first_use) && constant {
             constants.insert(FunctionId(position as u32));
         }
     }

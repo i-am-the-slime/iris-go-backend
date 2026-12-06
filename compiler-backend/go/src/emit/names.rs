@@ -601,6 +601,10 @@ where
                     hint_record(binder.monotype, hint);
                 }
             }
+            // A value lifted out of a function has a made-up name, which names no type.
+            if function.on_first_use {
+                continue;
+            }
             let result = self.monotypes.effect_result(function.result).unwrap_or(function.result);
             let name = format!("{owner}Result");
             hint_record(

@@ -39,6 +39,7 @@ import (
 	"fixture/shared"
 	"fixture/shared/Data.Either+Data.Tuple"
 	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/lazy"
 	"github.com/i-am-the-slime/iris-go/prim"
 )
 
@@ -107,7 +108,7 @@ func main() {
 }
 
 func countAs(src string) int {
-	parserT := countFrom(struct{}{})
+	parserT := countAsValue()
 	scrutinee := countAsLoopTuple(func(_ struct{}) RunParser {
 		return parserT(shared.ParseState{Input: src, Position: 0}, More, Lift, func(state2 shared.ParseState) func(string) RunParser {
 			return func(err string) RunParser {
@@ -140,6 +141,16 @@ func countFrom(ignored struct{}) ParserT {
 			return countFromDone(more, lift, throw, done, state1, false)
 		})
 	}
+}
+
+var countAsValueCell = lazy.Unevaluated[ParserT]()
+
+func countAsValue() ParserT {
+	return countAsValueCell.ForceWith(computeCountAsValue)
+}
+
+func computeCountAsValue() ParserT {
+	return countFrom(struct{}{})
 }
 
 func countAsGo(step func(struct{}) RunParser, s int) TupleStepFnUnitRunParserStateTIntIdentityUnitTupleStringOrUnitParseState {

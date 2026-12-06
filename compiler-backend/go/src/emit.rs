@@ -143,7 +143,7 @@ use files::FileId;
 
 use self::application::Callable;
 use self::build::*;
-use self::declarations::recursive_constants;
+use self::declarations::lazy_constants;
 use self::operators::{is_integer_constant, is_untyped_constant};
 use self::overwrite::with_unique_mask;
 use self::packages::Spelling;
@@ -194,7 +194,7 @@ where
         foreign_packages: &'p ForeignPackages,
         arities: Arities,
     ) -> Emitter<'p, 'm, 'q, Q> {
-        let lazy_constants = recursive_constants(program, monotypes);
+        let lazy_constants = lazy_constants(program, monotypes);
         let mut context = Context::new(queries);
         let enumerations = crate::maps::key_enumerations(monotypes, &mut context);
         Emitter {
@@ -284,6 +284,7 @@ where
             uninitialized_locals: FxHashSet::default(),
             current: None,
             lazy_constants,
+            lazy_computations: FxHashSet::default(),
             arities,
             source_lines: lines::SourceLines::default(),
             spans: lines::Spans::default(),
@@ -398,9 +399,12 @@ struct Emitter<'p, 'm, 'q, Q> {
     imports: BTreeSet<String>,
     function_names: Vec<String>,
     global_names: FxHashSet<String>,
-    /// Constants that refer back to themselves through other definitions; Go
-    /// rejects such package-level initializers, so they are computed on first use.
+    /// Constants that refer back to themselves through other definitions, which Go rejects as
+    /// package-level initializers, and values lifted out of functions: computed on first use.
     lazy_constants: FxHashSet<FunctionId>,
+    /// The functions that read lazy constants and that compute them, which their cells are
+    /// handed as values: their signatures stay as the cells' types have them.
+    lazy_computations: FxHashSet<String>,
     record_names: FxHashMap<MonotypeId, String>,
     data_layouts: FxHashMap<DataType, DataLayout>,
     converters: FxHashMap<(MonotypeId, MonotypeId), String>,
@@ -2042,8 +2046,21 @@ where
         self.deferred_thunk(expression, result_type)
     }
 
+    /// Whether the value `pure` holds is worked out as the effect is built, as JavaScript does:
+    /// unless that does nothing observable. Reading a constant computed on first use computes it,
+    /// which may fail, so it is read then too.
     fn builds_eagerly(&self, value: &Expression) -> bool {
-        !self.is_already_a_value(value) && !crate::purity::is_discardable(value)
+        !self.is_already_a_value(value)
+            && (!crate::purity::is_discardable(value) || self.reads_lazy_constant(value))
+    }
+
+    fn reads_lazy_constant(&self, value: &Expression) -> bool {
+        let mut reads = false;
+        crate::monomorphic::traversal::visit(value, &mut |node| {
+            reads |= matches!(node.kind, ExpressionKind::Function(id)
+                if self.lazy_constants.contains(&id));
+        });
+        reads
     }
 
     fn deferred_thunk(

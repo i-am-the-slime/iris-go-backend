@@ -166,6 +166,7 @@ impl Continued {
             result: self.answer,
             body,
             position: original.position,
+            on_first_use: false,
         }
     }
 

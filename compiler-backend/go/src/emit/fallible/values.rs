@@ -1149,8 +1149,16 @@ impl<'t> Typer<'t> {
             };
         }
         let callee = self.expression(function, false);
-        for argument in arguments.iter_mut() {
-            self.expression(argument, false);
+        let passed = arguments.iter_mut().map(|argument| self.expression(argument, false));
+        let passed: Vec<Ty> = passed.collect();
+        // A value handed to a function of unknown type, such as a lazy cell's `ForceWith`, keeps
+        // the type that function was written for.
+        if let Ty::Unknown { .. } = callee {
+            for ty in &passed {
+                for index in self.ty_contained(ty) {
+                    self.remove(index);
+                }
+            }
         }
         self.dynamic_call(function, arguments, callee)
     }

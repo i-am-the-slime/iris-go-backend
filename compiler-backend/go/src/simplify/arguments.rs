@@ -261,6 +261,7 @@ impl Simplifier<'_> {
             result: callee.result,
             body,
             position: callee.position,
+            on_first_use: false,
         }
     }
 
