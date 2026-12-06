@@ -511,7 +511,7 @@ where
         plan.run(PassId::NarrowIntFields, &mut all, |all| {
             narrow_fields::narrow_int_fields(all, &data_structs, effects, pure_helpers)
         });
-        sized_foreign_calls::convert_sized_foreign_calls(&mut all, self.foreign_packages);
+        sized_foreign_calls::convert_sized_foreign_calls(&mut all, self.monotypes);
         Ok(all)
     }
 

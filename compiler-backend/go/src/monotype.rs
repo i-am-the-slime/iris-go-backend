@@ -220,6 +220,11 @@ pub struct Monotypes {
     pub uncurried_fields: FxHashMap<MonotypeId, UncurriedFields>,
     /// What the Go files next to each module's source declare.
     pub foreign_sources: Vec<crate::foreign::ForeignSource>,
+    /// The signatures of the project foreigns that take or return a sized number where their
+    /// PureScript type has an Int or a Number, by Go package and function, which a call converts
+    /// to and from that number. A sized number that stands for a foreign data type, Data.Int32's
+    /// `int32`, is not converted, so it is left out.
+    pub sized_foreign_signatures: FxHashMap<(String, String), crate::foreign::ForeignSignature>,
     /// Where each `unsafeCoerce` between two types was written, for a coercion Go cannot make.
     pub coercion_sites: FxHashMap<(MonotypeId, MonotypeId), CoercionSite>,
     /// How the names of specialized and lifted functions were formed, which

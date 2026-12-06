@@ -102,6 +102,8 @@ where
                     let foreign =
                         self.project_foreign(scope, file_id, term, instantiations, monotype)?;
                     let foreign = foreign.interned();
+                    let module_name = module.name.clone();
+                    self.note_sized_numbers(&module_name, &name, monotype);
                     return Ok(self.foreign(foreign, monotype));
                 }
                 let name = format!("{}.{name}", module.name);

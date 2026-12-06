@@ -1,32 +1,33 @@
 //! A project's Go foreign may take or return a sized number, `func Sleep(milliseconds int32)`,
 //! where the generated code holds Ints as `int` and Numbers as `float64`: a call converts its
-//! arguments to the declared types and its result back.
+//! arguments to the declared types and its result back. Only the sized numbers that stand for an
+//! Int or a Number of the foreign's PureScript type are converted (specialization notes them in
+//! [`Monotypes::sized_foreign_signatures`]); an `int32` that represents a foreign data type is
+//! already what the generated code holds.
 
-use crate::foreign::{ForeignPackages, ForeignSignature};
+use rustc_hash::FxHashMap;
+
+use crate::foreign::ForeignSignature;
 use crate::go_traversal::{self, Walk};
+use crate::monotype::Monotypes;
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement, GoType};
 
 pub(super) fn convert_sized_foreign_calls(
     declarations: &mut [GoDeclaration],
-    foreign_packages: &ForeignPackages,
+    monotypes: &Monotypes,
 ) {
-    let mut signatures =
-        foreign_packages.sources.iter().flat_map(|source| source.opacity.signatures.values());
-    if !signatures.any(is_sized) {
+    let signatures = &monotypes.sized_foreign_signatures;
+    if signatures.is_empty() {
         return;
     }
-    let mut calls = SizedCalls { foreign_packages };
+    let mut calls = SizedCalls { signatures };
     for declaration in declarations.iter_mut() {
         go_traversal::declaration(&mut calls, declaration);
     }
 }
 
-fn is_sized(signature: &ForeignSignature) -> bool {
-    signature.sized_result.is_some() || signature.sized_parameters.iter().any(Option::is_some)
-}
-
 struct SizedCalls<'p> {
-    foreign_packages: &'p ForeignPackages,
+    signatures: &'p FxHashMap<(String, String), ForeignSignature>,
 }
 
 impl SizedCalls<'_> {
@@ -50,19 +51,14 @@ impl SizedCalls<'_> {
     }
 
     /// The signature of the project foreign a call calls, where it takes or returns a sized
-    /// number.
+    /// number that holds an Int or a Number.
     fn sized_signature(&self, function: &GoExpression) -> Option<&ForeignSignature> {
         let function = match function.unattributed() {
             GoExpression::Instantiation { function, .. } => function.unattributed(),
             function => function,
         };
         let GoExpression::Qualified { package, name } = function else { return None };
-        let source = self
-            .foreign_packages
-            .sources
-            .iter()
-            .find(|source| ForeignPackages::package_name(&source.module) == package.name())?;
-        source.opacity.signatures.get(name).filter(|signature| is_sized(signature))
+        self.signatures.get(&(package.name().to_string(), name.clone()))
     }
 }
 

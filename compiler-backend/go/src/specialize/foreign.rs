@@ -301,6 +301,48 @@ where
         Ok(Foreign::Project { file_id, term, arity, effectful, type_arguments, hands_back })
     }
 
+    /// Notes which sized numbers of a project foreign's Go signature hold an Int or a Number of
+    /// its PureScript type, `int32` of `func Sleep(milliseconds int32)` for `Int -> Effect Unit`,
+    /// for its calls to convert. A sized number where the PureScript type is something else, a
+    /// foreign data type that Go represents as `int32`, stays as the foreign takes or returns it.
+    pub(super) fn note_sized_numbers(
+        &mut self,
+        module_name: &str,
+        name: &str,
+        monotype: MonotypeId,
+    ) {
+        let function = crate::naming::exported(name);
+        let Some(source) = self.foreign_packages.source(module_name) else { return };
+        let Some(signature) = source.opacity.signatures.get(&function) else { return };
+        let mut current = monotype;
+        let mut sized_parameters = Vec::with_capacity(signature.sized_parameters.len());
+        for sized in &signature.sized_parameters {
+            let parameter = self.monotypes.function_parts(current);
+            if let Some((_, result)) = parameter {
+                current = result;
+            }
+            let numeric = parameter.is_some_and(|(argument, _)| self.is_int_or_number(argument));
+            sized_parameters.push(sized.clone().filter(|_| numeric));
+        }
+        let result = self.monotypes.effect_result(current).unwrap_or(current);
+        let numeric_result = self.is_int_or_number(result);
+        let sized_result = signature.sized_result.clone().filter(|_| numeric_result);
+        if sized_result.is_none() && sized_parameters.iter().all(Option::is_none) {
+            return;
+        }
+        let converted = crate::foreign::ForeignSignature {
+            sized_parameters,
+            sized_result,
+            ..signature.clone()
+        };
+        let package = ForeignPackages::package_name(module_name);
+        self.monotypes.sized_foreign_signatures.insert((package, function), converted);
+    }
+
+    fn is_int_or_number(&self, monotype: MonotypeId) -> bool {
+        matches!(self.monotypes.get(monotype), Monotype::Int | Monotype::Number)
+    }
+
     /// The argument that a foreign's declared type makes it answer: one whose result, after an
     /// `Effect`, is a quantified variable that only one parameter mentions, as itself or as the
     /// result of a function of something else. Having no other value of that type, the foreign
