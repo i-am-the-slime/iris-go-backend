@@ -21,8 +21,6 @@ type MapInt struct {
 	Int4       int
 }
 
-var SharedMapIntLeaf = &MapInt{}
-
 type MapTupleIntInt struct {
 	MapTupleIntIntInt1 *MapTupleIntInt
 	MapTupleIntIntInt2 *MapTupleIntInt
@@ -32,8 +30,6 @@ type MapTupleIntInt struct {
 	Int3               int
 }
 
-var SharedMapTupleIntIntLeaf = &MapTupleIntInt{}
-
 type MapString struct {
 	String        string
 	MapStringInt1 *MapString
@@ -42,8 +38,6 @@ type MapString struct {
 	Int2          int
 	Int3          int
 }
-
-var SharedMapStringLeaf = &MapString{}
 
 type EntriesOfArrayInt struct {
 	Keys   []int
@@ -67,7 +61,7 @@ func TreeFromKeys(keys []int, values []int, low int, high int) *MapInt {
 
 func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[MapInt]) *MapInt {
 	if low == high {
-		return SharedMapIntLeaf
+		return nil
 	}
 	var middle int
 	var key int
@@ -96,7 +90,7 @@ func TreeFromKeys2(keys []tuple.TupleInt, values []int, low int, high int) *MapT
 
 func TreeFromKeys2Chunked(keys []tuple.TupleInt, values []int, low int, high int, cells *alloc.Cells[MapTupleIntInt]) *MapTupleIntInt {
 	if low == high {
-		return SharedMapTupleIntIntLeaf
+		return nil
 	}
 	var middle int
 	var key tuple.TupleInt
@@ -125,7 +119,7 @@ func TreeFromKeys3(keys []string, values []int, low int, high int) *MapString {
 
 func TreeFromKeys3Chunked(keys []string, values []int, low int, high int, cells *alloc.Cells[MapString]) *MapString {
 	if low == high {
-		return SharedMapStringLeaf
+		return nil
 	}
 	var middle int
 	var key string
@@ -354,7 +348,7 @@ func main() {
 		return internal.TreeFromTable(table)
 	})
 	var result int
-	if ints != internal.SharedMapIntLeaf {
+	if ints != nil {
 		result = ints.Int2
 	} else {
 		result = 0
@@ -380,7 +374,7 @@ func main() {
 		return internal.TreeFromTable2(table)
 	})
 	var result2 int
-	if pairs != internal.SharedMapTupleIntIntLeaf {
+	if pairs != nil {
 		result2 = pairs.Int2
 	} else {
 		result2 = 0
@@ -398,7 +392,7 @@ func main() {
 		return internal.TreeFromTable3(table)
 	})
 	var result3 int
-	if words != internal.SharedMapStringLeaf {
+	if words != nil {
 		result3 = words.Int2
 	} else {
 		result3 = 0
@@ -452,7 +446,7 @@ func main() {
 
 func mainGo(acc []tuple.TupleInt, tree *internal.MapInt) []tuple.TupleInt {
 	for {
-		if tree == internal.SharedMapIntLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.Int3
@@ -465,7 +459,7 @@ func mainGo(acc []tuple.TupleInt, tree *internal.MapInt) []tuple.TupleInt {
 
 func mainGo2(acc []tuple.TupleTupleIntInt, tree *internal.MapTupleIntInt) []tuple.TupleTupleIntInt {
 	for {
-		if tree == internal.SharedMapTupleIntIntLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.TupleIntInt
@@ -478,7 +472,7 @@ func mainGo2(acc []tuple.TupleTupleIntInt, tree *internal.MapTupleIntInt) []tupl
 
 func mainGo3(acc []tuple.TupleString, tree *internal.MapString) []tuple.TupleString {
 	for {
-		if tree == internal.SharedMapStringLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.String

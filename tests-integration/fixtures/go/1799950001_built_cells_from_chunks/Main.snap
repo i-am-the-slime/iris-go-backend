@@ -18,8 +18,6 @@ type Tree struct {
 	Int   int
 }
 
-var sharedTreeLeaf = &Tree{}
-
 func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
 	return &Tree{Tree1: tree1, Int: int_, Tree2: tree2}
 }
@@ -39,7 +37,7 @@ func fullTreeIsBuiltFromOneChunk(depth int) *Tree {
 
 func fullTreeIsBuiltFromOneChunkChunked(depth int, cells *alloc.Cells[Tree]) *Tree {
 	if depth == 0 {
-		return sharedTreeLeaf
+		return nil
 	}
 	return cells.New(Tree{Tree1: fullTreeIsBuiltFromOneChunkChunked(depth-1, cells), Int: depth, Tree2: fullTreeIsBuiltFromOneChunkChunked(depth-1, cells)})
 }
@@ -49,8 +47,8 @@ func total(value *Tree) int {
 }
 
 func insertCopiesItsPathCellByCell(value int, value2 *Tree) *Tree {
-	if value2 == sharedTreeLeaf {
-		return Node(sharedTreeLeaf, value, sharedTreeLeaf)
+	if value2 == nil {
+		return Node(nil, value, nil)
 	}
 	left := value2.Tree1
 	key := value2.Int
@@ -67,7 +65,7 @@ func cells2(value *Tree) int {
 
 func totalAccumulated(value *Tree, accumulator int) int {
 	for {
-		if value == sharedTreeLeaf {
+		if value == nil {
 			return accumulator
 		}
 		left := value.Tree1
@@ -80,7 +78,7 @@ func totalAccumulated(value *Tree, accumulator int) int {
 
 func cellsAccumulated(value *Tree, accumulator int) int {
 	for {
-		if value == sharedTreeLeaf {
+		if value == nil {
 			return accumulator
 		}
 		left := value.Tree1

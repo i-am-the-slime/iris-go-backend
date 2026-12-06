@@ -55,6 +55,16 @@ where
         if from == to || (self.same_go_type(from, to)? && !self.performs_differently(from, to)) {
             return Ok(value);
         }
+        // A nullary kept as `nil` keeps its type in an interface, as a variable holding it
+        // would, so that asserting the type back finds it.
+        if value.is_nil()
+            && matches!(self.monotypes.get(to), Monotype::Erased(_) | Monotype::Opaque)
+            && let Monotype::Data(data) = self.monotypes.get(from).clone()
+            && self.data_layout(&data)?.kind == DataKind::Sentinel
+        {
+            let type_ = self.go_type(from)?;
+            return Ok(GoExpression::Conversion { type_, value: Box::new(value) });
+        }
         match (self.monotypes.get(from).clone(), self.monotypes.get(to).clone()) {
             (Monotype::Recursive(data), _) if !self.is_uninhabited(&data)? => {
                 let unfolded = self.unfold(&data)?;

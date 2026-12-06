@@ -149,8 +149,6 @@ import (
 	"slices"
 )
 
-var SharedListNil = &foreign.List{}
-
 func DecodeJSONObjectInt(d *foreignvalue.Decoder) *struct {
 	Index object.Index
 	Ints  int
@@ -188,7 +186,7 @@ func ReadJSON(text string) (*struct {
 		return argument, either.ErrorFailure{}
 	})
 	if err.Failed {
-		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: SharedListNil}}
+		return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: nil}}
 	}
 	return ReadImpl(argument2)
 }
@@ -209,7 +207,7 @@ func ReadImpl(a any) (*struct {
 		values := make([]foreign.NonEmptyListForeignErrorOrInt, len(source.Vals))
 		for slot, value := range source.Vals {
 			key := source.Keys[slot]
-			error_ := foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: SharedListNil})
+			error_ := foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: nil})
 			var result2 foreign.NonEmptyListForeignErrorOrInt
 			if foreignvalue.TagOf(value) == "Number" {
 				number := foreignvalue.Number(value)
@@ -232,15 +230,15 @@ func ReadImpl(a any) (*struct {
 			switch result2.Tag {
 			case foreign.NonEmptyListForeignErrorOrIntLeft:
 				cell := result2.NonEmptyListForeignError.ListForeignError
-				head := SharedListNil
+				var head *foreign.List
 				var last *foreign.List
 				var cells alloc.Cells[foreign.List]
 				for {
-					if cell == SharedListNil {
+					if cell == nil {
 						break
 					}
 					x1 := cell.ForeignError
-					next := cells.New(foreign.List{ForeignError: foreign.ErrorAtProperty(key, x1), ListForeignError: SharedListNil})
+					next := cells.New(foreign.List{ForeignError: foreign.ErrorAtProperty(key, x1), ListForeignError: nil})
 					if last == nil {
 						head = next
 					} else {
@@ -266,7 +264,7 @@ func ReadImpl(a any) (*struct {
 		object_ = object.Lend(object_)
 		for tupleIndex := range array {
 			if err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrIntLeft {
-				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err.Left.ForeignError, ListForeignError: ReadImplGoIntReusing(foreign.Cons(array[tupleIndex].Either.NonEmptyListForeignError.ForeignError, array[tupleIndex].Either.NonEmptyListForeignError.ListForeignError), ReadImplGoInt(SharedListNil, err.Left.ListForeignError))}}
+				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err.Left.ForeignError, ListForeignError: ReadImplGoIntReusing(foreign.Cons(array[tupleIndex].Either.NonEmptyListForeignError.ForeignError, array[tupleIndex].Either.NonEmptyListForeignError.ListForeignError), ReadImplGoInt(nil, err.Left.ListForeignError))}}
 			} else if err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrIntRight {
 			} else if !err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrIntRight {
 				object_, err = object.InsertOwned(array[tupleIndex].String, array[tupleIndex].Either.Int, object_), foreign.NonEmptyFailure{}
@@ -276,13 +274,13 @@ func ReadImpl(a any) (*struct {
 		}
 		return object_, err
 	}
-	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Object", foreignvalue.TagOf(a)), ListForeignError: SharedListNil}}
+	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Object", foreignvalue.TagOf(a)), ListForeignError: nil}}
 }
 
 func ReadImplGoInt(acc *foreign.List, list *foreign.List) *foreign.List {
 	var listForeignErrorCells alloc.Cells[foreign.List]
 	for {
-		if list == SharedListNil {
+		if list == nil {
 			return acc
 		}
 		x := list.ForeignError
@@ -308,7 +306,7 @@ func ReadImplLoop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tu
 
 func ReadImplGoIntReusing(acc *foreign.List, list *foreign.List) *foreign.List {
 	for {
-		if list == SharedListNil {
+		if list == nil {
 			return acc
 		}
 		xs := list.ListForeignError

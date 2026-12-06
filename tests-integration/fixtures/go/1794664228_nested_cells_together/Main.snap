@@ -11,8 +11,6 @@ type List struct {
 	Int     int32
 }
 
-var sharedListNil = &List{}
-
 type Expr struct {
 	Expr1 *Expr
 	Expr2 *Expr
@@ -41,7 +39,7 @@ func Mul(expr1 *Expr, expr2 *Expr) *Expr {
 
 func main_(n int) shared.MainResult {
 	n2 := -n
-	return shared.MainResult{Built: 34, Mirrored: 5, Two: 4, Linked: 165, Literal: totalCons(n, Cons(2, Cons(3, sharedListNil))), Positive: n > 0 && evaluateAdd(Val(n), Mul(Val(2), Val(n))) > 5, Negative: n2 > 0 && evaluateAdd(Val(n2), Mul(Val(2), Val(n2))) > 5}
+	return shared.MainResult{Built: 34, Mirrored: 5, Two: 4, Linked: 165, Literal: totalCons(n, Cons(2, Cons(3, nil))), Positive: n > 0 && evaluateAdd(Val(n), Mul(Val(2), Val(n))) > 5, Negative: n2 > 0 && evaluateAdd(Val(n2), Mul(Val(2), Val(n2))) > 5}
 }
 
 func evaluate(expr *Expr) int {
@@ -71,7 +69,7 @@ func totalCons(value int, rest *List) int {
 
 func totalAccumulated(list *List, accumulator int) int {
 	for {
-		if list == sharedListNil {
+		if list == nil {
 			return accumulator
 		}
 		value := int(list.Int)

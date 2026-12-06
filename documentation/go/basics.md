@@ -280,8 +280,7 @@ const (
 )
 ```
 
-A recursive data type is a pointer, and its constructors without arguments are one shared value
-that you compare against:
+A recursive data type is a pointer, and its constructor without arguments is `nil`:
 
 ```purescript
 data Tree = Leaf | Node Tree Int Tree
@@ -299,10 +298,8 @@ type Tree struct {
 	Node1 int
 }
 
-var sharedTreeLeaf = &Tree{}
-
 func sum(value *Tree) int {
-	if value == sharedTreeLeaf {
+	if value == nil {
 		return 0
 	}
 	return sum(value.Node0) + value.Node1 + sum(value.Node2)
@@ -795,8 +792,8 @@ func Node(node0 *Tree, node1 int, node2 *Tree) *Tree {
 }
 
 func insert(x int, value *Tree) *Tree {
-	if value == sharedTreeLeaf {
-		return Node(sharedTreeLeaf, x, sharedTreeLeaf)
+	if value == nil {
+		return Node(nil, x, nil)
 	}
 	left := value.Node0
 	y := value.Node1

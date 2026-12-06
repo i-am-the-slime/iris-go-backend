@@ -35,8 +35,6 @@ type Chain struct {
 	Int   int32
 }
 
-var sharedChainEnd = &Chain{}
-
 func Circle(number float64) Shape {
 	return Shape{Tag: ShapeCircle, Number: number}
 }
@@ -64,7 +62,7 @@ func initializeMain_() []bool {
 		return n + 2
 	}), refeq.SameFunc(func() {
 	}, func() {
-	}), refeq.SameSlice([]int{1}, []int{1}), counter == counter, shared.XY{X: 1, Y: 2.0} == shared.XY{X: 1, Y: 3.0}, left.Name == right.Name && refeq.SameFunc(left.Run, right.Run), Circle(1.0) == Square(1.0), Link(1, sharedChainEnd) == sharedChainEnd}
+	}), refeq.SameSlice([]int{1}, []int{1}), counter == counter, shared.XY{X: 1, Y: 2.0} == shared.XY{X: 1, Y: 3.0}, left.Name == right.Name && refeq.SameFunc(left.Run, right.Run), Circle(1.0) == Square(1.0), Link(1, nil) == (*Chain)(nil)}
 }
 
 var counter = initializeCounter()

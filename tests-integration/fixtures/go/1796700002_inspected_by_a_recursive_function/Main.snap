@@ -16,8 +16,6 @@ type Tree struct {
 	Int   int
 }
 
-var sharedTreeLeaf = &Tree{}
-
 func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
 	return &Tree{Tree1: tree1, Int: int_, Tree2: tree2}
 }
@@ -25,7 +23,7 @@ func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
 var main_ = initializeMain_()
 
 func initializeMain_() string {
-	tree := grownReusing(10, sharedTreeLeaf)
+	tree := grownReusing(10, nil)
 	argument := strconv.Itoa(deepest(0, tree)) + ":"
 	text := prim.AppendString(nil, argument)
 	text = appendElements(text, insertReusing(6, tree))
@@ -33,7 +31,7 @@ func initializeMain_() string {
 }
 
 func deepest(depth int, value *Tree) int {
-	if value == sharedTreeLeaf {
+	if value == nil {
 		return depth
 	}
 	x := deepest(depth+1, value.Tree1)
@@ -50,7 +48,7 @@ func size(value *Tree) int {
 
 func sizeAccumulated(value *Tree, accumulator int) int {
 	for {
-		if value == sharedTreeLeaf {
+		if value == nil {
 			return accumulator
 		}
 		left := value.Tree1
@@ -71,8 +69,8 @@ func grownReusing(limit int, tree *Tree) *Tree {
 }
 
 func insertReusing(key int, value *Tree) *Tree {
-	if value == sharedTreeLeaf {
-		return Node(sharedTreeLeaf, key, sharedTreeLeaf)
+	if value == nil {
+		return Node(nil, key, nil)
 	}
 	left := value.Tree1
 	value2 := value.Int
@@ -91,7 +89,7 @@ func insertReusing(key int, value *Tree) *Tree {
 }
 
 func appendElements(buffer []byte, value *Tree) []byte {
-	if value != sharedTreeLeaf {
+	if value != nil {
 		buffer = appendElements(buffer, value.Tree1)
 		buffer = append(buffer, ' ')
 		buffer = strconv.AppendInt(buffer, int64(value.Int), 10)

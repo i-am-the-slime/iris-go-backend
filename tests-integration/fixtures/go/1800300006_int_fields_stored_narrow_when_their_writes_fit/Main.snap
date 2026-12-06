@@ -16,22 +16,16 @@ type Tally struct {
 	Int   int
 }
 
-var sharedTallyDone = &Tally{}
-
 type Ladder struct {
 	Ladder *Ladder
 	Int1   int32
 	Int2   int32
 }
 
-var sharedLadderGround = &Ladder{}
-
 type Span struct {
 	Span *Span
 	Int  int
 }
-
-var sharedSpanClosed = &Span{}
 
 func TallyTally(int_ int, tally *Tally) *Tally {
 	return &Tally{Int: int_, Tally: tally}
@@ -45,12 +39,12 @@ func main() {
 	if !found {
 		number = 0
 	}
-	journal.Log(strconv.Itoa(counted(TallyTally(number, TallyTally(number+1, sharedTallyDone)))))
+	journal.Log(strconv.Itoa(counted(TallyTally(number, TallyTally(number+1, nil)))))
 	journal.Log(strconv.Itoa(measured(stretched(100))))
 }
 
 func climb(n int) *Ladder {
-	return climbGo(sharedLadderGround, n)
+	return climbGo(nil, n)
 }
 
 func spread(value *Ladder) int {
@@ -63,10 +57,10 @@ func swapped(value *Ladder) *Ladder {
 }
 
 func swappedChunked(value *Ladder, cells *alloc.Cells[Ladder]) *Ladder {
-	if value != sharedLadderGround {
+	if value != nil {
 		return cells.New(Ladder{Int1: value.Int2, Int2: value.Int1, Ladder: swappedChunked(value.Ladder, cells)})
 	}
-	return sharedLadderGround
+	return nil
 }
 
 func counted(value *Tally) int {
@@ -78,7 +72,7 @@ func measured(value *Span) int {
 }
 
 func stretched(n int) *Span {
-	return stretchedGo(sharedSpanClosed, n)
+	return stretchedGo(nil, n)
 }
 
 func climbGo(ladder *Ladder, n int) *Ladder {
@@ -93,7 +87,7 @@ func climbGo(ladder *Ladder, n int) *Ladder {
 
 func spreadGo(total int, value *Ladder) int {
 	for {
-		if value != sharedLadderGround {
+		if value != nil {
 			low := int(value.Int1)
 			high := int(value.Int2)
 			rest := value.Ladder
@@ -106,7 +100,7 @@ func spreadGo(total int, value *Ladder) int {
 
 func measuredGo(total int, value *Span) int {
 	for {
-		if value != sharedSpanClosed {
+		if value != nil {
 			width := value.Int
 			rest := value.Span
 			total, value = total+width, rest
@@ -128,7 +122,7 @@ func stretchedGo(span *Span, n int) *Span {
 
 func countedAccumulated(value *Tally, accumulator int) int {
 	for {
-		if value != sharedTallyDone {
+		if value != nil {
 			count := value.Int
 			rest := value.Tally
 			value, accumulator = rest, accumulator+count

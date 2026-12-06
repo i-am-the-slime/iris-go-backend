@@ -9,8 +9,6 @@ type List struct {
 	ListUnit *List
 }
 
-var SharedListNil = &List{}
-
 // Data/Maybe/maybe.go
 package maybe
 
@@ -53,7 +51,7 @@ func initializeMain_() []int {
 		listUnits := make([]list.List, 3)
 		listUnits[0] = list.List{Unit: struct{}{}, ListUnit: &listUnits[1]}
 		listUnits[1] = list.List{Unit: struct{}{}, ListUnit: &listUnits[2]}
-		listUnits[2] = list.List{Unit: struct{}{}, ListUnit: list.SharedListNil}
+		listUnits[2] = list.List{Unit: struct{}{}, ListUnit: nil}
 		result = mainGo(func(x int) int {
 			return x
 		}, &listUnits[0])(result2)
@@ -73,7 +71,7 @@ func initializeMain_() []int {
 		listUnits2 := make([]list.List, 3)
 		listUnits2[0] = list.List{Unit: struct{}{}, ListUnit: &listUnits2[1]}
 		listUnits2[1] = list.List{Unit: struct{}{}, ListUnit: &listUnits2[2]}
-		listUnits2[2] = list.List{Unit: struct{}{}, ListUnit: list.SharedListNil}
+		listUnits2[2] = list.List{Unit: struct{}{}, ListUnit: nil}
 		result3 = mainGo(func(x int) int {
 			return x
 		}, &listUnits2[0])(result2)
@@ -93,7 +91,7 @@ func initializeMain_() []int {
 		listUnits3 := make([]list.List, 3)
 		listUnits3[0] = list.List{Unit: struct{}{}, ListUnit: &listUnits3[1]}
 		listUnits3[1] = list.List{Unit: struct{}{}, ListUnit: &listUnits3[2]}
-		listUnits3[2] = list.List{Unit: struct{}{}, ListUnit: list.SharedListNil}
+		listUnits3[2] = list.List{Unit: struct{}{}, ListUnit: nil}
 		result4 = mainGo(func(x int) int {
 			return x
 		}, &listUnits3[0])(result2)
@@ -105,7 +103,7 @@ func initializeMain_() []int {
 
 func mainGo(b func(int) int, value *list.List) func(int) int {
 	for {
-		if value == list.SharedListNil {
+		if value == nil {
 			return b
 		}
 		value = value.ListUnit

@@ -100,7 +100,10 @@ where
         Ok(match self.monotypes.get(payload).clone() {
             Monotype::Char => Representation::Char,
             Monotype::Boolean => Representation::Boolean,
-            Monotype::Data(data) if self.is_boxed(&data)? => Representation::Pointer,
+            Monotype::Data(data) if self.is_boxed(&data)? => match self.may_be_nil(&data)? {
+                true => Representation::Struct,
+                false => Representation::Pointer,
+            },
             Monotype::Function(..)
             | Monotype::Effect(_)
             | Monotype::Reference(_)
@@ -527,15 +530,18 @@ where
         ))
     }
 
-    /// A nullary constructor of a `Sentinel` type is its shared cell; the constructor with fields
-    /// is every other cell.
+    /// A nullary constructor of a `Sentinel` type is `nil` or its shared cell; the constructor
+    /// with fields is every other cell.
     fn sentinel_test(
         &self,
         layout: &DataLayout,
         constructor: usize,
         path: GoExpression,
     ) -> GoExpression {
-        let shared = |tag: &str| {
+        let shared = |index: usize, tag: &str| {
+            if layout.is_nil_nullary(index) {
+                return GoExpression::nil();
+            }
             let name = self.shared_nullaries.get(tag).unwrap_or_else(|| {
                 unreachable!("invariant violated: a Sentinel nullary has no shared cell")
             });
@@ -543,13 +549,16 @@ where
         };
         let this = &layout.constructors[constructor];
         if this.fields.is_empty() {
-            return binary(GoBinaryOperator::Equal, path, shared(&this.tag));
+            return binary(GoBinaryOperator::Equal, path, shared(constructor, &this.tag));
         }
         layout
             .constructors
             .iter()
-            .filter(|other| other.fields.is_empty())
-            .map(|other| binary(GoBinaryOperator::NotEqual, path.clone(), shared(&other.tag)))
+            .enumerate()
+            .filter(|(_, other)| other.fields.is_empty())
+            .map(|(index, other)| {
+                binary(GoBinaryOperator::NotEqual, path.clone(), shared(index, &other.tag))
+            })
             .reduce(|left, right| binary(GoBinaryOperator::LogicalAnd, left, right))
             .unwrap_or(GoExpression::Boolean(true))
     }

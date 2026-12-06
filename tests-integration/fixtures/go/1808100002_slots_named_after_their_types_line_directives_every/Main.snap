@@ -39,9 +39,6 @@ type Chain struct {
 //line Main.purs:13:1
 }
 
-//line Main.purs:13:14
-var sharedChainEnd = &Chain{}
-
 //line Main.purs:11:14
 func Circle(number1 float64) Shape {
 //line Main.purs:11:14
@@ -101,7 +98,7 @@ func main() {
 //line Main.purs:30:15
 	}
 //line Main.purs:31:15
-	accumulator2 := sharedChainEnd
+	var accumulator2 *Chain
 //line Main.purs:31:15
 	var chainCells alloc.Cells[Chain]
 //line Main.purs:31:15
@@ -133,7 +130,7 @@ func chainSumAccumulated(value *Chain, accumulator int) int {
 //line Main.purs:21:1
 	for {
 //line Main.purs:22:3
-		if value == sharedChainEnd {
+		if value == nil {
 //line Main.purs:22:10
 			return accumulator
 //line Main.purs:22:3

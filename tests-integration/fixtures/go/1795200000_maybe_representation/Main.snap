@@ -62,8 +62,6 @@ type Tree struct {
 	Int   int32
 }
 
-var sharedTreeLeaf = &Tree{}
-
 type Shape struct {
 	Int1 int32
 	Int2 int32
@@ -176,7 +174,7 @@ func initializeMain_() []string {
 	x7 := 4
 	var result6 string
 	if x7 > 0 {
-		result6 = "(Just " + strconv.Itoa(sumTreeNode(sharedTreeLeaf, x7, sharedTreeLeaf)) + ")"
+		result6 = "(Just " + strconv.Itoa(sumTreeNode(nil, x7, nil)) + ")"
 	} else {
 		result6 = "Nothing"
 	}
@@ -395,7 +393,7 @@ func mainJoin(left0 Shape, right0 Shape) bool {
 
 func sumTreeAccumulated(tree *Tree, accumulator int) int {
 	for {
-		if tree == sharedTreeLeaf {
+		if tree == nil {
 			return accumulator
 		}
 		l := tree.Tree1

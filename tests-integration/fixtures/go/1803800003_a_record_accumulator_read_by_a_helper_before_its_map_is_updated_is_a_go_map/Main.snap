@@ -21,8 +21,6 @@ type Map struct {
 	Int3          int
 }
 
-var SharedMapLeaf = &Map{}
-
 type Book struct {
 	Balances *Map
 	Refused  int
@@ -42,15 +40,15 @@ func Node(int1 int, int2 int, string_ string, int3 int, mapStringInt1 *Map, mapS
 	return &Map{Int1: int1, Int2: int2, String: string_, Int3: int3, MapStringInt1: mapStringInt1, MapStringInt2: mapStringInt2}
 }
 
-var Empty *Map = SharedMapLeaf
+var Empty *Map = nil
 
 func Singleton(k string, v int) *Map {
-	return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
+	return Node(1, 1, k, v, nil, nil)
 }
 
 func UnsafeBalancedNode(k string, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return Singleton(k, v)
 		}
 		if r.Int1 > 1 {
@@ -63,7 +61,7 @@ func UnsafeBalancedNode(k string, v int, l *Map, r *Map) *Map {
 	lv := l.Int3
 	ll := l.MapStringInt1
 	lr := l.MapStringInt2
-	if r != SharedMapLeaf {
+	if r != nil {
 		rh := r.Int1
 		if rh > lh+1 {
 			return UnsafeBalancedNodeRotateLeft(k, v, l, r.String, r.Int3, r.MapStringInt1, r.MapStringInt2)
@@ -72,7 +70,7 @@ func UnsafeBalancedNode(k string, v int, l *Map, r *Map) *Map {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
-	if r == SharedMapLeaf {
+	if r == nil {
 		if lh > 1 {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
@@ -81,15 +79,15 @@ func UnsafeBalancedNode(k string, v int, l *Map, r *Map) *Map {
 }
 
 func UnsafeNode(k string, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return Node(1, 1, k, v, l, r)
 		}
 		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
 	h1 := l.Int1
 	s1 := l.Int2
-	if r == SharedMapLeaf {
+	if r == nil {
 		return Node(1+h1, 1+s1, k, v, l, r)
 	}
 	h2 := r.Int1
@@ -98,7 +96,7 @@ func UnsafeNode(k string, v int, l *Map, r *Map) *Map {
 }
 
 func InsertGo(k string, v int, value *Map) *Map {
-	if value == SharedMapLeaf {
+	if value == nil {
 		return Singleton(k, v)
 	}
 	mk := value.String
@@ -117,7 +115,7 @@ func InsertGo(k string, v int, value *Map) *Map {
 
 func LookupGo(k string, value *Map) maybe.Int {
 	for {
-		if value == SharedMapLeaf {
+		if value == nil {
 			return maybe.NoInt
 		}
 		mk := value.String
@@ -137,9 +135,9 @@ func LookupGo(k string, value *Map) maybe.Int {
 }
 
 func UnsafeBalancedNodeRotateLeft(k string, v int, l *Map, rk string, rv int, rl *Map, rr *Map) *Map {
-	if rl != SharedMapLeaf {
+	if rl != nil {
 		var result int
-		if rr == SharedMapLeaf {
+		if rr == nil {
 			result = 0
 		} else {
 			result = rr.Int1
@@ -152,9 +150,9 @@ func UnsafeBalancedNodeRotateLeft(k string, v int, l *Map, rk string, rv int, rl
 }
 
 func UnsafeBalancedNodeRotateRight(k string, v int, lk string, lv int, ll *Map, lr *Map, r *Map) *Map {
-	if lr != SharedMapLeaf {
+	if lr != nil {
 		var result int
-		if ll == SharedMapLeaf {
+		if ll == nil {
 			result = 0
 		} else {
 			result = ll.Int1
@@ -173,7 +171,7 @@ func TreeFromKeys(keys []string, values []int, low int, high int) *Map {
 
 func TreeFromKeysChunked(keys []string, values []int, low int, high int, cells *alloc.Cells[Map]) *Map {
 	if low == high {
-		return SharedMapLeaf
+		return nil
 	}
 	var middle int
 	var key string
@@ -197,7 +195,7 @@ func TreeFromTable(table *oamap.Map[string, int]) *Map {
 
 func TableFromTreeInto(node *Map, table2 *oamap.Map[string, int]) *oamap.Map[string, int] {
 	for {
-		if node == SharedMapLeaf {
+		if node == nil {
 			return table2
 		}
 		key := node.String
@@ -212,7 +210,7 @@ func TableFromTreeInto(node *Map, table2 *oamap.Map[string, int]) *oamap.Map[str
 
 func TableFromTree(tree *Map) *oamap.Map[string, int] {
 	var result int
-	if tree == SharedMapLeaf {
+	if tree == nil {
 		result = 0
 	} else {
 		result = tree.Int2
@@ -410,7 +408,7 @@ func book(state shared.Book, entry *Entry) shared.Book {
 
 func mainEntriesOf(balances *internal.Map) []tuple.Tuple {
 	var result int
-	if balances != internal.SharedMapLeaf {
+	if balances != nil {
 		result = balances.Int2
 	} else {
 		result = 0
@@ -420,7 +418,7 @@ func mainEntriesOf(balances *internal.Map) []tuple.Tuple {
 
 func mainEntriesOfGo(acc []tuple.Tuple, tree *internal.Map) []tuple.Tuple {
 	for {
-		if tree == internal.SharedMapLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.String

@@ -11,8 +11,6 @@ type List struct {
 	Int     int32
 }
 
-var sharedListNil = &List{}
-
 type MainResult struct {
 	Largest      *List
 	Numbers      *List
@@ -27,12 +25,12 @@ func Cons(int_ int, listInt *List) *List {
 var main_ = initializeMain_()
 
 func initializeMain_() MainResult {
-	numbers := mainGo(20, sharedListNil)
-	return MainResult{Numbers: numbers, Largest: largestReplacesItsCell(numbers), OwnedLargest: largestReplacesItsCellReusing(mainGo(10, sharedListNil)), Total: 45}
+	numbers := mainGo(20, nil)
+	return MainResult{Numbers: numbers, Largest: largestReplacesItsCell(numbers), OwnedLargest: largestReplacesItsCellReusing(mainGo(10, nil)), Total: 45}
 }
 
 func largestReplacesItsCell(list *List) *List {
-	return largestReplacesItsCellGo(sharedListNil, list)
+	return largestReplacesItsCellGo(nil, list)
 }
 
 func mainGo(current int, accumulator *List) *List {
@@ -47,41 +45,41 @@ func mainGo(current int, accumulator *List) *List {
 
 func largestReplacesItsCellGo(best *List, list *List) *List {
 	for {
-		if list == sharedListNil {
+		if list == nil {
 			return best
 		}
 		value := int(list.Int)
 		rest := list.ListInt
-		if best != sharedListNil {
+		if best != nil {
 			known := int(best.Int)
 			if known >= value {
 				list = rest
 				continue
 			}
 		}
-		best, list = Cons(value, sharedListNil), rest
+		best, list = Cons(value, nil), rest
 	}
 }
 
 func largestReplacesItsCellReusing(list *List) *List {
-	return largestReplacesItsCellGoReusing(sharedListNil, list)
+	return largestReplacesItsCellGoReusing(nil, list)
 }
 
 func largestReplacesItsCellGoReusing(best *List, list *List) *List {
 	for {
-		if list == sharedListNil {
+		if list == nil {
 			return best
 		}
 		value := int(list.Int)
 		rest := list.ListInt
-		if best != sharedListNil {
+		if best != nil {
 			known := int(best.Int)
 			if known >= value {
 				list = rest
 				continue
 			}
 		}
-		list.ListInt = sharedListNil
+		list.ListInt = nil
 		best, list = list, rest
 	}
 }

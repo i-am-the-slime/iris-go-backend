@@ -17,8 +17,6 @@ type Heap struct {
 	Int2  int32
 }
 
-var sharedHeapLeaf = &Heap{}
-
 func Node(int1 int, int2 int, heap1 *Heap, heap2 *Heap) *Heap {
 	return &Heap{Int1: int1, Int2: int32(int2), Heap1: heap1, Heap2: heap2}
 }
@@ -28,7 +26,7 @@ var main_ = initializeMain_()
 func initializeMain_() int {
 	accumulator := 0
 	for start := 1; start < 21; start++ {
-		accumulator += settleReusing(mergeNodeLeaf(1, start, sharedHeapLeaf, sharedHeapLeaf), 0)
+		accumulator += settleReusing(mergeNodeLeaf(1, start, nil, nil), 0)
 	}
 	return accumulator
 }
@@ -39,14 +37,14 @@ func mergeNodeLeaf(i int, i2 int, heap *Heap, heap2 *Heap) *Heap {
 
 func settleReusing(frontier *Heap, total int) int {
 	for {
-		if frontier == sharedHeapLeaf {
+		if frontier == nil {
 			return total
 		}
 		arrival := int(frontier.Int2)
 		if arrival > 500 {
 			var result *Heap
-			if frontier == sharedHeapLeaf {
-				result = sharedHeapLeaf
+			if frontier == nil {
+				result = nil
 			} else {
 				left := frontier.Heap1
 				right := frontier.Heap2
@@ -56,23 +54,23 @@ func settleReusing(frontier *Heap, total int) int {
 			continue
 		}
 		var result2 *Heap
-		if frontier == sharedHeapLeaf {
-			result2 = sharedHeapLeaf
+		if frontier == nil {
+			result2 = nil
 		} else {
 			left := frontier.Heap1
 			right := frontier.Heap2
 			result2 = mergeReusing(left, right)
 		}
-		frontier, total = mergeNodeReusing(1, arrival+7, sharedHeapLeaf, sharedHeapLeaf, mergeNodeReusing(1, arrival+3, sharedHeapLeaf, sharedHeapLeaf, result2)), total+arrival
+		frontier, total = mergeNodeReusing(1, arrival+7, nil, nil, mergeNodeReusing(1, arrival+3, nil, nil, result2)), total+arrival
 	}
 }
 
 func mergeReusing(heap *Heap, heap2 *Heap) *Heap {
 	for {
-		if heap == sharedHeapLeaf {
+		if heap == nil {
 			return heap2
 		}
-		if heap2 == sharedHeapLeaf {
+		if heap2 == nil {
 			return heap
 		}
 		first := heap
@@ -83,20 +81,20 @@ func mergeReusing(heap *Heap, heap2 *Heap) *Heap {
 		if x <= y {
 			b := mergeReusing(right, heap2)
 			var result int
-			if left == sharedHeapLeaf {
+			if left == nil {
 				result = 0
 			} else {
 				result = left.Int1
 			}
 			var result2 int
-			if b == sharedHeapLeaf {
+			if b == nil {
 				result2 = 0
 			} else {
 				result2 = b.Int1
 			}
 			if result >= result2 {
 				var result3 int
-				if b == sharedHeapLeaf {
+				if b == nil {
 					result3 = 0
 				} else {
 					result3 = b.Int1
@@ -106,7 +104,7 @@ func mergeReusing(heap *Heap, heap2 *Heap) *Heap {
 				return heap
 			}
 			var result4 int
-			if left == sharedHeapLeaf {
+			if left == nil {
 				result4 = 0
 			} else {
 				result4 = left.Int1
@@ -124,27 +122,27 @@ func mergeNodeReusingOrMergeNodeReusing2(step int, i int, i2 int, heap *Heap, he
 	for {
 		switch step {
 		case shared.MergeNodeReusingStep:
-			if heap3 == sharedHeapLeaf {
+			if heap3 == nil {
 				return Node(i, i2, heap, heap2)
 			}
 			y := int(heap3.Int2)
 			if i2 <= y {
 				b := mergeReusing(heap2, heap3)
 				var result int
-				if heap == sharedHeapLeaf {
+				if heap == nil {
 					result = 0
 				} else {
 					result = heap.Int1
 				}
 				var result2 int
-				if b == sharedHeapLeaf {
+				if b == nil {
 					result2 = 0
 				} else {
 					result2 = b.Int1
 				}
 				if result >= result2 {
 					var result3 int
-					if b == sharedHeapLeaf {
+					if b == nil {
 						result3 = 0
 					} else {
 						result3 = b.Int1
@@ -152,7 +150,7 @@ func mergeNodeReusingOrMergeNodeReusing2(step int, i int, i2 int, heap *Heap, he
 					return Node(result3+1, i2, heap, b)
 				}
 				var result4 int
-				if heap == sharedHeapLeaf {
+				if heap == nil {
 					result4 = 0
 				} else {
 					result4 = heap.Int1
@@ -161,7 +159,7 @@ func mergeNodeReusingOrMergeNodeReusing2(step int, i int, i2 int, heap *Heap, he
 			}
 			step, heap, heap2, heap3 = shared.MergeNodeReusing2Step, heap3, heap, heap2
 		default: // shared.MergeNodeReusing2Step
-			if heap == sharedHeapLeaf {
+			if heap == nil {
 				return Node(i, i2, heap2, heap3)
 			}
 			first := heap
@@ -171,20 +169,20 @@ func mergeNodeReusingOrMergeNodeReusing2(step int, i int, i2 int, heap *Heap, he
 			if x <= i2 {
 				b := mergeNodeReusing2(right, i, i2, heap2, heap3)
 				var result int
-				if left == sharedHeapLeaf {
+				if left == nil {
 					result = 0
 				} else {
 					result = left.Int1
 				}
 				var result2 int
-				if b == sharedHeapLeaf {
+				if b == nil {
 					result2 = 0
 				} else {
 					result2 = b.Int1
 				}
 				if result >= result2 {
 					var result3 int
-					if b == sharedHeapLeaf {
+					if b == nil {
 						result3 = 0
 					} else {
 						result3 = b.Int1
@@ -194,7 +192,7 @@ func mergeNodeReusingOrMergeNodeReusing2(step int, i int, i2 int, heap *Heap, he
 					return heap
 				}
 				var result4 int
-				if left == sharedHeapLeaf {
+				if left == nil {
 					result4 = 0
 				} else {
 					result4 = left.Int1

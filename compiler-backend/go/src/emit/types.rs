@@ -655,10 +655,11 @@ where
             });
         }
         if kind == DataKind::Sentinel {
-            for (constructor, line) in layouts.iter().zip(&constructor_lines) {
-                if constructor.fields.is_empty() {
-                    self.shared_nullary(&name, &constructor.tag, false, line.clone());
-                }
+            // The first nullary is `nil`; the others are shared cells.
+            let nullaries = layouts.iter().zip(&constructor_lines);
+            let nullaries = nullaries.filter(|(constructor, _)| constructor.fields.is_empty());
+            for (constructor, line) in nullaries.skip(1) {
+                self.shared_nullary(&name, &constructor.tag, false, line.clone());
             }
         }
         Ok(self.data_layouts.get(data).cloned().unwrap_or(layout))
@@ -705,6 +706,19 @@ where
     ) -> GoResult<bool> {
         let with_fields = constructors.iter().filter(|constructor| !constructor.fields.is_empty());
         Ok(with_fields.count() == 1 && self.is_boxed(data)? && !self.erases_arguments(data)?)
+    }
+
+    /// Whether a value of the type may be `nil`: the first nullary constructor of a `Sentinel`
+    /// type is. A `Maybe` of it cannot then be `nil` for `Nothing`. A sentinel whose struct
+    /// turns out empty stays tagged, which this answers too broadly for, at the cost of a
+    /// `Maybe` struct only.
+    pub(super) fn may_be_nil(&mut self, data: &DataType) -> GoResult<bool> {
+        let constructors = self
+            .monotypes
+            .constructors(&mut self.context, data)
+            .map_err(|failure| failure.at(&self.current_definition()))?;
+        let has_nullary = constructors.iter().any(|constructor| constructor.fields.is_empty());
+        Ok(has_nullary && self.tells_nullaries_apart_by_address(data, &constructors)?)
     }
 
     pub(super) fn contains_itself(&mut self, data: &DataType) -> GoResult<bool> {

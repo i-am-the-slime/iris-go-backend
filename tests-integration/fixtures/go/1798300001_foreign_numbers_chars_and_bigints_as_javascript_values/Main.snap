@@ -62,8 +62,6 @@ type List struct {
 	ListForeignError *List
 }
 
-var SharedListNil = &List{}
-
 type NonEmpty struct {
 	ForeignError     *ForeignError
 	ListForeignError *List
@@ -73,7 +71,7 @@ func ShowNonEmptyListForeignError(errors NonEmpty) string {
 	shown := []string{Show(errors.ForeignError)}
 	cell := errors.ListForeignError
 	for {
-		if cell == SharedListNil {
+		if cell == nil {
 			break
 		}
 		shown = append(shown, Show(cell.ForeignError))
@@ -166,7 +164,7 @@ func Alt(bigInt *big.Int, err NonEmptyFailure, either NonEmptyListForeignErrorOr
 		case NonEmptyListForeignErrorOrBigIntRight:
 			return either.BigInt, NonEmptyFailure{}
 		default: // NonEmptyListForeignErrorOrBigIntLeft
-			return nil, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: err.Left.ForeignError, ListForeignError: AltGoIdentityReusing(Cons(either.NonEmptyListForeignError.ForeignError, either.NonEmptyListForeignError.ListForeignError), AltGoIdentity(SharedListNil, err.Left.ListForeignError))}}
+			return nil, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: err.Left.ForeignError, ListForeignError: AltGoIdentityReusing(Cons(either.NonEmptyListForeignError.ForeignError, either.NonEmptyListForeignError.ListForeignError), AltGoIdentity(nil, err.Left.ListForeignError))}}
 		}
 	}
 	return bigInt, NonEmptyFailure{}
@@ -179,7 +177,7 @@ func Pure(x any) NonEmptyListForeignErrorOrForeign {
 func AltGoIdentity(acc *List, list *List) *List {
 	var listForeignErrorCells alloc.Cells[List]
 	for {
-		if list == SharedListNil {
+		if list == nil {
 			return acc
 		}
 		x := list.ForeignError
@@ -190,7 +188,7 @@ func AltGoIdentity(acc *List, list *List) *List {
 
 func AltGoIdentityReusing(acc *List, list *List) *List {
 	for {
-		if list == SharedListNil {
+		if list == nil {
 			return acc
 		}
 		xs := list.ListForeignError
@@ -248,7 +246,7 @@ import (
 )
 
 func ReadImpl(fValue any) (*big.Int, foreign.NonEmptyFailure) {
-	error_ := foreign.LeftNonEmptyListForeignErrorOrInt(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(fValue)), ListForeignError: foreign.SharedListNil})
+	error_ := foreign.LeftNonEmptyListForeignErrorOrInt(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(fValue)), ListForeignError: nil})
 	var result foreign.NonEmptyListForeignErrorOrInt
 	if foreignvalue.TagOf(fValue) == "Number" {
 		number := foreignvalue.Number(fValue)
@@ -284,20 +282,20 @@ func ReadImpl(fValue any) (*big.Int, foreign.NonEmptyFailure) {
 			if found {
 				bigInt2, err2 = a, foreign.NonEmptyFailure{}
 			} else {
-				err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Cannot convert Number " + prim.ShowNumber(field) + " to BigInt"), ListForeignError: foreign.SharedListNil}}
+				err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Cannot convert Number " + prim.ShowNumber(field) + " to BigInt"), ListForeignError: nil}}
 			}
 		} else {
-			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Cannot convert decimal Number " + prim.ShowNumber(field) + " to BigInt"), ListForeignError: foreign.SharedListNil}}
+			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Cannot convert decimal Number " + prim.ShowNumber(field) + " to BigInt"), ListForeignError: nil}}
 		}
 	} else {
-		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Number", foreignvalue.TagOf(fValue)), ListForeignError: foreign.SharedListNil}}
+		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Number", foreignvalue.TagOf(fValue)), ListForeignError: nil}}
 	}
 	var bigInt3 *big.Int
 	var err3 foreign.NonEmptyFailure
 	if foreignvalue.TagOf(fValue) == "BigInt" {
 		bigInt3, err3 = fValue.(*big.Int), foreign.NonEmptyFailure{}
 	} else {
-		err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("BigInt", foreignvalue.TagOf(fValue)), ListForeignError: foreign.SharedListNil}}
+		err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("BigInt", foreignvalue.TagOf(fValue)), ListForeignError: nil}}
 	}
 	var result2 foreign.NonEmptyListForeignErrorOrBigInt
 	if foreignvalue.TagOf(fValue) == "String" {
@@ -306,10 +304,10 @@ func ReadImpl(fValue any) (*big.Int, foreign.NonEmptyFailure) {
 		if found {
 			result2 = foreign.RightNonEmptyListForeignErrorOrBigInt(a)
 		} else {
-			result2 = foreign.LeftNonEmptyListForeignErrorOrBigInt(foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Cannot convert String " + field + " to BigInt"), ListForeignError: foreign.SharedListNil})
+			result2 = foreign.LeftNonEmptyListForeignErrorOrBigInt(foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Cannot convert String " + field + " to BigInt"), ListForeignError: nil})
 		}
 	} else {
-		result2 = foreign.LeftNonEmptyListForeignErrorOrBigInt(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(fValue)), ListForeignError: foreign.SharedListNil})
+		result2 = foreign.LeftNonEmptyListForeignErrorOrBigInt(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(fValue)), ListForeignError: nil})
 	}
 	return foreign.Alt(bigInt, err, foreign.NonEmptyListForeignErrorOrBigIntFromResults(foreign.Alt(bigInt2, err2, foreign.NonEmptyListForeignErrorOrBigIntFromResults(foreign.Alt(bigInt3, err3, result2)))))
 }
@@ -345,10 +343,10 @@ func initializeMain_() []string {
 	if foreignvalue.TagOf(value) == "Number" {
 		result = "(Right " + prim.ShowNumber(foreignvalue.Number(value)) + ")"
 	} else {
-		result = "(Left " + foreign.ShowNonEmptyListForeignError(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Number", foreignvalue.TagOf(value)), ListForeignError: foreign.SharedListNil}) + ")"
+		result = "(Left " + foreign.ShowNonEmptyListForeignError(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Number", foreignvalue.TagOf(value)), ListForeignError: nil}) + ")"
 	}
 	var value2 any = int(-200)
-	error_ := foreign.LeftNonEmptyListForeignErrorOrInt(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(value2)), ListForeignError: foreign.SharedListNil})
+	error_ := foreign.LeftNonEmptyListForeignErrorOrInt(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(value2)), ListForeignError: nil})
 	var result2 foreign.NonEmptyListForeignErrorOrInt
 	if foreignvalue.TagOf(value2) == "Number" {
 		number := foreignvalue.Number(value2)
@@ -391,16 +389,16 @@ func initializeMain_() []string {
 	var char rune
 	var err2 foreign.NonEmptyFailure
 	if err.Failed {
-		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
+		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: nil}}
 	} else if foreignvalue.TagOf(r) == "String" {
 		a, found := prim.CodeUnitToChar(r.(string))
 		if found {
 			char, err2 = a, foreign.NonEmptyFailure{}
 		} else {
-			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
+			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: nil}}
 		}
 	} else {
-		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: foreign.SharedListNil}}
+		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Char", foreignvalue.TagOf(r)), ListForeignError: nil}}
 	}
 	var result5 string
 	if err2.Failed {
@@ -416,10 +414,10 @@ func initializeMain_() []string {
 	})
 	var result6 string
 	if err.Failed {
-		result6 = "(Left " + foreign.ShowNonEmptyListForeignError(foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}) + ")"
+		result6 = "(Left " + foreign.ShowNonEmptyListForeignError(foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: nil}) + ")"
 	} else {
 		unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
-			return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(r2)), ListForeignError: foreign.SharedListNil})
+			return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(r2)), ListForeignError: nil})
 		}, foreign.Pure, "big", r2)
 		var bigInt *big.Int
 		var err3 foreign.NonEmptyFailure
@@ -445,15 +443,15 @@ func initializeMain_() []string {
 
 func mainJoin(x foreign.NonEmpty) (*big.Int, foreign.NonEmptyFailure) {
 	cell := x.ListForeignError
-	head := foreign.SharedListNil
+	var head *foreign.List
 	var last *foreign.List
 	var cells alloc.Cells[foreign.List]
 	for {
-		if cell == foreign.SharedListNil {
+		if cell == nil {
 			break
 		}
 		x1 := cell.ForeignError
-		next := cells.New(foreign.List{ForeignError: foreign.ErrorAtProperty("big", x1), ListForeignError: foreign.SharedListNil})
+		next := cells.New(foreign.List{ForeignError: foreign.ErrorAtProperty("big", x1), ListForeignError: nil})
 		if last == nil {
 			head = next
 		} else {

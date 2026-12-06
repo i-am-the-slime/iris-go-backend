@@ -7,16 +7,16 @@
 //! from an `alloc.Cells` chunk:
 //!
 //! ```go
-//! head := types.SharedListIntNil
+//! var head *types.ListInt
 //! var last *types.ListInt
 //! var cells alloc.Cells[types.ListInt]
 //! cell := xs
 //! for {
-//!     if cell == types.SharedListIntNil {
+//!     if cell == nil {
 //!         break
 //!     }
 //!     x := cell.Cons0
-//!     next := cells.New(types.ListInt{Cons0: x * k, Cons1: types.SharedListIntNil})
+//!     next := cells.New(types.ListInt{Cons0: x * k, Cons1: nil})
 //!     if last == nil {
 //!         head = next
 //!     } else {
@@ -217,7 +217,7 @@ where
                 values: vec![read.tail],
             });
         }
-        out.push(GoStatement::Define { names: vec![head.clone()], values: vec![empty] });
+        out.push(self.define(head.clone(), empty, monotype)?);
         out.push(GoStatement::Variable { name: last, type_: self.go_type(monotype)?, value: None });
         if let Some(cell_type) = cell_type {
             self.import(GoPackage::Alloc);

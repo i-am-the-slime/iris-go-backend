@@ -26,8 +26,6 @@ type List struct {
 	Int     int32
 }
 
-var SharedListNil = &List{}
-
 func Cons(int_ int, listInt *List) *List {
 	return &List{Int: int32(int_), ListInt: listInt}
 }
@@ -46,28 +44,26 @@ type Map struct {
 	Int2           int
 }
 
-var SharedMapLeaf = &Map{}
-
 func Node(int1 int, int2 int, string_ string, unit struct{}, mapStringUnit1 *Map, mapStringUnit2 *Map) *Map {
 	return &Map{Int1: int1, Int2: int2, String: string_, Unit: unit, MapStringUnit1: mapStringUnit1, MapStringUnit2: mapStringUnit2}
 }
 
-var Empty *Map = SharedMapLeaf
+var Empty *Map = nil
 
 func SingletonUnit(k string, v struct{}) *Map {
-	return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
+	return Node(1, 1, k, v, nil, nil)
 }
 
 func UnsafeNodeUnit(k string, v struct{}, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return Node(1, 1, k, v, l, r)
 		}
 		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
 	h1 := l.Int1
 	s1 := l.Int2
-	if r == SharedMapLeaf {
+	if r == nil {
 		return Node(1+h1, 1+s1, k, v, l, r)
 	}
 	h2 := r.Int1
@@ -76,7 +72,7 @@ func UnsafeNodeUnit(k string, v struct{}, l *Map, r *Map) *Map {
 }
 
 func InsertGo(k string, v struct{}, value *Map) *Map {
-	if value == SharedMapLeaf {
+	if value == nil {
 		return SingletonUnit(k, v)
 	}
 	mk := value.String
@@ -95,11 +91,11 @@ func InsertGo(k string, v struct{}, value *Map) *Map {
 }
 
 func UnsafeBalancedNode(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return SingletonUnitReusing(k, v, donor)
 		}
-		if r != SharedMapLeaf {
+		if r != nil {
 			rh := r.Int1
 			rk := r.String
 			rl := r.MapStringUnit1
@@ -114,7 +110,7 @@ func UnsafeBalancedNode(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
 	lk := l.String
 	ll := l.MapStringUnit1
 	lr := l.MapStringUnit2
-	if r != SharedMapLeaf {
+	if r != nil {
 		rh := r.Int1
 		rk := r.String
 		rl := r.MapStringUnit1
@@ -126,7 +122,7 @@ func UnsafeBalancedNode(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, struct{}{}, ll, lr, r, donor)
 		}
 	}
-	if r == SharedMapLeaf {
+	if r == nil {
 		if lh > 1 {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, struct{}{}, ll, lr, r, donor)
 		}
@@ -139,14 +135,14 @@ func SingletonUnitReusing(k string, v struct{}, donor *Map) *Map {
 	donor.Int2 = 1
 	donor.String = k
 	donor.Unit = v
-	donor.MapStringUnit1 = SharedMapLeaf
-	donor.MapStringUnit2 = SharedMapLeaf
+	donor.MapStringUnit1 = nil
+	donor.MapStringUnit2 = nil
 	return donor
 }
 
 func UnsafeNodeUnitReusing(k string, v struct{}, l *Map, r *Map, donor *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			donor.Int1 = 1
 			donor.Int2 = 1
 			donor.String = k
@@ -167,7 +163,7 @@ func UnsafeNodeUnitReusing(k string, v struct{}, l *Map, r *Map, donor *Map) *Ma
 	}
 	h1 := l.Int1
 	s1 := l.Int2
-	if r == SharedMapLeaf {
+	if r == nil {
 		donor.Int1 = 1 + h1
 		donor.Int2 = 1 + s1
 		donor.String = k
@@ -189,13 +185,13 @@ func UnsafeNodeUnitReusing(k string, v struct{}, l *Map, r *Map, donor *Map) *Ma
 }
 
 func UnsafeBalancedNodeRotateLeft(k string, v struct{}, l *Map, rk string, rv struct{}, rl *Map, rr *Map, donor *Map) *Map {
-	if rl != SharedMapLeaf {
+	if rl != nil {
 		lh := rl.Int1
 		lk := rl.String
 		ll := rl.MapStringUnit1
 		lr := rl.MapStringUnit2
 		var result int
-		if rr == SharedMapLeaf {
+		if rr == nil {
 			result = 0
 		} else {
 			result = rr.Int1
@@ -208,13 +204,13 @@ func UnsafeBalancedNodeRotateLeft(k string, v struct{}, l *Map, rk string, rv st
 }
 
 func UnsafeBalancedNodeRotateRight(k string, v struct{}, lk string, lv struct{}, ll *Map, lr *Map, r *Map, donor *Map) *Map {
-	if lr != SharedMapLeaf {
+	if lr != nil {
 		rh := lr.Int1
 		rk := lr.String
 		rl := lr.MapStringUnit1
 		rr := lr.MapStringUnit2
 		var result int
-		if ll == SharedMapLeaf {
+		if ll == nil {
 			result = 0
 		} else {
 			result = ll.Int1
@@ -256,7 +252,7 @@ func Foldr(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string
 
 func FoldrGo(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string], tree *m.Map, acc *direct.ConsList[string]) *direct.ConsList[string] {
 	for {
-		if tree == m.SharedMapLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.String
@@ -287,7 +283,7 @@ func initializeMain_() int {
 	cell := numbers
 	elements := []int{}
 	for {
-		if cell == types.SharedListNil {
+		if cell == nil {
 			break
 		}
 		if len(elements) == cap(elements) {
@@ -312,7 +308,7 @@ func initializeMain_() int {
 	}, words))
 }
 
-var numbers *types.List = types.Cons(1, types.Cons(2, types.Cons(3, types.SharedListNil)))
+var numbers *types.List = types.Cons(1, types.Cons(2, types.Cons(3, nil)))
 
 var words = initializeWords()
 

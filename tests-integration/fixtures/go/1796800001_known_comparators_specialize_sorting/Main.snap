@@ -66,8 +66,6 @@ type List struct {
 	Int     int
 }
 
-var sharedListNil = &List{}
-
 func Cons(int_ int, listInt *List) *List {
 	return &List{Int: int_, ListInt: listInt}
 }
@@ -75,29 +73,29 @@ func Cons(int_ int, listInt *List) *List {
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	accumulator := sharedListNil
+	var accumulator *List
 	var listIntCells alloc.Cells[List]
 	for index := len(numbers) - 1; index >= 0; index-- {
 		i := numbers[index]
 		accumulator = listIntCells.New(List{Int: i, ListInt: accumulator})
 	}
-	reversed := toArray(mainGoReusing(sharedListNil, accumulator))
+	reversed := toArray(mainGoReusing(nil, accumulator))
 	slices.Reverse(reversed)
-	accumulator2 := sharedListNil
+	var accumulator2 *List
 	var listIntCells2 alloc.Cells[List]
 	for index := len(numbers) - 1; index >= 0; index-- {
 		i := numbers[index]
 		accumulator2 = listIntCells2.New(List{Int: i, ListInt: accumulator2})
 	}
-	reversed2 := toArray(mainGoReusing2(sharedListNil, accumulator2))
+	reversed2 := toArray(mainGoReusing2(nil, accumulator2))
 	slices.Reverse(reversed2)
-	accumulator3 := sharedListNil
+	var accumulator3 *List
 	var listIntCells3 alloc.Cells[List]
 	for index := len(numbers) - 1; index >= 0; index-- {
 		i := numbers[index]
 		accumulator3 = listIntCells3.New(List{Int: i, ListInt: accumulator3})
 	}
-	reversed3 := toArray(mainGoReusing3(sharedListNil, accumulator3))
+	reversed3 := toArray(mainGoReusing3(nil, accumulator3))
 	slices.Reverse(reversed3)
 	return []string{show.ArrayInt(sortByCompare(numbers)), show.ArrayInt(sortByDescending(numbers)), show.ArrayInt(sortByOrder(numbers)), show.ArrayInt(sortByOrder2(numbers)), show.ArrayInt(reversed), show.ArrayInt(reversed2), show.ArrayInt(reversed3)}
 }
@@ -105,7 +103,7 @@ func initializeMain_() []string {
 var numbers []int = []int{7, 3, 9, 1, 4, 8, 2, 6, 5, 0}
 
 func toArray(value *List) []int {
-	if value == sharedListNil {
+	if value == nil {
 		return []int{}
 	}
 	return append(toArray(value.ListInt), value.Int)
@@ -296,7 +294,7 @@ func sortByOrderQuicksort2(array []int, low int, high int) {
 
 func mainGoReusing(sorted *List, value *List) *List {
 	for {
-		if value == sharedListNil {
+		if value == nil {
 			return sorted
 		}
 		x := value.Int
@@ -307,7 +305,7 @@ func mainGoReusing(sorted *List, value *List) *List {
 
 func mainGoReusing2(sorted *List, value *List) *List {
 	for {
-		if value == sharedListNil {
+		if value == nil {
 			return sorted
 		}
 		x := value.Int
@@ -318,7 +316,7 @@ func mainGoReusing2(sorted *List, value *List) *List {
 
 func mainGoReusing3(sorted *List, value *List) *List {
 	for {
-		if value == sharedListNil {
+		if value == nil {
 			return sorted
 		}
 		x := value.Int
@@ -328,8 +326,8 @@ func mainGoReusing3(sorted *List, value *List) *List {
 }
 
 func insertByOrder(x int, value *List) *List {
-	if value == sharedListNil {
-		return Cons(x, sharedListNil)
+	if value == nil {
+		return Cons(x, nil)
 	}
 	y := value.Int
 	rest := value.ListInt
@@ -354,8 +352,8 @@ func insertByOrder(x int, value *List) *List {
 }
 
 func insertByDescending(x int, value *List) *List {
-	if value == sharedListNil {
-		return Cons(x, sharedListNil)
+	if value == nil {
+		return Cons(x, nil)
 	}
 	y := value.Int
 	rest := value.ListInt
@@ -368,8 +366,8 @@ func insertByDescending(x int, value *List) *List {
 }
 
 func insertByCompare(x int, value *List) *List {
-	if value == sharedListNil {
-		return Cons(x, sharedListNil)
+	if value == nil {
+		return Cons(x, nil)
 	}
 	y := value.Int
 	rest := value.ListInt

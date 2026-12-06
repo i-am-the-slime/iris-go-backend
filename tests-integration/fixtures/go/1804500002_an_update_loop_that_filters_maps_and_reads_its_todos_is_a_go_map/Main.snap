@@ -19,8 +19,6 @@ type MapTodo struct {
 	Int3  int
 }
 
-var SharedMapTodoLeaf = &MapTodo{}
-
 type Model struct {
 	Todos *MapTodo
 	Views []string
@@ -36,18 +34,16 @@ type MapUnit struct {
 	Int3        int
 }
 
-var SharedMapUnitLeaf = &MapUnit{}
-
 type Entries struct {
 	Keys   []int
 	Values []struct{}
 }
 
-var Empty *MapTodo = SharedMapTodoLeaf
+var Empty *MapTodo = nil
 
 func TableFromTreeInto(node *MapTodo, table2 *shared.OrderedMap[int, shared.Todo]) *shared.OrderedMap[int, shared.Todo] {
 	for {
-		if node == SharedMapTodoLeaf {
+		if node == nil {
 			return table2
 		}
 		key := node.Int3
@@ -71,7 +67,7 @@ func TreeFromKeys(keys []int, values []struct{}, low int, high int) *MapUnit {
 
 func TreeFromKeysChunked(keys []int, values []struct{}, low int, high int, cells *alloc.Cells[MapUnit]) *MapUnit {
 	if low == high {
-		return SharedMapUnitLeaf
+		return nil
 	}
 	var middle int
 	var key int
@@ -107,7 +103,7 @@ func Foldr(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], x *dir
 
 func FoldrGo(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], tree *m.MapUnit, acc *direct.ConsList[int]) *direct.ConsList[int] {
 	for {
-		if tree == m.SharedMapUnitLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.Int3

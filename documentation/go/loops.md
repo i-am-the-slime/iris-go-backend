@@ -107,7 +107,7 @@ main = do
 func main() {
 	argv := os.Args()
 	step, count := array.RangeSteps(1, len(argv)+100)
-	accumulator := sharedTreeLeaf
+	var accumulator *Tree
 	for index := range count {
 		i := 1 + index*step
 		a := prim.IntModPositive(i*37, 101)
@@ -117,8 +117,8 @@ func main() {
 }
 
 func insertReusing(x int, value *Tree) *Tree {
-	if value == sharedTreeLeaf {
-		return Node(sharedTreeLeaf, x, sharedTreeLeaf)
+	if value == nil {
+		return Node(nil, x, nil)
 	}
 	left := value.Node0
 	y := value.Node1

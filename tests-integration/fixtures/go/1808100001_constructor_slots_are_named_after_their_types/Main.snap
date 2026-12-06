@@ -154,8 +154,6 @@ type Chain struct {
 	Int   int
 }
 
-var sharedChainEnd = &Chain{}
-
 func Circle(number1 float64) Shape {
 	return Shape{Tag: ShapeCircle, Number1: number1}
 }
@@ -333,7 +331,7 @@ func main() {
 		accumulator4 += value
 	}
 	mainCheck(accumulator4)
-	accumulator5 := sharedChainEnd
+	var accumulator5 *Chain
 	var chainCells alloc.Cells[Chain]
 	for index := range count {
 		value := 1 + index*step
@@ -414,7 +412,7 @@ func mainCheck(value int) {
 
 func chainSumAccumulated(value *Chain, accumulator int) int {
 	for {
-		if value == sharedChainEnd {
+		if value == nil {
 			return accumulator
 		}
 		value2 := value.Int

@@ -43,14 +43,10 @@ type ListStringOrInt struct {
 	ListStringOrInt *ListStringOrInt
 }
 
-var SharedListStringOrIntNil = &ListStringOrInt{}
-
 type ListInt struct {
 	ListInt *ListInt
 	Int     int
 }
-
-var SharedListIntNil = &ListInt{}
 
 type StringOrListInt struct {
 	String  string
@@ -72,8 +68,6 @@ type ListString struct {
 	String     string
 	ListString *ListString
 }
-
-var SharedListStringNil = &ListString{}
 
 func ConsListStringOrInt(stringOrInt dataeither.StringOrInt, listStringOrInt *ListStringOrInt) *ListStringOrInt {
 	return &ListStringOrInt{StringOrInt: stringOrInt, ListStringOrInt: listStringOrInt}
@@ -97,19 +91,19 @@ func Show(either StringOrListInt) string {
 		return "(Left " + prim.ShowString(either.String) + ")"
 	default: // StringOrListIntRight
 		var result string
-		if either.ListInt == SharedListIntNil {
+		if either.ListInt == nil {
 			result = "Nil"
 		} else {
 			cell := either.ListInt
-			head := SharedListStringNil
+			var head *ListString
 			var last *ListString
 			var cells alloc.Cells[ListString]
 			for {
-				if cell == SharedListIntNil {
+				if cell == nil {
 					break
 				}
 				x1 := cell.Int
-				next := cells.New(ListString{String: strconv.Itoa(x1), ListString: SharedListStringNil})
+				next := cells.New(ListString{String: strconv.Itoa(x1), ListString: nil})
 				if last == nil {
 					head = next
 				} else {
@@ -127,7 +121,7 @@ func Show(either StringOrListInt) string {
 var Sequence = InitializeSequence()
 
 func InitializeSequence() func(*ListStringOrInt) (*ListInt, dataeither.StringFailure) {
-	acc := Right(SharedListIntNil)
+	acc := Right(nil)
 	g := func(value *ListStringOrInt) (*ListInt, dataeither.StringFailure) {
 		return SequenceGo2(acc, value)
 	}
@@ -136,13 +130,13 @@ func InitializeSequence() func(*ListStringOrInt) (*ListInt, dataeither.StringFai
 		if err.Failed {
 			return nil, err
 		}
-		return SequenceGo(SharedListIntNil, list), dataeither.StringFailure{}
+		return SequenceGo(nil, list), dataeither.StringFailure{}
 	}
 }
 
 func ShowGo(b AccInit, value *ListString) AccInit {
 	for {
-		if value == SharedListStringNil {
+		if value == nil {
 			return b
 		}
 		a := value.String
@@ -161,7 +155,7 @@ func ShowGo(b AccInit, value *ListString) AccInit {
 func SequenceGo(b *ListInt, value *ListInt) *ListInt {
 	var listIntCells alloc.Cells[ListInt]
 	for {
-		if value == SharedListIntNil {
+		if value == nil {
 			return b
 		}
 		a := value.Int
@@ -172,7 +166,7 @@ func SequenceGo(b *ListInt, value *ListInt) *ListInt {
 
 func SequenceGo2(acc StringOrListInt, value *ListStringOrInt) (*ListInt, dataeither.StringFailure) {
 	for {
-		if value == SharedListStringOrIntNil {
+		if value == nil {
 			return StringOrListIntResults(acc)
 		}
 		a := value.StringOrInt
@@ -219,6 +213,6 @@ import (
 )
 
 func main() {
-	journal.Log(types.Show(types.StringOrListIntFromResults(types.Sequence(types.ConsListStringOrInt(either.Right(1), types.ConsListStringOrInt(either.Left("x"), types.SharedListStringOrIntNil))))))
-	journal.Log(types.Show(types.StringOrListIntFromResults(types.Sequence(types.ConsListStringOrInt(either.Right(1), types.ConsListStringOrInt(either.Right(2), types.SharedListStringOrIntNil))))))
+	journal.Log(types.Show(types.StringOrListIntFromResults(types.Sequence(types.ConsListStringOrInt(either.Right(1), types.ConsListStringOrInt(either.Left("x"), nil))))))
+	journal.Log(types.Show(types.StringOrListIntFromResults(types.Sequence(types.ConsListStringOrInt(either.Right(1), types.ConsListStringOrInt(either.Right(2), nil))))))
 }

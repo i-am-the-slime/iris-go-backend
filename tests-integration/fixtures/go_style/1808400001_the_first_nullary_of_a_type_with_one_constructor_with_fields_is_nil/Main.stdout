@@ -1,0 +1,17 @@
+-- a tree's leaf is nil, and every test for it compares with nil
+[1,3,4,5,8]
+5
+false
+-- a Maybe of a tree tells Just Leaf apart from Nothing
+Nothing
+(Just 0)
+Nothing
+(Just 1)
+-- a list's Nil is nil, so a list built front to back ends without one
+[2,4,6]
+2
+-- of two nullaries the first is nil and the second a shared cell
+1 then 2 then hole
+1 then empty
+hole
+2

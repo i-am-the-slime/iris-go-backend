@@ -17,8 +17,6 @@ type Tree struct {
 	Int   int32
 }
 
-var sharedTreeLeaf = &Tree{}
-
 type Tuple struct {
 	Tree  *Tree
 	Trees []*Tree
@@ -31,7 +29,7 @@ func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	scrutinee := mainGoReusing(sharedTreeLeaf, []*Tree{}, 9)
+	scrutinee := mainGoReusing(nil, []*Tree{}, 9)
 	first := total(scrutinee.Tree)
 	built := make([]int, len(scrutinee.Trees)+2)
 	built[0], built[1] = first, 45
@@ -46,8 +44,8 @@ func total(value *Tree) int {
 }
 
 func inserted(key int, value *Tree) *Tree {
-	if value == sharedTreeLeaf {
-		return Node(sharedTreeLeaf, key, sharedTreeLeaf)
+	if value == nil {
+		return Node(nil, key, nil)
 	}
 	left := value.Tree1
 	here := int(value.Int)
@@ -79,7 +77,7 @@ func mainGo(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
 
 func totalAccumulated(value *Tree, accumulator int) int {
 	for {
-		if value == sharedTreeLeaf {
+		if value == nil {
 			return accumulator
 		}
 		left := value.Tree1
@@ -105,8 +103,8 @@ func mainGoReusing(tree *Tree, checkpoints []*Tree, remaining int) Tuple {
 }
 
 func insertedReusing(key int, value *Tree) *Tree {
-	if value == sharedTreeLeaf {
-		return Node(sharedTreeLeaf, key, sharedTreeLeaf)
+	if value == nil {
+		return Node(nil, key, nil)
 	}
 	left := value.Tree1
 	here := int(value.Int)

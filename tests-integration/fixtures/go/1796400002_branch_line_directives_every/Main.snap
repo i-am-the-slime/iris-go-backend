@@ -44,9 +44,6 @@ type Tree struct {
 //line Main.purs:13:1
 }
 
-//line Main.purs:13:13
-var sharedTreeLeaf = &Tree{}
-
 //line Main.purs:13:20
 func Node(tree1 *Tree, int_ int, tree2 *Tree) *Tree {
 //line Main.purs:13:20
@@ -163,7 +160,7 @@ func size(value *Tree) int {
 //line Main.purs:22:1
 func insertLeaf(x int) *Tree {
 //line Main.purs:23:11
-	return Node(sharedTreeLeaf, x, sharedTreeLeaf)
+	return Node(nil, x, nil)
 //line Main.purs:22:1
 }
 
@@ -172,7 +169,7 @@ func sizeAccumulated(value *Tree, accumulator int) int {
 //line Main.purs:30:1
 	for {
 //line Main.purs:31:3
-		if value == sharedTreeLeaf {
+		if value == nil {
 //line Main.purs:31:11
 			return accumulator
 //line Main.purs:31:3
@@ -193,9 +190,9 @@ func sizeAccumulated(value *Tree, accumulator int) int {
 //line Main.purs:22:1
 func insertReusing(x int, value *Tree) *Tree {
 //line Main.purs:23:3
-	if value == sharedTreeLeaf {
+	if value == nil {
 //line Main.purs:23:11
-		return Node(sharedTreeLeaf, x, sharedTreeLeaf)
+		return Node(nil, x, nil)
 //line Main.purs:23:3
 	}
 //line Main.purs:24:3

@@ -20,8 +20,6 @@ type Map struct {
 	Int4       int
 }
 
-var SharedMapLeaf = &Map{}
-
 type Entries struct {
 	Keys   []int
 	Values []int
@@ -32,19 +30,19 @@ func Node(int1 int, int2 int, int3 int, int4 int, mapIntInt1 *Map, mapIntInt2 *M
 }
 
 func Size(value *Map) int {
-	if value == SharedMapLeaf {
+	if value == nil {
 		return 0
 	}
 	return value.Int2
 }
 
 func Singleton(k int, v int) *Map {
-	return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
+	return Node(1, 1, k, v, nil, nil)
 }
 
 func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return Singleton(k, v)
 		}
 		if r.Int1 > 1 {
@@ -57,7 +55,7 @@ func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 	lv := l.Int4
 	ll := l.MapIntInt1
 	lr := l.MapIntInt2
-	if r != SharedMapLeaf {
+	if r != nil {
 		rh := r.Int1
 		if rh > lh+1 {
 			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.Int4, r.MapIntInt1, r.MapIntInt2)
@@ -66,7 +64,7 @@ func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
-	if r == SharedMapLeaf {
+	if r == nil {
 		if lh > 1 {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
@@ -75,15 +73,15 @@ func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 }
 
 func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return Node(1, 1, k, v, l, r)
 		}
 		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
 	h1 := l.Int1
 	s1 := l.Int2
-	if r == SharedMapLeaf {
+	if r == nil {
 		return Node(1+h1, 1+s1, k, v, l, r)
 	}
 	h2 := r.Int1
@@ -93,7 +91,7 @@ func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
 
 func LookupGo(k int, value *Map) maybe.Int {
 	for {
-		if value == SharedMapLeaf {
+		if value == nil {
 			return maybe.NoInt
 		}
 		mk := value.Int3
@@ -112,7 +110,7 @@ func LookupGo(k int, value *Map) maybe.Int {
 }
 
 func InsertGo(k int, v int, value *Map) *Map {
-	if value == SharedMapLeaf {
+	if value == nil {
 		return Singleton(k, v)
 	}
 	mk := value.Int3
@@ -129,9 +127,9 @@ func InsertGo(k int, v int, value *Map) *Map {
 }
 
 func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
-	if rl != SharedMapLeaf {
+	if rl != nil {
 		var result int
-		if rr == SharedMapLeaf {
+		if rr == nil {
 			result = 0
 		} else {
 			result = rr.Int1
@@ -144,9 +142,9 @@ func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map,
 }
 
 func UnsafeBalancedNodeRotateRight(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
-	if lr != SharedMapLeaf {
+	if lr != nil {
 		var result int
-		if ll == SharedMapLeaf {
+		if ll == nil {
 			result = 0
 		} else {
 			result = ll.Int1
@@ -165,7 +163,7 @@ func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
 
 func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[Map]) *Map {
 	if low == high {
-		return SharedMapLeaf
+		return nil
 	}
 	var middle int
 	var key int
@@ -320,7 +318,7 @@ func main() {
 		return internal.TreeFromTable(accumulator2)
 	})
 	var result5 int
-	if trimmed != internal.SharedMapLeaf {
+	if trimmed != nil {
 		result5 = trimmed.Int2
 	} else {
 		result5 = 0
@@ -336,7 +334,7 @@ func main() {
 		return internal.TreeFromTable(accumulator2)
 	})
 	var result6 int
-	if built != internal.SharedMapLeaf {
+	if built != nil {
 		result6 = built.Int2
 	} else {
 		result6 = 0
@@ -373,7 +371,7 @@ func main() {
 	}
 	summed := internal.TreeFromTable(accumulator3)
 	var result9 int
-	if summed != internal.SharedMapLeaf {
+	if summed != nil {
 		result9 = summed.Int2
 	} else {
 		result9 = 0
@@ -394,7 +392,7 @@ func main() {
 	}
 	shifted := internal.TreeFromTable(accumulator4)
 	var result10 int
-	if shifted != internal.SharedMapLeaf {
+	if shifted != nil {
 		result10 = shifted.Int2
 	} else {
 		result10 = 0
@@ -404,7 +402,7 @@ func main() {
 
 func mainGo(acc []tuple.Tuple, tree *internal.Map) []tuple.Tuple {
 	for {
-		if tree == internal.SharedMapLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.Int3

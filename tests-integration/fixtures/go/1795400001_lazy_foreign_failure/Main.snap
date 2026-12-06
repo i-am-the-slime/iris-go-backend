@@ -26,8 +26,6 @@ type List struct {
 	ListForeignError *List
 }
 
-var SharedListNil = &List{}
-
 type NonEmpty struct {
 	ForeignError     *ForeignError
 	ListForeignError *List
@@ -69,7 +67,7 @@ import (
 func main() {
 	value := direct.ForeignRecord([]string{"name"}, []any{"iris"})
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
-		return foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(value)), ListForeignError: foreign.SharedListNil})
+		return foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(value)), ListForeignError: nil})
 	}, foreign.Pure, "name", value)
 	switch unsafeReadPropImpl.Tag {
 	case foreign.NonEmptyListForeignErrorOrForeignLeft:

@@ -37,8 +37,6 @@ type Map struct {
 	Int4       int
 }
 
-var SharedMapLeaf = &Map{}
-
 type Entries struct {
 	Keys   []int
 	Values []int
@@ -50,7 +48,7 @@ func Bind(effect func() *Map, f func(*Map)) {
 }
 
 func Size(value *Map) int {
-	if value == SharedMapLeaf {
+	if value == nil {
 		return 0
 	}
 	return value.Int2
@@ -58,7 +56,7 @@ func Size(value *Map) int {
 
 func LookupGo(k int, value *Map) maybe.Int {
 	for {
-		if value == SharedMapLeaf {
+		if value == nil {
 			return maybe.NoInt
 		}
 		mk := value.Int3
@@ -83,7 +81,7 @@ func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
 
 func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[Map]) *Map {
 	if low == high {
-		return SharedMapLeaf
+		return nil
 	}
 	var middle int
 	var key int

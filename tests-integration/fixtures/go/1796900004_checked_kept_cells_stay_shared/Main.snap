@@ -22,8 +22,6 @@ type Tree struct {
 	Unique  uint8
 }
 
-var SharedTreeLeaf = &Tree{}
-
 type KeptTotal struct {
 	Kept  *Tree
 	Total int
@@ -38,8 +36,8 @@ func Checksum(value *Tree) int {
 }
 
 func Ins(kx int, vx bool, value *Tree) *Tree {
-	if value == SharedTreeLeaf {
-		return &Tree{Color: ColorRed, Tree1: SharedTreeLeaf, Int: int32(kx), Boolean: vx, Tree2: SharedTreeLeaf, Unique: 3}
+	if value == nil {
+		return &Tree{Color: ColorRed, Tree1: nil, Int: int32(kx), Boolean: vx, Tree2: nil, Unique: 3}
 	}
 	if value.Color == ColorRed {
 		a := value.Tree1
@@ -59,59 +57,59 @@ func Ins(kx int, vx bool, value *Tree) *Tree {
 	vy2 := value.Boolean
 	b2 := value.Tree2
 	if kx < ky2 {
-		if a2 != SharedTreeLeaf && a2.Color == ColorRed {
+		if a2 != nil && a2.Color == ColorRed {
 			scrutinee := Ins(kx, vx, a2)
-			if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+			if scrutinee != nil && scrutinee.Tree1 != nil && scrutinee.Tree1.Color == ColorRed {
 				trees := make([]Tree, 3)
 				trees[0] = Tree{Color: ColorRed, Tree1: &trees[1], Int: scrutinee.Int, Boolean: scrutinee.Boolean, Tree2: &trees[2], Unique: 3}
 				trees[1] = Tree{Color: ColorBlack, Tree1: scrutinee.Tree1.Tree1, Int: scrutinee.Tree1.Int, Boolean: scrutinee.Tree1.Boolean, Tree2: scrutinee.Tree1.Tree2}
 				trees[2] = Tree{Color: ColorBlack, Tree1: scrutinee.Tree2, Int: int32(ky2), Boolean: vy2, Tree2: b2}
 				return &trees[0]
 			}
-			if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+			if scrutinee != nil && scrutinee.Tree2 != nil && scrutinee.Tree2.Color == ColorRed {
 				trees2 := make([]Tree, 3)
 				trees2[0] = Tree{Color: ColorRed, Tree1: &trees2[1], Int: scrutinee.Tree2.Int, Boolean: scrutinee.Tree2.Boolean, Tree2: &trees2[2], Unique: 3}
 				trees2[1] = Tree{Color: ColorBlack, Tree1: scrutinee.Tree1, Int: scrutinee.Int, Boolean: scrutinee.Boolean, Tree2: scrutinee.Tree2.Tree1}
 				trees2[2] = Tree{Color: ColorBlack, Tree1: scrutinee.Tree2.Tree2, Int: int32(ky2), Boolean: vy2, Tree2: b2}
 				return &trees2[0]
 			}
-			if scrutinee != SharedTreeLeaf {
+			if scrutinee != nil {
 				return &Tree{Color: ColorBlack, Tree1: Node(ColorRed, scrutinee.Tree1, int(scrutinee.Int), scrutinee.Boolean, scrutinee.Tree2), Int: int32(ky2), Boolean: vy2, Tree2: b2, Unique: 1}
 			}
-			return SharedTreeLeaf
+			return nil
 		}
 		return &Tree{Color: ColorBlack, Tree1: Ins(kx, vx, a2), Int: int32(ky2), Boolean: vy2, Tree2: b2, Unique: 1}
 	}
 	if kx == ky2 {
 		return Node(ColorBlack, a2, kx, vx, b2)
 	}
-	if b2 != SharedTreeLeaf && b2.Color == ColorRed {
+	if b2 != nil && b2.Color == ColorRed {
 		scrutinee := Ins(kx, vx, b2)
-		if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+		if scrutinee != nil && scrutinee.Tree1 != nil && scrutinee.Tree1.Color == ColorRed {
 			trees3 := make([]Tree, 3)
 			trees3[0] = Tree{Color: ColorRed, Tree1: &trees3[1], Int: scrutinee.Tree1.Int, Boolean: scrutinee.Tree1.Boolean, Tree2: &trees3[2], Unique: 3}
 			trees3[1] = Tree{Color: ColorBlack, Tree1: a2, Int: int32(ky2), Boolean: vy2, Tree2: scrutinee.Tree1.Tree1}
 			trees3[2] = Tree{Color: ColorBlack, Tree1: scrutinee.Tree1.Tree2, Int: scrutinee.Int, Boolean: scrutinee.Boolean, Tree2: scrutinee.Tree2}
 			return &trees3[0]
 		}
-		if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+		if scrutinee != nil && scrutinee.Tree2 != nil && scrutinee.Tree2.Color == ColorRed {
 			trees4 := make([]Tree, 3)
 			trees4[0] = Tree{Color: ColorRed, Tree1: &trees4[1], Int: scrutinee.Int, Boolean: scrutinee.Boolean, Tree2: &trees4[2], Unique: 3}
 			trees4[1] = Tree{Color: ColorBlack, Tree1: a2, Int: int32(ky2), Boolean: vy2, Tree2: scrutinee.Tree1}
 			trees4[2] = Tree{Color: ColorBlack, Tree1: scrutinee.Tree2.Tree1, Int: scrutinee.Tree2.Int, Boolean: scrutinee.Tree2.Boolean, Tree2: scrutinee.Tree2.Tree2}
 			return &trees4[0]
 		}
-		if scrutinee != SharedTreeLeaf {
+		if scrutinee != nil {
 			return &Tree{Color: ColorBlack, Tree1: a2, Int: int32(ky2), Boolean: vy2, Tree2: Node(ColorRed, scrutinee.Tree1, int(scrutinee.Int), scrutinee.Boolean, scrutinee.Tree2), Unique: 2}
 		}
-		return SharedTreeLeaf
+		return nil
 	}
 	return &Tree{Color: ColorBlack, Tree1: a2, Int: int32(ky2), Boolean: vy2, Tree2: Ins(kx, vx, b2), Unique: 2}
 }
 
 func ChecksumGo(acc int, value *Tree) int {
 	for {
-		if value == SharedTreeLeaf {
+		if value == nil {
 			return acc
 		}
 		l := value.Tree1
@@ -129,8 +127,8 @@ func ChecksumGo(acc int, value *Tree) int {
 }
 
 func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
-	if value == SharedTreeLeaf {
-		return &Tree{Color: ColorRed, Tree1: SharedTreeLeaf, Int: int32(kx), Boolean: vx, Tree2: SharedTreeLeaf, Unique: 3}
+	if value == nil {
+		return &Tree{Color: ColorRed, Tree1: nil, Int: int32(kx), Boolean: vx, Tree2: nil, Unique: 3}
 	}
 	if value.Color == ColorRed {
 		a := value.Tree1
@@ -172,9 +170,9 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 	aOwned2 := valueOwned && value.Unique&1 != 0
 	bOwned2 := valueOwned && value.Unique&2 != 0
 	if kx < ky2 {
-		if a2 != SharedTreeLeaf && a2.Color == ColorRed {
+		if a2 != nil && a2.Color == ColorRed {
 			scrutinee := InsChecked(kx, vx, a2, aOwned2)
-			if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+			if scrutinee != nil && scrutinee.Tree1 != nil && scrutinee.Tree1.Color == ColorRed {
 				cell := scrutinee.Tree1
 				l := scrutinee.Tree1.Tree1
 				kx2 := int(scrutinee.Tree1.Int)
@@ -214,7 +212,7 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 				}
 				return &Tree{Color: ColorRed, Tree1: field, Int: int32(ky), Boolean: vy, Tree2: scrutinee, Unique: 3}
 			}
-			if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+			if scrutinee != nil && scrutinee.Tree2 != nil && scrutinee.Tree2.Color == ColorRed {
 				l1 := scrutinee.Tree1
 				ky := int(scrutinee.Int)
 				vy := scrutinee.Boolean
@@ -252,7 +250,7 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 				}
 				return &Tree{Color: ColorRed, Tree1: field, Int: int32(kx2), Boolean: vx2, Tree2: scrutinee, Unique: 3}
 			}
-			if scrutinee != SharedTreeLeaf {
+			if scrutinee != nil {
 				l := scrutinee.Tree1
 				ky := int(scrutinee.Int)
 				vy := scrutinee.Boolean
@@ -279,7 +277,7 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 				scrutinee.Unique = 1 | shared.UniqueBit(bOwned2, 2)
 				return scrutinee
 			}
-			return SharedTreeLeaf
+			return nil
 		}
 		field2 := InsChecked(kx, vx, a2, aOwned2)
 		if valueOwned {
@@ -298,9 +296,9 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 		}
 		return &Tree{Color: ColorBlack, Tree1: a2, Int: int32(kx), Boolean: vx, Tree2: b2, Unique: shared.UniqueBit(aOwned2, 1) | shared.UniqueBit(bOwned2, 2)}
 	}
-	if b2 != SharedTreeLeaf && b2.Color == ColorRed {
+	if b2 != nil && b2.Color == ColorRed {
 		scrutinee := InsChecked(kx, vx, b2, bOwned2)
-		if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+		if scrutinee != nil && scrutinee.Tree1 != nil && scrutinee.Tree1.Color == ColorRed {
 			cell := scrutinee.Tree1
 			l := scrutinee.Tree1.Tree1
 			kx1 := int(scrutinee.Tree1.Int)
@@ -329,7 +327,7 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 			}
 			return &Tree{Color: ColorRed, Tree1: field, Int: int32(kx1), Boolean: vx1, Tree2: scrutinee, Unique: 3}
 		}
-		if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+		if scrutinee != nil && scrutinee.Tree2 != nil && scrutinee.Tree2.Color == ColorRed {
 			l1 := scrutinee.Tree1
 			ky := int(scrutinee.Int)
 			vy := scrutinee.Boolean
@@ -366,7 +364,7 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 			}
 			return &Tree{Color: ColorRed, Tree1: field, Int: int32(ky), Boolean: vy, Tree2: scrutinee, Unique: 3}
 		}
-		if scrutinee != SharedTreeLeaf {
+		if scrutinee != nil {
 			l := scrutinee.Tree1
 			ky := int(scrutinee.Int)
 			vy := scrutinee.Boolean
@@ -393,7 +391,7 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 			scrutinee.Unique = 2 | shared.UniqueBit(aOwned2, 1)
 			return scrutinee
 		}
-		return SharedTreeLeaf
+		return nil
 	}
 	field3 := InsChecked(kx, vx, b2, bOwned2)
 	if valueOwned {
@@ -405,8 +403,8 @@ func InsChecked(kx int, vx bool, value *Tree, valueOwned bool) *Tree {
 }
 
 func InsReusing(kx int, vx bool, value *Tree) *Tree {
-	if value == SharedTreeLeaf {
-		return &Tree{Color: ColorRed, Tree1: SharedTreeLeaf, Int: int32(kx), Boolean: vx, Tree2: SharedTreeLeaf, Unique: 3}
+	if value == nil {
+		return &Tree{Color: ColorRed, Tree1: nil, Int: int32(kx), Boolean: vx, Tree2: nil, Unique: 3}
 	}
 	if value.Color == ColorRed {
 		a := value.Tree1
@@ -434,9 +432,9 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 	vy := value.Boolean
 	b2 := value.Tree2
 	if kx < ky2 {
-		if a2 != SharedTreeLeaf && a2.Color == ColorRed {
+		if a2 != nil && a2.Color == ColorRed {
 			scrutinee := InsReusing(kx, vx, a2)
-			if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+			if scrutinee != nil && scrutinee.Tree1 != nil && scrutinee.Tree1.Color == ColorRed {
 				cell := scrutinee.Tree1
 				l := scrutinee.Tree1.Tree1
 				kx2 := int(scrutinee.Tree1.Int)
@@ -463,7 +461,7 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 				cell.Unique = 3
 				return cell
 			}
-			if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+			if scrutinee != nil && scrutinee.Tree2 != nil && scrutinee.Tree2.Color == ColorRed {
 				l1 := scrutinee.Tree1
 				ky := int(scrutinee.Int)
 				vy2 := scrutinee.Boolean
@@ -486,7 +484,7 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 				cell.Unique = 3
 				return cell
 			}
-			if scrutinee != SharedTreeLeaf {
+			if scrutinee != nil {
 				l := scrutinee.Tree1
 				ky := int(scrutinee.Int)
 				vy2 := scrutinee.Boolean
@@ -505,7 +503,7 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 				scrutinee.Unique = 3
 				return scrutinee
 			}
-			return SharedTreeLeaf
+			return nil
 		}
 		field := InsReusing(kx, vx, a2)
 		value.Tree1 = field
@@ -518,9 +516,9 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 		value.Unique = 3
 		return value
 	}
-	if b2 != SharedTreeLeaf && b2.Color == ColorRed {
+	if b2 != nil && b2.Color == ColorRed {
 		scrutinee := InsReusing(kx, vx, b2)
-		if scrutinee != SharedTreeLeaf && scrutinee.Tree1 != SharedTreeLeaf && scrutinee.Tree1.Color == ColorRed {
+		if scrutinee != nil && scrutinee.Tree1 != nil && scrutinee.Tree1.Color == ColorRed {
 			cell := scrutinee.Tree1
 			l := scrutinee.Tree1.Tree1
 			r1 := scrutinee.Tree1.Tree2
@@ -534,7 +532,7 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 			cell.Unique = 3
 			return cell
 		}
-		if scrutinee != SharedTreeLeaf && scrutinee.Tree2 != SharedTreeLeaf && scrutinee.Tree2.Color == ColorRed {
+		if scrutinee != nil && scrutinee.Tree2 != nil && scrutinee.Tree2.Color == ColorRed {
 			l1 := scrutinee.Tree1
 			ky := int(scrutinee.Int)
 			vy2 := scrutinee.Boolean
@@ -558,7 +556,7 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 			cell.Unique = 3
 			return cell
 		}
-		if scrutinee != SharedTreeLeaf {
+		if scrutinee != nil {
 			l := scrutinee.Tree1
 			ky := int(scrutinee.Int)
 			vy2 := scrutinee.Boolean
@@ -577,7 +575,7 @@ func InsReusing(kx int, vx bool, value *Tree) *Tree {
 			scrutinee.Unique = 3
 			return scrutinee
 		}
-		return SharedTreeLeaf
+		return nil
 	}
 	field3 := InsReusing(kx, vx, b2)
 	value.Tree2 = field3
@@ -602,24 +600,24 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	fromStoring := mainGo(redblack.SharedTreeLeaf, redblack_types.SharedListNil, 0, 40)
+	fromStoring := mainGo(nil, nil, 0, 40)
 	effect := func() []int {
 		var fromTheRef *redblack.Tree
 		if fromStoring > 0 {
 			fromTheRef = stashed.Value
 		} else {
-			fromTheRef = redblack.SharedTreeLeaf
+			fromTheRef = nil
 		}
-		record := mainGoReusing(redblack.SharedTreeLeaf, redblack_types.SharedListNil, redblack.KeptTotal{Kept: redblack.SharedTreeLeaf, Total: 0}, 40)
-		closure := mainGoReusing2(redblack.SharedTreeLeaf, redblack_types.SharedListNil, func(_ struct{}) int {
+		record := mainGoReusing(nil, nil, redblack.KeptTotal{Kept: nil, Total: 0}, 40)
+		closure := mainGoReusing2(nil, nil, func(_ struct{}) int {
 			return 0
 		}, 40)
-		fromKeeping := mainGoReusing3(redblack.SharedTreeLeaf, redblack_types.SharedListNil, 0, 40)
+		fromKeeping := mainGoReusing3(nil, nil, 0, 40)
 		var fromTheForeign *redblack.Tree
 		if fromKeeping > 0 {
 			fromTheForeign = keeper.Kept[*redblack.Tree]()
 		} else {
-			fromTheForeign = redblack.SharedTreeLeaf
+			fromTheForeign = nil
 		}
 		return []int{fromStoring, redblack.Checksum(fromTheRef), record.Total, redblack.Checksum(record.Kept), closure.Total, closure.Later(struct{}{}), fromKeeping, redblack.Checksum(fromTheForeign)}
 	}
@@ -629,7 +627,7 @@ func initializeMain_() []int {
 var stashed = initializeStashed()
 
 func initializeStashed() *shared.Ref[*redblack.Tree] {
-	return &shared.Ref[*redblack.Tree]{Value: redblack.SharedTreeLeaf}
+	return &shared.Ref[*redblack.Tree]{Value: nil}
 }
 
 func mainGo(tree *redblack.Tree, trail *redblack_types.List, total int, n int) int {
@@ -638,12 +636,12 @@ func mainGo(tree *redblack.Tree, trail *redblack_types.List, total int, n int) i
 			return total + redblack.Checksum(tree)
 		}
 		var next *redblack.Tree
-		if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
+		if tree != nil && tree.Color == redblack.ColorRed {
 			scrutinee := redblack.Ins(n, true, tree)
-			if scrutinee != redblack.SharedTreeLeaf {
+			if scrutinee != nil {
 				next = redblack.Node(redblack.ColorBlack, scrutinee.Tree1, int(scrutinee.Int), scrutinee.Boolean, scrutinee.Tree2)
 			} else {
-				next = redblack.SharedTreeLeaf
+				next = nil
 			}
 		} else {
 			next = redblack.Ins(n, true, tree)
@@ -675,16 +673,16 @@ func mainGoChecked(tree *redblack.Tree, trail *redblack_types.List, total int, n
 			return total + redblack.Checksum(tree)
 		}
 		var next *redblack.Tree
-		if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
+		if tree != nil && tree.Color == redblack.ColorRed {
 			scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
-			if scrutinee != redblack.SharedTreeLeaf {
+			if scrutinee != nil {
 				lOwned := scrutinee.Unique&1 != 0
 				rOwned := scrutinee.Unique&2 != 0
 				scrutinee.Color = redblack.ColorBlack
 				scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
 				next = scrutinee
 			} else {
-				next = redblack.SharedTreeLeaf
+				next = nil
 			}
 		} else {
 			next = redblack.InsChecked(n, true, tree, treeOwned)
@@ -711,16 +709,16 @@ func mainGoChecked2(tree *redblack.Tree, trail *redblack_types.List, later func(
 			return shared.Closure{Later: later, Total: redblack.Checksum(tree)}
 		}
 		var next *redblack.Tree
-		if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
+		if tree != nil && tree.Color == redblack.ColorRed {
 			scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
-			if scrutinee != redblack.SharedTreeLeaf {
+			if scrutinee != nil {
 				lOwned := scrutinee.Unique&1 != 0
 				rOwned := scrutinee.Unique&2 != 0
 				scrutinee.Color = redblack.ColorBlack
 				scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
 				next = scrutinee
 			} else {
-				next = redblack.SharedTreeLeaf
+				next = nil
 			}
 		} else {
 			next = redblack.InsChecked(n, true, tree, treeOwned)
@@ -751,16 +749,16 @@ func mainGoChecked3(tree *redblack.Tree, trail *redblack_types.List, record redb
 			return updated
 		}
 		var next *redblack.Tree
-		if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
+		if tree != nil && tree.Color == redblack.ColorRed {
 			scrutinee := redblack.InsChecked(n, true, tree, treeOwned)
-			if scrutinee != redblack.SharedTreeLeaf {
+			if scrutinee != nil {
 				lOwned := scrutinee.Unique&1 != 0
 				rOwned := scrutinee.Unique&2 != 0
 				scrutinee.Color = redblack.ColorBlack
 				scrutinee.Unique = shared.UniqueBit(lOwned, 1) | shared.UniqueBit(rOwned, 2)
 				next = scrutinee
 			} else {
-				next = redblack.SharedTreeLeaf
+				next = nil
 			}
 		} else {
 			next = redblack.InsChecked(n, true, tree, treeOwned)
@@ -790,14 +788,14 @@ func mainGoReusing(tree *redblack.Tree, trail *redblack_types.List, record redbl
 		return updated
 	}
 	var next *redblack.Tree
-	if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
+	if tree != nil && tree.Color == redblack.ColorRed {
 		scrutinee := redblack.InsReusing(n, true, tree)
-		if scrutinee != redblack.SharedTreeLeaf {
+		if scrutinee != nil {
 			scrutinee.Color = redblack.ColorBlack
 			scrutinee.Unique = 3
 			next = scrutinee
 		} else {
-			next = redblack.SharedTreeLeaf
+			next = nil
 		}
 	} else {
 		next = redblack.InsReusing(n, true, tree)
@@ -824,14 +822,14 @@ func mainGoReusing2(tree *redblack.Tree, trail *redblack_types.List, later func(
 		return shared.Closure{Later: later, Total: redblack.Checksum(tree)}
 	}
 	var next *redblack.Tree
-	if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
+	if tree != nil && tree.Color == redblack.ColorRed {
 		scrutinee := redblack.InsReusing(n, true, tree)
-		if scrutinee != redblack.SharedTreeLeaf {
+		if scrutinee != nil {
 			scrutinee.Color = redblack.ColorBlack
 			scrutinee.Unique = 3
 			next = scrutinee
 		} else {
-			next = redblack.SharedTreeLeaf
+			next = nil
 		}
 	} else {
 		next = redblack.InsReusing(n, true, tree)
@@ -858,14 +856,14 @@ func mainGoReusing3(tree *redblack.Tree, trail *redblack_types.List, total int, 
 		return total + redblack.Checksum(tree)
 	}
 	var next *redblack.Tree
-	if tree != redblack.SharedTreeLeaf && tree.Color == redblack.ColorRed {
+	if tree != nil && tree.Color == redblack.ColorRed {
 		scrutinee := redblack.InsReusing(n, true, tree)
-		if scrutinee != redblack.SharedTreeLeaf {
+		if scrutinee != nil {
 			scrutinee.Color = redblack.ColorBlack
 			scrutinee.Unique = 3
 			next = scrutinee
 		} else {
-			next = redblack.SharedTreeLeaf
+			next = nil
 		}
 	} else {
 		next = redblack.InsReusing(n, true, tree)
@@ -906,8 +904,6 @@ type List struct {
 	Tree     *redblack.Tree
 	ListTree *List
 }
-
-var SharedListNil = &List{}
 
 func Cons(tree *redblack.Tree, listTree *List) *List {
 	return &List{Tree: tree, ListTree: listTree}

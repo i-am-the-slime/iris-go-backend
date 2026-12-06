@@ -19,8 +19,6 @@ type Map struct {
 	Int4       int
 }
 
-var SharedMapLeaf = &Map{}
-
 type Tally struct {
 	ByKey *Map
 	Total int
@@ -38,7 +36,7 @@ func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
 
 func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[Map]) *Map {
 	if low == high {
-		return SharedMapLeaf
+		return nil
 	}
 	var middle int
 	var key int
@@ -62,7 +60,7 @@ func TreeFromTable(table *intmap.Map[int, int]) *Map {
 
 func TableFromTreeInto(node *Map, table2 *intmap.Map[int, int]) *intmap.Map[int, int] {
 	for {
-		if node == SharedMapLeaf {
+		if node == nil {
 			return table2
 		}
 		key := node.Int3

@@ -20,8 +20,6 @@ type Map struct {
 	Int4       int
 }
 
-var SharedMapLeaf = &Map{}
-
 type SplitLast struct {
 	MapIntInt *Map
 	Int1      int
@@ -38,19 +36,19 @@ func Node(int1 int, int2 int, int3 int, int4 int, mapIntInt1 *Map, mapIntInt2 *M
 }
 
 func Size(value *Map) int {
-	if value == SharedMapLeaf {
+	if value == nil {
 		return 0
 	}
 	return value.Int2
 }
 
 func Singleton(k int, v int) *Map {
-	return Node(1, 1, k, v, SharedMapLeaf, SharedMapLeaf)
+	return Node(1, 1, k, v, nil, nil)
 }
 
 func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return Singleton(k, v)
 		}
 		if r.Int1 > 1 {
@@ -63,7 +61,7 @@ func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 	lv := l.Int4
 	ll := l.MapIntInt1
 	lr := l.MapIntInt2
-	if r != SharedMapLeaf {
+	if r != nil {
 		rh := r.Int1
 		if rh > lh+1 {
 			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.Int4, r.MapIntInt1, r.MapIntInt2)
@@ -72,7 +70,7 @@ func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
-	if r == SharedMapLeaf {
+	if r == nil {
 		if lh > 1 {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
@@ -81,15 +79,15 @@ func UnsafeBalancedNode(k int, v int, l *Map, r *Map) *Map {
 }
 
 func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
-	if l == SharedMapLeaf {
-		if r == SharedMapLeaf {
+	if l == nil {
+		if r == nil {
 			return Node(1, 1, k, v, l, r)
 		}
 		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
 	h1 := l.Int1
 	s1 := l.Int2
-	if r == SharedMapLeaf {
+	if r == nil {
 		return Node(1+h1, 1+s1, k, v, l, r)
 	}
 	h2 := r.Int1
@@ -98,7 +96,7 @@ func UnsafeNode(k int, v int, l *Map, r *Map) *Map {
 }
 
 func UnsafeSplitLast(k int, v int, l *Map, r *Map) SplitLast {
-	if r == SharedMapLeaf {
+	if r == nil {
 		return SplitLast{Int1: k, Int2: v, MapIntInt: l}
 	}
 	scrutinee := UnsafeSplitLast(r.Int3, r.Int4, r.MapIntInt1, r.MapIntInt2)
@@ -107,7 +105,7 @@ func UnsafeSplitLast(k int, v int, l *Map, r *Map) SplitLast {
 
 func LookupGo(k int, value *Map) maybe.Int {
 	for {
-		if value == SharedMapLeaf {
+		if value == nil {
 			return maybe.NoInt
 		}
 		mk := value.Int3
@@ -126,8 +124,8 @@ func LookupGo(k int, value *Map) maybe.Int {
 }
 
 func DeleteGo(k int, value *Map) *Map {
-	if value == SharedMapLeaf {
-		return SharedMapLeaf
+	if value == nil {
+		return nil
 	}
 	mk := value.Int3
 	mv := value.Int4
@@ -137,7 +135,7 @@ func DeleteGo(k int, value *Map) *Map {
 		return UnsafeBalancedNode(mk, mv, DeleteGo(k, ml), mr)
 	}
 	if k == mk {
-		if ml == SharedMapLeaf {
+		if ml == nil {
 			return mr
 		}
 		scrutinee := UnsafeSplitLast(ml.Int3, ml.Int4, ml.MapIntInt1, ml.MapIntInt2)
@@ -147,9 +145,9 @@ func DeleteGo(k int, value *Map) *Map {
 }
 
 func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map, rr *Map) *Map {
-	if rl != SharedMapLeaf {
+	if rl != nil {
 		var result int
-		if rr == SharedMapLeaf {
+		if rr == nil {
 			result = 0
 		} else {
 			result = rr.Int1
@@ -162,9 +160,9 @@ func UnsafeBalancedNodeRotateLeft(k int, v int, l *Map, rk int, rv int, rl *Map,
 }
 
 func UnsafeBalancedNodeRotateRight(k int, v int, lk int, lv int, ll *Map, lr *Map, r *Map) *Map {
-	if lr != SharedMapLeaf {
+	if lr != nil {
 		var result int
-		if ll == SharedMapLeaf {
+		if ll == nil {
 			result = 0
 		} else {
 			result = ll.Int1
@@ -183,7 +181,7 @@ func TreeFromKeys(keys []int, values []int, low int, high int) *Map {
 
 func TreeFromKeysChunked(keys []int, values []int, low int, high int, cells *alloc.Cells[Map]) *Map {
 	if low == high {
-		return SharedMapLeaf
+		return nil
 	}
 	var middle int
 	var key int
@@ -267,7 +265,7 @@ func initializeMain_() tuple.MainResult {
 	}
 	m := internal.TreeFromTable(accumulator2)
 	var result int
-	if m != internal.SharedMapLeaf {
+	if m != nil {
 		result = m.Int2
 	} else {
 		result = 0
@@ -282,7 +280,7 @@ func initializeMain_() tuple.MainResult {
 	}
 	m2 := internal.TreeFromTable(accumulator4)
 	var result2 int
-	if m2 != internal.SharedMapLeaf {
+	if m2 != nil {
 		result2 = m2.Int2
 	} else {
 		result2 = 0
@@ -350,7 +348,7 @@ func countUpTo(limits *internal.Map, counts *intmap.Map[int, int], square int) *
 
 func mainGo(acc []tuple.Tuple, tree *internal.Map) []tuple.Tuple {
 	for {
-		if tree == internal.SharedMapLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.Int3

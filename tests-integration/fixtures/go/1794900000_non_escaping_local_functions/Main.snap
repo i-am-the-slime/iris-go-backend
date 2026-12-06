@@ -16,8 +16,6 @@ type List struct {
 	Int     int32
 }
 
-var sharedListNil = &List{}
-
 func Cons(int_ int, listInt *List) *List {
 	return &List{Int: int32(int_), ListInt: listInt}
 }
@@ -27,19 +25,19 @@ func main_() int {
 		return func(b *direct.ConsList[int]) func(*List) *direct.ConsList[int] {
 			return foldr(f, b)
 		}
-	}, Cons(1, Cons(2, sharedListNil))), 0)
+	}, Cons(1, Cons(2, nil))), 0)
 }
 
 func foldr(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], b *direct.ConsList[int]) func(*List) *direct.ConsList[int] {
 	return func(x *List) *direct.ConsList[int] {
-		return foldrGo2(f, b, foldrGo(sharedListNil, x))
+		return foldrGo2(f, b, foldrGo(nil, x))
 	}
 }
 
 func foldrGo(accumulator *List, list *List) *List {
 	var listIntCells alloc.Cells[List]
 	for {
-		if list == sharedListNil {
+		if list == nil {
 			return accumulator
 		}
 		x := int(list.Int)
@@ -50,7 +48,7 @@ func foldrGo(accumulator *List, list *List) *List {
 
 func foldrGo2(f func(int) func(*direct.ConsList[int]) *direct.ConsList[int], accumulator *direct.ConsList[int], list *List) *direct.ConsList[int] {
 	for {
-		if list == sharedListNil {
+		if list == nil {
 			return accumulator
 		}
 		x := int(list.Int)

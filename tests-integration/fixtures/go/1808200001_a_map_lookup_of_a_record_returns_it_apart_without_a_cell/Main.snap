@@ -20,8 +20,6 @@ type MapUnit struct {
 	Int2           int
 }
 
-var SharedMapUnitLeaf = &MapUnit{}
-
 type MapString struct {
 	String1          string
 	String2          string
@@ -30,8 +28,6 @@ type MapString struct {
 	Int1             int
 	Int2             int
 }
-
-var SharedMapStringLeaf = &MapString{}
 
 type Keyframe struct {
 	Edges    *MapUnit
@@ -63,8 +59,6 @@ type MapKeyframe struct {
 	Int2   int
 }
 
-var SharedMapKeyframeLeaf = &MapKeyframe{}
-
 type EntriesOfArrayUnit struct {
 	Keys   []string
 	Values []struct{}
@@ -88,23 +82,23 @@ func NodeMapUnit(int1 int, int2 int, string_ string, unit struct{}, mapStringUni
 }
 
 func SizeKeyframe(value *MapKeyframe) int {
-	if value == SharedMapKeyframeLeaf {
+	if value == nil {
 		return 0
 	}
 	return value.Int2
 }
 
 func SingletonString(k string, v string) *MapString {
-	return NodeMapString(1, 1, k, v, SharedMapStringLeaf, SharedMapStringLeaf)
+	return NodeMapString(1, 1, k, v, nil, nil)
 }
 
 func SingletonKeyframe(k string, v Keyframe) *MapKeyframe {
-	return NodeMapKeyframe(1, 1, k, v, SharedMapKeyframeLeaf, SharedMapKeyframeLeaf)
+	return NodeMapKeyframe(1, 1, k, v, nil, nil)
 }
 
 func UnsafeBalancedNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *MapKeyframe {
-	if l == SharedMapKeyframeLeaf {
-		if r == SharedMapKeyframeLeaf {
+	if l == nil {
+		if r == nil {
 			return SingletonKeyframe(k, v)
 		}
 		if r.Int1 > 1 {
@@ -117,7 +111,7 @@ func UnsafeBalancedNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *M
 	lv := l.Node3
 	ll := l.Map1
 	lr := l.Map2
-	if r != SharedMapKeyframeLeaf {
+	if r != nil {
 		rh := r.Int1
 		if rh > lh+1 {
 			return UnsafeBalancedNodeRotateLeft(k, v, l, r.String, r.Node3, r.Map1, r.Map2)
@@ -126,7 +120,7 @@ func UnsafeBalancedNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *M
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
 	}
-	if r == SharedMapKeyframeLeaf {
+	if r == nil {
 		if lh > 1 {
 			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
 		}
@@ -135,26 +129,26 @@ func UnsafeBalancedNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *M
 }
 
 func SizeUnit(value *MapUnit) int {
-	if value == SharedMapUnitLeaf {
+	if value == nil {
 		return 0
 	}
 	return value.Int2
 }
 
 func SingletonUnit(k string, v struct{}) *MapUnit {
-	return NodeMapUnit(1, 1, k, v, SharedMapUnitLeaf, SharedMapUnitLeaf)
+	return NodeMapUnit(1, 1, k, v, nil, nil)
 }
 
 func UnsafeNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *MapKeyframe {
-	if l == SharedMapKeyframeLeaf {
-		if r == SharedMapKeyframeLeaf {
+	if l == nil {
+		if r == nil {
 			return NodeMapKeyframe(1, 1, k, v, l, r)
 		}
 		return NodeMapKeyframe(1+r.Int1, 1+r.Int2, k, v, l, r)
 	}
 	h1 := l.Int1
 	s1 := l.Int2
-	if r == SharedMapKeyframeLeaf {
+	if r == nil {
 		return NodeMapKeyframe(1+h1, 1+s1, k, v, l, r)
 	}
 	h2 := r.Int1
@@ -162,10 +156,10 @@ func UnsafeNode(k string, v Keyframe, l *MapKeyframe, r *MapKeyframe) *MapKeyfra
 	return NodeMapKeyframe(1+result, 1+s1+r.Int2, k, v, l, r)
 }
 
-var Empty *MapUnit = SharedMapUnitLeaf
+var Empty *MapUnit = nil
 
 func InsertGo(k string, v Keyframe, value *MapKeyframe) *MapKeyframe {
-	if value == SharedMapKeyframeLeaf {
+	if value == nil {
 		return SingletonKeyframe(k, v)
 	}
 	mk := value.String
@@ -183,9 +177,9 @@ func InsertGo(k string, v Keyframe, value *MapKeyframe) *MapKeyframe {
 }
 
 func UnsafeBalancedNodeRotateLeft(k string, v Keyframe, l *MapKeyframe, rk string, rv Keyframe, rl *MapKeyframe, rr *MapKeyframe) *MapKeyframe {
-	if rl != SharedMapKeyframeLeaf {
+	if rl != nil {
 		var result int
-		if rr == SharedMapKeyframeLeaf {
+		if rr == nil {
 			result = 0
 		} else {
 			result = rr.Int1
@@ -198,9 +192,9 @@ func UnsafeBalancedNodeRotateLeft(k string, v Keyframe, l *MapKeyframe, rk strin
 }
 
 func UnsafeBalancedNodeRotateRight(k string, v Keyframe, lk string, lv Keyframe, ll *MapKeyframe, lr *MapKeyframe, r *MapKeyframe) *MapKeyframe {
-	if lr != SharedMapKeyframeLeaf {
+	if lr != nil {
 		var result int
-		if ll == SharedMapKeyframeLeaf {
+		if ll == nil {
 			result = 0
 		} else {
 			result = ll.Int1
@@ -216,7 +210,7 @@ func LookupGo(k string, value *MapKeyframe) *Keyframe {
 	var carriedJust Keyframe
 foundJust:
 	for {
-		if value == SharedMapKeyframeLeaf {
+		if value == nil {
 			return nil
 		}
 		mk := value.String
@@ -240,7 +234,7 @@ foundJust:
 
 func LookupStringRecordAuthoredEdgesIdLabelsNodesGoFound(k string, value *MapKeyframe) (Keyframe, bool) {
 	for {
-		if value == SharedMapKeyframeLeaf {
+		if value == nil {
 			return Keyframe{}, false
 		}
 		mk := value.String
@@ -266,7 +260,7 @@ func TreeFromKeys(keys []string, values []struct{}, low int, high int) *MapUnit 
 
 func TreeFromKeysChunked(keys []string, values []struct{}, low int, high int, cells *alloc.Cells[MapUnit]) *MapUnit {
 	if low == high {
-		return SharedMapUnitLeaf
+		return nil
 	}
 	var middle int
 	var key string
@@ -290,7 +284,7 @@ func TreeFromTable(table *oamap.Map[string, struct{}]) *MapUnit {
 
 func TreeFromKeys2(keys []string, values []Keyframe, low int, high int) *MapKeyframe {
 	if low == high {
-		return SharedMapKeyframeLeaf
+		return nil
 	}
 	var middle int
 	var key string

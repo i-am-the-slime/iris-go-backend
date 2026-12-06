@@ -52,8 +52,6 @@ type List struct {
 	ListForeignError *List
 }
 
-var SharedListNil = &List{}
-
 type NonEmpty struct {
 	ForeignError     *ForeignError
 	ListForeignError *List
@@ -63,7 +61,7 @@ func ShowNonEmptyListForeignError(errors NonEmpty) string {
 	shown := []string{Show(errors.ForeignError)}
 	cell := errors.ListForeignError
 	for {
-		if cell == SharedListNil {
+		if cell == nil {
 			break
 		}
 		shown = append(shown, Show(cell.ForeignError))
@@ -92,12 +90,12 @@ func ReadInt(value any) (int, NonEmptyFailure) {
 		}
 		switch integer.Tag {
 		case maybe.TagNothing:
-			return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: SharedListNil}}
+			return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: nil}}
 		default: // maybe.TagJust
 			return integer.Int, NonEmptyFailure{}
 		}
 	}
-	return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: SharedListNil}}
+	return 0, NonEmptyFailure{Failed: true, Left: NonEmpty{ForeignError: TypeMismatch("Int", foreignvalue.TagOf(value)), ListForeignError: nil}}
 }
 
 func Show(foreignError *ForeignError) string {

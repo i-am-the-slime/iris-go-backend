@@ -42,14 +42,10 @@ type Entry struct {
 	String10 string
 }
 
-var sharedEntryBlank = &Entry{}
-
 type List struct {
 	Entry     *Entry
 	ListEntry *List
 }
-
-var sharedListNil = &List{}
 
 func Found(string1 string, string2 string, string3 string, string4 string, string5 string, string6 string, string7 string, string8 string, string9 string, string10 string) Outcome {
 	return Outcome{Tag: OutcomeFound, String1: string1, String2: string2, String3: string3, String4: string4, String5: string5, String6: string6, String7: string7, String8: string8, String9: string9, String10: string10}
@@ -101,11 +97,11 @@ func firsts(list *List) string {
 	return prim.BufferString(appendFirsts(nil, list))
 }
 
-var entries *List = Cons(EntryEntry("k", "l", "m", "n", "o", "p", "q", "r", "s", "t"), Cons(sharedEntryBlank, sharedListNil))
+var entries *List = Cons(EntryEntry("k", "l", "m", "n", "o", "p", "q", "r", "s", "t"), Cons(nil, nil))
 
 func appendFirsts(buffer []byte, list *List) []byte {
-	if list != sharedListNil {
-		if list.Entry != sharedEntryBlank {
+	if list != nil {
+		if list.Entry != nil {
 			buffer = prim.AppendString(buffer, list.Entry.String1)
 			buffer = appendFirsts(buffer, list.ListEntry)
 		} else {

@@ -20,8 +20,6 @@ type Tree struct {
 	Int   int
 }
 
-var sharedTreeLeaf = &Tree{}
-
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
@@ -38,7 +36,7 @@ func initializeMain_() []int {
 		if fromStoring > 0 {
 			fromTheRef = stashed.Value
 		} else {
-			fromTheRef = sharedTreeLeaf
+			fromTheRef = nil
 		}
 		tree2 := sample(3)
 		var fromKeeping int
@@ -51,7 +49,7 @@ func initializeMain_() []int {
 		if fromKeeping > 0 {
 			fromTheForeign = keeper.Kept[*Tree]()
 		} else {
-			fromTheForeign = sharedTreeLeaf
+			fromTheForeign = nil
 		}
 		return []int{fromStoring, total(fromTheRef), 18011, 18011, fromKeeping, total(fromTheForeign)}
 	}
@@ -61,7 +59,7 @@ func initializeMain_() []int {
 var stashed = initializeStashed()
 
 func initializeStashed() *shared.Ref[*Tree] {
-	return &shared.Ref[*Tree]{Value: sharedTreeLeaf}
+	return &shared.Ref[*Tree]{Value: nil}
 }
 
 func total(value *Tree) int {
@@ -75,7 +73,7 @@ func sample(depth int) *Tree {
 
 func sampleChunked(depth int, cells *alloc.Cells[Tree]) *Tree {
 	if depth == 0 {
-		return sharedTreeLeaf
+		return nil
 	}
 	return cells.New(Tree{Tree1: sampleChunked(depth-1, cells), Int: depth, Tree2: sampleChunked(depth-1, cells)})
 }
@@ -100,8 +98,8 @@ func incremented(value *Tree) *Tree {
 }
 
 func incrementedChunked(value *Tree, cells *alloc.Cells[Tree]) *Tree {
-	if value == sharedTreeLeaf {
-		return sharedTreeLeaf
+	if value == nil {
+		return nil
 	}
 	return cells.New(Tree{Tree1: incrementedChunked(value.Tree1, cells), Int: value.Int + 1, Tree2: incrementedChunked(value.Tree2, cells)})
 }
@@ -117,7 +115,7 @@ func keptAfter(countdown int, tree *Tree) int {
 
 func totalAccumulated(value *Tree, accumulator int) int {
 	for {
-		if value == sharedTreeLeaf {
+		if value == nil {
 			return accumulator
 		}
 		left := value.Tree1

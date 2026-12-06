@@ -371,9 +371,11 @@ enum DataKind {
     Tagged,
     Product,
     /// A boxed type with one constructor that has fields, such as `Leaf | Node ...` or
-    /// `Nil | Cons ...`. Each nullary constructor is one shared cell, and a value is told apart
-    /// by whether it is one of them, so the struct needs no tag: `m == sharedMapLeaf` is a
-    /// comparison with an address, where `m.Tag == MapLeaf` loads from the cell.
+    /// `Nil | Cons ...`. The first nullary constructor is `nil` and each other one a shared
+    /// cell, and a value is told apart by whether it is one of them, so the struct needs no
+    /// tag: `m == nil` is a comparison with a constant, where `m.Tag == MapLeaf` loads from the
+    /// cell, and a `Maybe` of the type is a struct rather than a pointer that is `nil` for
+    /// `Nothing`.
     Sentinel,
 }
 
@@ -545,6 +547,15 @@ const TRANSIENT_DATA_LIMIT: usize = 256;
 const ARRAY_TREE_DATA_LIMIT: usize = 32;
 
 impl DataLayout {
+    /// Whether `constructor` is the nullary constructor a `Sentinel` type keeps as `nil`: the
+    /// first one. A test for it is then a comparison with `nil`, which needs no load of a
+    /// shared cell's address, and a struct's zero field already holds it.
+    fn is_nil_nullary(&self, constructor: usize) -> bool {
+        self.kind == DataKind::Sentinel
+            && self.constructors.iter().position(|other| other.fields.is_empty())
+                == Some(constructor)
+    }
+
     fn go_type(&self) -> GoType {
         if let Some(maybe::MaybeLayout::Pointer { .. } | maybe::MaybeLayout::Boxed { .. }) =
             &self.maybe
@@ -1832,6 +1843,7 @@ where
                 let line = self.nullary_line(data, constructor)?;
                 self.shared_nullary(&layout.name, &constructor_layout.tag, true, line)
             }
+            DataKind::Sentinel if layout.is_nil_nullary(constructor) => GoExpression::nil(),
             DataKind::Sentinel if constructor_layout.fields.is_empty() => {
                 let line = self.nullary_line(data, constructor)?;
                 self.shared_nullary(&layout.name, &constructor_layout.tag, false, line)
@@ -1847,7 +1859,7 @@ where
     }
 
     /// The one cell of a nullary constructor of a boxed type. A `Sentinel` type's struct has no
-    /// tag; its cells are told apart by their addresses.
+    /// tag; its cells are told apart by their addresses, the first nullary's being `nil`.
     fn shared_nullary(
         &mut self,
         type_name: &str,

@@ -48,8 +48,6 @@ type List struct {
 	ListForeignError *List
 }
 
-var SharedListNil = &List{}
-
 type NonEmpty struct {
 	ForeignError     *ForeignError
 	ListForeignError *List
@@ -59,7 +57,7 @@ func ShowNonEmptyListForeignError(errors NonEmpty) string {
 	shown := []string{Show(errors.ForeignError)}
 	cell := errors.ListForeignError
 	for {
-		if cell == SharedListNil {
+		if cell == nil {
 			break
 		}
 		shown = append(shown, Show(cell.ForeignError))
@@ -137,15 +135,15 @@ func Pure(x any) NonEmptyListForeignErrorOrForeign {
 
 func MapFunction(i int, value NonEmpty) NonEmpty {
 	cell := value.ListForeignError
-	head := SharedListNil
+	var head *List
 	var last *List
 	var cells alloc.Cells[List]
 	for {
-		if cell == SharedListNil {
+		if cell == nil {
 			break
 		}
 		x1 := cell.ForeignError
-		next := cells.New(List{ForeignError: ErrorAtIndex(i, x1), ListForeignError: SharedListNil})
+		next := cells.New(List{ForeignError: ErrorAtIndex(i, x1), ListForeignError: nil})
 		if last == nil {
 			head = next
 		} else {
@@ -159,15 +157,15 @@ func MapFunction(i int, value NonEmpty) NonEmpty {
 
 func MapFunction2(s string, value NonEmpty) NonEmpty {
 	cell := value.ListForeignError
-	head := SharedListNil
+	var head *List
 	var last *List
 	var cells alloc.Cells[List]
 	for {
-		if cell == SharedListNil {
+		if cell == nil {
 			break
 		}
 		x1 := cell.ForeignError
-		next := cells.New(List{ForeignError: ErrorAtProperty(s, x1), ListForeignError: SharedListNil})
+		next := cells.New(List{ForeignError: ErrorAtProperty(s, x1), ListForeignError: nil})
 		if last == nil {
 			head = next
 		} else {
@@ -303,14 +301,14 @@ func ReadJSON(text string) (Todo, foreign.NonEmptyFailure) {
 		return argument, either.ErrorFailure{}
 	})
 	if err.Failed {
-		return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
+		return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: nil}}
 	}
 	return ReadImpl(argument2)
 }
 
 func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
-		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
+		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: nil})
 	}, foreign.Pure, "title", o)
 	var f func(Empty) Title
 	var err foreign.NonEmptyFailure
@@ -324,11 +322,11 @@ func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 				return Title{Title: b.(string)}
 			}, foreign.NonEmptyFailure{}
 		} else {
-			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("title", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
+			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("title", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: nil})}
 		}
 	}
 	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
-		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
+		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: nil})
 	}, foreign.Pure, "tags", o)
 	var array_ []string
 	var err2 foreign.NonEmptyFailure
@@ -345,7 +343,7 @@ func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 			for index, element := range array {
 				elem := foreign.NonEmptyListForeignErrorOrStringFromResults(ReadAtIdx(index, element))
 				if err3.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrStringLeft {
-					err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err3.Left.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(elem.NonEmptyListForeignError.ForeignError, elem.NonEmptyListForeignError.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(foreign.SharedListNil, err3.Left.ListForeignError))}}
+					err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err3.Left.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(elem.NonEmptyListForeignError.ForeignError, elem.NonEmptyListForeignError.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(nil, err3.Left.ListForeignError))}}
 				} else if err3.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrStringRight {
 				} else if !err3.Failed && elem.Tag == foreign.NonEmptyListForeignErrorOrStringRight {
 					if len(array_2) == cap(array_2) {
@@ -364,7 +362,7 @@ func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 				array_, err2 = array_2, foreign.NonEmptyFailure{}
 			}
 		} else {
-			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("tags", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("array", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
+			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("tags", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("array", foreignvalue.TagOf(b)), ListForeignError: nil})}
 		}
 	}
 	var f2 func(Empty) TagsTitle
@@ -372,7 +370,7 @@ func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 	if err2.Failed {
 		field0 := err2.Left
 		if err.Failed {
-			err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(foreign.SharedListNil, field0.ListForeignError))}}
+			err4 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(nil, field0.ListForeignError))}}
 		} else {
 			err4 = foreign.NonEmptyFailure{Failed: true, Left: field0}
 		}
@@ -384,7 +382,7 @@ func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
-		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
+		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: nil})
 	}, foreign.Pure, "done", o)
 	switch unsafeReadPropImpl3.Tag {
 	case foreign.NonEmptyListForeignErrorOrForeignLeft:
@@ -398,7 +396,7 @@ func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 			record := f2(Empty{})
 			return Todo{Tags: record.Tags, Title: record.Title, Done: b.(bool)}, foreign.NonEmptyFailure{}
 		}
-		return ReadImplJoin(f2, err4, foreign.MapFunction2("done", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Boolean", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil}))
+		return ReadImplJoin(f2, err4, foreign.MapFunction2("done", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Boolean", foreignvalue.TagOf(b)), ListForeignError: nil}))
 	}
 }
 
@@ -406,13 +404,13 @@ func ReadAtIdx(i int, f any) (string, foreign.NonEmptyFailure) {
 	if foreignvalue.TagOf(f) == "String" {
 		return f.(string), foreign.NonEmptyFailure{}
 	}
-	return "", foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction(i, foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(f)), ListForeignError: foreign.SharedListNil})}
+	return "", foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction(i, foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(f)), ListForeignError: nil})}
 }
 
 func ReadImplGoConsBooleanConsArrayStringConsStringNil(acc *foreign.List, list *foreign.List) *foreign.List {
 	var listForeignErrorCells alloc.Cells[foreign.List]
 	for {
-		if list == foreign.SharedListNil {
+		if list == nil {
 			return acc
 		}
 		x := list.ForeignError
@@ -423,14 +421,14 @@ func ReadImplGoConsBooleanConsArrayStringConsStringNil(acc *foreign.List, list *
 
 func ReadImplJoin(f func(Empty) TagsTitle, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (Todo, foreign.NonEmptyFailure) {
 	if err.Failed {
-		return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(foreign.SharedListNil, field0.ListForeignError))}}
+		return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(nil, field0.ListForeignError))}}
 	}
 	return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: field0}
 }
 
 func ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(acc *foreign.List, list *foreign.List) *foreign.List {
 	for {
-		if list == foreign.SharedListNil {
+		if list == nil {
 			return acc
 		}
 		xs := list.ListForeignError

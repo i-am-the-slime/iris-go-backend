@@ -9,8 +9,6 @@ type List struct {
 	Int     int
 }
 
-var SharedListNil = &List{}
-
 func Cons(int_ int, listInt *List) *List {
 	return &List{Int: int_, ListInt: listInt}
 }
@@ -21,7 +19,7 @@ func Sum(value *List) int {
 
 func SumGo(b int, value *List) int {
 	for {
-		if value == SharedListNil {
+		if value == nil {
 			return b
 		}
 		a := value.Int
@@ -49,8 +47,6 @@ type MapUnit struct {
 	Int2           int
 }
 
-var SharedMapUnitLeaf = &MapUnit{}
-
 type MapInt struct {
 	String        string
 	MapStringInt1 *MapInt
@@ -60,15 +56,13 @@ type MapInt struct {
 	Int3          int
 }
 
-var SharedMapIntLeaf = &MapInt{}
-
 type Entries struct {
 	Keys   []string
 	Values []int
 }
 
 func Size(value *MapInt) int {
-	if value == SharedMapIntLeaf {
+	if value == nil {
 		return 0
 	}
 	return value.Int2
@@ -80,7 +74,7 @@ func Foldr(f func(int, *types.List) *types.List, z *types.List, m *MapInt) *type
 
 func FoldrGo(f func(int, *types.List) *types.List, m_ *MapInt, z_ *types.List) *types.List {
 	for {
-		if m_ == SharedMapIntLeaf {
+		if m_ == nil {
 			return z_
 		}
 		v := m_.Int3
@@ -96,8 +90,8 @@ func MapGo(f func(int), value *MapInt) *MapUnit {
 }
 
 func MapMapStringGoChunked(f func(int), value *MapInt, cells *alloc.Cells[MapUnit]) *MapUnit {
-	if value == SharedMapIntLeaf {
-		return SharedMapUnitLeaf
+	if value == nil {
+		return nil
 	}
 	f(value.Int3)
 	return cells.New(MapUnit{Int1: value.Int1, Int2: value.Int2, String: value.String, Unit: struct{}{}, MapStringUnit1: MapMapStringGoChunked(f, value.MapStringInt1, cells), MapStringUnit2: MapMapStringGoChunked(f, value.MapStringInt2, cells)})
@@ -110,7 +104,7 @@ func TreeFromKeys(keys []string, values []int, low int, high int) *MapInt {
 
 func TreeFromKeysChunked(keys []string, values []int, low int, high int, cells *alloc.Cells[MapInt]) *MapInt {
 	if low == high {
-		return SharedMapIntLeaf
+		return nil
 	}
 	var middle int
 	var key string
@@ -146,7 +140,7 @@ func Foldr(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string
 
 func FoldrGo(f func(string) func(*direct.ConsList[string]) *direct.ConsList[string], tree *m.MapUnit, acc *direct.ConsList[string]) *direct.ConsList[string] {
 	for {
-		if tree == m.SharedMapUnitLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.String
@@ -214,10 +208,10 @@ func initializeMain_() []tuple.Read {
 		}
 	}, internal.MapGo(func(_ int) {
 	}, counts))
-	argument2 := types.Sum(internal.Foldr(types.Cons, types.SharedListNil, counts))
+	argument2 := types.Sum(internal.Foldr(types.Cons, nil, counts))
 	argument3 := internal.Size(counts)
 	var result int
-	if counts != internal.SharedMapIntLeaf {
+	if counts != nil {
 		result = counts.Int2
 	} else {
 		result = 0
@@ -230,10 +224,10 @@ func initializeMain_() []tuple.Read {
 		}
 	}, internal.MapGo(func(_ int) {
 	}, none))
-	argument5 := types.Sum(internal.Foldr(types.Cons, types.SharedListNil, none))
+	argument5 := types.Sum(internal.Foldr(types.Cons, nil, none))
 	argument6 := internal.Size(none)
 	var result2 int
-	if none != internal.SharedMapIntLeaf {
+	if none != nil {
 		result2 = none.Int2
 	} else {
 		result2 = 0
@@ -243,7 +237,7 @@ func initializeMain_() []tuple.Read {
 
 func mainGo(acc []tuple.Tuple, tree *internal.MapInt) []tuple.Tuple {
 	for {
-		if tree == internal.SharedMapIntLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.String

@@ -9,8 +9,6 @@ type List struct {
 	ListString *List
 }
 
-var SharedListNil = &List{}
-
 func Cons(string_ string, listString *List) *List {
 	return &List{String: string_, ListString: listString}
 }
@@ -211,7 +209,7 @@ func initializeMain_() []string {
 	for index, x := range shapes {
 		tag := x.Type
 		var result maybe.String
-		if mainGoCons(tag, "caption", types.Cons("square", types.SharedListNil)) {
+		if mainGoCons(tag, "caption", types.Cons("square", nil)) {
 			var run datavariant.UnvariantRecordCaptionSquare
 			if x.Type == "caption" {
 				run = func(continuation proxy.Unvariant_RecordCaptionSquareString) string {
@@ -327,7 +325,7 @@ func roundTripped(r shared.TypeValue) string {
 
 func mainGo(tag string, value *types.List) bool {
 	for {
-		if value != types.SharedListNil {
+		if value != nil {
 			t := value.String
 			ts := value.ListString
 			if t == tag {

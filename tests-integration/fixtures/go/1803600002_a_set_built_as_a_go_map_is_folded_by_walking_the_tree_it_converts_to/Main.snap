@@ -19,8 +19,6 @@ type Map struct {
 	Int3        int
 }
 
-var SharedMapLeaf = &Map{}
-
 type Entries struct {
 	Keys   []int
 	Values []struct{}
@@ -33,7 +31,7 @@ func TreeFromKeys(keys []int, values []struct{}, low int, high int) *Map {
 
 func TreeFromKeysChunked(keys []int, values []struct{}, low int, high int, cells *alloc.Cells[Map]) *Map {
 	if low == high {
-		return SharedMapLeaf
+		return nil
 	}
 	var middle int
 	var key int
@@ -73,7 +71,7 @@ func Foldr(f func(int, string) string, x string, members *m.Map) string {
 
 func FoldlGo(f func([]int, int) []int, acc []int, tree *m.Map) []int {
 	for {
-		if tree == m.SharedMapLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.Int3
@@ -85,7 +83,7 @@ func FoldlGo(f func([]int, int) []int, acc []int, tree *m.Map) []int {
 
 func FoldrGo(f func(int, string) string, tree *m.Map, acc string) string {
 	for {
-		if tree == m.SharedMapLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.Int3
@@ -97,7 +95,7 @@ func FoldrGo(f func(int, string) string, tree *m.Map, acc string) string {
 
 func FoldlGo2(f func(int, int) int, acc int, tree *m.Map) int {
 	for {
-		if tree == m.SharedMapLeaf {
+		if tree == nil {
 			return acc
 		}
 		k := tree.Int3
@@ -140,7 +138,7 @@ func initializeMain_() shared.Folded {
 
 func mainGo(tree *internal.Map) bool {
 	for {
-		if tree == internal.SharedMapLeaf {
+		if tree == nil {
 			return false
 		}
 		k := tree.Int3
