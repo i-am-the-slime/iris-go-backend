@@ -458,13 +458,12 @@ func row(letters []rune, previous []int, letter rune) []int {
 	}
 	first := accumulator + 1
 	scanned := first
-	array2 := arraypkg.Slice(1, len(previous), previous)
 	count := min(len(previous), len(letters))
-	count2 := min(len(array2), count)
+	count2 := min(max(len(previous)-1, 0), count)
 	built := make([]int, count2+1)
 	built[0] = first
 	for index := range count2 {
-		value := array2[index]
+		value := previous[index+1]
 		diagonal := previous[index]
 		other := letters[index]
 		var result int

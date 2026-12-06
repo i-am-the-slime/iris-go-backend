@@ -45,8 +45,8 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::foreign::{
-    ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_SCANL, Boundary, Comparison, Foreign,
-    GoFunction, Iteration, OBJECT_KEYS, Operator, TO_CHAR_ARRAY,
+    ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_SCANL, ARRAY_SLICE, Boundary, Comparison,
+    Foreign, GoFunction, Iteration, OBJECT_KEYS, Operator, TO_CHAR_ARRAY,
 };
 use crate::monomorphic::traversal::mentions_local;
 use crate::monomorphic::{
@@ -76,6 +76,12 @@ pub(super) struct Pipeline<'e> {
 
 enum Source<'e> {
     Array(GoExpression),
+    /// `drop dropped array`, read from `array` past its first `dropped` elements without making
+    /// the shorter array.
+    Dropped {
+        array: GoExpression,
+        dropped: i64,
+    },
     /// `first .. last` counting up.
     Range {
         first: i64,
@@ -120,6 +126,9 @@ struct Zip<'e> {
     callback: Callback<'e>,
     produces: MonotypeId,
     count: GoExpression,
+    /// `count` is below zero when an operand drops more elements than the array has, which a
+    /// loop over the positions takes as none.
+    may_be_negative: bool,
 }
 
 struct Steps {
@@ -305,9 +314,18 @@ impl<'e> Pipeline<'e> {
             Source::Array(array) => length(array.clone()),
             Source::Range { first, last } => GoExpression::Integer(last - first + 1),
             Source::Stepping(steps) => steps.count.clone(),
+            Source::Dropped { array, dropped } => builtin_call(
+                GoBuiltin::Max,
+                vec![remaining(array.clone(), *dropped), GoExpression::Integer(0)],
+            ),
             Source::Replicate { count, .. } => count.clone(),
             Source::Sorted { steps, .. } => steps.count.clone(),
-            Source::Zip(zip) => zip.count.clone(),
+            Source::Zip(zip) => match zip.may_be_negative {
+                true => {
+                    builtin_call(GoBuiltin::Max, vec![zip.count.clone(), GoExpression::Integer(0)])
+                }
+                false => zip.count.clone(),
+            },
             Source::Guard { .. } | Source::Parts(_) | Source::CodeUnits(_) => return None,
             Source::Entries { object, .. } => length(field(object.clone(), "Keys")),
         })
@@ -647,15 +665,23 @@ where
                     GoExpression::Integer(length) => Some(shortest.min(*length)),
                     _ => None,
                 });
-                let count = match shortest {
-                    Some(shortest) => GoExpression::Integer(shortest),
-                    None => {
+                let mut may_be_negative = false;
+                let count = match (shortest, common_array(&pipelines)) {
+                    (Some(shortest), _) => GoExpression::Integer(shortest),
+                    // `zip xs (drop 1 xs)` pairs each element with the next: `len(xs) - 1` of
+                    // them, which is below zero only for an empty `xs`.
+                    (None, Some((array, dropped))) => {
+                        may_be_negative = dropped > 0;
+                        remaining(array, dropped)
+                    }
+                    (None, None) => {
                         let count = builtin_call(GoBuiltin::Min, lengths);
                         self.hoist(count, "count", out)
                     }
                 };
                 let operands = pipelines;
-                Ok(Source::Zip(Box::new(Zip { operands, callback, produces, count })))
+                let zip = Zip { operands, callback, produces, count, may_be_negative };
+                Ok(Source::Zip(Box::new(zip)))
             }
             None if demand.order == Order::Forward
                 && !demand.positions
@@ -675,6 +701,14 @@ where
                     let mut ignored = vec![];
                     let value = self.value(kept, &mut ignored)?;
                     return Ok(Source::Guard { condition, value });
+                }
+                if demand.order == Order::Forward
+                    && demand.positions
+                    && let Some((dropped, whole)) = dropped_from_start(array)
+                {
+                    let value = self.value(whole, out)?;
+                    let array = self.hoist(value, "array", out);
+                    return Ok(Source::Dropped { array, dropped });
                 }
                 let value = self.value(array, out)?;
                 Ok(Source::Array(self.hoist(value, "array", out)))
@@ -1214,6 +1248,18 @@ where
                     vec![GoStatement::Define { names: vec![element], values: vec![value] }];
                 return Ok((Header::Positions { index: Some(index), count }, prefix));
             }
+            (Source::Dropped { array, dropped }, Order::Forward) => {
+                let zero = GoExpression::Integer(0);
+                let count =
+                    builtin_call(GoBuiltin::Max, vec![remaining(array.clone(), dropped), zero]);
+                if element == "_" {
+                    return Ok((Header::Positions { index, count }, vec![]));
+                }
+                let index = index.unwrap_or_else(|| self.temporary("index"));
+                let values = vec![past_dropped(array, dropped, &index)];
+                let prefix = vec![GoStatement::Define { names: vec![element], values }];
+                return Ok((Header::Positions { index: Some(index), count }, prefix));
+            }
             (Source::Zip(zip), Order::Forward) => {
                 if element == "_" {
                     return Ok((Header::Positions { index, count: zip.count }, vec![]));
@@ -1260,6 +1306,7 @@ where
             (
                 Source::Replicate { .. }
                 | Source::Zip(_)
+                | Source::Dropped { .. }
                 | Source::Guard { .. }
                 | Source::Sorted { .. }
                 | Source::CodeUnits(_),
@@ -1303,6 +1350,7 @@ where
                 value: Box::new(array),
                 index: Box::new(identifier_expression(index)),
             },
+            Source::Dropped { array, dropped } => past_dropped(array, dropped, index),
             Source::Range { first, .. } => {
                 let step = GoExpression::Integer(1);
                 let count = GoExpression::Integer(0);
@@ -2058,4 +2106,80 @@ fn leave_to(statements: &mut Vec<GoStatement>, label: Option<&str>) {
             _ => {}
         }
     }
+}
+
+/// `slice k (length xs) xs`, which `drop k xs` is for a literal `k` above zero: `xs` past its
+/// first `k` elements.
+fn dropped_from_start(array: &Expression) -> Option<(i64, &Expression)> {
+    let ExpressionKind::Foreign { foreign, arguments } = &array.kind else { return None };
+    if !foreign.calls(ARRAY_SLICE) {
+        return None;
+    }
+    let [start, end, whole] = arguments.as_slice() else { return None };
+    let ExpressionKind::Literal(Literal::Int(dropped)) = start.kind else { return None };
+    let ExpressionKind::Foreign {
+        foreign: Foreign::Operator(Operator::ArrayLength),
+        arguments: measured,
+    } = &end.kind
+    else {
+        return None;
+    };
+    (dropped >= 0 && same_place(&measured[0], whole)).then_some((dropped, whole))
+}
+
+/// Whether two expressions read the same local, or the same field of it.
+fn same_place(left: &Expression, right: &Expression) -> bool {
+    match (&left.kind, &right.kind) {
+        (ExpressionKind::Local(left), ExpressionKind::Local(right)) => left == right,
+        (
+            ExpressionKind::Access { record: left, label: left_label },
+            ExpressionKind::Access { record: right, label: right_label },
+        ) => left_label == right_label && same_place(left, right),
+        _ => false,
+    }
+}
+
+/// The one array every operand of a zip reads by position, with the most elements any of them
+/// drops from its start, when they all read one.
+fn common_array(operands: &[Pipeline<'_>]) -> Option<(GoExpression, i64)> {
+    let mut common: Option<(&GoExpression, i64)> = None;
+    for operand in operands {
+        if !operand.keeps_positions() {
+            return None;
+        }
+        let (array, dropped) = match &operand.source {
+            Source::Array(array) => (array, 0),
+            Source::Dropped { array, dropped } => (array, *dropped),
+            _ => return None,
+        };
+        common = match common {
+            None => Some((array, dropped)),
+            Some((seen, most)) if seen == array => Some((seen, most.max(dropped))),
+            Some(_) => return None,
+        };
+    }
+    common.map(|(array, dropped)| (array.clone(), dropped))
+}
+
+/// `len(array) - dropped`, which is below zero when `array` is shorter.
+fn remaining(array: GoExpression, dropped: i64) -> GoExpression {
+    match dropped {
+        0 => length(array),
+        dropped => {
+            binary(GoBinaryOperator::Subtract, length(array), GoExpression::Integer(dropped))
+        }
+    }
+}
+
+/// `array[index + dropped]`.
+fn past_dropped(array: GoExpression, dropped: i64, index: &str) -> GoExpression {
+    let position = match dropped {
+        0 => identifier_expression(index),
+        dropped => binary(
+            GoBinaryOperator::Add,
+            identifier_expression(index),
+            GoExpression::Integer(dropped),
+        ),
+    };
+    GoExpression::Index { value: Box::new(array), index: Box::new(position) }
 }
