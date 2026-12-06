@@ -53,7 +53,12 @@ impl GoDeclaration {
 
     /// Every name the declaration's code uses or binds, so that a new one can avoid them all.
     pub fn all_names(&mut self) -> FxHashSet<String> {
-        self.declared_names().names
+        let mut names = FxHashSet::default();
+        self.for_each_name_mut(&mut |name| {
+            let (Name::Reference(name) | Name::Written(name) | Name::Binder(name)) = name;
+            insert_new(&mut names, name);
+        });
+        names
     }
 
     pub fn declared_names(&mut self) -> DeclarationNames {
@@ -61,12 +66,20 @@ impl GoDeclaration {
         let mut locals = FxHashSet::default();
         self.for_each_name_mut(&mut |name| {
             if let Name::Binder(name) = &name {
-                locals.insert(name.to_string());
+                insert_new(&mut locals, name);
             }
             let (Name::Reference(name) | Name::Written(name) | Name::Binder(name)) = name;
-            names.insert(name.clone());
+            insert_new(&mut names, name);
         });
         DeclarationNames { names, locals }
+    }
+}
+
+/// Adds the name to the set, copying it only where the set does not hold it yet: a declaration
+/// names most of its locals many times.
+fn insert_new(names: &mut FxHashSet<String>, name: &str) {
+    if !names.contains(name) {
+        names.insert(name.to_string());
     }
 }
 

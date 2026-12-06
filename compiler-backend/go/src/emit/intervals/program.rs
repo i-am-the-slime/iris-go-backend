@@ -33,6 +33,7 @@ pub(super) struct FunctionTable {
     pub(super) fields: FxHashSet<String>,
 }
 
+#[derive(Clone)]
 pub(super) struct FunctionSignature {
     pub(super) parameters: Vec<GoType>,
     pub(super) result: Option<GoType>,
@@ -77,51 +78,7 @@ impl FunctionTable {
         declarations: &mut [GoDeclaration],
         fields: FxHashSet<String>,
     ) -> FunctionTable {
-        let mut signatures = FxHashMap::default();
-        let mut mentioned_in_text = FxHashSet::default();
-        let names = declarations.iter().filter_map(|declaration| match declaration {
-            GoDeclaration::Function { name, .. } => Some(name.clone()),
-            _ => None,
-        });
-        let names: Vec<String> = names.collect();
-        for declaration in declarations.iter() {
-            match declaration {
-                GoDeclaration::Function { name, parameters, result, .. } => {
-                    let parameters = parameters.iter().map(|(_, type_)| type_.clone()).collect();
-                    signatures.insert(
-                        name.clone(),
-                        FunctionSignature { parameters, result: result.clone() },
-                    );
-                }
-                GoDeclaration::Source { template: text, .. } => {
-                    names.iter().filter(|name| text.contains(name.as_str())).for_each(|name| {
-                        mentioned_in_text.insert(name.clone());
-                    });
-                }
-                GoDeclaration::Written { source: text, .. } => {
-                    names.iter().filter(|name| text.contains(name.as_str())).for_each(|name| {
-                        mentioned_in_text.insert(name.clone());
-                    });
-                }
-                _ => {}
-            }
-        }
-        let values = used_as_values(declarations);
-        let mut counts: FxHashMap<&str, usize> = FxHashMap::default();
-        names.iter().for_each(|name| *counts.entry(name).or_default() += 1);
-        let internal = names
-            .iter()
-            .filter(|name| {
-                let unexported = name.chars().next().is_some_and(|first| !first.is_uppercase());
-                (unexported || !fields.is_empty())
-                    && !matches!(name.as_str(), "main" | "init")
-                    && counts[name.as_str()] == 1
-                    && !values.contains(name.as_str())
-                    && !mentioned_in_text.contains(name.as_str())
-            })
-            .cloned();
-        let internal = internal.collect();
-        FunctionTable { signatures, internal, fields }
+        Functions::of(declarations).table(fields)
     }
 
     pub(super) fn plan(&self, declaration: &mut GoDeclaration) -> Plan {
@@ -336,6 +293,109 @@ impl Entry {
     }
 }
 
+/// The program's functions, and those that code the analysis does not follow may call: a
+/// function declared twice, used as a value or named in a Go text.
+pub(super) struct Functions {
+    names: Vec<String>,
+    signatures: FxHashMap<String, FunctionSignature>,
+    called_unseen: FxHashSet<String>,
+}
+
+impl Functions {
+    pub(super) fn of(declarations: &mut [GoDeclaration]) -> Functions {
+        let mut signatures = FxHashMap::default();
+        let mut names = vec![];
+        for declaration in declarations.iter() {
+            if let GoDeclaration::Function { name, parameters, result, .. } = declaration {
+                let parameters = parameters.iter().map(|(_, type_)| type_.clone()).collect();
+                let signature = FunctionSignature { parameters, result: result.clone() };
+                signatures.insert(name.clone(), signature);
+                names.push(name.clone());
+            }
+        }
+        let mut counts: FxHashMap<&str, usize> = FxHashMap::default();
+        names.iter().for_each(|name| *counts.entry(name).or_default() += 1);
+        let twice = counts.into_iter().filter(|&(_, count)| count > 1).map(|(name, _)| name);
+        let mut called_unseen: FxHashSet<String> = twice.map(str::to_string).collect();
+        called_unseen.extend(mentioned_in_texts(declarations, &names));
+        called_unseen.extend(used_as_values(declarations));
+        Functions { names, signatures, called_unseen }
+    }
+
+    /// The table of the functions, those it can see every call of being internal; with `fields`
+    /// assumed to fit, exported functions are internal too.
+    pub(super) fn table(&self, fields: FxHashSet<String>) -> FunctionTable {
+        let internal = self.names.iter().filter(|name| {
+            let unexported = name.chars().next().is_some_and(|first| !first.is_uppercase());
+            (unexported || !fields.is_empty())
+                && !matches!(name.as_str(), "main" | "init")
+                && !self.called_unseen.contains(name.as_str())
+        });
+        let internal = internal.cloned().collect();
+        FunctionTable { signatures: self.signatures.clone(), internal, fields }
+    }
+}
+
+/// The function names that some Go text of the program contains anywhere, as `contains` finds
+/// them: inside another word too.
+fn mentioned_in_texts(declarations: &[GoDeclaration], names: &[String]) -> FxHashSet<String> {
+    let texts = declarations.par_iter().filter_map(|declaration| match declaration {
+        GoDeclaration::Source { template, .. } => Some(*template),
+        GoDeclaration::Written { source, .. } => Some(source.as_str()),
+        _ => None,
+    });
+    let texts: Vec<&str> = texts.collect();
+    if texts.is_empty() {
+        return FxHashSet::default();
+    }
+    let (words, others): (Vec<&str>, Vec<&str>) =
+        names.iter().map(String::as_str).partition(|name| is_word(name));
+    let longest = words.iter().map(|name| name.len()).max().unwrap_or(0);
+    let words: FxHashSet<&str> = words.into_iter().collect();
+    let found = texts.par_iter().map(|text| {
+        let mut found: FxHashSet<&str> = others.iter().copied().filter(|name| text.contains(name)).collect();
+        found.extend(names_inside_words(text, &words, longest));
+        found
+    });
+    let found: Vec<FxHashSet<&str>> = found.collect();
+    found.into_iter().flatten().map(str::to_string).collect()
+}
+
+/// The `names`, each made of word characters only, that occur in `text`: an occurrence lies
+/// inside one run of word characters, so each run's substrings up to the longest name's length
+/// are looked up.
+fn names_inside_words<'n>(
+    text: &str,
+    names: &FxHashSet<&'n str>,
+    longest: usize,
+) -> FxHashSet<&'n str> {
+    let runs = text.split(|character: char| !is_word_char(character));
+    let runs: FxHashSet<&str> = runs.filter(|run| !run.is_empty()).collect();
+    let mut found = FxHashSet::default();
+    for run in runs {
+        let starts = run.char_indices().map(|(start, _)| start);
+        for start in starts {
+            let rest = &run[start..];
+            let ends = rest.char_indices().map(|(end, character)| end + character.len_utf8());
+            for end in ends.take_while(|&end| end <= longest) {
+                if let Some(name) = names.get(&rest[..end]) {
+                    found.insert(*name);
+                }
+            }
+        }
+    }
+    found
+}
+
+fn is_word_char(character: char) -> bool {
+    character.is_alphanumeric() || character == '_'
+}
+
+/// Whether the name is a nonempty run of word characters.
+fn is_word(name: &str) -> bool {
+    !name.is_empty() && name.chars().all(is_word_char)
+}
+
 /// The functions some code refers to other than by calling them.
 fn used_as_values(declarations: &mut [GoDeclaration]) -> FxHashSet<String> {
     struct Values(FxHashSet<String>);
@@ -355,11 +415,15 @@ fn used_as_values(declarations: &mut [GoDeclaration]) -> FxHashSet<String> {
             }
         }
     }
-    let mut values = Values(FxHashSet::default());
-    for declaration in declarations.iter_mut() {
+    let values = declarations.par_iter_mut().map(|declaration| {
+        let mut values = Values(FxHashSet::default());
         go_traversal::declaration(&mut values, declaration);
-    }
-    values.0
+        values.0
+    });
+    values.reduce(FxHashSet::default, |mut all, some| {
+        all.extend(some);
+        all
+    })
 }
 
 /// The declarations at `positions`, in increasing order, each borrowed on its own.

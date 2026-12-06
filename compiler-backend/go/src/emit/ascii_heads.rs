@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::lengths::written_by_literals;
@@ -13,13 +14,13 @@ use crate::syntax::{
 pub fn read_ascii_heads(
     declarations: &mut [GoDeclaration],
     names: &mut [DeclarationNames],
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
-    for (declaration, names) in declarations.iter_mut().zip(names) {
+    declarations.par_iter_mut().zip(names).for_each(|(declaration, names)| {
         let written_by_literals = written_by_literals(declaration);
         let mut function = Function { names: &mut names.names, written_by_literals, taken };
         go_traversal::declaration(&mut function, declaration);
-    }
+    });
 }
 
 struct Function<'a> {

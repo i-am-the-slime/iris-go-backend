@@ -1,4 +1,5 @@
 use crate::naming::slot_key;
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::headers::Effects;
@@ -21,21 +22,22 @@ pub(super) fn narrow_int_fields(
     if narrowed.is_empty() {
         return;
     }
-    for declaration in declarations.iter_mut() {
+    declarations.par_iter_mut().for_each(|declaration| {
         narrow_declared_fields(declaration, data_structs, &narrowed);
         let mut storage = Storage { narrowed: &narrowed, data_structs };
         go_traversal::declaration(&mut storage, declaration);
-    }
+    });
 }
 
 fn candidate_fields(
     declarations: &mut [GoDeclaration],
     data_structs: &FxHashSet<String>,
 ) -> FxHashSet<String> {
-    let mut census = Census::default();
-    for declaration in declarations.iter_mut() {
+    let census = declarations.par_iter_mut().fold(Census::default, |mut census, declaration| {
         census.declaration(declaration, data_structs);
-    }
+        census
+    });
+    let census = census.reduce(Census::default, Census::merge);
     let Census { mut int_fields, other_fields, excluded, positional } = census;
     int_fields.retain(|field, structs| {
         !other_fields.contains(field)
@@ -43,18 +45,21 @@ fn candidate_fields(
             && !structs.iter().any(|name| positional.contains(name))
     });
     let mut candidates: FxHashSet<String> = int_fields.into_keys().collect();
-    for declaration in declarations.iter() {
-        let text = match declaration {
-            GoDeclaration::Source { template, .. } => *template,
-            GoDeclaration::Written { source, .. } => source.as_str(),
-            _ => continue,
-        };
-        match tokens(text) {
-            Ok(tokens) => {
-                let words: FxHashSet<&str> = tokens.iter().filter_map(Token::word).collect();
-                candidates.retain(|field| !words.contains(field.as_str()));
-            }
-            Err(_) => candidates.clear(),
+    let texts = declarations.par_iter().filter_map(|declaration| match declaration {
+        GoDeclaration::Source { template, .. } => Some(*template),
+        GoDeclaration::Written { source, .. } => Some(source.as_str()),
+        _ => None,
+    });
+    // The words of each text, or none where a text does not split into Go's tokens.
+    let words = texts.map(|text| {
+        let tokens = tokens(text).ok()?;
+        Some(tokens.iter().filter_map(Token::word).collect::<FxHashSet<&str>>())
+    });
+    let words: Vec<Option<FxHashSet<&str>>> = words.collect();
+    for words in words {
+        match words {
+            Some(words) => candidates.retain(|field| !words.contains(field.as_str())),
+            None => candidates.clear(),
         }
     }
     candidates
@@ -69,6 +74,17 @@ struct Census {
 }
 
 impl Census {
+    /// What two censuses of different declarations found together.
+    fn merge(mut self, other: Census) -> Census {
+        for (field, structs) in other.int_fields {
+            self.int_fields.entry(field).or_default().extend(structs);
+        }
+        self.other_fields.extend(other.other_fields);
+        self.excluded.extend(other.excluded);
+        self.positional.extend(other.positional);
+        self
+    }
+
     fn declaration(&mut self, declaration: &mut GoDeclaration, data_structs: &FxHashSet<String>) {
         match declaration {
             GoDeclaration::Type { name, type_, .. }

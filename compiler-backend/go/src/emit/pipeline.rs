@@ -1,3 +1,4 @@
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::builders::Worker;
@@ -311,7 +312,7 @@ where
         plan.run(PassId::CountAsciiPrefixesInPlace, declarations, |declarations| {
             prefix_counts::count_ascii_prefixes_in_place(declarations)
         });
-        let names = declarations.iter_mut().map(GoDeclaration::declared_names);
+        let names = declarations.par_iter_mut().map(GoDeclaration::declared_names);
         let mut names: Vec<DeclarationNames> = names.collect();
         self.walk_strings_by_offset(plan, declarations, &mut names, lines_aside);
         let global_names = &self.global_names;

@@ -217,25 +217,42 @@ fn candidates(
     shapes: &FxHashMap<String, EitherShape>,
     lowering: Lowering,
 ) -> Vec<GoType> {
+    let all = type_declarations.par_iter_mut().chain(declarations.par_iter_mut());
+    let each = all.map(|declaration| named_in(declaration, shapes, lowering));
+    let each: Vec<Vec<GoType>> = each.collect();
     let mut found: Vec<GoType> = vec![];
-    for declaration in type_declarations.iter_mut().chain(declarations.iter_mut()) {
-        each_type_in_declaration(declaration, &mut |type_| {
-            collect_function_types(type_, shapes, lowering, &mut found);
-        });
-        each_literal_signature(declaration, &mut |parameters, result| {
-            let type_ = GoType::Function {
-                parameters: parameters.to_vec(),
-                result: result.cloned().map(Box::new),
-            };
-            collect_function_types(&mut type_.clone(), shapes, lowering, &mut found);
-        });
-        if let GoDeclaration::Function { parameters, result, .. } = declaration {
-            let mut type_ = GoType::Function {
-                parameters: parameters.iter().map(|(_, type_)| type_.clone()).collect(),
-                result: result.clone().map(Box::new),
-            };
-            collect_function_types(&mut type_, shapes, lowering, &mut found);
+    for type_ in each.into_iter().flatten() {
+        if !found.contains(&type_) {
+            found.push(type_);
         }
+    }
+    found
+}
+
+/// The function types the lowering takes an `Either` apart in that one declaration names, in
+/// the order it first names them.
+fn named_in(
+    declaration: &mut GoDeclaration,
+    shapes: &FxHashMap<String, EitherShape>,
+    lowering: Lowering,
+) -> Vec<GoType> {
+    let mut found: Vec<GoType> = vec![];
+    each_type_in_declaration(declaration, &mut |type_| {
+        collect_function_types(type_, shapes, lowering, &mut found);
+    });
+    each_literal_signature(declaration, &mut |parameters, result| {
+        let mut type_ = GoType::Function {
+            parameters: parameters.to_vec(),
+            result: result.cloned().map(Box::new),
+        };
+        collect_function_types(&mut type_, shapes, lowering, &mut found);
+    });
+    if let GoDeclaration::Function { parameters, result, .. } = declaration {
+        let mut type_ = GoType::Function {
+            parameters: parameters.iter().map(|(_, type_)| type_.clone()).collect(),
+            result: result.clone().map(Box::new),
+        };
+        collect_function_types(&mut type_, shapes, lowering, &mut found);
     }
     found
 }

@@ -46,7 +46,7 @@ use super::headers::{Effects, Keeping};
 use crate::go_traversal::{self, Walk};
 use crate::syntax::{GoDeclaration, GoExpression, GoStatement};
 use analysis::Analysis;
-use program::{FunctionTable, Plan};
+use program::{FunctionTable, Functions, Plan};
 
 pub(super) fn prove_bounds(
     declarations: &mut [GoDeclaration],
@@ -55,7 +55,7 @@ pub(super) fn prove_bounds(
 ) {
     let keeping = Keeping::of(declarations, effects, helpers);
     let program = FunctionTable::of(declarations, FxHashSet::default());
-    let plans = declarations.iter_mut().map(|declaration| program.plan(declaration));
+    let plans = declarations.par_iter_mut().map(|declaration| program.plan(declaration));
     let plans: Vec<Plan> = plans.collect();
     let (entries, mut rewritten) = program.entries(declarations, &plans, &keeping);
     let copies: Vec<_> =
@@ -80,10 +80,11 @@ pub(super) fn fields_that_fit(
     candidates: &FxHashSet<String>,
 ) -> FxHashSet<String> {
     let keeping = Keeping::of(declarations, effects, helpers);
+    let functions = Functions::of(declarations);
     let mut assumed = candidates.clone();
     while !assumed.is_empty() {
-        let program = FunctionTable::of(declarations, assumed.clone());
-        let plans = declarations.iter_mut().map(|declaration| program.plan(declaration));
+        let program = functions.table(assumed.clone());
+        let plans = declarations.par_iter_mut().map(|declaration| program.plan(declaration));
         let plans: Vec<Plan> = plans.collect();
         let (entries, _) = program.entries(declarations, &plans, &keeping);
         let unfit = declarations.par_iter_mut().zip(&plans).map(|(declaration, plan)| {

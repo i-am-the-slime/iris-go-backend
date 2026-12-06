@@ -29,6 +29,7 @@
 //!
 //! Go proves each access of the copy from the condition, so the swap tests two indices once.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use super::headers::{Effects, Keeping, assigned_root, fresh, is_bounds_test, reads};
@@ -46,11 +47,11 @@ pub(super) fn guard_accesses_together(
     helpers: &FxHashSet<String>,
 ) {
     let keeping = Keeping::of(declarations, effects, helpers);
-    for declaration in declarations.iter_mut() {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.all_names();
-        let GoDeclaration::Function { body, .. } = declaration else { continue };
+        let GoDeclaration::Function { body, .. } = declaration else { return };
         Together { keeping: &keeping, names: &mut names }.block(body);
-    }
+    });
 }
 
 struct Together<'k, 'e, 'n> {

@@ -25,6 +25,7 @@
 //! if i >= 0 && i < len(elements) { poke } }`, the inner test holds,
 //! since nothing it reads is assigned anywhere in the function.
 
+use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::locals::NUMBERED;
@@ -63,8 +64,8 @@ pub(super) fn read_headers_once(
 ) {
     let keeping = Keeping::of(declarations, effects, helpers);
     let sliced = pass_slices(declarations, &keeping);
-    for declaration in declarations.iter_mut() {
-        let GoDeclaration::Function { name, .. } = declaration else { continue };
+    declarations.par_iter_mut().for_each(|declaration| {
+        let GoDeclaration::Function { name, .. } = declaration else { return };
         let entry = keeping.functions.contains(name.as_str());
         let mut names = declaration.all_names();
         let GoDeclaration::Function { parameters, body, .. } = declaration else { unreachable!() };
@@ -72,7 +73,7 @@ pub(super) fn read_headers_once(
             hoist_parameters(parameters, body, &sliced, &mut names);
         }
         hoist_in_loops(body, &keeping, &sliced, &mut names);
-    }
+    });
 }
 
 /// The helpers declared beside the program's functions, such as data constructors and the
@@ -105,27 +106,49 @@ impl<'e> Keeping<'e> {
             _ => None,
         });
         let declared: FxHashSet<String> = declared.collect();
-        let mut functions = declared.clone();
-        loop {
-            let mut keeping = Keeping { functions, declared: declared.clone(), effects, helpers };
-            let before = keeping.functions.len();
-            let mut dropped = vec![];
-            for declaration in declarations.iter_mut() {
-                if let GoDeclaration::Function { name, body, .. } = declaration
-                    && keeping.functions.contains(name.as_str())
-                    && !keeping.keeps(body)
-                {
-                    dropped.push(name.clone());
+        let functions = declared.clone();
+        let mut keeping = Keeping { functions, declared, effects, helpers };
+        // Each function on its own, as if every function it calls kept headers.
+        let own = declarations.par_iter_mut().filter_map(|declaration| {
+            let GoDeclaration::Function { name, body, .. } = declaration else { return None };
+            let callees = keeping.declared_callees(body);
+            Some((name.clone(), keeping.keeps(body), callees))
+        });
+        let own: Vec<(String, bool, Vec<String>)> = own.collect();
+        let mut callers: FxHashMap<&str, Vec<&str>> = FxHashMap::default();
+        for (name, _, callees) in &own {
+            for callee in callees {
+                callers.entry(callee.as_str()).or_default().push(name.as_str());
+            }
+        }
+        // A function that calls one that changes a header may change it too.
+        let changing = own.iter().filter(|(_, keeps, _)| !keeps);
+        let mut changing: Vec<&str> = changing.map(|(name, _, _)| name.as_str()).collect();
+        changing.retain(|name| keeping.functions.remove(*name));
+        while let Some(name) = changing.pop() {
+            for &caller in callers.get(name).into_iter().flatten() {
+                if keeping.functions.remove(caller) {
+                    changing.push(caller);
                 }
             }
-            for name in dropped {
-                keeping.functions.remove(&name);
-            }
-            if keeping.functions.len() == before {
-                return keeping;
-            }
-            functions = keeping.functions;
         }
+        keeping
+    }
+
+    /// The functions of the program that the statements call, as [`Self::keeps`] finds them.
+    fn declared_callees(&self, body: &mut [GoStatement]) -> Vec<String> {
+        let mut callees = vec![];
+        for statement in body.iter_mut() {
+            go_traversal::each_expression_in_statement(statement, |expression| {
+                if let GoExpression::Call { function, .. } = expression
+                    && let Some(name) = called_name(function)
+                    && self.declared.contains(name)
+                {
+                    callees.push(name.to_string());
+                }
+            });
+        }
+        callees
     }
 
     /// Whether the statements cannot change an array's header.
@@ -158,6 +181,15 @@ impl<'e> Keeping<'e> {
             // A function value: an effect thunk, or a callback that may perform one.
             _ => false,
         }
+    }
+}
+
+/// The name a call calls by: `f`, or `f[T]`.
+fn called_name(function: &GoExpression) -> Option<&str> {
+    match function {
+        GoExpression::Identifier(name) => Some(name),
+        GoExpression::Instantiation { function, .. } => called_name(function),
+        _ => None,
     }
 }
 

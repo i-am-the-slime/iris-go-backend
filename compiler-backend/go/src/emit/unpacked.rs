@@ -2,6 +2,7 @@
 //! tested by that test: `peeked.Tag == maybe.TagJust` reads `within`, which holds the index
 //! test, so that what the test proves reaches the code that the Maybe's test guards.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::go_traversal::{self, each_block_in_declaration};
@@ -11,14 +12,14 @@ use super::aliases::writes;
 use super::headers::fresh;
 
 pub(super) fn test_packed_tags_by_their_tests(declarations: &mut [GoDeclaration]) {
-    for declaration in declarations {
+    declarations.par_iter_mut().for_each(|declaration| {
         let mut names = declaration.all_names();
         each_block_in_declaration(declaration, |block| {
             for position in 0..block.len() {
                 test_packed_tag_at(block, position, &mut names);
             }
         });
-    }
+    });
 }
 
 /// `var maybe T` followed by `if test { maybe = JustT(value) } else { maybe = NoT }`, with the

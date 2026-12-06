@@ -18,6 +18,7 @@
 //! `stripSuffix` splits a string before its last few code units, counting all of them first; the
 //! split is made from the end instead.
 
+use rayon::prelude::*;
 use rustc_hash::FxHashSet;
 
 use crate::naming::numbered;
@@ -294,14 +295,14 @@ fn counted_up_to(function: &GoExpression) -> Option<&'static str> {
 pub fn hoist_loop_invariant_lengths(
     declarations: &mut [GoDeclaration],
     names: &mut [DeclarationNames],
-    taken: &dyn Fn(&str) -> bool,
+    taken: &(dyn Fn(&str) -> bool + Sync),
 ) {
-    for (declaration, names) in declarations.iter_mut().zip(names) {
+    declarations.par_iter_mut().zip(names).for_each(|(declaration, names)| {
         let written_by_literals = written_by_literals(declaration);
         let DeclarationNames { names, locals, .. } = names;
         let mut function = Function { names, locals, written_by_literals, taken };
         function.declaration(declaration);
-    }
+    });
 }
 
 struct Function<'a> {
