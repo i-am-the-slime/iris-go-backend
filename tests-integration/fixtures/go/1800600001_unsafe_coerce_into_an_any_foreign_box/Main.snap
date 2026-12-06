@@ -1,20 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Maybe/maybe.go
-package maybe
-
-import boxes "fixture/Boxes_ffi"
-
-const TagNothing = 0
-
-const TagJust = 1
-
-type Box struct {
-	Box boxes.Box
-	Tag uint8
-}
-
 // main.go
 package main
 
@@ -59,8 +45,4 @@ package shared
 
 type Name struct {
 	Name string
-}
-
-type Ref[T any] struct {
-	Value T
 }

@@ -17,17 +17,6 @@ const (
 	StringOrIntRight
 )
 
-type ErrorOrInt struct {
-	Error exception.Error
-	Int   int32
-	Tag   uint8
-}
-
-const (
-	ErrorOrIntLeft = iota
-	ErrorOrIntRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
@@ -241,9 +230,4 @@ package shared
 
 type Ref[T any] struct {
 	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
 }

@@ -429,10 +429,3 @@ func main() {
 		panic(exception.NewError("the keyframes were not found"))
 	}
 }
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}

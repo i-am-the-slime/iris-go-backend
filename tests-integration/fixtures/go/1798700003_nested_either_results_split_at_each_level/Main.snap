@@ -4,38 +4,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type IntOrInt struct {
-	Int int32
-	Tag uint8
-}
-
-const (
-	IntOrIntLeft = iota
-	IntOrIntRight
-)
-
-type StringOrIntOrInt struct {
-	String   string
-	IntOrInt IntOrInt
-	Tag      uint8
-}
-
-const (
-	StringOrIntOrIntLeft = iota
-	StringOrIntOrIntRight
-)
-
-type StringOrInt struct {
-	String string
-	Int    int
-	Tag    uint8
-}
-
-const (
-	StringOrIntLeft = iota
-	StringOrIntRight
-)
-
 type IntFailure struct {
 	Failed bool
 	Left   int

@@ -79,17 +79,6 @@ const (
 	CommandBye
 )
 
-type StringOrCommand struct {
-	String  string
-	Tag     uint8
-	Command Command
-}
-
-const (
-	StringOrCommandLeft = iota
-	StringOrCommandRight
-)
-
 type StringOrFnCommandCommand struct {
 	String string
 	Right  func(Command) Command

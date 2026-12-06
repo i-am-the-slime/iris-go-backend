@@ -92,26 +92,10 @@ func main() {
 package shared
 
 //line shared.go:4
-type Ref[T any] struct {
-//line shared.go:6
-	Value T
-//line shared.go:8
-}
-
-//line shared.go:11
-type StateValue struct {
-//line shared.go:13
-	State []string
-//line shared.go:15
-	Value []string
-//line shared.go:17
-}
-
-//line shared.go:20
 type Order struct {
-//line shared.go:22
+//line shared.go:6
 	Customer string
-//line shared.go:24
+//line shared.go:8
 	Lines    []int
-//line shared.go:26
+//line shared.go:10
 }

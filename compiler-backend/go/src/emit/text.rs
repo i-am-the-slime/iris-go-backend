@@ -1,4 +1,4 @@
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use super::buffers::{byte_slice, to_string};
 use super::groups::passes_parameters_on;
@@ -10,7 +10,6 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::foreign::{Foreign, GoFunction, Operator};
-use crate::go_traversal;
 use crate::monomorphic::{Expression, ExpressionKind, FunctionId, Guarded, Literal};
 use crate::monotype::{Monotype, MonotypeId};
 use crate::syntax::{
@@ -667,56 +666,4 @@ fn append_operands<'e>(expression: &'e Expression, operands: &mut Vec<&'e Expres
         }
         _ => operands.push(expression),
     }
-}
-
-/// Drops the functions that no code reaches: the string wrapper of a writer whose callers all
-/// append with the writer, or a helper whose every call was found to build a constant.
-pub(super) fn drop_unreached_functions(declarations: &mut Vec<GoDeclaration>) {
-    let functions = declarations.iter().filter_map(|declaration| match declaration {
-        GoDeclaration::Function { name, .. } if name != "main" && name != "init" => {
-            Some(name.clone())
-        }
-        _ => None,
-    });
-    let functions: FxHashSet<String> = functions.collect();
-    let mut references: FxHashMap<String, Vec<String>> = FxHashMap::default();
-    let mut reached: Vec<String> = vec![];
-    for declaration in declarations.iter_mut() {
-        let own = match &*declaration {
-            GoDeclaration::Function { name, .. } if functions.contains(name) => Some(name.clone()),
-            _ => None,
-        };
-        let mut called = vec![];
-        match &mut *declaration {
-            GoDeclaration::Source { template: text, .. } => {
-                called.extend(functions.iter().filter(|name| text.contains(name.as_str())).cloned())
-            }
-            GoDeclaration::Written { source: text, .. } => {
-                called.extend(functions.iter().filter(|name| text.contains(name.as_str())).cloned())
-            }
-            declaration => {
-                go_traversal::each_expression_in_declaration(declaration, |expression| {
-                    if let GoExpression::Identifier(name) = expression
-                        && functions.contains(name)
-                    {
-                        called.push(name.clone());
-                    }
-                })
-            }
-        }
-        match own {
-            Some(name) => references.entry(name).or_default().extend(called),
-            None => reached.extend(called),
-        }
-    }
-    let mut kept: FxHashSet<String> = FxHashSet::default();
-    while let Some(name) = reached.pop() {
-        if kept.insert(name.clone()) {
-            reached.extend(references.remove(&name).unwrap_or_default());
-        }
-    }
-    declarations.retain(|declaration| match declaration {
-        GoDeclaration::Function { name, .. } => !functions.contains(name) || kept.contains(name),
-        _ => true,
-    });
 }

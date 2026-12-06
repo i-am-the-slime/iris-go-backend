@@ -4,17 +4,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type StringOrInt struct {
-	String string
-	Int    int32
-	Tag    uint8
-}
-
-const (
-	StringOrIntLeft = iota
-	StringOrIntRight
-)
-
 type StringFailure struct {
 	Failed bool
 	Left   string
@@ -87,16 +76,4 @@ func pullThrough(current cell.Cell[func(struct{}) (int, either.StringFailure)], 
 		}
 		total += count
 	}
-}
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
 }

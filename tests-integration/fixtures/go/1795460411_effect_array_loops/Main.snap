@@ -6,43 +6,9 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrUnit struct {
-	Unit  struct{}
-	Error exception.Error
-	Tag   uint8
-}
-
-const (
-	ErrorOrUnitLeft = iota
-	ErrorOrUnitRight
-)
-
-type ErrorOrArrayInt struct {
-	Error exception.Error
-	Ints  []int
-	Tag   uint8
-}
-
-const (
-	ErrorOrArrayIntLeft = iota
-	ErrorOrArrayIntRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
-}
-
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
-
-type Int struct {
-	Int int
-	Tag uint8
 }
 
 // Data/Show/show.go
@@ -92,14 +58,6 @@ func ArrayString(array []string) string {
 
 func ArrayInt(array []int) string {
 	return string(AppendShowArrayInt(nil, array))
-}
-
-// Data/Tuple/tuple.go
-package tuple
-
-type Tuple struct {
-	Int1 int32
-	Int2 int32
 }
 
 // Effect/Exception/exception.go
@@ -443,21 +401,4 @@ func stSum(values []int) int {
 		effect()
 	}
 	return total
-}
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValueOfArrayIntArrayInt struct {
-	State []int
-	Value []int
-}
-
-type StateValueOfIntInt struct {
-	State int
-	Value int
 }

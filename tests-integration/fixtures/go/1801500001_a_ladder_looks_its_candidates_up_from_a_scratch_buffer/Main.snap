@@ -24,10 +24,6 @@ func JustInt(just int) Int {
 	return Int{Tag: TagJust, Int: just}
 }
 
-type Char int64
-
-const NoChar Char = 1 << 32
-
 // main.go
 package main
 

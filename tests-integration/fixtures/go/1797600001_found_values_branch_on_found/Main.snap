@@ -13,15 +13,6 @@ type Char int64
 
 const NoChar Char = 1 << 32
 
-const TagNothing = 0
-
-const TagJust = 1
-
-type Int struct {
-	Int int
-	Tag uint8
-}
-
 func AppendShowArrayMaybeChar(buffer []byte, array []Char) []byte {
 	buffer = append(buffer, '[')
 	for index, element := range array {

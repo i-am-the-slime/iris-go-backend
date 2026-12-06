@@ -517,9 +517,3 @@ type XY struct {
 type Name struct {
 	Name string
 }
-
-type Run struct {
-	Before  int
-	Matches int
-	Total   int
-}

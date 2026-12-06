@@ -180,21 +180,14 @@ type Spent struct {
 }
 
 //line shared.go:13
-type Ref[T any] struct {
-//line shared.go:15
-	Value T
-//line shared.go:17
-}
-
-//line shared.go:20
 type Summary struct {
-//line shared.go:22
+//line shared.go:15
 	Biggest     *Spent
-//line shared.go:24
+//line shared.go:17
 	PerCategory []Spent
-//line shared.go:26
+//line shared.go:19
 	Count       int
-//line shared.go:28
+//line shared.go:21
 	Total       int
-//line shared.go:30
+//line shared.go:23
 }

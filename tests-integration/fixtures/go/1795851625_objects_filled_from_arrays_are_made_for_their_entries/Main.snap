@@ -1,18 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Maybe/maybe.go
-package maybe
-
-const TagNothing = 0
-
-const TagJust = 1
-
-type Int struct {
-	Int int
-	Tag uint8
-}
-
 // Data/Show/show.go
 package show
 

@@ -81,15 +81,6 @@ const (
 //line Main.purs:16:1
 )
 
-//line main.go:23
-type StateValue struct {
-//line main.go:25
-	State []Colour
-//line main.go:27
-	Value []Colour
-//line main.go:29
-}
-
 //line Main.purs:30:1
 func main() {
 //line Main.purs:31:14
@@ -156,14 +147,4 @@ func eq(left Colour, right Colour) bool {
 //line Main.purs:18:1
 	return left == right
 //line Main.purs:18:1
-}
-
-// shared/shared.go
-package shared
-
-//line shared.go:4
-type Ref[T any] struct {
-//line shared.go:6
-	Value T
-//line shared.go:8
 }

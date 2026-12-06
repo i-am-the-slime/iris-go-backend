@@ -195,8 +195,3 @@ type DivisorsN struct {
 	Divisors []int
 	N        int
 }
-
-type StateValue struct {
-	State []string
-	Value []string
-}

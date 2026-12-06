@@ -19,15 +19,3 @@ func main_() int {
 func main() {
 	os.Exit(main_())
 }
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
-}

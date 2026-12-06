@@ -16,11 +16,6 @@ type Env struct {
 
 type Action func(Env)
 
-type StateValue struct {
-	State []Action
-	Value []Action
-}
-
 func main() {
 	listeners := &shared.Ref[[]Action]{Value: []Action{}}
 	original := func(text string) func(Env) {

@@ -19,17 +19,6 @@ const (
 	ProblemTooLarge
 )
 
-type ProblemOrInt struct {
-	Problem Problem
-	Int     int32
-	Tag     uint8
-}
-
-const (
-	ProblemOrIntLeft = iota
-	ProblemOrIntRight
-)
-
 type Routes struct {
 	Fallback func(int) (int, ProblemFailure)
 	Handlers []func(int) (int, ProblemFailure)

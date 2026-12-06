@@ -81,8 +81,3 @@ package shared
 type Ref[T any] struct {
 	Value T
 }
-
-type StateValue struct {
-	State string
-	Value string
-}

@@ -6,28 +6,6 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrInt struct {
-	Error exception.Error
-	Int   int
-	Tag   uint8
-}
-
-const (
-	ErrorOrIntLeft = iota
-	ErrorOrIntRight
-)
-
-type ErrorOrUnit struct {
-	Unit  struct{}
-	Error exception.Error
-	Tag   uint8
-}
-
-const (
-	ErrorOrUnitLeft = iota
-	ErrorOrUnitRight
-)
-
 type OnCompleteInt struct {
 	Handler func(func(int, ErrorFailure))
 	Rethrow bool
@@ -51,19 +29,11 @@ import (
 	"github.com/i-am-the-slime/iris-go/exception"
 )
 
-type FiberInt struct {
+type Fiber struct {
 	IsSuspended func() bool
 	Join        func(func(int, either.ErrorFailure)) func()
 	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
 	OnComplete  func(either.OnCompleteInt) func()
-	Run         func()
-}
-
-type FiberUnit struct {
-	IsSuspended func() bool
-	Join        func(func(struct{}, either.ErrorFailure)) func()
-	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
-	OnComplete  func(either.OnCompleteUnit) func()
 	Run         func()
 }
 
@@ -102,7 +72,7 @@ func main_() string {
 			isSuspended, join, kill, onComplete, run := aff.FiberFieldsResults(fiber, func(value either.OnCompleteInt) func(func(int, either.ErrorFailure)) {
 				return value.Handler
 			})
-			fiber2 := effectaff.FiberInt{IsSuspended: isSuspended, Join: join, Kill: kill, OnComplete: onComplete, Run: run}
+			fiber2 := effectaff.Fiber{IsSuspended: isSuspended, Join: join, Kill: kill, OnComplete: onComplete, Run: run}
 			i2 := aff.MakeAffResults(func(k func(int, either.ErrorFailure)) func(exception.Error) {
 				effect := fiber2.Join(k)
 				return func(_ exception.Error) {
@@ -172,9 +142,4 @@ package shared
 
 type Ref[T any] struct {
 	Value T
-}
-
-type StateValue struct {
-	State string
-	Value string
 }

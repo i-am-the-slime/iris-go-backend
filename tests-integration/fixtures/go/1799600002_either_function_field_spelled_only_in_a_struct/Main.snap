@@ -43,22 +43,6 @@ type ReadError struct {
 	Tag    uint8
 }
 
-const (
-	ReadErrorUnknown = iota
-	ReadErrorEmpty
-)
-
-type ReadErrorOrInt struct {
-	ReadError ReadError
-	Int       int32
-	Tag       uint8
-}
-
-const (
-	ReadErrorOrIntLeft = iota
-	ReadErrorOrIntRight
-)
-
 type Reader struct {
 	Name string
 	Read func(string) (int, ReadErrorFailure)

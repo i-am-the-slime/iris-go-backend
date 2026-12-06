@@ -6,17 +6,6 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrForeign struct {
-	Error exception.Error
-	Right any
-	Tag   uint8
-}
-
-const (
-	ErrorOrForeignLeft = iota
-	ErrorOrForeignRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
@@ -138,34 +127,12 @@ func JustBoolean(just bool) Boolean {
 	return False
 }
 
-type Tags struct {
-	Tags []Boolean
-}
-
-type NoteTags struct {
-	Note String
-	Tags []Boolean
-}
-
-type NameNoteTags struct {
-	Name string
-	Note String
-	Tags []Boolean
-}
-
 type Foreign struct {
 	Just any
 	Tag  uint8
 }
 
 var NoForeign = Foreign{Tag: TagNothing}
-
-type LabelNameNoteTags struct {
-	Label *float64
-	Name  string
-	Note  String
-	Tags  []Boolean
-}
 
 type Int struct {
 	Int int
@@ -178,14 +145,6 @@ func JustInt(just int) Int {
 
 var NoInt = Int{Tag: TagNothing}
 
-type IdLabelNameNoteTags struct {
-	Label *float64
-	Name  string
-	Note  String
-	Tags  []Boolean
-	Id    int
-}
-
 var MemptyItem []Item = []Item{}
 
 var MemptyMaybeBoolean []Boolean = []Boolean{}
@@ -195,9 +154,7 @@ package foreign
 
 import (
 	"fixture/Data/Maybe"
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
-	"github.com/i-am-the-slime/iris-go/object"
 )
 
 type ForeignError struct {
@@ -229,17 +186,6 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type NonEmptyListForeignErrorOrArrayItem struct {
-	NonEmptyListForeignError NonEmpty
-	Array                    []maybe.Item
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrArrayItemLeft = iota
-	NonEmptyListForeignErrorOrArrayItemRight
-)
-
 type NonEmptyListForeignErrorOrItem struct {
 	NonEmptyListForeignError NonEmpty
 	Right                    maybe.Item
@@ -262,28 +208,6 @@ const (
 	NonEmptyListForeignErrorOrForeignRight
 )
 
-type NonEmptyListForeignErrorOrFnEmptyTags struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) maybe.Tags
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyTagsLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyTagsRight
-)
-
-type NonEmptyListForeignErrorOrArrayMaybeBoolean struct {
-	NonEmptyListForeignError NonEmpty
-	MaybeBooleans            []maybe.Boolean
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrArrayMaybeBooleanLeft = iota
-	NonEmptyListForeignErrorOrArrayMaybeBooleanRight
-)
-
 type NonEmptyListForeignErrorOrMaybeBoolean struct {
 	NonEmptyListForeignError NonEmpty
 	Tag                      uint8
@@ -295,72 +219,6 @@ const (
 	NonEmptyListForeignErrorOrMaybeBooleanRight
 )
 
-type NonEmptyListForeignErrorOrMaybeString struct {
-	NonEmptyListForeignError NonEmpty
-	MaybeString              maybe.String
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrMaybeStringLeft = iota
-	NonEmptyListForeignErrorOrMaybeStringRight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyNoteTags struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) maybe.NoteTags
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyNoteTagsLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyNoteTagsRight
-)
-
-type NonEmptyListForeignErrorOrString struct {
-	NonEmptyListForeignError NonEmpty
-	String                   string
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrStringLeft = iota
-	NonEmptyListForeignErrorOrStringRight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyNameNoteTags struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) maybe.NameNoteTags
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyNameNoteTagsLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyNameNoteTagsRight
-)
-
-type NonEmptyListForeignErrorOrNullableNumber struct {
-	NonEmptyListForeignError NonEmpty
-	NullableNumber           *float64
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrNullableNumberLeft = iota
-	NonEmptyListForeignErrorOrNullableNumberRight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyLabelNameNoteTags struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) maybe.LabelNameNoteTags
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyLabelNameNoteTagsLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyLabelNameNoteTagsRight
-)
-
 type NonEmptyListForeignErrorOrInt struct {
 	NonEmptyListForeignError NonEmpty
 	Int                      int
@@ -370,33 +228,6 @@ type NonEmptyListForeignErrorOrInt struct {
 const (
 	NonEmptyListForeignErrorOrIntLeft = iota
 	NonEmptyListForeignErrorOrIntRight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyIdLabelNameNoteTags struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) maybe.IdLabelNameNoteTags
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyIdLabelNameNoteTagsLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyIdLabelNameNoteTagsRight
-)
-
-type NonEmptyListForeignErrorOrObjectInt struct {
-	NonEmptyListForeignError NonEmpty
-	ObjectInt                *struct {
-	Index object.Index
-	Ints  int
-	Keys  []string
-	Vals  []int
-}
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrObjectIntLeft = iota
-	NonEmptyListForeignErrorOrObjectIntRight
 )
 
 type Tuple struct {
@@ -563,7 +394,6 @@ import (
 	"fixture/Data/Either"
 	"fixture/Data/Maybe"
 	"fixture/Foreign"
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
@@ -685,6 +515,38 @@ func DecodeJSONArrayItem(d *foreignvalue.Decoder) []maybe.Item {
 	return slices.Clip(items)
 }
 
+type Empty struct{}
+
+type Tags struct {
+	Tags []maybe.Boolean
+}
+
+type NoteTags struct {
+	Note maybe.String
+	Tags []maybe.Boolean
+}
+
+type NameNoteTags struct {
+	Name string
+	Note maybe.String
+	Tags []maybe.Boolean
+}
+
+type LabelNameNoteTags struct {
+	Label *float64
+	Name  string
+	Note  maybe.String
+	Tags  []maybe.Boolean
+}
+
+type IdLabelNameNoteTags struct {
+	Label *float64
+	Name  string
+	Note  maybe.String
+	Tags  []maybe.Boolean
+	Id    int
+}
+
 var EmptyObject = object.Empty[int]()
 
 func ReadJSON(text string) ([]maybe.Item, foreign.NonEmptyFailure) {
@@ -739,7 +601,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
 		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "tags", o)
-	var f func(shared.Empty) maybe.Tags
+	var f func(Empty) Tags
 	var err foreign.NonEmptyFailure
 	switch unsafeReadPropImpl.Tag {
 	case foreign.NonEmptyListForeignErrorOrForeignLeft:
@@ -770,8 +632,8 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 			if err2.Failed {
 				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("tags", err2.Left)}
 			} else {
-				f, err = func(_ shared.Empty) maybe.Tags {
-					return maybe.Tags{Tags: array_}
+				f, err = func(_ Empty) Tags {
+					return Tags{Tags: array_}
 				}, foreign.NonEmptyFailure{}
 			}
 		} else {
@@ -796,7 +658,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 			err3 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("note", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
 		}
 	}
-	var f2 func(shared.Empty) maybe.NoteTags
+	var f2 func(Empty) NoteTags
 	var err4 foreign.NonEmptyFailure
 	if err3.Failed {
 		field0 := err3.Left
@@ -808,8 +670,8 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	} else if err.Failed {
 		err4 = err
 	} else {
-		f2, err4 = func(x shared.Empty) maybe.NoteTags {
-			return maybe.NoteTags{Tags: f(x).Tags, Note: maybe2}
+		f2, err4 = func(x Empty) NoteTags {
+			return NoteTags{Tags: f(x).Tags, Note: maybe2}
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
@@ -828,7 +690,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 			err5 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("name", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
 		}
 	}
-	var f3 func(shared.Empty) maybe.NameNoteTags
+	var f3 func(Empty) NameNoteTags
 	var err6 foreign.NonEmptyFailure
 	if err5.Failed {
 		field0 := err5.Left
@@ -840,9 +702,9 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	} else if err4.Failed {
 		err6 = err4
 	} else {
-		f3, err6 = func(x shared.Empty) maybe.NameNoteTags {
+		f3, err6 = func(x Empty) NameNoteTags {
 			record := f2(x)
-			return maybe.NameNoteTags{Note: record.Note, Tags: record.Tags, Name: s}
+			return NameNoteTags{Note: record.Note, Tags: record.Tags, Name: s}
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl4 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
@@ -868,7 +730,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 			nullable_, err7 = nullable_2, foreign.NonEmptyFailure{}
 		}
 	}
-	var f4 func(shared.Empty) maybe.LabelNameNoteTags
+	var f4 func(Empty) LabelNameNoteTags
 	var err8 foreign.NonEmptyFailure
 	if err7.Failed {
 		field0 := err7.Left
@@ -880,9 +742,9 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	} else if err6.Failed {
 		err8 = err6
 	} else {
-		f4, err8 = func(x shared.Empty) maybe.LabelNameNoteTags {
+		f4, err8 = func(x Empty) LabelNameNoteTags {
 			record := f3(x)
-			return maybe.LabelNameNoteTags{Name: record.Name, Note: record.Note, Tags: record.Tags, Label: nullable_}
+			return LabelNameNoteTags{Name: record.Name, Note: record.Note, Tags: record.Tags, Label: nullable_}
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl5 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
@@ -913,7 +775,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 			err9 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil}}
 		}
 	}
-	var f5 func(shared.Empty) maybe.IdLabelNameNoteTags
+	var f5 func(Empty) IdLabelNameNoteTags
 	var err10 foreign.NonEmptyFailure
 	if err9.Failed {
 		field := foreign.MapFunction("id", err9.Left)
@@ -925,9 +787,9 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 	} else if err8.Failed {
 		err10 = err8
 	} else {
-		f5, err10 = func(x shared.Empty) maybe.IdLabelNameNoteTags {
+		f5, err10 = func(x Empty) IdLabelNameNoteTags {
 			record := f4(x)
-			return maybe.IdLabelNameNoteTags{Label: record.Label, Name: record.Name, Note: record.Note, Tags: record.Tags, Id: i}
+			return IdLabelNameNoteTags{Label: record.Label, Name: record.Name, Note: record.Note, Tags: record.Tags, Id: i}
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl6 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
@@ -944,7 +806,7 @@ func ReadImplItemConsObjectIntConsIntConsNullableNumberConsStringConsMaybeString
 		if err10.Failed {
 			return maybe.Item{}, err10
 		}
-		record := f5(shared.Empty{})
+		record := f5(Empty{})
 		return maybe.Item{Id: record.Id, Label: record.Label, Name: record.Name, Note: record.Note, Tags: record.Tags, Extra: object_}, foreign.NonEmptyFailure{}
 	}
 }
@@ -1052,7 +914,7 @@ func ReadImplB(x maybe.Foreign) (*float64, foreign.NonEmptyFailure) {
 	}
 }
 
-func ReadImplJoin(f func(shared.Empty) maybe.IdLabelNameNoteTags, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (maybe.Item, foreign.NonEmptyFailure) {
+func ReadImplJoin(f func(Empty) IdLabelNameNoteTags, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (maybe.Item, foreign.NonEmptyFailure) {
 	if err.Failed {
 		return maybe.Item{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadJSONGoArrayItemReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadJSONGoArrayItem(foreign.SharedListNil, field0.ListForeignError))}}
 	}
@@ -1112,8 +974,3 @@ func initializeMain_() []string {
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")
 }
-
-// shared/shared.go
-package shared
-
-type Empty struct{}

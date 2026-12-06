@@ -15,7 +15,7 @@ use super::{
     inlining, intervals, joins, justs_apart, known, lanes, lengths, lines, maybe, merging,
     narrow_fields, prefix_counts, probes, range_steps, ranges, references, reserved_appends,
     returned_justs, reuse, scalars, scratch_keys, shorthands, singletons, sized_foreign_calls,
-    stacks, streams, string_comparisons, string_walks, text, unbuilt_ranges, unpacked,
+    stacks, streams, string_comparisons, string_walks, unbuilt_ranges, unpacked, unreached,
     unreferenced, updates, upsert, vector, wide_parameters, wrappers,
 };
 use crate::arity::Arities;
@@ -483,7 +483,11 @@ where
         }
         let mut all = std::mem::take(&mut self.type_declarations);
         all.extend(declarations);
-        plan.run(PassId::DropUnreachedFunctions, &mut all, text::drop_unreached_functions);
+        plan.run(
+            PassId::DropUnreachedDeclarations,
+            &mut all,
+            unreached::drop_unreached_declarations,
+        );
         let data_structs: FxHashSet<String> = self
             .data_layouts
             .values()

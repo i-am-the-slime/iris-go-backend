@@ -170,17 +170,6 @@ const (
 	ParserFnCommandCommandApply
 )
 
-type ReadErrorOrCommand struct {
-	ReadError ReadError
-	Tag       uint8
-	Command   Command
-}
-
-const (
-	ReadErrorOrCommandLeft = iota
-	ReadErrorOrCommandRight
-)
-
 type ReaderCommand struct {
 	Name string
 	Read func(string) (Command, ReadErrorFailure)

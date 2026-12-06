@@ -37,17 +37,6 @@ type Client struct {
 	SendAll func(int, int) (int, FailureFailure)
 }
 
-type FailureOrUnit struct {
-	Unit    struct{}
-	Failure Failure
-	Tag     uint8
-}
-
-const (
-	FailureOrUnitLeft = iota
-	FailureOrUnitRight
-)
-
 type FailureFailure struct {
 	Failed bool
 	Left   Failure

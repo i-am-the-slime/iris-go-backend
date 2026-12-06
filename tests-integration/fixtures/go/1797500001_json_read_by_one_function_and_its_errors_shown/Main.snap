@@ -6,17 +6,6 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrForeign struct {
-	Error exception.Error
-	Right any
-	Tag   uint8
-}
-
-const (
-	ErrorOrForeignLeft = iota
-	ErrorOrForeignRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
@@ -31,7 +20,6 @@ var Mempty []string = []string{}
 package foreign
 
 import (
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
 	"github.com/i-am-the-slime/iris-go/prim"
@@ -67,17 +55,6 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type NonEmptyListForeignErrorOrTodo struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    shared.Todo
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrTodoLeft = iota
-	NonEmptyListForeignErrorOrTodoRight
-)
-
 func ShowNonEmptyListForeignError(errors NonEmpty) string {
 	shown := []string{Show(errors.ForeignError)}
 	cell := errors.ListForeignError
@@ -102,28 +79,6 @@ const (
 	NonEmptyListForeignErrorOrForeignRight
 )
 
-type NonEmptyListForeignErrorOrFnEmptyTitle struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) shared.Title
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyTitleLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyTitleRight
-)
-
-type NonEmptyListForeignErrorOrArrayString struct {
-	NonEmptyListForeignError NonEmpty
-	Strings                  []string
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrArrayStringLeft = iota
-	NonEmptyListForeignErrorOrArrayStringRight
-)
-
 type NonEmptyListForeignErrorOrString struct {
 	NonEmptyListForeignError NonEmpty
 	String                   string
@@ -133,17 +88,6 @@ type NonEmptyListForeignErrorOrString struct {
 const (
 	NonEmptyListForeignErrorOrStringLeft = iota
 	NonEmptyListForeignErrorOrStringRight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyTagsTitle struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) shared.TagsTitle
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyTagsTitleLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyTagsTitleRight
 )
 
 type NonEmptyFailure struct {
@@ -277,13 +221,18 @@ import (
 	"fixture/Data/Either"
 	"fixture/Data/Monoid"
 	"fixture/Foreign"
-	"fixture/shared"
 	"github.com/i-am-the-slime/iris-go/alloc"
 	"github.com/i-am-the-slime/iris-go/direct"
 	"github.com/i-am-the-slime/iris-go/exception"
 	"github.com/i-am-the-slime/iris-go/foreignvalue"
 	"slices"
 )
+
+type Todo struct {
+	Tags  []string
+	Title string
+	Done  bool
+}
 
 func DecodeJSONArrayString(d *foreignvalue.Decoder) []string {
 	items := []string{}
@@ -298,7 +247,7 @@ func DecodeJSONArrayString(d *foreignvalue.Decoder) []string {
 	return slices.Clip(items)
 }
 
-func DecodeJSONTodo(d *foreignvalue.Decoder) shared.Todo {
+func DecodeJSONTodo(d *foreignvalue.Decoder) Todo {
 	var done bool
 	hasDone := false
 	var tags []string
@@ -328,10 +277,21 @@ func DecodeJSONTodo(d *foreignvalue.Decoder) shared.Todo {
 	if !hasDone || !hasTags || !hasTitle {
 		d.Fail()
 	}
-	return shared.Todo{Done: done, Tags: tags, Title: title}
+	return Todo{Done: done, Tags: tags, Title: title}
 }
 
-func ReadJSON(text string) (shared.Todo, foreign.NonEmptyFailure) {
+type Empty struct{}
+
+type Title struct {
+	Title string
+}
+
+type TagsTitle struct {
+	Tags  []string
+	Title string
+}
+
+func ReadJSON(text string) (Todo, foreign.NonEmptyFailure) {
 	decoded, ok := foreignvalue.Decode(text, DecodeJSONTodo)
 	if ok {
 		return decoded, foreign.NonEmptyFailure{}
@@ -343,16 +303,16 @@ func ReadJSON(text string) (shared.Todo, foreign.NonEmptyFailure) {
 		return argument, either.ErrorFailure{}
 	})
 	if err.Failed {
-		return shared.Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
+		return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: foreign.SharedListNil}}
 	}
 	return ReadImpl(argument2)
 }
 
-func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
+func ReadImpl(o any) (Todo, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
 		return foreign.LeftNonEmptyListForeignErrorOrForeign(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "title", o)
-	var f func(shared.Empty) shared.Title
+	var f func(Empty) Title
 	var err foreign.NonEmptyFailure
 	switch unsafeReadPropImpl.Tag {
 	case foreign.NonEmptyListForeignErrorOrForeignLeft:
@@ -360,8 +320,8 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 	default: // foreign.NonEmptyListForeignErrorOrForeignRight
 		b := unsafeReadPropImpl.Right
 		if foreignvalue.TagOf(b) == "String" {
-			f, err = func(_ shared.Empty) shared.Title {
-				return shared.Title{Title: b.(string)}
+			f, err = func(_ Empty) Title {
+				return Title{Title: b.(string)}
 			}, foreign.NonEmptyFailure{}
 		} else {
 			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("title", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
@@ -407,7 +367,7 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction2("tags", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("array", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
 		}
 	}
-	var f2 func(shared.Empty) shared.TagsTitle
+	var f2 func(Empty) TagsTitle
 	var err4 foreign.NonEmptyFailure
 	if err2.Failed {
 		field0 := err2.Left
@@ -419,8 +379,8 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 	} else if err.Failed {
 		err4 = err
 	} else {
-		f2, err4 = func(x shared.Empty) shared.TagsTitle {
-			return shared.TagsTitle{Title: f(x).Title, Tags: array_}
+		f2, err4 = func(x Empty) TagsTitle {
+			return TagsTitle{Title: f(x).Title, Tags: array_}
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
@@ -433,10 +393,10 @@ func ReadImpl(o any) (shared.Todo, foreign.NonEmptyFailure) {
 		b := unsafeReadPropImpl3.Right
 		if foreignvalue.TagOf(b) == "Boolean" {
 			if err4.Failed {
-				return shared.Todo{}, err4
+				return Todo{}, err4
 			}
-			record := f2(shared.Empty{})
-			return shared.Todo{Tags: record.Tags, Title: record.Title, Done: b.(bool)}, foreign.NonEmptyFailure{}
+			record := f2(Empty{})
+			return Todo{Tags: record.Tags, Title: record.Title, Done: b.(bool)}, foreign.NonEmptyFailure{}
 		}
 		return ReadImplJoin(f2, err4, foreign.MapFunction2("done", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Boolean", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil}))
 	}
@@ -461,11 +421,11 @@ func ReadImplGoConsBooleanConsArrayStringConsStringNil(acc *foreign.List, list *
 	}
 }
 
-func ReadImplJoin(f func(shared.Empty) shared.TagsTitle, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (shared.Todo, foreign.NonEmptyFailure) {
+func ReadImplJoin(f func(Empty) TagsTitle, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (Todo, foreign.NonEmptyFailure) {
 	if err.Failed {
-		return shared.Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(foreign.SharedListNil, field0.ListForeignError))}}
+		return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplGoConsBooleanConsArrayStringConsStringNil(foreign.SharedListNil, field0.ListForeignError))}}
 	}
-	return shared.Todo{}, foreign.NonEmptyFailure{Failed: true, Left: field0}
+	return Todo{}, foreign.NonEmptyFailure{Failed: true, Left: field0}
 }
 
 func ReadImplGoConsBooleanConsArrayStringConsStringNilReusing(acc *foreign.List, list *foreign.List) *foreign.List {
@@ -520,24 +480,4 @@ func initializeMain_() []string {
 
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")
-}
-
-// shared/shared.go
-package shared
-
-type Todo struct {
-	Tags  []string
-	Title string
-	Done  bool
-}
-
-type Empty struct{}
-
-type Title struct {
-	Title string
-}
-
-type TagsTitle struct {
-	Tags  []string
-	Title string
 }

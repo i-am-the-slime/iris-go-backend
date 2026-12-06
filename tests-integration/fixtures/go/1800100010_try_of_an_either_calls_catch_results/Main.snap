@@ -17,17 +17,6 @@ const (
 	StringOrIntRight
 )
 
-type ErrorOrStringOrInt struct {
-	Error       exception.Error
-	StringOrInt StringOrInt
-	Tag         uint8
-}
-
-const (
-	ErrorOrStringOrIntLeft = iota
-	ErrorOrStringOrIntRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error

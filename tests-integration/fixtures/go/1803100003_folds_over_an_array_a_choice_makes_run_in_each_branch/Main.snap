@@ -141,12 +141,3 @@ type MainResult struct {
 	Back    int
 	Sum     int
 }
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
-}

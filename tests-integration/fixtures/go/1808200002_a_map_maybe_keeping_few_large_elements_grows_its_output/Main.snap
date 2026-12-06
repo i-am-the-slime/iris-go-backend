@@ -115,10 +115,6 @@ func windowToNumber(n int) float64 {
 // shared/shared.go
 package shared
 
-type Ref[T any] struct {
-	Value T
-}
-
 type Box struct {
 	Label  string
 	Height float64

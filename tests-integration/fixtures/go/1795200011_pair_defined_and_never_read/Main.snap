@@ -27,11 +27,6 @@ func main() {
 // shared/shared.go
 package shared
 
-type AfterBefore struct {
-	After  string
-	Before string
-}
-
 func Frozen[T any](elements []T) []T {
 	return elements[:len(elements):len(elements)]
 }

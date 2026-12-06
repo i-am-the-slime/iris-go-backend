@@ -124,6 +124,7 @@ pub(crate) mod uniqueness;
 mod unit_apply;
 mod unit_effect_fold;
 mod unpacked;
+mod unreached;
 mod unreferenced;
 mod unzip;
 mod updates;

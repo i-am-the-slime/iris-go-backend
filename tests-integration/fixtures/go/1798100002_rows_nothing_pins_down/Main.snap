@@ -87,10 +87,6 @@ func main() {
 // shared/shared.go
 package shared
 
-type Ref[T any] struct {
-	Value T
-}
-
 type Todo struct {
 	Title string
 	Done  bool
@@ -99,11 +95,6 @@ type Todo struct {
 type SelectedTodo struct {
 	Todo     Todo
 	Selected bool
-}
-
-type StateValue struct {
-	State int
-	Value int
 }
 
 type Count struct {

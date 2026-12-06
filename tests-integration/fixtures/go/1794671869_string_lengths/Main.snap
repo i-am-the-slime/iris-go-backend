@@ -1,13 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Maybe/maybe.go
-package maybe
-
-type Char int64
-
-const NoChar Char = 1 << 32
-
 // main.go
 package main
 

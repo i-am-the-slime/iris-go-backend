@@ -309,8 +309,8 @@ passes! {
     AttributeSpans = "attribute-spans", Required, Persistent;
     /// Settles array boxes, round trips and generic aliases; required, or types are left unsettled.
     SettleTypes = "settle-types", Required, Persistent;
-    /// Drops the functions that no code reaches.
-    DropUnreachedFunctions = "drop-unreached-functions", Optional, Persistent;
+    /// Drops the functions, types and constants that no code reaches.
+    DropUnreachedDeclarations = "drop-unreached-declarations", Optional, Persistent;
     /// Narrows integer fields to the smallest width their values fit.
     NarrowIntFields = "narrow-int-fields", Optional, Persistent;
 }

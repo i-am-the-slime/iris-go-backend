@@ -47,10 +47,3 @@ type SpaceValue struct {
 	Value string
 	Space bool
 }
-
-type KindSpaceAfterSpaceBeforeValue struct {
-	Value       string
-	Kind        int
-	SpaceAfter  bool
-	SpaceBefore bool
-}

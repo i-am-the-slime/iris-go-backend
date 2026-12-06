@@ -58,22 +58,3 @@ func main() {
 	}
 //line Main.purs:28:1
 }
-
-// shared/shared.go
-package shared
-
-//line shared.go:4
-type Ref[T any] struct {
-//line shared.go:6
-	Value T
-//line shared.go:8
-}
-
-//line shared.go:11
-type StateValue struct {
-//line shared.go:13
-	State float64
-//line shared.go:15
-	Value float64
-//line shared.go:17
-}

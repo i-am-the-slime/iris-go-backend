@@ -389,8 +389,3 @@ func SortByKeyMerge[K SortByKeyOrdered](into []SortByKeyEntry[K], from []SortByK
 func Frozen[T any](elements []T) []T {
 	return elements[:len(elements):len(elements)]
 }
-
-type StateValue struct {
-	State string
-	Value string
-}

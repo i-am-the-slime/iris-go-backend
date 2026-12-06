@@ -1,6 +1,5 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
-assertion_line: 33
 ---
 // main.go
 package main
@@ -13,16 +12,4 @@ func main() {
 	for _, i := range inputs {
 		output = append(output, int(uint(i)>>1)%10, int(uint(i)>>3)/7, prim.IntModPositive(int(uint(i)>>0), 10))
 	}
-}
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State []int
-	Value []int
 }

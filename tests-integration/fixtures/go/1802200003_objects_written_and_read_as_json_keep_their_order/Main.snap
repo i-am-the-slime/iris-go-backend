@@ -6,17 +6,6 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrForeign struct {
-	Error exception.Error
-	Right any
-	Tag   uint8
-}
-
-const (
-	ErrorOrForeignLeft = iota
-	ErrorOrForeignRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
@@ -71,8 +60,6 @@ func ArrayString(array []string) string {
 // Foreign/foreign.go
 package foreign
 
-import "github.com/i-am-the-slime/iris-go/object"
-
 type ForeignError struct {
 	String1       string
 	String2       string
@@ -99,22 +86,6 @@ type NonEmpty struct {
 	ForeignError     *ForeignError
 	ListForeignError *List
 }
-
-type NonEmptyListForeignErrorOrObjectInt struct {
-	NonEmptyListForeignError NonEmpty
-	ObjectInt                *struct {
-	Index object.Index
-	Ints  int
-	Keys  []string
-	Vals  []int
-}
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrObjectIntLeft = iota
-	NonEmptyListForeignErrorOrObjectIntRight
-)
 
 type NonEmptyListForeignErrorOrInt struct {
 	NonEmptyListForeignError NonEmpty

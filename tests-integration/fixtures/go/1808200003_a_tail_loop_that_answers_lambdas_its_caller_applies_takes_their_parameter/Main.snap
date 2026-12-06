@@ -217,10 +217,6 @@ type TupleTupleStringOrUnitParseState struct {
 // shared/shared.go
 package shared
 
-type Ref[T any] struct {
-	Value T
-}
-
 type ParseState struct {
 	Input    string
 	Position int

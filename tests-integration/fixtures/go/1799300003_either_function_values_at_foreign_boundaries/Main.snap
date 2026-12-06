@@ -128,15 +128,3 @@ func check(n int) (int, either.StringFailure) {
 	}
 	return n*10, either.StringFailure{}
 }
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
-}

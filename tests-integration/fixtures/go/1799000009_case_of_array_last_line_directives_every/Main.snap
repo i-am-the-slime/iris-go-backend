@@ -60,13 +60,3 @@ func mainCountdown(n int, total int, kept []int) []int {
 	}
 //line Main.purs:21:3
 }
-
-// shared/shared.go
-package shared
-
-//line shared.go:4
-type Ref[T any] struct {
-//line shared.go:6
-	Value T
-//line shared.go:8
-}

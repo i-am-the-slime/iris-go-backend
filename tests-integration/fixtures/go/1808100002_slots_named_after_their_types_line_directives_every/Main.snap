@@ -148,13 +148,3 @@ func chainSumAccumulated(value *Chain, accumulator int) int {
 	}
 //line Main.purs:21:1
 }
-
-// shared/shared.go
-package shared
-
-//line shared.go:4
-type Ref[T any] struct {
-//line shared.go:6
-	Value T
-//line shared.go:8
-}

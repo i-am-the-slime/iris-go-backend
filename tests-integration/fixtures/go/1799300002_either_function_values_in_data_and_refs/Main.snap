@@ -4,17 +4,6 @@ source: tests-integration/src/fixtures/go_backend.rs
 // Data/Either/either.go
 package either
 
-type StringOrInt struct {
-	String string
-	Int    int
-	Tag    uint8
-}
-
-const (
-	StringOrIntLeft = iota
-	StringOrIntRight
-)
-
 type StringFailure struct {
 	Failed bool
 	Left   string
@@ -39,17 +28,6 @@ type Step struct {
 const (
 	StepEmit = iota
 	StepDone
-)
-
-type StringOrStep struct {
-	String string
-	Step   Step
-	Tag    uint8
-}
-
-const (
-	StringOrStepLeft = iota
-	StringOrStepRight
 )
 
 func Emit(int_ int) Step {

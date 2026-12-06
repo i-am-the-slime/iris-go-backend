@@ -228,13 +228,3 @@ func insertReusing(x int, value *Tree) *Tree {
 	return value
 //line Main.purs:22:1
 }
-
-// shared/shared.go
-package shared
-
-//line shared.go:4
-type Ref[T any] struct {
-//line shared.go:6
-	Value T
-//line shared.go:8
-}

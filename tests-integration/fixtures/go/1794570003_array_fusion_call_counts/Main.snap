@@ -106,10 +106,6 @@ type MainResult struct {
 	EarlyExit             bool
 }
 
-type Ref[T any] struct {
-	Value T
-}
-
 type StateValue struct {
 	State int
 	Value int

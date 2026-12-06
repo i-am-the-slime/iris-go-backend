@@ -205,11 +205,6 @@ type Tally struct {
 	Seen  bool
 }
 
-type Cells struct {
-	Cells int
-	Rows  int
-}
-
 type Pair struct {
 	Left  int
 	Right int

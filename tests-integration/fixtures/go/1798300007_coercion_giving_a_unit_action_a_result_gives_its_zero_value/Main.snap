@@ -6,17 +6,6 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrUnit struct {
-	Unit  struct{}
-	Error exception.Error
-	Tag   uint8
-}
-
-const (
-	ErrorOrUnitLeft = iota
-	ErrorOrUnitRight
-)
-
 type OnComplete struct {
 	Handler func(func(struct{}, ErrorFailure))
 	Rethrow bool
@@ -25,22 +14,6 @@ type OnComplete struct {
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
-}
-
-// Effect/Aff/aff.go
-package effectaff
-
-import (
-	"fixture/Data/Either"
-	"github.com/i-am-the-slime/iris-go/exception"
-)
-
-type Fiber struct {
-	IsSuspended func() bool
-	Join        func(func(struct{}, either.ErrorFailure)) func()
-	Kill        func(exception.Error) func(func(struct{}, either.ErrorFailure)) func()
-	OnComplete  func(either.OnComplete) func()
-	Run         func()
 }
 
 // main.go

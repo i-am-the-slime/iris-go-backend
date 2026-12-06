@@ -1,13 +1,13 @@
-examples any 562
+examples any 556
 examples any:boxing 111
 examples any:empty-data 0
 examples any:existential 10
-examples any:foreign 108
+examples any:foreign 103
 examples any:free-value 96
 examples any:polymorphic-recursion 34
 examples any:rank-n 58
 examples any:runtime 18
-examples any:type-variable 96
+examples any:type-variable 95
 examples any:unsolved 1
 examples any:variant-row 60
 examples empty-interface 0

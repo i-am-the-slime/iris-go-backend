@@ -76,13 +76,4 @@ type MainResult struct {
 	Found   bool
 }
 
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
-}
-
 // note: the entry's value of type { counted, found, ignored, sum } is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)

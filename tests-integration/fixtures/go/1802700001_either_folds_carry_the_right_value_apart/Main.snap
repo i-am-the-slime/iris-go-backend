@@ -66,10 +66,3 @@ func main_() []either.IntOrInt {
 func main() {
 	main_()
 }
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}

@@ -59,17 +59,6 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type NonEmptyListForeignErrorOrInt struct {
-	NonEmptyListForeignError NonEmpty
-	Int                      int32
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrIntLeft = iota
-	NonEmptyListForeignErrorOrIntRight
-)
-
 func ShowNonEmptyListForeignError(errors NonEmpty) string {
 	shown := []string{Show(errors.ForeignError)}
 	cell := errors.ListForeignError
@@ -170,11 +159,4 @@ func main() {
 		result2 = strconv.Itoa(i2)
 	}
 	journal.Log(result2)
-}
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
 }

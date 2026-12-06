@@ -185,10 +185,3 @@ func stepR(commands []int, i int, a int, b int, c int, d int, s string, t string
 func main() {
 	main_()
 }
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}

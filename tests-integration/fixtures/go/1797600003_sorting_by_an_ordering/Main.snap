@@ -1,17 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Ordering/ordering.go
-package ordering
-
-type Ordering uint8
-
-const (
-	OrderingLT Ordering = iota
-	OrderingGT
-	OrderingEQ
-)
-
 // main.go
 package main
 

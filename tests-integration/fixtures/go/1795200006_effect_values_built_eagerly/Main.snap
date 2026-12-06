@@ -1,22 +1,6 @@
 ---
 source: tests-integration/src/fixtures/go_backend.rs
 ---
-// Data/Either/either.go
-package either
-
-import "github.com/i-am-the-slime/iris-go/exception"
-
-type ErrorOrInt struct {
-	Error exception.Error
-	Int   int32
-	Tag   uint8
-}
-
-const (
-	ErrorOrIntLeft = iota
-	ErrorOrIntRight
-)
-
 // main.go
 package main
 
@@ -28,16 +12,4 @@ func main_() int {
 
 func main() {
 	os.Exit(main_())
-}
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
 }

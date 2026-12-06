@@ -80,16 +80,6 @@ func ArrayParticle(array []shared.Particle) string {
 	return string(AppendShowArrayParticle(nil, array))
 }
 
-// Data/Tuple/tuple.go
-package tuple
-
-import "fixture/shared"
-
-type Tuple struct {
-	Tuple1 shared.Particle
-	Int    int32
-}
-
 // main.go
 package main
 

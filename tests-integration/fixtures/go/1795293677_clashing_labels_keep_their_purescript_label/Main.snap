@@ -6,17 +6,6 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrForeign struct {
-	Error exception.Error
-	Right any
-	Tag   uint8
-}
-
-const (
-	ErrorOrForeignLeft = iota
-	ErrorOrForeignRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
@@ -43,10 +32,7 @@ var NoInt = Int{Tag: TagNothing}
 // Foreign/foreign.go
 package foreign
 
-import (
-	"fixture/shared"
-	"github.com/i-am-the-slime/iris-go/alloc"
-)
+import "github.com/i-am-the-slime/iris-go/alloc"
 
 type ForeignError struct {
 	String1       string
@@ -77,39 +63,6 @@ type NonEmpty struct {
 	ListForeignError *List
 }
 
-type NonEmptyListForeignErrorOrPair struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    shared.Pair
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrPairLeft = iota
-	NonEmptyListForeignErrorOrPairRight
-)
-
-type NonEmptyListForeignErrorOrTriple struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    shared.Triple
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrTripleLeft = iota
-	NonEmptyListForeignErrorOrTripleRight
-)
-
-type NonEmptyListForeignErrorOrHeader struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    shared.Header
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrHeaderLeft = iota
-	NonEmptyListForeignErrorOrHeaderRight
-)
-
 type NonEmptyListForeignErrorOrForeign struct {
 	NonEmptyListForeignError NonEmpty
 	Right                    any
@@ -119,72 +72,6 @@ type NonEmptyListForeignErrorOrForeign struct {
 const (
 	NonEmptyListForeignErrorOrForeignLeft = iota
 	NonEmptyListForeignErrorOrForeignRight
-)
-
-type NonEmptyListForeignErrorOrInt struct {
-	NonEmptyListForeignError NonEmpty
-	Int                      int
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrIntLeft = iota
-	NonEmptyListForeignErrorOrIntRight
-)
-
-type NonEmptyListForeignErrorOrFnAOfIntPair struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.AOfInt) shared.Pair
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnAOfIntPairLeft = iota
-	NonEmptyListForeignErrorOrFnAOfIntPairRight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyAOfString struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) shared.AOfString
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyAOfStringLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyAOfStringRight
-)
-
-type NonEmptyListForeignErrorOrNumber struct {
-	NonEmptyListForeignError NonEmpty
-	Number                   float64
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrNumberLeft = iota
-	NonEmptyListForeignErrorOrNumberRight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyA2A struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) shared.A2A
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyA2ALeft = iota
-	NonEmptyListForeignErrorOrFnEmptyA2ARight
-)
-
-type NonEmptyListForeignErrorOrFnEmptyContent_type struct {
-	NonEmptyListForeignError NonEmpty
-	Right                    func(shared.Empty) shared.Content_type
-	Tag                      uint8
-}
-
-const (
-	NonEmptyListForeignErrorOrFnEmptyContent_typeLeft = iota
-	NonEmptyListForeignErrorOrFnEmptyContent_typeRight
 )
 
 type NonEmptyFailure struct {
@@ -342,6 +229,25 @@ func DecodeJSONHeader(d *foreignvalue.Decoder) shared.Header {
 	return shared.Header{Content_type2: contenttype, Content_type: content_type}
 }
 
+type AOfInt struct {
+	A int
+}
+
+type Empty struct{}
+
+type AOfString struct {
+	A string
+}
+
+type A2A struct {
+	A  string
+	A2 float64
+}
+
+type Content_type struct {
+	Content_type string
+}
+
 func ReadJSONPair(text string) (shared.Pair, foreign.NonEmptyFailure) {
 	decoded, ok := foreignvalue.Decode(text, DecodeJSONPair)
 	if ok {
@@ -422,12 +328,12 @@ func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
 			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil}}
 		}
 	}
-	var f func(shared.AOfInt) shared.Pair
+	var f func(AOfInt) shared.Pair
 	var err2 foreign.NonEmptyFailure
 	if err.Failed {
 		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("A", err.Left)}
 	} else {
-		f, err2 = func(r1 shared.AOfInt) shared.Pair {
+		f, err2 = func(r1 AOfInt) shared.Pair {
 			return shared.Pair{A: r1.A, A_: i}
 		}, foreign.NonEmptyFailure{}
 	}
@@ -469,14 +375,14 @@ func ReadImplPair(o any) (shared.Pair, foreign.NonEmptyFailure) {
 	if err2.Failed {
 		return shared.Pair{}, err2
 	}
-	return f(shared.AOfInt{A: i2}), foreign.NonEmptyFailure{}
+	return f(AOfInt{A: i2}), foreign.NonEmptyFailure{}
 }
 
 func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
 		return foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "a", o)
-	var f func(shared.Empty) shared.AOfString
+	var f func(Empty) AOfString
 	var err foreign.NonEmptyFailure
 	switch unsafeReadPropImpl.Tag {
 	case foreign.NonEmptyListForeignErrorOrForeignLeft:
@@ -484,8 +390,8 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 	default: // foreign.NonEmptyListForeignErrorOrForeignRight
 		b := unsafeReadPropImpl.Right
 		if foreignvalue.TagOf(b) == "String" {
-			f, err = func(_ shared.Empty) shared.AOfString {
-				return shared.AOfString{A: b.(string)}
+			f, err = func(_ Empty) AOfString {
+				return AOfString{A: b.(string)}
 			}, foreign.NonEmptyFailure{}
 		} else {
 			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("a", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
@@ -507,7 +413,7 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 			err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("A2", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Number", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
 		}
 	}
-	var f2 func(shared.Empty) shared.A2A
+	var f2 func(Empty) A2A
 	var err3 foreign.NonEmptyFailure
 	if err2.Failed {
 		field0 := err2.Left
@@ -519,8 +425,8 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 	} else if err.Failed {
 		err3 = err
 	} else {
-		f2, err3 = func(x shared.Empty) shared.A2A {
-			return shared.A2A{A: f(x).A, A2: number2}
+		f2, err3 = func(x Empty) A2A {
+			return A2A{A: f(x).A, A2: number2}
 		}, foreign.NonEmptyFailure{}
 	}
 	unsafeReadPropImpl3 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
@@ -561,7 +467,7 @@ func ReadImplTriple(o any) (shared.Triple, foreign.NonEmptyFailure) {
 	if err3.Failed {
 		return shared.Triple{}, err3
 	}
-	record := f2(shared.Empty{})
+	record := f2(Empty{})
 	return shared.Triple{A2: record.A2, A: record.A, A_: i}, foreign.NonEmptyFailure{}
 }
 
@@ -569,7 +475,7 @@ func ReadImplHeader(o any) (shared.Header, foreign.NonEmptyFailure) {
 	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
 		return foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: foreign.SharedListNil})
 	}, foreign.Pure, "content_type", o)
-	var f func(shared.Empty) shared.Content_type
+	var f func(Empty) Content_type
 	var err foreign.NonEmptyFailure
 	switch unsafeReadPropImpl.Tag {
 	case foreign.NonEmptyListForeignErrorOrForeignLeft:
@@ -577,8 +483,8 @@ func ReadImplHeader(o any) (shared.Header, foreign.NonEmptyFailure) {
 	default: // foreign.NonEmptyListForeignErrorOrForeignRight
 		b := unsafeReadPropImpl.Right
 		if foreignvalue.TagOf(b) == "String" {
-			f, err = func(_ shared.Empty) shared.Content_type {
-				return shared.Content_type{Content_type: b.(string)}
+			f, err = func(_ Empty) Content_type {
+				return Content_type{Content_type: b.(string)}
 			}, foreign.NonEmptyFailure{}
 		} else {
 			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("content_type", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil})}
@@ -596,7 +502,7 @@ func ReadImplHeader(o any) (shared.Header, foreign.NonEmptyFailure) {
 			if err.Failed {
 				return shared.Header{}, err
 			}
-			return shared.Header{Content_type: f(shared.Empty{}).Content_type, Content_type2: b.(string)}, foreign.NonEmptyFailure{}
+			return shared.Header{Content_type: f(Empty{}).Content_type, Content_type2: b.(string)}, foreign.NonEmptyFailure{}
 		}
 		return ReadImplJoin(f, err, foreign.MapFunction("content-type", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: foreign.SharedListNil}))
 	}
@@ -614,7 +520,7 @@ func ReadImplGoConsIntConsIntNil(acc *foreign.List, list *foreign.List) *foreign
 	}
 }
 
-func ReadImplJoin(f func(shared.Empty) shared.Content_type, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (shared.Header, foreign.NonEmptyFailure) {
+func ReadImplJoin(f func(Empty) Content_type, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (shared.Header, foreign.NonEmptyFailure) {
 	if err.Failed {
 		return shared.Header{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplGoConsIntConsIntNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplGoConsIntConsIntNil(foreign.SharedListNil, field0.ListForeignError))}}
 	}
@@ -721,23 +627,4 @@ func EncodeJSONHeader(e *foreignvalue.Encoder, value Header) {
 	e.Raw(",\"content-type\":")
 	e.String(value.Content_type2)
 	e.Raw("}")
-}
-
-type AOfInt struct {
-	A int
-}
-
-type Empty struct{}
-
-type AOfString struct {
-	A string
-}
-
-type A2A struct {
-	A  string
-	A2 float64
-}
-
-type Content_type struct {
-	Content_type string
 }

@@ -43,12 +43,6 @@ type Ref[T any] struct {
 	Value T
 }
 
-type Run struct {
-	Before  int
-	Matches int
-	Total   int
-}
-
 type Bounds struct {
 	High int
 	Low  int

@@ -6,17 +6,6 @@ package either
 
 import "github.com/i-am-the-slime/iris-go/exception"
 
-type ErrorOrUnit struct {
-	Unit  struct{}
-	Error exception.Error
-	Tag   uint8
-}
-
-const (
-	ErrorOrUnitLeft = iota
-	ErrorOrUnitRight
-)
-
 type ErrorFailure struct {
 	Failed bool
 	Left   exception.Error
@@ -76,9 +65,4 @@ package shared
 
 type Ref[T any] struct {
 	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
 }

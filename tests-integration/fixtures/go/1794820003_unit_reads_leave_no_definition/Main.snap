@@ -34,15 +34,3 @@ var units []tuple.Tuple = []tuple.Tuple{{Unit1: struct{}{}, Unit2: struct{}{}}, 
 func main() {
 	os.Exit(main_())
 }
-
-// shared/shared.go
-package shared
-
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
-}

@@ -6,17 +6,6 @@ package either
 
 import "fixture/Data/Maybe"
 
-type StringOrArrayInt struct {
-	String string
-	Ints   []int
-	Tag    uint8
-}
-
-const (
-	StringOrArrayIntLeft = iota
-	StringOrArrayIntRight
-)
-
 type MainResult struct {
 	ChecksOf func([]int) ([]int, StringFailure)
 	Drained  func([]int) int

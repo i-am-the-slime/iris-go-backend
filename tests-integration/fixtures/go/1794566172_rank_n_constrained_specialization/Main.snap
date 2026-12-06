@@ -124,15 +124,6 @@ func main() {
 // shared/shared.go
 package shared
 
-type Ref[T any] struct {
-	Value T
-}
-
-type StateValue struct {
-	State int
-	Value int
-}
-
 type InterpreterST struct {
 	Emit    func(int)
 	Measure func(string) int

@@ -40,11 +40,3 @@ func initializeLiteralCodePointLengthIsAConstant() int {
 func main() {
 	console.Print("[" + strings.Join(main_, " ") + "]")
 }
-
-// shared/shared.go
-package shared
-
-type AfterBefore struct {
-	After  string
-	Before string
-}

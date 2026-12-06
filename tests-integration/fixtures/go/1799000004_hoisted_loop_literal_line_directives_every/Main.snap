@@ -82,12 +82,3 @@ type Rule struct {
 	Name  string
 //line shared.go:17
 }
-
-//line shared.go:20
-type StateValue struct {
-//line shared.go:22
-	State int
-//line shared.go:24
-	Value int
-//line shared.go:26
-}

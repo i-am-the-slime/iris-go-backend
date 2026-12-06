@@ -80,11 +80,6 @@ type Ref[T any] struct {
 	Value T
 }
 
-type StateValue struct {
-	State int
-	Value int
-}
-
 type AccI struct {
 	Acc int
 	I   int
