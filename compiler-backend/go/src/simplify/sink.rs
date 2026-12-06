@@ -15,7 +15,9 @@ use crate::monomorphic::traversal::{
     for_each_alternative_child, for_each_child_mut, mentions_local, rename_local, visit,
 };
 use crate::monomorphic::{Binding, Expression, ExpressionKind, FunctionId, Guarded, LocalId};
-use crate::purity::{KnownFunctions, is_movable_along_its_path, is_within_size, runs_effect};
+use crate::purity::{
+    KnownFunctions, is_movable_along_its_path, is_recursive_group, is_within_size, runs_effect,
+};
 
 /// A value copied into more than one branch is at most this many nodes.
 const COPIED_SIZE: usize = 40;
@@ -369,9 +371,4 @@ fn is_only_scrutinee(expression: &Expression, id: LocalId) -> bool {
 
 fn is_short_circuit(foreign: &Foreign) -> bool {
     matches!(foreign, Foreign::Operator(Operator::BooleanAnd | Operator::BooleanOr))
-}
-
-/// A let group whose bindings refer to each other, which the simplifier keeps as written.
-fn is_recursive_group(bindings: &[Binding]) -> bool {
-    bindings.iter().any(|binding| crate::purity::mentions_any(&binding.value, bindings))
 }

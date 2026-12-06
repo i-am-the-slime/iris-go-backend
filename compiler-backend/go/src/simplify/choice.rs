@@ -18,7 +18,7 @@ use crate::monomorphic::{
     Pattern, PatternKind,
 };
 use crate::monotype::{DataType, Monotype, MonotypeId, Monotypes};
-use crate::purity::{is_trivial, is_within_size, mentions_any};
+use crate::purity::{is_recursive_group, is_trivial, is_within_size};
 
 /// How many more nodes distributing may copy than the case has: alternatives
 /// that several chosen values select are copied once for each.
@@ -161,7 +161,7 @@ impl Simplifier<'_> {
     /// choice chooses between. `None` when the choice binds no constructor.
     fn constructions_exposed(&mut self, choice: &Expression) -> Option<Expression> {
         let ExpressionKind::Let { bindings, body } = &choice.kind else { return None };
-        if bindings.iter().any(|binding| mentions_any(&binding.value, bindings)) {
+        if is_recursive_group(bindings) {
             return None;
         }
         let mut kept = vec![];

@@ -1,7 +1,7 @@
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::foreign::{Foreign, Operator};
-use crate::monomorphic::traversal::{for_each_child, visit};
+use crate::monomorphic::traversal::{any_node, for_each_child, visit};
 use crate::monomorphic::{
     Binding, Expression, ExpressionKind, Function, FunctionId, IGNORED_FOREIGN_ARGUMENT, Local,
     LocalId,
@@ -395,16 +395,27 @@ pub(crate) fn only_called(expression: &Expression, local: LocalId, arity: usize)
     called(expression, local, arity, &mut seen) && seen
 }
 
-/// Whether the expression refers to a local one of the bindings binds.
+/// Whether the expression refers to a local one of the bindings binds; it stops at the first.
 pub(crate) fn mentions_any(expression: &Expression, bindings: &[Binding]) -> bool {
-    let mut mentioned = false;
-    visit(expression, &mut |node| {
-        if let ExpressionKind::Local(id) = node.kind {
-            mentioned |= bindings.iter().any(|binding| binding.local.id == id);
-        }
-    });
-    mentioned
+    let binds = |id: LocalId| bindings.iter().any(|binding| binding.local.id == id);
+    any_node(expression, &|node| matches!(node.kind, ExpressionKind::Local(id) if binds(id)))
 }
+
+/// Whether a binding of the let group refers to a local the group binds: a recursive group. Each
+/// value is read once, against the group's locals gathered up front.
+pub(crate) fn is_recursive_group(bindings: &[Binding]) -> bool {
+    if bindings.len() <= FEW_BINDINGS {
+        return bindings.iter().any(|binding| mentions_any(&binding.value, bindings));
+    }
+    let bound: FxHashSet<LocalId> = bindings.iter().map(|binding| binding.local.id).collect();
+    let is_bound =
+        |node: &Expression| matches!(node.kind, ExpressionKind::Local(id) if bound.contains(&id));
+    bindings.iter().any(|binding| any_node(&binding.value, &is_bound))
+}
+
+/// How many bindings a group may have for looking through all of them at each local to be
+/// cheaper than hashing.
+const FEW_BINDINGS: usize = 8;
 
 /// No, one and several occurrences.
 pub(crate) fn occurrences(expression: &Expression, local: LocalId) -> Occurrences {

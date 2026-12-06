@@ -257,12 +257,18 @@ pub(crate) fn collect_binders(expression: &Expression, binders: &mut FxHashMap<L
     });
 }
 
+/// Whether a node of the expression is one `found` picks; it stops at the first.
+pub(crate) fn any_node(expression: &Expression, found: &impl Fn(&Expression) -> bool) -> bool {
+    if found(expression) {
+        return true;
+    }
+    let mut any = false;
+    for_each_child(expression, &mut |child| any = any || any_node(child, found));
+    any
+}
+
 pub(crate) fn mentions_local(expression: &Expression, local: LocalId) -> bool {
-    let mut mentioned = false;
-    visit(expression, &mut |node| {
-        mentioned |= matches!(node.kind, ExpressionKind::Local(id) if id == local);
-    });
-    mentioned
+    any_node(expression, &|node| matches!(node.kind, ExpressionKind::Local(id) if id == local))
 }
 
 pub(crate) fn all_locals(expression: &Expression) -> Vec<(LocalId, MonotypeId)> {

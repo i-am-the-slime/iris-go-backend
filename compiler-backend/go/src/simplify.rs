@@ -25,8 +25,9 @@ use crate::monotype::{AskingAs, Monotype, MonotypeId, Monotypes};
 use crate::naming::{is_vague, is_vaguely_spelled};
 use crate::purity::{
     KnownFunctions, can_fail, captures_free, captures_reference, does_no_work, is_cheap,
-    is_deferrable, is_discardable, is_foreign_wrapper, is_trivial, is_within_size, mentions_any,
-    occurrences_up_to, only_called, runs_any_effect, runs_effect, size,
+    is_deferrable, is_discardable, is_foreign_wrapper, is_recursive_group, is_trivial,
+    is_within_size, mentions_any, occurrences_up_to, only_called, runs_any_effect, runs_effect,
+    size,
 };
 use crate::suspension::Suspension;
 use smol_str::SmolStr;
@@ -1634,8 +1635,7 @@ impl<'m> Simplifier<'m> {
                     value: self.expression(binding.value),
                 });
                 let bindings: Vec<Binding> = bindings.collect();
-                let mentions_bound = |binding: &Binding| mentions_any(&binding.value, &bindings);
-                let recursive = bindings.iter().any(mentions_bound);
+                let recursive = is_recursive_group(&bindings);
                 let mut bindings = bindings;
                 let mut outer_constructions = vec![];
                 for binding in &mut bindings {
@@ -2052,7 +2052,7 @@ impl<'m> Simplifier<'m> {
     fn let_bindings_on_stack(&mut self, bindings: Vec<Binding>, body: Expression) -> Expression {
         let mut body = body;
         let mut kept = vec![];
-        let recursive = bindings.iter().any(|binding| mentions_any(&binding.value, &bindings));
+        let recursive = is_recursive_group(&bindings);
         if !recursive
             && let Some(position) = bindings
                 .iter()
