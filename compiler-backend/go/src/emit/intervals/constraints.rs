@@ -1,5 +1,3 @@
-use rustc_hash::{FxHashMap, FxHashSet};
-
 use crate::syntax::GoType;
 
 pub(super) type Symbol = u32;
@@ -12,13 +10,18 @@ pub(super) const MOST_SYMBOLS: usize = 64;
 
 /// Difference constraints `a - b <= c`, closed under adding paths: every constraint that two
 /// others imply is present.
+///
+/// A state holds a few dozen constraints and is copied at every branch and loop round, so it
+/// keeps them in one sorted vector, which copies in one allocation and joins in one merge.
 #[derive(Clone, Default, PartialEq, Debug)]
 pub(super) struct State {
     pub(super) unreachable: bool,
-    pub(super) bounds: FxHashMap<Symbol, FxHashMap<Symbol, i64>>,
+    /// Each `a - b <= c` as `(a, b, c)`, sorted by `a` and then `b`, one for each pair; never
+    /// one of a symbol with itself.
+    bounds: Vec<(Symbol, Symbol, i64)>,
     /// When each symbol was last assigned, for the conditions bound to names; 0 when the paths
     /// that meet disagree.
-    pub(super) generations: FxHashMap<Symbol, u32>,
+    pub(super) generations: Generations,
     /// When the lengths behind pointers last changed.
     pub(super) heap: u32,
 }
@@ -32,21 +35,55 @@ impl State {
         if a == b {
             return Some(0);
         }
-        self.bounds.get(&a)?.get(&b).copied()
+        let found = self.bounds.binary_search_by_key(&(a, b), |&(a, b, _)| (a, b));
+        found.ok().map(|position| self.bounds[position].2)
+    }
+
+    /// The constraints `a - b <= c` of `a`, as `(b, c)`.
+    pub(super) fn row(&self, a: Symbol) -> impl Iterator<Item = (Symbol, i64)> + '_ {
+        let start = self.bounds.partition_point(|&(x, _, _)| x < a);
+        let row = self.bounds[start..].iter().take_while(move |&&(x, _, _)| x == a);
+        row.map(|&(_, b, c)| (b, c))
+    }
+
+    /// The constraints `a - b <= c` of `b`, as `(a, c)`.
+    pub(super) fn column(&self, b: Symbol) -> impl Iterator<Item = (Symbol, i64)> + '_ {
+        let column = self.bounds.iter().filter(move |&&(_, y, _)| y == b);
+        column.map(|&(a, _, c)| (a, c))
     }
 
     pub(super) fn mentions(&self, symbol: Symbol) -> bool {
-        self.bounds.contains_key(&symbol)
-            || self.bounds.values().any(|row| row.contains_key(&symbol))
+        self.bounds.iter().any(|&(a, b, _)| a == symbol || b == symbol)
     }
 
-    fn symbols(&self) -> FxHashSet<Symbol> {
-        let mut symbols = FxHashSet::default();
-        for (a, row) in &self.bounds {
-            symbols.insert(*a);
-            symbols.extend(row.keys().copied());
-        }
+    /// Whether some constraint bounds `a - b` for some `b`.
+    fn has_row(&self, a: Symbol) -> bool {
+        self.row(a).next().is_some()
+    }
+
+    /// How many symbols have a constraint of their own.
+    fn rows(&self) -> usize {
+        let starts = self.bounds.windows(2).filter(|pair| pair[0].0 != pair[1].0).count();
+        starts + usize::from(!self.bounds.is_empty())
+    }
+
+    /// Every symbol a constraint mentions, in increasing order.
+    fn symbols(&self) -> Vec<Symbol> {
+        let mut symbols: Vec<Symbol> = self.bounds.iter().flat_map(|&(a, b, _)| [a, b]).collect();
+        symbols.sort_unstable();
+        symbols.dedup();
         symbols
+    }
+
+    /// Lowers `a - b`'s bound to `c` where it is above it or missing.
+    fn tighten(&mut self, a: Symbol, b: Symbol, c: i64) {
+        match self.bounds.binary_search_by_key(&(a, b), |&(a, b, _)| (a, b)) {
+            Ok(position) => {
+                let old = &mut self.bounds[position].2;
+                *old = (*old).min(c);
+            }
+            Err(position) => self.bounds.insert(position, (a, b, c)),
+        }
     }
 
     /// Adds `a - b <= c` and every constraint it implies with the others.
@@ -73,22 +110,16 @@ impl State {
             return;
         }
         if self.bounds.len() >= MOST_SYMBOLS
-            && (!self.bounds.contains_key(&a) || !self.bounds.contains_key(&b))
+            && self.rows() >= MOST_SYMBOLS
+            && (!self.has_row(a) || !self.has_row(b))
         {
             return;
         }
         let mut before: Vec<(Symbol, i128)> = vec![(a, 0)];
-        for (x, row) in &self.bounds {
-            if *x != a
-                && let Some(to_a) = row.get(&a)
-            {
-                before.push((*x, *to_a as i128));
-            }
-        }
+        let into_a = self.column(a).filter(|&(x, _)| x != a);
+        before.extend(into_a.map(|(x, to_a)| (x, to_a as i128)));
         let mut after: Vec<(Symbol, i128)> = vec![(b, 0)];
-        if let Some(row) = self.bounds.get(&b) {
-            after.extend(row.iter().filter(|(y, _)| **y != b).map(|(y, c)| (*y, *c as i128)));
-        }
+        after.extend(self.row(b).filter(|&(y, _)| y != b).map(|(y, c)| (y, c as i128)));
         for (x, to_a) in &before {
             for (y, from_b) in &after {
                 let bound = to_a + c + from_b;
@@ -102,19 +133,19 @@ impl State {
                 if bound > i64::MAX as i128 || bound < i64::MIN as i128 {
                     continue;
                 }
-                let row = self.bounds.entry(*x).or_default();
-                let entry = row.entry(*y).or_insert(i64::MAX);
-                *entry = (*entry).min(bound as i64);
+                self.tighten(*x, *y, bound as i64);
             }
         }
     }
 
     pub(super) fn forget(&mut self, symbol: Symbol) {
-        self.bounds.remove(&symbol);
-        self.bounds.retain(|_, row| {
-            row.remove(&symbol);
-            !row.is_empty()
-        });
+        self.bounds.retain(|&(a, b, _)| a != symbol && b != symbol);
+    }
+
+    /// Keeps only the constraints between symbols that `keep` keeps, and their generations.
+    pub(super) fn retain_symbols(&mut self, keep: impl Fn(Symbol) -> bool) {
+        self.bounds.retain(|&(a, b, _)| keep(a) && keep(b));
+        self.generations.retain(|symbol, _| keep(*symbol));
     }
 
     /// The constraints both states hold, each as loose as the looser of the two.
@@ -125,22 +156,24 @@ impl State {
         if other.unreachable {
             return self.clone();
         }
-        let mut bounds: FxHashMap<Symbol, FxHashMap<Symbol, i64>> = FxHashMap::default();
-        for (a, row) in &self.bounds {
-            let Some(other_row) = other.bounds.get(a) else { continue };
-            let joined: FxHashMap<Symbol, i64> = row
-                .iter()
-                .filter_map(|(b, c)| other_row.get(b).map(|d| (*b, (*c).max(*d))))
-                .collect();
-            if !joined.is_empty() {
-                bounds.insert(*a, joined);
+        let mut bounds = Vec::with_capacity(self.bounds.len().min(other.bounds.len()));
+        let (mut left, mut right) = (self.bounds.iter().peekable(), other.bounds.iter().peekable());
+        while let (Some(&&(a, b, c)), Some(&&(x, y, d))) = (left.peek(), right.peek()) {
+            match (a, b).cmp(&(x, y)) {
+                std::cmp::Ordering::Less => {
+                    left.next();
+                }
+                std::cmp::Ordering::Greater => {
+                    right.next();
+                }
+                std::cmp::Ordering::Equal => {
+                    bounds.push((a, b, c.max(d)));
+                    left.next();
+                    right.next();
+                }
             }
         }
-        let mut generations = FxHashMap::default();
-        for symbol in self.generations.keys().chain(other.generations.keys()) {
-            let (left, right) = (self.generations.get(symbol), other.generations.get(symbol));
-            generations.insert(*symbol, if left == right { *left.unwrap() } else { 0 });
-        }
+        let generations = self.generations.join(&other.generations);
         let heap = if self.heap == other.heap { self.heap } else { 0 };
         State { unreachable: false, bounds, generations, heap }
     }
@@ -151,46 +184,48 @@ impl State {
         if self.unreachable {
             return joined.clone();
         }
-        let mut widened = joined.clone();
-        widened.bounds = FxHashMap::default();
-        for (a, row) in &self.bounds {
-            let kept: FxHashMap<Symbol, i64> = row
-                .iter()
-                .filter(|(b, c)| joined.get(*a, **b) == Some(**c))
-                .map(|(b, c)| (*b, *c))
-                .collect();
-            if !kept.is_empty() {
-                widened.bounds.insert(*a, kept);
-            }
-        }
+        let kept = self.bounds.iter().filter(|&&(a, b, c)| joined.get(a, b) == Some(c));
+        let bounds = kept.copied().collect();
+        let generations = joined.generations.clone();
+        let mut widened = State { unreachable: joined.unreachable, bounds, generations, ..*joined };
         widened.close();
         widened
     }
 
     /// Floyd–Warshall over the symbols present.
     fn close(&mut self) {
-        let symbols: Vec<Symbol> = self.symbols().into_iter().collect();
-        for k in &symbols {
-            for i in &symbols {
-                let Some(to_k) = self.get(*i, *k) else { continue };
-                for j in &symbols {
+        let symbols = self.symbols();
+        let count = symbols.len();
+        let mut matrix: Vec<Option<i64>> = vec![None; count * count];
+        for index in 0..count {
+            matrix[index * count + index] = Some(0);
+        }
+        let index_of = |symbol: Symbol| symbols.binary_search(&symbol).unwrap_or_default();
+        for &(a, b, c) in &self.bounds {
+            matrix[index_of(a) * count + index_of(b)] = Some(c);
+        }
+        for k in 0..count {
+            for i in 0..count {
+                let Some(to_k) = matrix[i * count + k] else { continue };
+                for j in 0..count {
                     if i == j {
                         continue;
                     }
-                    let Some(from_k) = self.get(*k, *j) else { continue };
+                    let Some(from_k) = matrix[k * count + j] else { continue };
                     let bound = to_k as i128 + from_k as i128;
                     if bound > i64::MAX as i128 || bound < i64::MIN as i128 {
                         continue;
                     }
-                    if self.get(*i, *j).is_none_or(|old| bound < old as i128) {
-                        self.bounds.entry(*i).or_default().insert(*j, bound as i64);
+                    let old = &mut matrix[i * count + j];
+                    if old.is_none_or(|old| bound < old as i128) {
+                        *old = Some(bound as i64);
                     }
                 }
             }
         }
-        for i in &symbols {
-            for j in &symbols {
-                if let (Some(there), Some(back)) = (self.get(*i, *j), self.get(*j, *i))
+        for i in 0..count {
+            for j in 0..count {
+                if let (Some(there), Some(back)) = (matrix[i * count + j], matrix[j * count + i])
                     && i != j
                     && (there as i128 + back as i128) < 0
                 {
@@ -199,11 +234,91 @@ impl State {
                 }
             }
         }
+        self.bounds.clear();
+        for i in 0..count {
+            for j in 0..count {
+                if let Some(c) = matrix[i * count + j]
+                    && i != j
+                {
+                    self.bounds.push((symbols[i], symbols[j], c));
+                }
+            }
+        }
+    }
+
+    /// Nothing known but which symbols were assigned, none of them in a known generation.
+    pub(super) fn forgetting_all(self) -> State {
+        let mut generations = self.generations;
+        generations.values_mut().for_each(|generation| *generation = 0);
+        State { generations, ..State::default() }
     }
 
     /// `a <= b + c`.
     pub(super) fn assume_at_most(&mut self, a: Value, b: Value, c: i128) {
         self.add(a.symbol, b.symbol, b.offset as i128 - a.offset as i128 + c);
+    }
+}
+
+/// When each symbol was last assigned, sorted by symbol.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub(super) struct Generations(Vec<(Symbol, u32)>);
+
+impl Generations {
+    pub(super) fn get(&self, symbol: &Symbol) -> Option<&u32> {
+        let found = self.0.binary_search_by_key(symbol, |&(symbol, _)| symbol);
+        found.ok().map(|position| &self.0[position].1)
+    }
+
+    pub(super) fn insert(&mut self, symbol: Symbol, generation: u32) {
+        match self.0.binary_search_by_key(&symbol, |&(symbol, _)| symbol) {
+            Ok(position) => self.0[position].1 = generation,
+            Err(position) => self.0.insert(position, (symbol, generation)),
+        }
+    }
+
+    pub(super) fn retain(&mut self, mut keep: impl FnMut(&Symbol, &mut u32) -> bool) {
+        self.0.retain_mut(|(symbol, generation)| keep(symbol, generation));
+    }
+
+    pub(super) fn values_mut(&mut self) -> impl Iterator<Item = &mut u32> {
+        self.0.iter_mut().map(|(_, generation)| generation)
+    }
+
+    /// The generations both sides agree on, and 0 for the others either side has.
+    fn join(&self, other: &Generations) -> Generations {
+        let mut joined = Vec::with_capacity(self.0.len().max(other.0.len()));
+        let (mut left, mut right) = (self.0.iter().peekable(), other.0.iter().peekable());
+        loop {
+            let next = match (left.peek(), right.peek()) {
+                (None, None) => break,
+                (Some(&&(symbol, _)), None) => {
+                    left.next();
+                    (symbol, 0)
+                }
+                (None, Some(&&(symbol, _))) => {
+                    right.next();
+                    (symbol, 0)
+                }
+                (Some(&&(a, left_generation)), Some(&&(b, right_generation))) => match a.cmp(&b) {
+                    std::cmp::Ordering::Less => {
+                        left.next();
+                        (a, 0)
+                    }
+                    std::cmp::Ordering::Greater => {
+                        right.next();
+                        (b, 0)
+                    }
+                    std::cmp::Ordering::Equal => {
+                        left.next();
+                        right.next();
+                        let same = left_generation == right_generation;
+                        (a, if same { left_generation } else { 0 })
+                    }
+                },
+            };
+            joined.push(next);
+        }
+        Generations(joined)
     }
 }
 

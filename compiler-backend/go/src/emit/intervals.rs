@@ -57,7 +57,7 @@ pub(super) fn prove_bounds(
     let program = FunctionTable::of(declarations, FxHashSet::default());
     let plans = declarations.par_iter_mut().map(|declaration| program.plan(declaration));
     let plans: Vec<Plan> = plans.collect();
-    let (entries, mut rewritten) = program.entries(declarations, &plans, &keeping);
+    let (entries, mut rewritten, _) = program.entries(declarations, &plans, &keeping);
     let copies: Vec<_> =
         (0..declarations.len()).map(|position| rewritten.remove(&position)).collect();
     let rewrites = declarations.par_iter_mut().zip(&plans).zip(copies);
@@ -86,15 +86,22 @@ pub(super) fn fields_that_fit(
         let program = functions.table(assumed.clone());
         let plans = declarations.par_iter_mut().map(|declaration| program.plan(declaration));
         let plans: Vec<Plan> = plans.collect();
-        let (entries, _) = program.entries(declarations, &plans, &keeping);
-        let unfit = declarations.par_iter_mut().zip(&plans).map(|(declaration, plan)| {
+        let (entries, _, observed) = program.entries(declarations, &plans, &keeping);
+        let numbered = declarations.par_iter_mut().enumerate().zip(&plans);
+        let unfit = numbered.map(|((position, declaration), plan)| {
             let mut proven: FxHashMap<usize, bool> = FxHashMap::default();
             if plan.interpret {
                 let entry = program.entry_of(declaration, &entries).unwrap_or(None);
-                let mut analysis = Analysis::new(&program, &keeping, false);
-                analysis.observations = Some(FxHashMap::default());
-                analysis.declaration(declaration, entry);
-                proven = analysis.observations.unwrap_or_default();
+                proven = match observed.get(&position) {
+                    // Analysed under its final entry while the entries were found.
+                    Some((used, observations)) if *used == entry => observations.clone(),
+                    _ => {
+                        let mut analysis = Analysis::new(&program, &keeping, false);
+                        analysis.observations = Some(FxHashMap::default());
+                        analysis.declaration(declaration, entry);
+                        analysis.observations.unwrap_or_default()
+                    }
+                };
             }
             let mut unfit: FxHashSet<String> = FxHashSet::default();
             each_field_write(declaration, &assumed, &mut |site, field| {

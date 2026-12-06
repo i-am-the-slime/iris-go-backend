@@ -137,11 +137,9 @@ impl<'p, 'k, 'e> Analysis<'p, 'k, 'e> {
         if let Some(kind) = self.kinds.get(&value.symbol) {
             consider(kind.range().1);
         }
-        if let Some(row) = state.bounds.get(&value.symbol) {
-            for (other, distance) in row {
-                if let Some(kind) = self.kinds.get(other) {
-                    consider(*distance as i128 + kind.range().1);
-                }
+        for (other, distance) in state.row(value.symbol) {
+            if let Some(kind) = self.kinds.get(&other) {
+                consider(distance as i128 + kind.range().1);
             }
         }
         best.map(|best| best + value.offset as i128)
@@ -157,9 +155,9 @@ impl<'p, 'k, 'e> Analysis<'p, 'k, 'e> {
         if let Some(kind) = self.kinds.get(&value.symbol) {
             consider(kind.range().0);
         }
-        for (other, row) in &state.bounds {
-            if let (Some(distance), Some(kind)) = (row.get(&value.symbol), self.kinds.get(other)) {
-                consider(kind.range().0 - *distance as i128);
+        for (other, distance) in state.column(value.symbol) {
+            if let Some(kind) = self.kinds.get(&other) {
+                consider(kind.range().0 - distance as i128);
             }
         }
         best.map(|best| best + value.offset as i128)
@@ -252,10 +250,5 @@ impl<'p, 'k, 'e> Analysis<'p, 'k, 'e> {
 
 /// Forgets the symbols bound since `watermark`, keeping what they implied about the others.
 fn restrict(state: &mut State, watermark: Symbol) {
-    let local = |symbol: Symbol| symbol >= watermark;
-    state.bounds.retain(|symbol, row| {
-        row.retain(|other, _| !local(*other));
-        !local(*symbol) && !row.is_empty()
-    });
-    state.generations.retain(|symbol, _| !local(*symbol));
+    state.retain_symbols(|symbol| symbol < watermark);
 }

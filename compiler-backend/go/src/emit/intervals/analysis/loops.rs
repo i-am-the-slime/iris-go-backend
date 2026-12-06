@@ -24,9 +24,7 @@ impl Analysis<'_, '_, '_> {
             head = next;
             rounds += 1;
             if rounds > 12 {
-                head = State { generations: head.generations, ..State::default() };
-                head.generations.values_mut().for_each(|generation| *generation = 0);
-                head.heap = 0;
+                head = head.forgetting_all();
             }
         }
         self.quiet -= 1;

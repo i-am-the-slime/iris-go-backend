@@ -16,6 +16,11 @@ use crate::syntax::{GoDeclaration, GoExpression, GoPackage, GoStatement, GoType}
 /// under: the rewrite stands if that entry is the final one.
 type Rewritten = FxHashMap<usize, (Option<Entry>, GoDeclaration)>;
 
+/// What each declaration was seen to write into the fields assumed to fit, by site, while the
+/// entries were found, with the entry it was analysed under: it stands if that entry is the
+/// final one.
+pub(super) type Observed = FxHashMap<usize, (Option<Entry>, FxHashMap<usize, bool>)>;
+
 /// Whether a declaration is worth interpreting: it has a test or a division to prove, or it
 /// calls an internal function whose parameters facts can bound. One that is not still calls
 /// its internal callees with nothing known.
@@ -57,11 +62,12 @@ const WIDEN_ENTRY_AFTER: usize = 3;
 /// How many declarations waiting each thread analyses ahead of their turn.
 const SPECULATED_PER_THREAD: usize = 4;
 
-/// A declaration's analysis: the facts its calls give, and the declaration rewritten when it
-/// rewrites.
+/// A declaration's analysis: the facts its calls give, the declaration rewritten when it
+/// rewrites, and its field writes when fields are assumed to fit.
 struct Analysed {
     calls: FxHashMap<String, Entry>,
     copy: Option<GoDeclaration>,
+    observations: Option<FxHashMap<usize, bool>>,
 }
 
 /// What the analyses ahead of their turn read.
@@ -145,7 +151,7 @@ impl FunctionTable {
         declarations: &mut [GoDeclaration],
         plans: &[Plan],
         keeping: &Keeping<'_>,
-    ) -> (FxHashMap<String, Entry>, Rewritten) {
+    ) -> (FxHashMap<String, Entry>, Rewritten, Observed) {
         let numbered = declarations.iter().enumerate();
         let positions = numbered.filter_map(|(position, declaration)| match declaration {
             GoDeclaration::Function { name, .. } => Some((name.clone(), position)),
@@ -170,6 +176,7 @@ impl FunctionTable {
                 if self.internal.contains(name.as_str()))
         });
         let mut rewritten = Rewritten::default();
+        let mut observed = Observed::default();
         let mut queued: Vec<bool> = plans.iter().map(|plan| plan.interpret).collect();
         let ahead = SPECULATED_PER_THREAD * rayon::current_num_threads();
         let mut analysed: FxHashMap<usize, Analysed> = FxHashMap::default();
@@ -185,8 +192,11 @@ impl FunctionTable {
             }
             pending.pop_front();
             queued[position] = false;
-            let Analysed { calls, copy } =
+            let Analysed { calls, copy, observations } =
                 analysed.remove(&position).expect("invariant violated: the next one is analysed");
+            if let Some(observations) = observations {
+                observed.insert(position, (entry.clone(), observations));
+            }
             if let Some(copy) = copy {
                 rewritten.insert(position, (entry, copy));
             }
@@ -215,7 +225,7 @@ impl FunctionTable {
                 }
             }
         }
-        (entries, rewritten)
+        (entries, rewritten, observed)
     }
 
     /// The analyses of the next `ahead` declarations waiting, under the entries they have now,
@@ -241,6 +251,9 @@ impl FunctionTable {
         let found = picked.into_par_iter().map(|(declaration, (position, entry))| {
             let rewrites = plans[position].rewrites;
             let mut analysis = Analysis::new(self, keeping, rewrites);
+            if !self.fields.is_empty() {
+                analysis.observations = Some(FxHashMap::default());
+            }
             let copy = match rewrites {
                 true => {
                     let mut copy = declaration.clone();
@@ -252,7 +265,8 @@ impl FunctionTable {
                     None
                 }
             };
-            (position, Analysed { calls: analysis.calls, copy })
+            let observations = analysis.observations;
+            (position, Analysed { calls: analysis.calls, copy, observations })
         });
         let found: Vec<(usize, Analysed)> = found.collect();
         analysed.extend(found);
