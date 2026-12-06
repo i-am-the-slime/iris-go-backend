@@ -1,0 +1,12 @@
+-- every pair of different words, each pair once
+["1+4","1+9","1+16","4+9","4+16","9+16"]
+12
+-- an indexed array read by a fold, a search and a map
+{ big: true, shown: ["0:3","1:6","2:9","3:12","4:15"], total: 120 }
+-- a mapWithIndex inside a concatMap counts the positions of its own array
+[307,318,329,607,618,629,907,918,929,1207,1218,1229,1507,1518,1529]
+13770
+-- the indexed array also read at a position is built once
+{ first: (Just 6), sums: [3,7,11,15,19] }
+-- a field taken out of each pair, read by two loops
+5

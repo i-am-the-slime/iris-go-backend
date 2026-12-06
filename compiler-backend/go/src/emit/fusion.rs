@@ -1041,9 +1041,6 @@ where
         if positional && !kind.keeps_positions() {
             return None;
         }
-        if demand.nested && kind == StageKind::MapWithIndex {
-            return None;
-        }
         if self.effect_after(callback.monotype, arity) {
             return None;
         }
@@ -1087,6 +1084,9 @@ where
         let mut body = Loop { frames };
         let mut flow = identifier_expression(&element);
         let mut remaining = VecDeque::from(stages);
+        // The position a `mapWithIndex` reads: in the source, or in the array of the innermost
+        // `concatMap` callback's pipeline the loop has opened.
+        let mut position = index.clone();
         while let Some(stage) = remaining.pop_front() {
             let downstream = needed_inputs(remaining.make_contiguous(), need)[0];
             flow = match stage.kind {
@@ -1097,7 +1097,7 @@ where
                     let callback = &stage.callback;
                     let mut arguments = vec![];
                     if stage.kind == StageKind::MapWithIndex {
-                        let index = index.as_deref().unwrap_or("_");
+                        let index = position.as_deref().unwrap_or("_");
                         arguments.push(self.receive_index(callback, index, body.body()));
                     }
                     let position = arguments.len();
@@ -1142,11 +1142,18 @@ where
                 StageKind::Bind => {
                     let callback = &stage.callback;
                     let argument = self.receive(flow, callback, 0, true, body.body())?;
+                    let mut nested_index = None;
                     let source = match self.nested_pipeline(callback) {
                         Some(inner) => {
                             let demand = Demand { nested: true, ..Demand::FORWARD };
                             let nested =
                                 self.pipeline_reading(inner, demand, downstream, body.body())?;
+                            if nested.stages.iter().any(|stage| {
+                                stage.kind == StageKind::MapWithIndex && stage.callback.reads(0)
+                            }) {
+                                nested_index = Some(self.temporary("index"));
+                                position = nested_index.clone();
+                            }
                             for stage in nested.stages.into_iter().rev() {
                                 remaining.push_front(stage);
                             }
@@ -1184,7 +1191,7 @@ where
                         "_".into()
                     };
                     let (header, prefix) =
-                        self.header(source, Order::Forward, None, element.clone())?;
+                        self.header(source, Order::Forward, nested_index, element.clone())?;
                     body.frames.push(Frame { header, body: prefix });
                     identifier_expression(&element)
                 }

@@ -58,6 +58,7 @@ mod effects;
 mod evaluation;
 mod find;
 mod fold;
+mod iterated;
 mod lazy_fusion;
 mod lengths;
 mod list_pipelines;
@@ -2137,6 +2138,8 @@ impl<'m> Simplifier<'m> {
                 body = self.unpack(binding, body);
             } else if views::viewable(&binding, &body) {
                 body = self.view(binding, body);
+            } else if iterated::iterated_only(&binding, &body) {
+                body = self.iterate_in_place(&binding, body);
             } else {
                 // A lambda whose every call was evaluated is no longer needed.
                 let called = occurrences_up_to(&body, binding.local.id, 1).total > 0;
