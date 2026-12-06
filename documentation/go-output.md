@@ -88,11 +88,19 @@ follows `--`.
 A Go build of a PureScript program allocates more than handwritten Go does, so the garbage collector
 runs often. Go's defaults favour memory over speed: `GOGC=100` collects whenever the heap has
 doubled, and as early as 4 MB, which for a program that keeps little alive means thousands of
-collections. So your program lets its heap grow to 128 MB before collecting, or to twice what's
-alive, whichever is more. On a linter that keeps about 1 MB alive, that halved its CPU time without
-raising its peak memory, and programs that keep more than 16 MB alive collect just like before.
+collections. So your program doesn't collect before its heap reaches 32 MB. That's eight times
+fewer collections, and small programs stay small: on our benchmarks they peak around 40 MB of
+memory, against 12 MB with Go's defaults and 130 MB with a floor of 128 MB, and run within 4 % of
+that bigger floor's speed.
+
+A program that keeps more alive gets more room on top, as long as it allocates fast: up to twice
+what it keeps alive between collections, but at most 128 MB more than Go would give it. On a linter
+that keeps 40 to 120 MB alive, that took 12 % off its time and 19 % off its CPU time for 10 % more
+memory. A program that allocates slowly, such as a mostly idle server, collects just like with Go's
+defaults once it keeps more than 16 MB alive.
+
 Setting `GOGC` or `GOMEMLIMIT` gives you Go's own pacing instead, and `GOOGOO_HEAP_FLOOR=off` turns
-the floor off.
+all of this off.
 
 Setting `GOGC` higher trades memory for speed:
 

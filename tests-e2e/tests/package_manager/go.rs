@@ -205,7 +205,7 @@ func Greet() int {
 }
 
 #[test]
-fn run_go_programs_collect_garbage_from_a_128_mb_heap_unless_gogc_or_the_opt_out_is_set() {
+fn run_go_programs_collect_garbage_from_a_32_mb_heap_unless_gogc_or_the_opt_out_is_set() {
     let workspace = greeting_workspace(
         r#"package ffi
 
@@ -225,7 +225,7 @@ func Greet() int {
     insta::assert_snapshot!(workspace.report(&output), @"
     status: 0
     --- stdout
-    GOGC 3200
+    GOGC 800
     --- stderr
     ");
 
