@@ -292,6 +292,7 @@ fn is_decidable(expression: &Expression) -> bool {
                 foreign,
                 Foreign::Operator(_)
                     | Foreign::Int64 { .. }
+                    | Foreign::Int32(_)
                     | Foreign::Call { function: GoFunction { package: GoPackage::Prim, .. }, .. }
             ),
             _ => false,

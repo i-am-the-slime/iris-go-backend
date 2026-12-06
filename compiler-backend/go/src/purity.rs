@@ -141,6 +141,9 @@ pub(crate) fn is_cheap(expression: &Expression) -> bool {
         {
             arguments.iter().all(is_cheap)
         }
+        ExpressionKind::Foreign { foreign: Foreign::Int32(_), arguments } => {
+            arguments.iter().all(is_cheap)
+        }
         ExpressionKind::Access { record, .. } => is_cheap(record),
         _ => false,
     }
@@ -163,6 +166,9 @@ pub(crate) fn is_discardable(expression: &Expression) -> bool {
         ExpressionKind::Foreign { foreign: Foreign::Int64 { operation, .. }, arguments }
             if !operation.can_fail() =>
         {
+            arguments.iter().all(is_discardable)
+        }
+        ExpressionKind::Foreign { foreign: Foreign::Int32(_), arguments } => {
             arguments.iter().all(is_discardable)
         }
         ExpressionKind::Construct { arguments, .. } | ExpressionKind::Array(arguments) => {

@@ -540,6 +540,7 @@ fn foreign_cost(foreign: Foreign) -> Cost {
         | Foreign::UnsafeCoerce
         | Foreign::ReferenceEqual => Cost::Cheap,
         Foreign::Int64 { operation, .. } if !operation.can_fail() => Cost::Cheap,
+        Foreign::Int32(_) => Cost::Cheap,
         Foreign::UnsafePerformEffect | Foreign::HashMap(_) => Cost::Open,
         _ if builds_array(foreign).is_some() => Cost::Built,
         // An action is only built, not run, unless something runs it, which costs the rest.

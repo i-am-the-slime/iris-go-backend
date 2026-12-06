@@ -62,6 +62,7 @@ mod index_arrays;
 mod inlining;
 mod inspection;
 mod instantiations;
+mod int32;
 mod int64;
 mod intervals;
 mod iteration;

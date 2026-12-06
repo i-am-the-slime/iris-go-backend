@@ -1,0 +1,112 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Int32/int32.go
+package dataint32
+
+import (
+	int32ffi "fixture/Data_Int32_ffi"
+	"slices"
+	"strconv"
+)
+
+var Zero int32ffi.Int32 = int32(0)
+
+var One int32ffi.Int32 = int32(1)
+
+func AppendShowArrayValue(buffer []byte, array []int32ffi.Int32) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+128)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
+		}
+		buffer = AppendShowInt32(buffer, element)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func AppendShowInt32(buffer []byte, int32_ int32ffi.Int32) []byte {
+	buffer = strconv.AppendInt(buffer, int64(int(int32_)), 10)
+	return buffer
+}
+
+func ArrayValue(array []int32ffi.Int32) string {
+	return string(AppendShowArrayValue(nil, array))
+}
+
+// Data/Show/show.go
+package show
+
+import (
+	"slices"
+	"strconv"
+)
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+128)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Int32"
+	"fixture/Data/Show"
+	int32ffi "fixture/Data_Int32_ffi"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"math/bits"
+	"strconv"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	hash := fnv1a([]int{102, 111, 111})
+	mixed := (hash ^ int32(uint32(hash)>>16)) * -2048144789
+	text := dataint32.AppendShowArrayValue(nil, wrapped)
+	text = append(text, ' ')
+	text = strconv.AppendBool(text, hash == -2128831035)
+	return []string{dataint32.ArrayValue([]int32ffi.Int32{hash, int32(bits.RotateLeft32(uint32(hash*-862048943), 15))*461845907 - 430675100, int32(-16777216), mixed | int32(uint32(mixed)>>13)}), show.ArrayInt([]int{int(int32(int(hash)&63)) + int(int32(prim.IntDivPositive(int(hash), 1000))), int(int32(prim.IntMod(int(hash), int(dataint32.Zero)))) + int(int32(prim.IntDivPositive(int(hash), 1000)))}), string(text)}
+}
+
+var fnv1a = initializeFnv1a()
+
+func initializeFnv1a() func([]int) int32ffi.Int32 {
+	i := int32(-2128831035)
+	return func(array []int) int32ffi.Int32 {
+		accumulator := i
+		for _, byte_ := range array {
+			accumulator = (accumulator ^ int32(byte_)) * 16777619
+		}
+		return accumulator
+	}
+}
+
+var wrapped []int32ffi.Int32 = []int32ffi.Int32{2147483647 + dataint32.One, int32(-2147483648), int32(-2147483648), int32(1)}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}

@@ -68,6 +68,8 @@ pub enum Foreign {
         operation: crate::primitives::Int64Operation,
         signedness: crate::primitives::Signedness,
     },
+    /// A purescript-int32 `Data.Int32` operation, which Go's operators on `int32` do.
+    Int32(crate::primitives::Int32Operation),
     /// A foreign of a Go foreign package; `type_arguments` instantiate a
     /// quantified one without arguments, a generic Go function.
     Project {
@@ -533,6 +535,7 @@ impl Foreign {
         match self {
             Foreign::Operator(operator) => operator.arity(),
             Foreign::Int64 { operation, .. } => operation.arity(),
+            Foreign::Int32(operation) => operation.arity(),
             Foreign::Call { arity, .. }
             | Foreign::Perform { arity, .. }
             | Foreign::Project { arity, .. } => arity,
@@ -674,6 +677,9 @@ pub fn int64_import(
 pub fn foreign_import(module_name: &str, name: &str) -> Option<&'static Foreign> {
     if let Some(identity) = uncurried_conversion(module_name, name) {
         return Some(identity);
+    }
+    if let Some(operation) = crate::primitives::int32_foreign(module_name, name) {
+        return Some(Foreign::Int32(operation).interned());
     }
     FOREIGN_IMPORTS
         .iter()

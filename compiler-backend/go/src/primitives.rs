@@ -438,3 +438,117 @@ pub fn int64_foreign(module: &str, name: &str) -> Option<Int64Foreign> {
         _ => None,
     }
 }
+
+/// What a foreign of purescript-int32's `Data.Int32` does to its `Int32`s, whose Go type the
+/// library declares as `type Int32 = int32`: Go's own operators on `int32` wrap at 32 bits as
+/// the library's JavaScript does with `| 0` and `Math.imul`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Int32Operation {
+    /// `topImpl` and `bottomImpl`.
+    Constant(i32),
+    /// The low 32 bits of an Int.
+    FromInt,
+    ToInt,
+    ToNumber,
+    /// The bits read as unsigned, from 0 to 4294967295.
+    ToUnsignedNumber,
+    Add,
+    Subtract,
+    Multiply,
+    /// Euclidean, as Int's `div` and `mod`: the remainder is never negative and a zero divisor
+    /// gives zero; the lowest Int32 divided by -1 wraps to itself.
+    Quotient,
+    Remainder,
+    And,
+    Or,
+    Xor,
+    /// Shifts and rotations take their count modulo 32, as JavaScript's shifts do.
+    ShiftLeft,
+    ShiftRight,
+    ZeroFillShiftRight,
+    RotateLeft,
+    Complement,
+    /// The number of set bits, an Int.
+    PopulationCount,
+    Equal,
+}
+
+impl Int32Operation {
+    pub fn arity(self) -> usize {
+        use Int32Operation as Operation;
+        match self {
+            Operation::Constant(_) => 0,
+            Operation::FromInt
+            | Operation::ToInt
+            | Operation::ToNumber
+            | Operation::ToUnsignedNumber
+            | Operation::Complement
+            | Operation::PopulationCount => 1,
+            _ => 2,
+        }
+    }
+
+    /// The operation on constant operands, in 32-bit two's complement; an Int operand, a shift
+    /// count or `fromInt`'s argument, is given as its value. `None` for a result that is not an
+    /// integer.
+    pub fn evaluate(self, operands: &[i64]) -> Option<i64> {
+        use Int32Operation as Operation;
+        let bits = |value: i64| value as i32;
+        let count = |value: i64| (value & 31) as u32;
+        let result = match (self, operands) {
+            (Operation::Constant(value), []) => value,
+            (Operation::FromInt, [x]) => bits(*x),
+            (Operation::ToInt, [x]) => return Some(i64::from(bits(*x))),
+            (Operation::Add, [x, y]) => bits(*x).wrapping_add(bits(*y)),
+            (Operation::Subtract, [x, y]) => bits(*x).wrapping_sub(bits(*y)),
+            (Operation::Multiply, [x, y]) => bits(*x).wrapping_mul(bits(*y)),
+            (Operation::Quotient | Operation::Remainder, [_, 0]) => 0,
+            (Operation::Quotient, [x, y]) => (bits(*x) as i64).div_euclid(bits(*y) as i64) as i32,
+            (Operation::Remainder, [x, y]) => (bits(*x) as i64).rem_euclid(bits(*y) as i64) as i32,
+            (Operation::And, [x, y]) => bits(*x) & bits(*y),
+            (Operation::Or, [x, y]) => bits(*x) | bits(*y),
+            (Operation::Xor, [x, y]) => bits(*x) ^ bits(*y),
+            (Operation::ShiftLeft, [x, y]) => bits(*x).wrapping_shl(count(*y)),
+            (Operation::ShiftRight, [x, y]) => bits(*x) >> count(*y),
+            (Operation::ZeroFillShiftRight, [x, y]) => ((bits(*x) as u32) >> count(*y)) as i32,
+            (Operation::RotateLeft, [x, y]) => (bits(*x) as u32).rotate_left(count(*y)) as i32,
+            (Operation::Complement, [x]) => !bits(*x),
+            (Operation::PopulationCount, [x]) => return Some(i64::from(bits(*x).count_ones())),
+            _ => return None,
+        };
+        Some(i64::from(result))
+    }
+}
+
+/// purescript-int32's `Data.Int32` foreigns that Go's operators on `int32` implement. The
+/// others (`degreeImpl`) are called in the library's Go like any project foreign.
+pub fn int32_foreign(module: &str, name: &str) -> Option<Int32Operation> {
+    use Int32Operation as Operation;
+    if module != "Data.Int32" {
+        return None;
+    }
+    Some(match name {
+        "topImpl" => Operation::Constant(i32::MAX),
+        "bottomImpl" => Operation::Constant(i32::MIN),
+        "fromIntImpl" => Operation::FromInt,
+        "toIntImpl" => Operation::ToInt,
+        "toNumberImpl" => Operation::ToNumber,
+        "toUnsignedNumberImpl" => Operation::ToUnsignedNumber,
+        "addImpl" => Operation::Add,
+        "subtractImpl" => Operation::Subtract,
+        "multiplyImpl" => Operation::Multiply,
+        "divideImpl" => Operation::Quotient,
+        "moduloImpl" => Operation::Remainder,
+        "andImpl" => Operation::And,
+        "orImpl" => Operation::Or,
+        "xorImpl" => Operation::Xor,
+        "shiftLeftImpl" => Operation::ShiftLeft,
+        "shiftRightImpl" => Operation::ShiftRight,
+        "zeroFillShiftRightImpl" => Operation::ZeroFillShiftRight,
+        "rotateLeftImpl" => Operation::RotateLeft,
+        "complementImpl" => Operation::Complement,
+        "popCountImpl" => Operation::PopulationCount,
+        "equalImpl" => Operation::Equal,
+        _ => return None,
+    })
+}

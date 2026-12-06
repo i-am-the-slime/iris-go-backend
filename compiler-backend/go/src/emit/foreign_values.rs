@@ -834,6 +834,7 @@ where
             Foreign::Int64 { operation, signedness } => {
                 self.int64_operation(operation, signedness, values)
             }
+            Foreign::Int32(operation) => self.int32_operation(operation, values),
             Foreign::Constant(function) => self.go_function(function),
             Foreign::Unit => unit_value(),
             Foreign::UnsafeCoerce => {

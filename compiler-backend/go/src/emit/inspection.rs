@@ -234,7 +234,7 @@ fn is_strict(foreign: &Foreign) -> bool {
         Foreign::Operator(operator) => {
             !matches!(operator, Operator::BooleanAnd | Operator::BooleanOr)
         }
-        Foreign::Int64 { .. } => true,
+        Foreign::Int64 { .. } | Foreign::Int32(_) => true,
         Foreign::Call { boundary, .. } => boundary.lazy.is_empty() && boundary.iteration.is_none(),
         _ => false,
     }
