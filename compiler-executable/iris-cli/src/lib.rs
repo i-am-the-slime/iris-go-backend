@@ -14,12 +14,28 @@ use iris_watch_server::protocol::Response;
 pub(crate) const PACKAGE_NAME: &str = env!("CARGO_PKG_NAME");
 pub(crate) const VERSION: &str = env!("IRIS_VERSION");
 
+/// The most threads the compiler works on, unless RAYON_NUM_THREADS says otherwise. Its parallel
+/// phases keep about three cores busy, and every idle worker spins between them: on an 18-core
+/// machine Markgraf compiled in the same time with 8 workers as with 18, on 3.5 s less CPU.
+const MOST_THREADS: usize = 8;
+
+fn share_out_work_among_a_few_threads() {
+    if env::var_os("RAYON_NUM_THREADS").is_some() {
+        return;
+    }
+    let available = std::thread::available_parallelism().map_or(1, |threads| threads.get());
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(available.min(MOST_THREADS));
+    // Only fails when a pool was built before, which then stays.
+    let _ = pool.build_global();
+}
+
 pub fn run() -> ! {
     let status = run_program();
     std::process::exit(status)
 }
 
 fn run_program() -> i32 {
+    share_out_work_among_a_few_threads();
     let program = cli::Program::parse_with_diagnostics();
     match program.command {
         cli::Command::Format(options) => format::run(options),
