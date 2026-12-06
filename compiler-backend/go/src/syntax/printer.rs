@@ -515,6 +515,18 @@ impl Printer {
                 self.indentation = indentation.saturating_sub(1);
                 self.line(&format!("{label}:"));
                 self.indentation = indentation;
+                // A loop run once around a single loop is that loop, labelled.
+                if let (true, [inner]) = (once, body.as_slice())
+                    && matches!(
+                        inner,
+                        GoStatement::Range { .. }
+                            | GoStatement::Counting { .. }
+                            | GoStatement::CountingDown { .. }
+                    )
+                {
+                    self.statement(inner);
+                    return;
+                }
                 match once {
                     true => {
                         self.line("switch {");

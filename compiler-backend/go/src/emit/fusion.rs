@@ -131,6 +131,8 @@ struct Steps {
 /// What lies between a consumer and its source, nearest the consumer first.
 enum Step<'e> {
     Bindings(&'e [Binding]),
+    /// A `case` that only takes the value apart, such as a callback's `\(i /\ p) -> ...`.
+    TakenApart(super::TakenApart<'e>),
     Stage {
         kind: StageKind,
         callback: Found<'e>,
@@ -189,7 +191,7 @@ pub(super) struct Demand {
     pub order: Order,
     /// The consumer reads each element's position in the source.
     pub positions: bool,
-    /// The consumer leaves the loop with `break`, which an inner loop would catch.
+    /// The consumer leaves the loop with `break`, which needs a label when it nests a loop.
     pub breaks: bool,
     /// The pipeline runs inside another's loop, which counts positions only
     /// in its own source.
@@ -433,10 +435,47 @@ where
 
     /// The pipeline a `concatMap` callback returns, which can run as a loop
     /// nested in the caller's instead of building the array it returns.
-    pub(super) fn nested_pipeline<'e>(&self, callback: &Callback<'e>) -> Option<&'e Expression> {
+    pub(super) fn nested_pipeline<'e>(
+        &mut self,
+        callback: &Callback<'e>,
+    ) -> Option<&'e Expression> {
         let Callback::Inline { body, .. } = callback else { return None };
         let nested = Demand { nested: true, ..Demand::FORWARD };
-        self.is_fusible(body, nested).then_some(*body)
+        let mut inner = *body;
+        loop {
+            inner = past_bindings(inner);
+            match self.taken_apart(inner) {
+                Some(taken) => inner = taken.body,
+                None => break,
+            }
+        }
+        self.is_fusible(inner, nested).then_some(*body)
+    }
+
+    /// The one element of an array literal, past the `let`s and take-aparts around it.
+    fn singleton<'e>(
+        &mut self,
+        mut expression: &'e Expression,
+    ) -> Option<(Vec<Step<'e>>, &'e Expression)> {
+        let mut steps = vec![];
+        loop {
+            if let ExpressionKind::Let { bindings, body } = &expression.kind {
+                steps.push(Step::Bindings(bindings));
+                expression = body;
+            } else if let Some(taken) = self.taken_apart(expression) {
+                steps.push(Step::TakenApart(taken));
+                expression = taken.body;
+            } else {
+                break;
+            }
+        }
+        match &expression.kind {
+            ExpressionKind::Array(elements) => match elements.as_slice() {
+                [element] => Some((steps, element)),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     /// Evaluates what the stages and the source capture, in the order separate
@@ -468,6 +507,11 @@ where
             if let ExpressionKind::Let { bindings, body } = &current.kind {
                 steps.push(Step::Bindings(bindings));
                 current = body;
+                continue;
+            }
+            if let Some(taken) = self.taken_apart(current) {
+                steps.push(Step::TakenApart(taken));
+                current = taken.body;
                 continue;
             }
             let parts = self.stage_parts(current, demand, positional).or_else(|| {
@@ -506,6 +550,7 @@ where
         for step in steps {
             match step {
                 Step::Bindings(bindings) => self.bindings(bindings, out)?,
+                Step::TakenApart(taken) => self.take_apart(taken, out)?,
                 Step::Stage { kind, callback, initial, produces, runs: true } => {
                     let callback = self.capture(callback, out)?;
                     let state = match initial {
@@ -962,9 +1007,6 @@ where
         if positional && !kind.keeps_positions() {
             return None;
         }
-        if demand.breaks && kind == StageKind::Bind {
-            return None;
-        }
         if demand.nested && kind == StageKind::MapWithIndex {
             return None;
         }
@@ -1078,10 +1120,18 @@ where
                         }
                         None => {
                             if let Callback::Inline { body: returned, .. } = callback
-                                && let Some((bindings, single)) = singleton(returned)
+                                && let Some((steps, single)) = self.singleton(returned)
                             {
-                                for bound in bindings {
-                                    self.bindings(bound, body.body())?;
+                                for step in steps {
+                                    match step {
+                                        Step::Bindings(bound) => {
+                                            self.bindings(bound, body.body())?
+                                        }
+                                        Step::TakenApart(taken) => {
+                                            self.take_apart(taken, body.body())?
+                                        }
+                                        Step::Stage { .. } => {}
+                                    }
                                 }
                                 flow = self.value(single, body.body())?;
                                 continue;
@@ -1330,8 +1380,33 @@ where
         Ok(identifier_expression(&state))
     }
 
-    /// Closes every frame of a loop into the statement that runs it.
-    pub(super) fn close(&mut self, body: Loop) -> GoStatement {
+    /// Closes every frame of a loop into the statement that runs it. A consumer that leaves a
+    /// loop nested in another, as an `any` over a `concatMap` does, leaves the outermost one,
+    /// which it names; one whose pipeline only guards, with no loop, needs no `break`.
+    pub(super) fn close(&mut self, mut body: Loop) -> GoStatement {
+        let loops =
+            body.frames.iter().filter(|frame| !matches!(frame.header, Header::If(..))).count();
+        let label = match body.frames.last_mut() {
+            // With no loop there is nothing to leave: the consumer's part is last.
+            Some(innermost) if loops == 0 => {
+                leave_to(&mut innermost.body, None);
+                None
+            }
+            Some(innermost) if loops > 1 && leaves(&innermost.body) => {
+                let label = self.temporary("search");
+                leave_to(&mut innermost.body, Some(&label));
+                Some(label)
+            }
+            _ => None,
+        };
+        let closed = self.close_frames(body);
+        match label {
+            Some(label) => GoStatement::LabeledLoop { label, body: vec![closed], once: true },
+            None => closed,
+        }
+    }
+
+    fn close_frames(&mut self, body: Loop) -> GoStatement {
         let mut inner: Vec<GoStatement> = vec![];
         for Frame { header, mut body } in body.frames.into_iter().rev() {
             body.append(&mut inner);
@@ -1896,21 +1971,6 @@ fn literal_bounds(first: &Expression, last: &Expression) -> Option<(i64, i64)> {
     Some((*first, *last))
 }
 
-fn singleton(mut expression: &Expression) -> Option<(Vec<&[Binding]>, &Expression)> {
-    let mut bindings = vec![];
-    while let ExpressionKind::Let { bindings: bound, body } = &expression.kind {
-        bindings.push(bound.as_slice());
-        expression = body;
-    }
-    match &expression.kind {
-        ExpressionKind::Array(elements) => match elements.as_slice() {
-            [element] => Some((bindings, element)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
 fn body(alternative: &Alternative) -> Option<&Expression> {
     match &alternative.body {
         Guarded::Unconditional(body) => Some(body),
@@ -1967,4 +2027,35 @@ struct UnfoldedRange<'e> {
 enum UnfoldedBound<'e> {
     Literal(i64),
     Argument(&'e Expression),
+}
+
+/// Whether a consumer's statements leave its loop, with a `break` outside any loop or `switch`
+/// of their own.
+fn leaves(statements: &[GoStatement]) -> bool {
+    statements.iter().any(|statement| match statement {
+        GoStatement::Break => true,
+        GoStatement::If { then, otherwise, .. } => leaves(then) || leaves(otherwise),
+        GoStatement::IfAssert { then, .. } => leaves(then),
+        _ => false,
+    })
+}
+
+/// Makes each `break` that leaves the consumer's loop leave the loop named `label`, or drops
+/// it when there is no loop.
+fn leave_to(statements: &mut Vec<GoStatement>, label: Option<&str>) {
+    statements.retain(|statement| label.is_some() || !matches!(statement, GoStatement::Break));
+    for statement in statements {
+        match statement {
+            GoStatement::Break => {
+                let label = label.expect("invariant violated: only a labelled break is kept");
+                *statement = GoStatement::BreakTo(label.into());
+            }
+            GoStatement::If { then, otherwise, .. } => {
+                leave_to(then, label);
+                leave_to(otherwise, label);
+            }
+            GoStatement::IfAssert { then, .. } => leave_to(then, label),
+            _ => {}
+        }
+    }
 }

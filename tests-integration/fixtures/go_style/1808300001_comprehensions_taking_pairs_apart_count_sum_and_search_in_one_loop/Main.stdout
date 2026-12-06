@@ -1,0 +1,15 @@
+-- the pairs of paths whose segments cross, counted
+5
+-- the sum of a comprehension over zipped pairs and a second array
+110
+-- any and all over a comprehension nesting a loop leave both loops
+true
+false
+true
+false
+-- any over a comprehension that only guards, with no loop
+[false,true,true]
+-- any over a comprehension of one loop taking pairs apart
+true
+-- a fold from the left over pairs taken apart and a second array
+-5302

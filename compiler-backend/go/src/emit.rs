@@ -381,6 +381,14 @@ struct ConstructorLayout {
     fields: Vec<(String, MonotypeId)>,
 }
 
+/// The parts of a `case` that only takes its scrutinees apart.
+#[derive(Clone, Copy)]
+struct TakenApart<'e> {
+    scrutinees: &'e [Expression],
+    patterns: &'e [Pattern],
+    body: &'e Expression,
+}
+
 struct Emitter<'p, 'm, 'q, Q> {
     program: &'p Program,
     foreign_packages: &'p ForeignPackages,
@@ -764,6 +772,36 @@ where
             }
             PatternKind::Literal(_) | PatternKind::Array(_) => false,
         }
+    }
+
+    /// A `case` whose first alternative matches whatever its scrutinees are, such as
+    /// `case pair of Tuple i p -> body`, which only takes them apart.
+    fn taken_apart<'e>(&mut self, expression: &'e Expression) -> Option<TakenApart<'e>> {
+        let ExpressionKind::Case { scrutinees, alternatives } = &expression.kind else {
+            return None;
+        };
+        let first = alternatives.first()?;
+        let Guarded::Unconditional(body) = &first.body else { return None };
+        if !first.patterns.iter().all(|pattern| self.is_total(pattern)) {
+            return None;
+        }
+        Some(TakenApart { scrutinees, patterns: &first.patterns, body })
+    }
+
+    /// Binds the locals a total alternative's patterns take out of its scrutinees.
+    fn take_apart(&mut self, taken: TakenApart<'_>, out: &mut Vec<GoStatement>) -> GoResult<()> {
+        let mut paths = vec![];
+        for (scrutinee, pattern) in taken.scrutinees.iter().zip(taken.patterns) {
+            if let PatternKind::Wildcard = pattern.kind {
+                paths.push(unit_value());
+                continue;
+            }
+            let value = self.value(scrutinee, out)?;
+            let base = scrutinee_name(&value);
+            paths.push(self.hoist(value, &base, out));
+        }
+        let (_, bindings) = self.alternative_tests(&paths, taken.patterns)?;
+        self.bind_pattern_locals(&bindings, |local| local_uses(taken.body, local), out)
     }
 
     /// Binds each local the pattern binds and `uses_of` says is used.
@@ -1731,27 +1769,9 @@ where
                 self.bindings(bindings, out)?;
                 self.value(body, out)?
             }
-            ExpressionKind::Case { scrutinees, alternatives }
-                if alternatives.first().is_some_and(|first| {
-                    matches!(first.body, Guarded::Unconditional(_))
-                        && first.patterns.iter().all(|pattern| self.is_total(pattern))
-                }) =>
-            {
-                let first = &alternatives[0];
-                let mut paths = vec![];
-                for (scrutinee, pattern) in scrutinees.iter().zip(&first.patterns) {
-                    if let PatternKind::Wildcard = pattern.kind {
-                        paths.push(unit_value());
-                        continue;
-                    }
-                    let value = self.value(scrutinee, out)?;
-                    let base = scrutinee_name(&value);
-                    paths.push(self.hoist(value, &base, out));
-                }
-                let Guarded::Unconditional(body) = &first.body else { unreachable!() };
-                let (_, bindings) = self.alternative_tests(&paths, &first.patterns)?;
-                self.bind_pattern_locals(&bindings, |local| local_uses(body, local), out)?;
-                self.value(body, out)?
+            ExpressionKind::Case { .. } if let Some(taken) = self.taken_apart(expression) => {
+                self.take_apart(taken, out)?;
+                self.value(taken.body, out)?
             }
             ExpressionKind::If { .. } | ExpressionKind::Case { .. }
                 if let Some(condition) = shown_boolean(expression) =>
