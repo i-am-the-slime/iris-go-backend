@@ -492,7 +492,7 @@ where
         });
         if plan.enabled(PassId::SettleTypes) {
             self.settle_array_boxes()?;
-            self.settle_round_trips();
+            self.settle_round_trips(&mut declarations);
             self.spell_out_generic_alias_arguments();
         }
         let mut all = std::mem::take(&mut self.type_declarations);

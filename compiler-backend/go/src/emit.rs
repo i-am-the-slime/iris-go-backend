@@ -100,6 +100,7 @@ mod ranges;
 mod recycling;
 mod reference_equality;
 mod references;
+mod remembered;
 mod replacements;
 mod reserved_appends;
 mod returned_justs;

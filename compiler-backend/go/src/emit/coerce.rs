@@ -1,7 +1,8 @@
-use rustc_hash::FxHashSet;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use super::maybe::constructor_field;
 use super::packages::Spelling;
+use super::remembered::{RoundTripPair, erase_by_remembering};
 use super::{
     DataKind, Emitter, binary, builtin_call, call, composite, field, identifier_expression,
     is_simple, is_untyped_constant, length, path_root, unit_value,
@@ -1189,18 +1190,30 @@ where
         Ok(())
     }
 
-    pub(super) fn settle_round_trips(&mut self) {
+    pub(super) fn settle_round_trips(&mut self, program: &mut [GoDeclaration]) {
         let round_trips = std::mem::take(&mut self.round_trips);
-        let converted: FxHashSet<(&str, &str)> = round_trips
+        let converted: FxHashMap<(&str, &str), &RoundTrip> = round_trips
             .iter()
-            .map(|round_trip| (round_trip.from.as_str(), round_trip.to.as_str()))
+            .map(|round_trip| ((round_trip.from.as_str(), round_trip.to.as_str()), round_trip))
             .collect();
         let mut remembering = FxHashSet::default();
         let mut filled = FxHashSet::default();
+        let mut pairs = vec![];
         for round_trip in &round_trips {
             remembering.extend(round_trip.remembers);
-            if converted.contains(&(round_trip.to.as_str(), round_trip.from.as_str())) {
+            if let Some(back) = converted.get(&(round_trip.to.as_str(), round_trip.from.as_str())) {
                 filled.extend(round_trip.remembers);
+                if round_trip.remembers.is_some()
+                    && back.checks
+                    && let Some(restore) = self.type_declarations[back.converter].name()
+                {
+                    pairs.push(RoundTripPair {
+                        erased: round_trip.to.clone(),
+                        typed: round_trip.from.clone(),
+                        erase: round_trip.converter,
+                        restore: restore.to_string(),
+                    });
+                }
                 continue;
             }
             let converter = &mut self.type_declarations[round_trip.converter];
@@ -1224,6 +1237,8 @@ where
                 fields.retain(|field| field.name != "Origin");
             }
         }
+        let converters: FxHashSet<String> = self.converters.values().cloned().collect();
+        erase_by_remembering(&mut self.type_declarations, program, pairs, &converters);
     }
 }
 

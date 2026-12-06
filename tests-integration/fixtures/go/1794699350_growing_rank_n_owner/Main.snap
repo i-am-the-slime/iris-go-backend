@@ -22,8 +22,6 @@ type TupleFnInt struct {
 }
 
 type Tuple struct {
-	Tuple0 any
-	Tuple1 any
 	Origin any
 }
 
@@ -34,9 +32,7 @@ func Convert(value *TupleFnInt) *Tuple {
 	if original, ok := value.Origin.(*Tuple); ok {
 		return original
 	}
-	return &Tuple{Tuple0: func(coerced any) any {
-		return value.Tuple0(coerced.(int))
-	}, Tuple1: value.Int, Origin: value}
+	return &Tuple{Origin: value}
 }
 
 func Convert2(value []func(int) *TupleFnInt) []func(int) any {
@@ -53,13 +49,7 @@ func Convert3(value *Tuple) *TupleFnInt {
 	if value == nil {
 		return nil
 	}
-	if original, ok := value.Origin.(*TupleFnInt); ok {
-		return original
-	}
-	original2 := value.Tuple0.(func(any) any)
-	return &TupleFnInt{Tuple0: func(coerced int) any {
-		return original2(coerced)
-	}, Int: value.Tuple1.(int), Origin: value}
+	return value.Origin.(*TupleFnInt)
 }
 
 func Convert4(value []any) []*TupleFnInt {

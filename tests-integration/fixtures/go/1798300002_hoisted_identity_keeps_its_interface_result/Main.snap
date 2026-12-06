@@ -40,8 +40,6 @@ func ArrayString(array []string) string {
 package tuple
 
 type Tuple struct {
-	Tuple0 any
-	Tuple1 any
 	Origin any
 }
 
@@ -75,23 +73,12 @@ type Tuple struct {
 	TreeInts []*TreeInt
 }
 
-func convert(value []*TreeInt) any {
-	return value
+func convert(value Tuple) *tuple.Tuple {
+	return &tuple.Tuple{Origin: value}
 }
 
-func convert2(value Tuple) *tuple.Tuple {
-	return &tuple.Tuple{Tuple0: value.Unit, Tuple1: convert(value.TreeInts), Origin: value}
-}
-
-func convert3(value any) []*TreeInt {
-	return value.([]*TreeInt)
-}
-
-func convert4(value *tuple.Tuple) Tuple {
-	if original, ok := value.Origin.(Tuple); ok {
-		return original
-	}
-	return Tuple{Unit: value.Tuple0.(struct{}), TreeInts: convert3(value.Tuple1)}
+func convert2(value *tuple.Tuple) Tuple {
+	return value.Origin.(Tuple)
 }
 
 type TreeString struct {
@@ -125,7 +112,7 @@ func NodeTreeString(string2 string, treeStrings []*TreeString) *TreeString {
 
 func main() {
 	scrutinee := func(coerced Tuple) Tuple {
-		return convert4(category.Identity(convert2(coerced)).(*tuple.Tuple))
+		return convert2(category.Identity(convert(coerced)).(*tuple.Tuple))
 	}(collected)
 	mapped := make([]string, len(scrutinee.TreeInts))
 	for index, element := range scrutinee.TreeInts {
