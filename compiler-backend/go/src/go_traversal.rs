@@ -80,6 +80,60 @@ fn expression_on_stack<W: Walk + ?Sized>(walk: &mut W, value: &mut GoExpression)
     }
 }
 
+/// Calls `visit` on the children of an expression, in the order [`expression`] walks them, without
+/// changing or copying them; a function literal's body is statements, not children.
+pub fn each_child<'a>(value: &'a GoExpression, mut visit: impl FnMut(&'a GoExpression)) {
+    match value {
+        GoExpression::Call { function, arguments } => {
+            visit(function);
+            arguments.iter().for_each(visit);
+        }
+        GoExpression::Binary { left, right, .. } => {
+            visit(left);
+            visit(right);
+        }
+        GoExpression::Index { value, index } => {
+            visit(value);
+            visit(index);
+        }
+        GoExpression::Slice { value, low, high } => {
+            visit(value);
+            low.iter().chain(high.iter()).for_each(|bound| visit(bound));
+        }
+        GoExpression::Unary { operand: value, .. }
+        | GoExpression::Field { value, .. }
+        | GoExpression::Address(value)
+        | GoExpression::Conversion { value, .. }
+        | GoExpression::TypeAssertion { value, .. }
+        | GoExpression::Spread(value)
+        | GoExpression::Instantiation { function: value, .. }
+        | GoExpression::Attributed { value, .. } => visit(value),
+        GoExpression::Composite { fields, .. } => fields.iter().for_each(|(_, field)| visit(field)),
+        GoExpression::Results(values) => values.iter().for_each(visit),
+        GoExpression::Function { .. }
+        | GoExpression::Identifier(_)
+        | GoExpression::Qualified { .. }
+        | GoExpression::Integer(_)
+        | GoExpression::Float(_)
+        | GoExpression::String(_)
+        | GoExpression::Utf16(_)
+        | GoExpression::Rune(_)
+        | GoExpression::Boolean(_)
+        | GoExpression::Type(_) => {}
+    }
+}
+
+/// Whether the expression or one of its children, outside function literals' bodies, is one
+/// `found` picks; it reads the expression and stops at the first.
+pub fn contains(value: &GoExpression, found: &impl Fn(&GoExpression) -> bool) -> bool {
+    found(value)
+        || stack::guarded(|| {
+            let mut contained = false;
+            each_child(value, |child| contained = contained || contains(child, found));
+            contained
+        })
+}
+
 /// The children of a statement, in source order: expressions and blocks.
 pub fn statement<W: Walk + ?Sized>(walk: &mut W, statement: &mut GoStatement) {
     stack::guarded(|| statement_on_stack(walk, statement));

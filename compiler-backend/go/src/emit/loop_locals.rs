@@ -200,33 +200,17 @@ impl Bindings {
         }
     }
 
-    /// The bindings of the function literals in the expression.
+    /// The bindings of the outermost function literals in the expression: their parameters and
+    /// what their bodies define.
     fn expression(&mut self, expression: &GoExpression) {
-        let mut literals = Literals::default();
-        literals.expression(&mut expression.clone());
-        for (parameters, body) in literals.found {
-            self.parameters(&parameters);
-            self.statements(&body);
-        }
-    }
-}
-
-/// A function literal's parameters, by name and type.
-type Parameters = Vec<(String, GoType)>;
-
-/// The parameters and bodies of the outermost function literals in an expression.
-#[derive(Default)]
-struct Literals {
-    found: Vec<(Parameters, Vec<GoStatement>)>,
-}
-
-impl Walk for Literals {
-    fn expression(&mut self, value: &mut GoExpression) {
-        match value {
+        match expression {
             GoExpression::Function { parameters, body, .. } => {
-                self.found.push((parameters.clone(), body.clone()))
+                self.parameters(parameters);
+                self.statements(body);
             }
-            value => go_traversal::expression(self, value),
+            expression => stack::guarded(|| {
+                go_traversal::each_child(expression, |child| self.expression(child))
+            }),
         }
     }
 }

@@ -11,9 +11,10 @@ use std::sync::Arc;
 use files::FileId;
 use indexing::{IndexedTermItemKind, IndexedTypeItemKind};
 use std::collections::VecDeque;
+use std::hash::{Hash, Hasher};
 
 use rayon::prelude::*;
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 
 use super::Emitter;
 use crate::error::GoResult;
@@ -34,6 +35,9 @@ pub(super) struct SourceLines {
 pub(super) struct Spans {
     enclosing: Option<SourceLine>,
     by_text: FxHashMap<String, Vec<Span>>,
+    /// The [`shape`]s of the recorded expressions, which rule out most others without writing
+    /// them out.
+    shapes: FxHashSet<u64>,
 }
 
 struct Span {
@@ -242,6 +246,7 @@ impl Spans {
             return;
         }
         let span = Span { enclosing: enclosing.clone(), line };
+        self.shapes.extend(shapes(value).first().copied().flatten());
         self.by_text.entry(format!("{value:?}")).or_default().push(span);
     }
 
@@ -267,11 +272,15 @@ pub(super) fn attribute_spans(declarations: &mut [GoDeclaration], spans: Spans) 
         counting: bool,
         occurrences: FxHashMap<Occurrence, usize>,
         ambiguous: FxHashSet<Occurrence>,
+        /// The [`shapes`] of the expression being walked, outermost first, and how many of them
+        /// the walk has passed; none between expressions.
+        shapes: Option<(Vec<Option<u64>>, usize)>,
     }
     impl Attribute {
-        fn line_of(&mut self, value: &GoExpression) -> Option<SourceLine> {
+        fn line_of(&mut self, value: &GoExpression, shape: Option<u64>) -> Option<SourceLine> {
             let attribution = self.attribution.as_ref()?;
-            if contains_function(value) {
+            let shape = shape?;
+            if !self.spans.shapes.contains(&shape) {
                 return None;
             }
             let text = format!("{value:?}");
@@ -304,12 +313,14 @@ pub(super) fn attribute_spans(declarations: &mut [GoDeclaration], spans: Spans) 
     impl Walk for Attribute {
         fn block(&mut self, body: &mut Vec<GoStatement>) {
             let enclosing = self.attribution.clone();
+            let outer = self.shapes.take();
             for statement in body.iter_mut() {
                 match statement {
                     GoStatement::Line(line) => self.attribution = Some(line.clone()),
                     statement => self.statement(statement),
                 }
             }
+            self.shapes = outer;
             self.attribution = enclosing;
         }
 
@@ -323,11 +334,18 @@ pub(super) fn attribute_spans(declarations: &mut [GoDeclaration], spans: Spans) 
         }
 
         fn expression(&mut self, value: &mut GoExpression) {
-            let line = self.line_of(value);
+            let outermost = self.shapes.is_none();
+            let (shapes, passed) = self.shapes.get_or_insert_with(|| (shapes(value), 0));
+            let shape = shapes[*passed];
+            *passed += 1;
+            let line = self.line_of(value, shape);
             go_traversal::expression(self, value);
             if let Some(line) = line {
                 let attributed = std::mem::replace(value, GoExpression::Boolean(false));
                 *value = GoExpression::Attributed { line, value: Box::new(attributed) };
+            }
+            if outermost {
+                self.shapes = None;
             }
         }
     }
@@ -340,6 +358,7 @@ pub(super) fn attribute_spans(declarations: &mut [GoDeclaration], spans: Spans) 
         counting: true,
         occurrences: FxHashMap::default(),
         ambiguous: FxHashSet::default(),
+        shapes: None,
     };
     for counting in [true, false] {
         if !counting {
@@ -358,18 +377,59 @@ fn same_line(left: &SourceLine, right: &SourceLine) -> bool {
 }
 
 fn contains_function(value: &GoExpression) -> bool {
-    struct Functions(bool);
-    impl Walk for Functions {
-        fn expression(&mut self, value: &mut GoExpression) {
-            match value {
-                GoExpression::Function { .. } => self.0 = true,
-                value => go_traversal::expression(self, value),
+    go_traversal::contains(value, &|value| matches!(value, GoExpression::Function { .. }))
+}
+
+/// The shape of the expression and of each expression in it, in the order a walk meets them:
+/// a hash two expressions that read the same as [`Debug`] writes them share, or none for one that
+/// contains a function literal, whose expressions are not in the list.
+fn shapes(value: &GoExpression) -> Vec<Option<u64>> {
+    let mut shapes = vec![];
+    shape(value, &mut shapes);
+    return shapes;
+
+    fn shape(value: &GoExpression, shapes: &mut Vec<Option<u64>>) -> Option<u64> {
+        let at = shapes.len();
+        shapes.push(None);
+        if matches!(value, GoExpression::Function { .. }) {
+            return None;
+        }
+        let mut hasher = FxHasher::default();
+        own_parts(value, &mut hasher);
+        let mut whole = true;
+        stack::guarded(|| {
+            go_traversal::each_child(value, |child| match shape(child, shapes) {
+                Some(child) => hasher.write_u64(child),
+                None => whole = false,
+            })
+        });
+        shapes[at] = whole.then(|| hasher.finish());
+        shapes[at]
+    }
+
+    /// What the expression's [`Debug`] text holds apart from its children's, in part: kind,
+    /// names and literals.
+    fn own_parts(value: &GoExpression, hasher: &mut FxHasher) {
+        std::mem::discriminant(value).hash(hasher);
+        match value {
+            GoExpression::Identifier(name)
+            | GoExpression::Qualified { name, .. }
+            | GoExpression::Field { name, .. }
+            | GoExpression::Float(name)
+            | GoExpression::String(name) => name.hash(hasher),
+            GoExpression::Integer(integer) => integer.hash(hasher),
+            GoExpression::Utf16(units) => units.hash(hasher),
+            GoExpression::Rune(rune) => rune.hash(hasher),
+            GoExpression::Boolean(boolean) => boolean.hash(hasher),
+            GoExpression::Composite { fields, .. } => {
+                fields.iter().for_each(|(name, _)| name.hash(hasher))
             }
+            GoExpression::Attributed { line, .. } => {
+                (&line.path, line.line, line.column).hash(hasher)
+            }
+            _ => {}
         }
     }
-    let mut functions = Functions(false);
-    functions.expression(&mut value.clone());
-    functions.0
 }
 
 /// Whether running the statements calls a function or indexes, which can fail; the bodies of
@@ -911,15 +971,24 @@ fn kind(head: &str) -> &str {
     head.split(|character: char| !character.is_alphanumeric()).next().unwrap_or(head)
 }
 
-/// The statement apart from the blocks in it, function literals' bodies included.
-fn head(statement: &GoStatement) -> String {
-    struct Empty;
-    impl Walk for Empty {
+/// The statement apart from the blocks in it, function literals' bodies included: the blocks are
+/// taken out while it is written and put back after.
+fn head(statement: &mut GoStatement) -> String {
+    struct Take(Vec<Vec<GoStatement>>);
+    impl Walk for Take {
         fn block(&mut self, body: &mut Vec<GoStatement>) {
-            body.clear();
+            self.0.push(std::mem::take(body));
         }
     }
-    let mut head = statement.clone();
-    Empty.statement(&mut head);
-    format!("{head:?}")
+    struct Restore(std::vec::IntoIter<Vec<GoStatement>>);
+    impl Walk for Restore {
+        fn block(&mut self, body: &mut Vec<GoStatement>) {
+            *body = self.0.next().unwrap_or_default();
+        }
+    }
+    let mut blocks = Take(vec![]);
+    blocks.statement(statement);
+    let head = format!("{statement:?}");
+    Restore(blocks.0.into_iter()).statement(statement);
+    head
 }
