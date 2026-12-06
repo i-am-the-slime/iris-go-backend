@@ -1,0 +1,14 @@
+-- arrays that depend only on outer values, worked out once per outer value
+107
+-20
+0
+0
+-- an array behind a guard is only worked out where the guard holds
+[6,27,8,36]
+[35,14,63]
+-- an array that depends on the element of the loop it is in stays in it
+[32,31,33,12,22,21]
+-- an array a loop fills for each outer element starts empty for each
+[105,107,109,4,6,8,105,107,109,4,6,8]
+-- a running total starts afresh for each outer element
+[11,31,61,12,32,62]

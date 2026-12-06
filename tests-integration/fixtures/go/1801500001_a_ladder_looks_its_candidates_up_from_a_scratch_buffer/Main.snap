@@ -78,21 +78,18 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited *oamap.M
 			wordASCII := prim.ASCIIText(word)
 			wordUnits := prim.UTF16WithASCII(wordASCII, word)
 			step, count := arraypkg.RangeSteps(0, wordUnits.Length()-1)
+			array := []rune{'a', 'c', 'd', 'g', 'h', 'i', 'l', 'o', 't'}
 			for index := range count {
 				position := index * step
-				array := []rune{'a', 'c', 'd', 'g', 'h', 'i', 'l', 'o', 't'}
+				var left0 rune
+				found2 := uint(position) < uint(len(wordASCII))
+				if found2 {
+					left0 = rune(wordASCII[position])
+				} else {
+					left0, found2 = wordUnits.CharAt(position)
+				}
 				for _, letter := range array {
-					var result2 bool
-					if uint(position) < uint(len(wordASCII)) {
-						result2 = rune(wordASCII[position]) == letter
-					} else {
-						left0, found2 := wordUnits.CharAt(position)
-						if found2 {
-							result2 = left0 == letter
-						} else {
-							result2 = false
-						}
-					}
+					result2 := found2 && left0 == letter
 					if !result2 {
 						var wordCut string
 						if position > 0 && position <= len(wordASCII) {
@@ -107,8 +104,8 @@ func ladderLengthClimb(end string, steps int, level []string, unvisited *oamap.M
 							wordCut2 = wordUnits.Drop(position + 1)
 						}
 						value := prim.Concat(wordCut, prim.CharSingleton(letter), wordCut2)
-						found2 := unvisited.Member(value)
-						if found2 {
+						found3 := unvisited.Member(value)
+						if found3 {
 							accumulator.Insert(value, struct{}{})
 						}
 					}

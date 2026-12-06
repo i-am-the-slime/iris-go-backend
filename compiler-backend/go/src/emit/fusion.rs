@@ -36,7 +36,9 @@
 
 use std::collections::VecDeque;
 
-use super::aliases::mentions;
+use rustc_hash::FxHashMap;
+
+use super::aliases::{mentions, writes};
 use super::conditions::negated;
 use super::iteration::{Callback, Found};
 use super::{
@@ -275,6 +277,76 @@ impl Need<'_, '_> {
 impl Loop {
     pub(super) fn body(&mut self) -> &mut Vec<GoStatement> {
         &mut self.frames.last_mut().expect("invariant violated: a loop has a frame").body
+    }
+
+    /// Adds what a nested pipeline works out before its loop, each statement in the outermost
+    /// loop it does not depend on when it may move: `reverse q` for `t <- reverse q` inside
+    /// `s <- segmentsOf p` runs once per `q`, not once per `s`. A statement never leaves a
+    /// guard, which may be there to keep it from running.
+    fn place(&mut self, mut statements: Vec<GoStatement>, movable: bool) {
+        let innermost = self.frames.len() - 1;
+        let changed = changed_names(&mut statements);
+        let mut levels: FxHashMap<String, usize> = FxHashMap::default();
+        let mut lines = vec![];
+        for mut statement in statements {
+            if let GoStatement::Line(_) = statement {
+                lines.push(statement);
+                continue;
+            }
+            // Only a definition of a name nothing changes afterwards moves: an array a loop
+            // fills stays with the loop that fills it.
+            let defines = matches!(statement, GoStatement::Define { .. });
+            let kept = defined_names(&statement).iter().all(|name| !changed.contains(name));
+            let level = match movable && defines && kept {
+                true => self.outermost_level(&mut statement, &levels),
+                false => innermost,
+            };
+            for name in defined_names(&statement) {
+                levels.insert(name, level);
+            }
+            let body = &mut self.frames[level].body;
+            body.append(&mut lines);
+            body.push(statement);
+        }
+        self.frames[innermost].body.append(&mut lines);
+    }
+
+    fn outermost_level(
+        &mut self,
+        statement: &mut GoStatement,
+        levels: &FxHashMap<String, usize>,
+    ) -> usize {
+        let read = read_names(statement);
+        let mut level = self.frames.len() - 1;
+        while level > 0 {
+            let frame = &mut self.frames[level];
+            let depends = read.iter().any(|name| {
+                levels.get(name).is_some_and(|placed| *placed >= level) || frame.binds(name)
+            });
+            if depends || matches!(frame.header, Header::If(..)) {
+                break;
+            }
+            level -= 1;
+        }
+        level
+    }
+}
+
+impl Frame {
+    /// Whether the frame's loop or the statements before its inner frames bind `name`.
+    fn binds(&mut self, name: &str) -> bool {
+        let header = match &self.header {
+            Header::Range { index, element, .. }
+            | Header::Backward { index, element, .. }
+            | Header::Stepping { index, element, .. } => {
+                element == name || index.as_deref() == Some(name)
+            }
+            Header::Counting { variable, .. } => variable == name,
+            Header::Positions { index, .. } => index.as_deref() == Some(name),
+            Header::Entries { key, value, .. } => key == name || value == name,
+            Header::If(..) => false,
+        };
+        header || self.body.iter_mut().any(|statement| writes(statement, name))
     }
 }
 
@@ -1146,8 +1218,13 @@ where
                     let source = match self.nested_pipeline(callback) {
                         Some(inner) => {
                             let demand = Demand { nested: true, ..Demand::FORWARD };
+                            let mut prefix = vec![];
                             let nested =
-                                self.pipeline_reading(inner, demand, downstream, body.body())?;
+                                self.pipeline_reading(inner, demand, downstream, &mut prefix)?;
+                            // A scan's state starts afresh for each array.
+                            let movable = crate::purity::is_deferrable(inner)
+                                && nested.stages.iter().all(|stage| stage.kind != StageKind::Scan);
+                            body.place(prefix, movable);
                             if nested.stages.iter().any(|stage| {
                                 stage.kind == StageKind::MapWithIndex && stage.callback.reads(0)
                             }) {
@@ -2189,4 +2266,53 @@ fn past_dropped(array: GoExpression, dropped: i64, index: &str) -> GoExpression 
         ),
     };
     GoExpression::Index { value: Box::new(array), index: Box::new(position) }
+}
+
+/// The names a statement defines.
+fn defined_names(statement: &GoStatement) -> Vec<String> {
+    match statement {
+        GoStatement::Define { names, .. } => names.clone(),
+        GoStatement::Variable { name, .. } => vec![name.clone()],
+        _ => vec![],
+    }
+}
+
+/// The names a statement reads or writes.
+fn read_names(statement: &mut GoStatement) -> Vec<String> {
+    let mut names = vec![];
+    crate::go_traversal::each_expression_in_statement(statement, |expression| {
+        if let GoExpression::Identifier(name) = expression {
+            names.push(name.clone());
+        }
+    });
+    if let GoStatement::Assign { targets, .. } = statement {
+        for target in targets {
+            if let GoExpression::Identifier(name) = target {
+                names.push(name.clone());
+            }
+        }
+    }
+    names
+}
+
+/// The names the statements assign to after defining them, anywhere inside them.
+fn changed_names(statements: &mut [GoStatement]) -> rustc_hash::FxHashSet<String> {
+    struct Assigned(rustc_hash::FxHashSet<String>);
+    impl crate::go_traversal::Walk for Assigned {
+        fn statement(&mut self, statement: &mut GoStatement) {
+            if let GoStatement::Assign { targets, .. } = statement {
+                for target in targets.iter() {
+                    if let Some(root) = super::aliases::target_root(target) {
+                        self.0.insert(root.to_string());
+                    }
+                }
+            }
+            crate::go_traversal::statement(self, statement);
+        }
+    }
+    let mut assigned = Assigned(rustc_hash::FxHashSet::default());
+    for statement in statements {
+        crate::go_traversal::Walk::statement(&mut assigned, statement);
+    }
+    assigned.0
 }
