@@ -13,7 +13,6 @@ package main
 
 import (
 	"fixture/Control/Category"
-	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
 	"slices"
@@ -23,15 +22,15 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	mapped := make([]int, len(partiallyApplied))
+	built := make([]int, len(partiallyApplied)+len(onlyTheFunction)+3)
+	built[0], built[1], built[2] = 32, 56, 4
 	for index, f := range partiallyApplied {
-		mapped[index] = f(1)
+		built[index+3] = f(1)
 	}
-	mapped2 := make([]int, len(onlyTheFunction))
 	for index, f := range onlyTheFunction {
-		mapped2[index] = f(3)(1)
+		built[index+len(partiallyApplied)+3] = f(3)(1)
 	}
-	return array.Append([]int{32, 56, 4}, array.Append(mapped, mapped2))
+	return built
 }
 
 var partiallyApplied = initializePartiallyApplied()

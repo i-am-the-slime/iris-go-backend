@@ -213,8 +213,13 @@ func initializeMain_() []string {
 	owned := shared.Model{Next: record.Next, Todos: internal.TableFromTree(record.Todos), Views: record.Views}
 	owned.Views = slices.Clip(owned.Views)
 	left := []Message{Add("milk", 1), Add("bread", 2), Add("eggs", 3), {Tag: MessageView}, Toggle(1), Toggle(3), {Tag: MessageView}, {Tag: MessageClearCompleted}, {Tag: MessageView}, Add("jam", 5), {Tag: MessageDouble}, Toggle(2), {Tag: MessageView}, Remove(4), Add("tea", 1), {Tag: MessageView}, Toggle(2), Toggle(5), {Tag: MessageClearCompleted}, {Tag: MessageView}}
-	right := append(array.Replicate(3, Add("rice", 2)), Message{Tag: MessageView})
-	for _, part := range [][]Message{left, right} {
+	value := Add("rice", 2)
+	built := make([]Message, 4)
+	for index := range 3 {
+		built[index] = value
+	}
+	built[3] = Message{Tag: MessageView}
+	for _, part := range [][]Message{left, built} {
 		for _, element := range part {
 			updateInPlace(&owned, element)
 		}

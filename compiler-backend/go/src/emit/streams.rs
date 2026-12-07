@@ -1551,8 +1551,33 @@ impl Streams<'_> {
             {
                 self.fold_array(arguments, direction, seed, step, hoisted)
             }
+            _ if direction == Direction::Right && self.snocs_from_empty(&seed, step) => {
+                Some(self.turned_round(list.clone(), step.state.monotype))
+            }
             _ => None,
         }
+    }
+
+    /// Whether the fold only snocs each element onto an empty array, as `Array.fromFoldable`'s
+    /// does.
+    fn snocs_from_empty(&self, seed: &Expression, step: &Step) -> bool {
+        let empty = matches!(&seed.kind, ExpressionKind::Array(elements) if elements.is_empty());
+        let local = |expression: &Expression, local: &Local| matches!(expression.kind, ExpressionKind::Local(id) if id == local.id);
+        let snocs = matches!(&step.next.kind,
+            ExpressionKind::Foreign { foreign: Foreign::Snoc, arguments }
+                if local(&arguments[0], &step.state) && local(&arguments[1], &step.element));
+        self.appending && empty && snocs
+    }
+
+    /// The array of a list nothing here produces, read from its last element: its elements in
+    /// one walk from the first, turned round in place, rather than the reversed list's cells.
+    fn turned_round(&mut self, list: Expression, array: MonotypeId) -> Expression {
+        let foreign = foreign::ARRAY_FROM_LIST.interned();
+        let kind = ExpressionKind::Foreign { foreign, arguments: vec![list] };
+        let elements = Expression::new(kind, array);
+        let kind =
+            ExpressionKind::Foreign { foreign: &Foreign::TurnRound, arguments: vec![elements] };
+        Expression::new(kind, array)
     }
 
     fn fold_call(

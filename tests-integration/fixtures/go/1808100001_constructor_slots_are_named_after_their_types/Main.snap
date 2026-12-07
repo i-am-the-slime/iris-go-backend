@@ -272,22 +272,19 @@ func main() {
 		accumulator2 += value
 	}
 	mainCheck(accumulator2)
-	mapped := make([]Handler, count)
-	for index := range count {
-		index2 := 1 + index*step
-		mapped[index] = Handler{Handler0: shared.NameWeight{Name: "scaled", Weight: index2}, Handler1: func(value int) int {
-			return value * index2
-		}}
-	}
-	array2 := arraypkg.Reverse(mapped)
 	accumulator3 := 0
-	for index := range array2 {
-		value := array2[index].Handler0.Weight * array2[index].Handler1(index)
-		accumulator3 += value
+	for source := count - 1; source >= 0; source-- {
+		index := 1 + source*step
+		index2 := count - 1 - source
+		handler := Handler{Handler0: shared.NameWeight{Name: "scaled", Weight: index}, Handler1: func(value int) int {
+			return value * index
+		}}
+		value2 := handler.Handler0.Weight * handler.Handler1(index2)
+		accumulator3 += value2
 	}
 	mainCheck(accumulator3)
-	mapped2 := make([]Tagged, count)
-	for index := range count {
+	accumulator4 := 0
+	for index := count - 1; index >= 0; index-- {
 		index2 := 1 + index*step
 		intMod := prim.IntModPositive(index2, 3)
 		var result2 Tagged
@@ -299,34 +296,7 @@ func main() {
 		default:
 			result2 = Mixed(index2, index2 > 4)
 		}
-		mapped2[index] = result2
-	}
-	array3 := arraypkg.Reverse(mapped2)
-	accumulator4 := 0
-	accumulatorLane9, accumulatorLane10, accumulatorLane11, accumulatorLane12, accumulatorLane13, accumulatorLane14, accumulatorLane15, accumulatorLane16 := 0, 0, 0, 0, 0, 0, 0, 0
-	for round := range len(array3) >> 3 {
-		base := round << 3
-		chunk := array3[base:base+8]
-		value := weigh(chunk[0])
-		accumulatorLane9 += value
-		value2 := weigh(chunk[1])
-		accumulatorLane10 += value2
-		value3 := weigh(chunk[2])
-		accumulatorLane11 += value3
-		value4 := weigh(chunk[3])
-		accumulatorLane12 += value4
-		value5 := weigh(chunk[4])
-		accumulatorLane13 += value5
-		value6 := weigh(chunk[5])
-		accumulatorLane14 += value6
-		value7 := weigh(chunk[6])
-		accumulatorLane15 += value7
-		value8 := weigh(chunk[7])
-		accumulatorLane16 += value8
-	}
-	accumulator4 += accumulatorLane9 + accumulatorLane10 + accumulatorLane11 + accumulatorLane12 + accumulatorLane13 + accumulatorLane14 + accumulatorLane15 + accumulatorLane16
-	for index := len(array3) >> 3 << 3; index < len(array3); index++ {
-		value := weigh(array3[index])
+		value := weigh(result2)
 		accumulator4 += value
 	}
 	mainCheck(accumulator4)

@@ -44,7 +44,9 @@ use super::fusion::Demand;
 use super::iteration::Found;
 use super::{Emitter, GoSourceFile, call, identifier_expression, unique};
 use crate::error::GoResult;
-use crate::foreign::{Boundary, Comparison, Foreign, GoFunction, Iteration, Operator};
+use crate::foreign::{
+    ARRAY_REVERSE, Boundary, Comparison, Foreign, GoFunction, Iteration, Operator,
+};
 use crate::monomorphic::traversal::visit;
 use crate::monomorphic::{
     Expression, ExpressionKind, FunctionId, Literal, Local, LocalId, Program,
@@ -426,7 +428,18 @@ fn summed_ints<'e>(kernel: &Kernel, inputs: &[&'e Expression]) -> Option<&'e Exp
     if kernel.element != Element::Int || !kernel.bindings.is_empty() || !sums_lane {
         return None;
     }
-    Some(input)
+    Some(unreversed(input))
+}
+
+/// The array a sum of Ints reads, past any `reverse`: Int addition wraps, so the order it adds
+/// in does not change the sum.
+fn unreversed(array: &Expression) -> &Expression {
+    match &array.kind {
+        ExpressionKind::Foreign { foreign, arguments } if foreign.calls(ARRAY_REVERSE) => {
+            unreversed(&arguments[0])
+        }
+        _ => array,
+    }
 }
 
 fn code_points_of(array: &Expression) -> Option<&Expression> {

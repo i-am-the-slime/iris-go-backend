@@ -14,11 +14,12 @@ import (
 var main_ = initializeMain_()
 
 func initializeMain_() []int {
-	mapped := make([]int, len(values))
+	built := make([]int, len(values)+1)
 	for index, value := range values {
-		mapped[index] = value.(int) + 1
+		built[index] = value.(int) + 1
 	}
-	return append(mapped, 3)
+	built[len(values)] = 3
+	return built
 }
 
 var values []any = []any{int(1), int(2)}

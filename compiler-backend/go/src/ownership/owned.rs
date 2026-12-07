@@ -831,7 +831,8 @@ impl<'p, 'u> Engine<'p, 'u> {
         ) || foreign.calls(foreign::ARRAY_MAP)
             || foreign.calls(foreign::ARRAY_APPEND)
             || foreign.calls(foreign::ARRAY_REPLICATE)
-            || foreign.calls(foreign::ARRAY_REVERSE);
+            || foreign.calls(foreign::ARRAY_REVERSE)
+            || foreign.calls(foreign::ARRAY_FROM_LIST);
         if builds_an_array {
             return match path.is_empty() {
                 true => Freshness::Fresh,

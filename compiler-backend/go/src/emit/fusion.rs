@@ -47,8 +47,8 @@ use super::{
 };
 use crate::error::GoResult;
 use crate::foreign::{
-    ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_SCANL, ARRAY_SLICE, Boundary, Comparison,
-    Foreign, GoFunction, Iteration, OBJECT_KEYS, Operator, TO_CHAR_ARRAY,
+    ARRAY_APPEND, ARRAY_CONCAT, ARRAY_REPLICATE, ARRAY_REVERSE, ARRAY_SCANL, ARRAY_SLICE, Boundary,
+    Comparison, Foreign, GoFunction, Iteration, OBJECT_KEYS, Operator, TO_CHAR_ARRAY,
 };
 use crate::monomorphic::traversal::mentions_local;
 use crate::monomorphic::{
@@ -74,6 +74,9 @@ pub(super) struct Pipeline<'e> {
     /// The count of the elements a `filter` has let through so far, which stands for the
     /// position a later `mapWithIndex` reads: the position in the filtered array.
     counter: Option<String>,
+    /// The source is the array under a `reverse`, read in the other order, so that the position
+    /// of an element is counted from its end.
+    reversed: bool,
 }
 
 enum Source<'e> {
@@ -194,6 +197,15 @@ impl StageKind {
 pub(super) enum Order {
     Forward,
     Backward,
+}
+
+impl Order {
+    fn flipped(self) -> Order {
+        match self {
+            Order::Forward => Order::Backward,
+            Order::Backward => Order::Forward,
+        }
+    }
 }
 
 /// What a consumer asks of the elements it is given.
@@ -382,30 +394,33 @@ impl<'e> Pipeline<'e> {
         if !self.keeps_positions() {
             return None;
         }
-        Some(match &self.source {
-            Source::Array(array) => length(array.clone()),
-            Source::Range { first, last } => GoExpression::Integer(last - first + 1),
-            Source::Stepping(steps) => steps.count.clone(),
-            Source::Dropped { array, dropped } => builtin_call(
-                GoBuiltin::Max,
-                vec![remaining(array.clone(), *dropped), GoExpression::Integer(0)],
-            ),
-            Source::Replicate { count, .. } => count.clone(),
-            Source::Sorted { steps, .. } => steps.count.clone(),
-            Source::Zip(zip) => match zip.may_be_negative {
-                true => {
-                    builtin_call(GoBuiltin::Max, vec![zip.count.clone(), GoExpression::Integer(0)])
-                }
-                false => zip.count.clone(),
-            },
-            Source::Guard { .. } | Source::Parts(_) | Source::CodeUnits(_) => return None,
-            Source::Entries { object, .. } => length(field(object.clone(), "Keys")),
-        })
+        source_length(&self.source)
     }
 
     fn count(&self) -> Option<GoExpression> {
         self.known_length()
     }
+}
+
+/// The number of elements a source hands the first stage.
+fn source_length(source: &Source<'_>) -> Option<GoExpression> {
+    Some(match source {
+        Source::Array(array) => length(array.clone()),
+        Source::Range { first, last } => GoExpression::Integer(last - first + 1),
+        Source::Stepping(steps) => steps.count.clone(),
+        Source::Dropped { array, dropped } => builtin_call(
+            GoBuiltin::Max,
+            vec![remaining(array.clone(), *dropped), GoExpression::Integer(0)],
+        ),
+        Source::Replicate { count, .. } => count.clone(),
+        Source::Sorted { steps, .. } => steps.count.clone(),
+        Source::Zip(zip) => match zip.may_be_negative {
+            true => builtin_call(GoBuiltin::Max, vec![zip.count.clone(), GoExpression::Integer(0)]),
+            false => zip.count.clone(),
+        },
+        Source::Guard { .. } | Source::Parts(_) | Source::CodeUnits(_) => return None,
+        Source::Entries { object, .. } => length(field(object.clone(), "Keys")),
+    })
 }
 
 impl<'q, Q> Emitter<'_, '_, 'q, Q>
@@ -421,6 +436,17 @@ where
             || self.unfolded_range(array).is_some()
             || (demand.order == Order::Forward && self.sorts_ints_ascending(array))
             || (demand.order == Order::Forward && self.generated(array).is_some())
+    }
+
+    /// The array `reverse` turns round, when the loop can read it from the other end instead: the
+    /// consumer reads neither positions, which the loop counts from the array's end only for
+    /// the elements that stay where they are, nor runs inside another loop, whose arrays are
+    /// read forwards.
+    fn reversed_source<'e>(&self, array: &'e Expression, demand: Demand) -> Option<&'e Expression> {
+        let ExpressionKind::Foreign { foreign, arguments } = &array.kind else { return None };
+        let [reversed] = arguments.as_slice() else { return None };
+        let reads_forwards = !demand.positions && !demand.nested;
+        (foreign.calls(ARRAY_REVERSE) && reads_forwards).then_some(reversed)
     }
 
     fn guarded<'e>(&self, array: &'e Expression) -> Option<(&'e Expression, &'e Expression, bool)> {
@@ -588,10 +614,12 @@ where
         read: bool,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<Pipeline<'e>> {
+        let mut demand = demand;
+        let mut reversed = false;
         let mut steps = vec![];
         let mut current = array;
         let mut positional = demand.positions || demand.order == Order::Backward;
-        let may_count = !demand.positions && demand.order == Order::Forward && !demand.nested;
+        let mut may_count = !demand.positions && demand.order == Order::Forward && !demand.nested;
         let mut counted = false;
         loop {
             if let ExpressionKind::Let { bindings, body } = &current.kind {
@@ -610,7 +638,21 @@ where
                 counted |= counts;
                 counts.then_some(parts)
             });
+            let parts = parts.filter(|parts| !reversed || parts.kind == StageKind::Map);
             let Some(StageParts { kind, callback, inner, initial }) = parts else {
+                if !reversed
+                    && !counted
+                    && let Some(inner) = self.reversed_source(current, demand)
+                {
+                    // `map f (reverse xs)` reads `xs` from its end. Below the `reverse` only
+                    // `map`s join the loop: they keep every element where it is.
+                    reversed = true;
+                    demand.order = demand.order.flipped();
+                    positional = demand.order == Order::Backward;
+                    may_count = false;
+                    current = inner;
+                    continue;
+                }
                 break;
             };
             if counted && kind == StageKind::MapWithIndex {
@@ -660,6 +702,11 @@ where
             (_, None) if let Some(unfolded) = self.unfolded_range(current) => {
                 Source::Stepping(self.counted_up(unfolded, out)?)
             }
+            // A reversed source is an array read by its positions, counted from its end.
+            (_, None) if reversed => {
+                let value = self.value(current, out)?;
+                Source::Array(self.hoist(value, "array", out))
+            }
             (_, None) if entries && let Some(object) = keys_of(current) => {
                 let object = self.value(object, out)?;
                 let object = self.hoist(object, "object", out);
@@ -687,7 +734,7 @@ where
             });
             counter
         });
-        Ok(Pipeline { source, stages, order: demand.order, counter })
+        Ok(Pipeline { source, stages, order: demand.order, counter, reversed })
     }
 
     fn source<'e>(
@@ -1128,7 +1175,7 @@ where
         need: Need<'_, '_>,
         index_base: Option<&str>,
     ) -> GoResult<Opened> {
-        let Pipeline { source, stages, order, counter } = pipeline;
+        let Pipeline { source, stages, order, counter, reversed } = pipeline;
         let needed = needed_inputs(&stages, need);
         let element = if needed[0] { self.element_name(&stages, 0, need) } else { "_".into() };
         let stage_positions = stages.iter().enumerate().any(|(position, stage)| {
@@ -1140,6 +1187,24 @@ where
             None => None,
         };
         let source_index = if counter.is_some() { None } else { index.clone() };
+        // The position in the reversed array of the element at `source` in the array read.
+        let mut from_end = None;
+        let source_index = match (source_index, reversed) {
+            (Some(index), true) => {
+                let count = source_length(&source)
+                    .expect("invariant violated: a reversed source is an array or a range");
+                let source = self.temporary("source");
+                let last = match count {
+                    GoExpression::Integer(count) => GoExpression::Integer(count - 1),
+                    count => binary(GoBinaryOperator::Subtract, count, GoExpression::Integer(1)),
+                };
+                let position =
+                    binary(GoBinaryOperator::Subtract, last, identifier_expression(&source));
+                from_end = Some(GoStatement::Define { names: vec![index], values: vec![position] });
+                Some(source)
+            }
+            (index, _) => index,
+        };
         let mut filters_left =
             stages.iter().filter(|stage| stage.kind == StageKind::Filter).count();
         let mut frames = vec![];
@@ -1152,6 +1217,8 @@ where
             }
             source => self.header(source, order, source_index, element.clone())?,
         };
+        let mut prefix = prefix;
+        prefix.extend(from_end);
         frames.push(Frame { header, body: prefix });
         let mut body = Loop { frames };
         let mut flow = identifier_expression(&element);
@@ -1799,117 +1866,230 @@ where
         let scanned = calls_scanl && self.stage_parts(array, Demand::FORWARD, false).is_some();
         if zipped || scanned {
             let pipeline = self.pipeline(array, Demand::FORWARD, Need::Value, out)?;
-            return self.materialized(pipeline, vec![], spare, array.monotype, out).map(Some);
+            let parts = vec![Part::Loop(Box::new(pipeline))];
+            return self.materialized(parts, None, spare, array.monotype, out).map(Some);
         }
-        if foreign.calls(ARRAY_APPEND)
-            && let [prefix, rest] = arguments.as_slice()
-            && let ExpressionKind::Array(elements) = &prefix.kind
-            && !self.owns_operand(prefix)
-            && self.is_fusible(rest, Demand::FORWARD)
-        {
-            let mut values = vec![];
-            for element in elements {
-                let value = self.value(element, out)?;
-                // A slot of the built array gives a constant its type.
-                let value = if is_settled(&value) {
-                    value
-                } else {
-                    let value = self.typed_constant(value, element.monotype)?;
-                    self.hoist(value, "first", out)
-                };
-                values.push(value);
+        let Some(leaves) = self.appended_leaves(array) else { return Ok(None) };
+        let mut leaves = leaves.into_iter().peekable();
+        let base = match leaves.peek() {
+            Some(Leaf::Array(first))
+                if self.owns_operand(first) && !self.writes_in_place(first) =>
+            {
+                let first = *first;
+                leaves.next();
+                Some(self.value(first, out)?)
             }
-            let pipeline = self.pipeline(rest, Demand::FORWARD, Need::Value, out)?;
-            return self.materialized(pipeline, values, spare, array.monotype, out).map(Some);
+            _ => None,
+        };
+        let mut parts = vec![];
+        for leaf in leaves {
+            let leading = parts.is_empty() && base.is_none();
+            parts.push(self.part(leaf, leading, out)?);
         }
-        Ok(None)
+        self.materialized(parts, base, spare, array.monotype, out).map(Some)
     }
 
+    /// The arrays `xs <> ys`, `concat [xs, ys]`, `snoc xs x` and their nestings put one after
+    /// the other, when one of them is a pipeline that can write its elements straight into the
+    /// array they make instead of into an array of its own.
+    fn appended_leaves<'e>(&self, array: &'e Expression) -> Option<Vec<Leaf<'e>>> {
+        let mut leaves = vec![];
+        self.collect_leaves(array, &mut leaves);
+        let fused = leaves.iter().any(|leaf| match leaf {
+            Leaf::Array(array) => self.writes_in_place(array),
+            Leaf::Element(_) => false,
+        });
+        (leaves.len() > 1 && fused).then_some(leaves)
+    }
+
+    /// Whether a part of an append is a pipeline that writes into the appended array. One a
+    /// vector kernel would compute joins it too: the kernel's array would be copied again.
+    fn writes_in_place(&self, array: &Expression) -> bool {
+        !matches!(array.kind, ExpressionKind::Array(_)) && self.is_fusible(array, Demand::FORWARD)
+    }
+
+    fn collect_leaves<'e>(&self, array: &'e Expression, leaves: &mut Vec<Leaf<'e>>) {
+        let ExpressionKind::Foreign { foreign, arguments } = &array.kind else {
+            return leaves.push(Leaf::Array(array));
+        };
+        match arguments.as_slice() {
+            [left, right] if foreign.calls(ARRAY_APPEND) => {
+                self.collect_leaves(left, leaves);
+                self.collect_leaves(right, leaves);
+            }
+            [arrays]
+                if foreign.calls(ARRAY_CONCAT)
+                    && let ExpressionKind::Array(arrays) = &arrays.kind =>
+            {
+                arrays.iter().for_each(|array| self.collect_leaves(array, leaves));
+            }
+            [array, element] if matches!(foreign, Foreign::Snoc) => {
+                self.collect_leaves(array, leaves);
+                leaves.push(Leaf::Element(element));
+            }
+            _ => leaves.push(Leaf::Array(array)),
+        }
+    }
+
+    /// What one leaf of an append puts in the array: a literal's elements or the one `snoc`
+    /// appends, a pipeline's elements, or an array's, all of them at once. The values of the leading
+    /// literal are the `first` ones, the others are `appended`.
+    fn part<'e>(
+        &mut self,
+        leaf: Leaf<'e>,
+        leading: bool,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<Part<'e>> {
+        let name = if leading { "first" } else { "appended" };
+        let elements = match leaf {
+            Leaf::Element(element) => vec![element],
+            Leaf::Array(array) => match &array.kind {
+                ExpressionKind::Array(elements) => elements.iter().collect(),
+                _ if self.writes_in_place(array) => {
+                    let pipeline = self.pipeline(array, Demand::FORWARD, Need::Value, out)?;
+                    return Ok(Part::Loop(Box::new(pipeline)));
+                }
+                _ => {
+                    let value = self.value(array, out)?;
+                    return Ok(Part::Whole(self.hoist(value, "array", out)));
+                }
+            },
+        };
+        let mut values = vec![];
+        for element in elements {
+            let value = self.value(element, out)?;
+            // A slot of the built array gives a constant its type.
+            let value = if is_settled(&value) {
+                value
+            } else {
+                let value = self.typed_constant(value, element.monotype)?;
+                self.hoist(value, name, out)
+            };
+            values.push(value);
+        }
+        Ok(Part::Values(values))
+    }
+
+    /// The array of the parts one after the other, built in one allocation when every part's
+    /// length is known and each element written at its position, or appended otherwise. An
+    /// owned `base` is appended to in place.
     fn materialized(
         &mut self,
-        pipeline: Pipeline<'_>,
-        prefix: Vec<GoExpression>,
+        parts: Vec<Part<'_>>,
+        base: Option<GoExpression>,
         spare: usize,
         monotype: MonotypeId,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<GoExpression> {
         let array_type = self.go_type(monotype)?;
         let built = self.temporary("built");
-        let offset = prefix.len();
-        let known = pipeline.count();
-        let plus = |count: &GoExpression, more: usize| match (more, count) {
-            (0, count) => count.clone(),
-            (more, GoExpression::Integer(count)) => GoExpression::Integer(count + more as i64),
-            (more, count) => {
-                binary(GoBinaryOperator::Add, count.clone(), GoExpression::Integer(more as i64))
+        let lengths: Vec<Option<Length>> = parts.iter().map(Part::length).collect();
+        let positioned = base.is_none() && lengths.iter().all(Option::is_some);
+        let known = lengths.iter().flatten().fold(Length::ZERO, |total, length| total.plus(length));
+        let allocation = match base {
+            Some(base) if known.is_zero() && spare == 0 => base,
+            Some(base) => {
+                let room = known.plus(&Length::constant(spare)).expression();
+                self.slices("Grow", vec![base, room])
             }
-        };
-        let allocation = match &known {
-            Some(count) => {
-                let mut arguments = vec![GoExpression::Type(array_type), plus(count, offset)];
+            None if positioned => {
+                let mut arguments = vec![GoExpression::Type(array_type), known.expression()];
                 if spare > 0 {
-                    arguments.push(plus(count, offset + spare));
+                    arguments.push(known.plus(&Length::constant(spare)).expression());
                 }
                 builtin_call(GoBuiltin::Make, arguments)
             }
-            None => {
-                let fields = prefix.iter().map(|value| (None, value.clone())).collect();
+            None if known.terms.is_empty() => {
+                let fields = match parts.first() {
+                    Some(Part::Values(values)) => {
+                        values.iter().map(|value| (None, value.clone())).collect()
+                    }
+                    _ => vec![],
+                };
                 GoExpression::Composite { type_: array_type, fields }
             }
+            None => {
+                let room = known.plus(&Length::constant(spare)).expression();
+                let arguments =
+                    vec![GoExpression::Type(array_type), GoExpression::Integer(0), room];
+                builtin_call(GoBuiltin::Make, arguments)
+            }
         };
+        let composite = matches!(allocation, GoExpression::Composite { .. });
         out.push(GoStatement::Define { names: vec![built.clone()], values: vec![allocation] });
-        if known.is_some() {
-            let slot = |position: usize| indexed(&built, GoExpression::Integer(position as i64));
-            if prefix.len() <= PREFIX_ON_ONE_LINE {
-                let targets = (0..prefix.len()).map(slot).collect();
-                if !prefix.is_empty() {
-                    out.push(GoStatement::Assign { targets, values: prefix });
+        let mut offset = Length::ZERO;
+        for (position, (part, length)) in parts.into_iter().zip(lengths).enumerate() {
+            match (positioned, part) {
+                (_, Part::Values(_)) if composite && position == 0 => {}
+                (true, Part::Values(values)) => {
+                    let slot = |position: usize| {
+                        indexed(&built, offset.plus(&Length::constant(position)).expression())
+                    };
+                    if values.len() <= PREFIX_ON_ONE_LINE {
+                        let targets = (0..values.len()).map(slot).collect();
+                        if !values.is_empty() {
+                            out.push(GoStatement::Assign { targets, values });
+                        }
+                    } else {
+                        for (position, value) in values.into_iter().enumerate() {
+                            out.push(GoStatement::Assign {
+                                targets: vec![slot(position)],
+                                values: vec![value],
+                            });
+                        }
+                    }
                 }
-            } else {
-                for (position, value) in prefix.into_iter().enumerate() {
-                    out.push(GoStatement::Assign {
-                        targets: vec![slot(position)],
-                        values: vec![value],
-                    });
+                (true, Part::Whole(array)) => {
+                    let rest = match offset.is_zero() {
+                        true => identifier_expression(&built),
+                        false => GoExpression::Slice {
+                            value: Box::new(identifier_expression(&built)),
+                            low: Some(Box::new(offset.expression())),
+                            high: None,
+                        },
+                    };
+                    let copied = builtin_call(GoBuiltin::Copy, vec![rest, array]);
+                    out.push(GoStatement::Expression(copied));
                 }
+                (false, Part::Values(mut values)) => {
+                    values.insert(0, identifier_expression(&built));
+                    out.push(appended_to(&built, values));
+                }
+                (false, Part::Whole(array)) => {
+                    let spread = GoExpression::Spread(Box::new(array));
+                    out.push(appended_to(&built, vec![identifier_expression(&built), spread]));
+                }
+                (positioned, Part::Loop(pipeline)) => {
+                    let saved = self.tail_loop.take();
+                    let opened = self.open(*pipeline, Need::Value, positioned.then_some("index"));
+                    self.tail_loop = saved;
+                    let mut opened = opened?;
+                    let stored = match &opened.index {
+                        Some(index) => {
+                            let slot = Length::term(identifier_expression(index)).plus(&offset);
+                            GoStatement::Assign {
+                                targets: vec![indexed(&built, slot.expression())],
+                                values: vec![opened.element],
+                            }
+                        }
+                        None => {
+                            let element = if opened.spread {
+                                GoExpression::Spread(Box::new(opened.element))
+                            } else {
+                                opened.element
+                            };
+                            appended_to(&built, vec![identifier_expression(&built), element])
+                        }
+                    };
+                    opened.body.body().push(stored);
+                    let statement = self.close(opened.body);
+                    out.push(statement);
+                }
+            }
+            if let Some(length) = length {
+                offset = offset.plus(&length);
             }
         }
-        let saved = self.tail_loop.take();
-        let opened = self.open(pipeline, Need::Value, known.is_some().then_some("index"));
-        self.tail_loop = saved;
-        let mut opened = opened?;
-        let stored = match &opened.index {
-            Some(index) => {
-                let slot = match offset {
-                    0 => identifier_expression(index),
-                    offset => binary(
-                        GoBinaryOperator::Add,
-                        identifier_expression(index),
-                        GoExpression::Integer(offset as i64),
-                    ),
-                };
-                GoStatement::Assign {
-                    targets: vec![indexed(&built, slot)],
-                    values: vec![opened.element],
-                }
-            }
-            None => {
-                let element = if opened.spread {
-                    GoExpression::Spread(Box::new(opened.element))
-                } else {
-                    opened.element
-                };
-                let arguments = vec![identifier_expression(&built), element];
-                let appended = builtin_call(GoBuiltin::Append, arguments);
-                GoStatement::Assign {
-                    targets: vec![identifier_expression(&built)],
-                    values: vec![appended],
-                }
-            }
-        };
-        opened.body.body().push(stored);
-        let statement = self.close(opened.body);
-        out.push(statement);
         Ok(identifier_expression(&built))
     }
 
@@ -2315,4 +2495,78 @@ fn changed_names(statements: &mut [GoStatement]) -> rustc_hash::FxHashSet<String
         crate::go_traversal::Walk::statement(&mut assigned, statement);
     }
     assigned.0
+}
+
+/// One leaf of an append, before its part is worked out.
+#[derive(Clone, Copy)]
+enum Leaf<'e> {
+    Array(&'e Expression),
+    /// The element `snoc` appends.
+    Element(&'e Expression),
+}
+
+/// What one leaf of an append writes into the array it makes.
+enum Part<'e> {
+    Values(Vec<GoExpression>),
+    /// An array, copied whole.
+    Whole(GoExpression),
+    Loop(Box<Pipeline<'e>>),
+}
+
+impl Part<'_> {
+    fn length(&self) -> Option<Length> {
+        match self {
+            Part::Values(values) => Some(Length::constant(values.len())),
+            Part::Whole(array) => Some(Length::term(length(array.clone()))),
+            Part::Loop(pipeline) => pipeline.count().map(|count| match count {
+                GoExpression::Integer(count) => Length { terms: vec![], constant: count },
+                count => Length::term(count),
+            }),
+        }
+    }
+}
+
+/// A sum of lengths, its constants added up: `len(xs) + len(ys) + 2`.
+#[derive(Clone)]
+struct Length {
+    terms: Vec<GoExpression>,
+    constant: i64,
+}
+
+impl Length {
+    const ZERO: Length = Length { terms: vec![], constant: 0 };
+
+    fn constant(count: usize) -> Length {
+        Length { terms: vec![], constant: count as i64 }
+    }
+
+    fn term(count: GoExpression) -> Length {
+        Length { terms: vec![count], constant: 0 }
+    }
+
+    fn plus(&self, other: &Length) -> Length {
+        let mut terms = self.terms.clone();
+        terms.extend(other.terms.iter().cloned());
+        Length { terms, constant: self.constant + other.constant }
+    }
+
+    fn is_zero(&self) -> bool {
+        self.terms.is_empty() && self.constant == 0
+    }
+
+    fn expression(&self) -> GoExpression {
+        let mut terms = self.terms.iter().cloned();
+        let Some(first) = terms.next() else { return GoExpression::Integer(self.constant) };
+        let sum = terms.fold(first, |sum, term| binary(GoBinaryOperator::Add, sum, term));
+        match self.constant {
+            0 => sum,
+            constant => binary(GoBinaryOperator::Add, sum, GoExpression::Integer(constant)),
+        }
+    }
+}
+
+/// `built = append(arguments...)`, the first argument being `built`.
+fn appended_to(built: &str, arguments: Vec<GoExpression>) -> GoStatement {
+    let appended = builtin_call(GoBuiltin::Append, arguments);
+    GoStatement::Assign { targets: vec![identifier_expression(built)], values: vec![appended] }
 }

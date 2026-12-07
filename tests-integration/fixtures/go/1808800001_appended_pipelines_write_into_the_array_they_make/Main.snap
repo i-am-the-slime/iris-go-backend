@@ -1,0 +1,104 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/array"
+	"slices"
+	"strconv"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() shared.MainResult {
+	built := make([]int, len(numbers)+len(numbers))
+	copy(built, numbers)
+	for index, value := range numbers {
+		built[index+len(numbers)] = value * 2
+	}
+	built2 := make([]int, 0, len(numbers))
+	built2 = append(built2, numbers...)
+	for _, value := range numbers {
+		if value > 2 {
+			if len(built2) == cap(built2) {
+				built2 = slices.Grow(built2, len(built2)+16)
+			}
+			built2 = built2[:len(built2)+1]
+			built2[len(built2)-1] = value + 1
+		}
+	}
+	built3 := make([]int, len(numbers)+1)
+	for index, value := range numbers {
+		built3[index] = value * 3
+	}
+	built3[len(numbers)] = 7
+	built4 := make([]int, len(numbers)+1)
+	built4[0] = 0
+	for index, value := range numbers {
+		built4[index+1] = value * 3
+	}
+	built5 := make([]int, 0, len(numbers)+len(numbers))
+	for _, value := range numbers {
+		if len(built5) == cap(built5) {
+			built5 = slices.Grow(built5, len(built5)+16)
+		}
+		built5 = built5[:len(built5)+1]
+		built5[len(built5)-1] = value * 5
+	}
+	built5 = append(built5, numbers...)
+	for _, value := range numbers {
+		if value > 1 {
+			if len(built5) == cap(built5) {
+				built5 = slices.Grow(built5, len(built5)+16)
+			}
+			built5 = built5[:len(built5)+1]
+			built5[len(built5)-1] = value
+		}
+	}
+	built6 := make([]int, len(numbers)+len(numbers)+1)
+	for index, value := range numbers {
+		built6[index] = value - 1
+	}
+	built6[len(numbers)] = 42
+	for index, value := range numbers {
+		built6[index+len(numbers)+1] = value + 1
+	}
+	built7 := make([]string, len(numbers)+len(numbers))
+	for index, value := range numbers {
+		value2 := strconv.Itoa(value)
+		built7[index] = value2 + "!"
+	}
+	for index, value := range numbers {
+		built7[index+len(numbers)] = strconv.Itoa(value)
+	}
+	built8 := make([][]int, len(numbers)+1)
+	for index, x := range numbers {
+		built8[index] = []int{x, x}
+	}
+	built8[len(numbers)] = []int{0}
+	return shared.MainResult{Ints: [][]int{built, built2, built3, built4, built5, built6}, Strings: [][]string{built7}, Nested: built8}
+}
+
+var numbers = initializeNumbers()
+
+func initializeNumbers() []int {
+	return array.Range(1, 5)
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	Ints    [][]int
+	Nested  [][]int
+	Strings [][]string
+}
+
+// note: the entry's value of type { ints, nested, strings } is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)

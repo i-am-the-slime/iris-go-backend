@@ -37,7 +37,7 @@ import (
 	"github.com/i-am-the-slime/iris-go/array"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
-	strconvpkg "strconv"
+	"strconv"
 	"strings"
 )
 
@@ -46,21 +46,20 @@ var main_ = initializeMain_()
 func initializeMain_() []string {
 	counts := array.Range(1, 3)
 	text := show.ArrayInt(counts)
-	mapped := make([]string, len(counts))
-	for index, element := range counts {
-		mapped[index] = describe(element)
-	}
 	var result []string
 	if prim.CodeUnitContains("-", text) {
 		result = strings.Split(text, "-")
 	} else {
 		result = []string{text}
 	}
-	mapped2 := make([]string, len(counts))
+	built := make([]string, len(counts)+len(result)+len(counts)+len(counts))
 	for index, element := range counts {
-		mapped2[index] = lengths(element)
+		built[index] = describe(element)
 	}
-	mapped3 := make([]string, len(counts))
+	copy(built[len(counts):], result)
+	for index, element := range counts {
+		built[index+len(counts)+len(result)] = lengths(element)
+	}
 	for index, count := range counts {
 		var discount float64
 		if count >= 10 {
@@ -68,19 +67,25 @@ func initializeMain_() []string {
 		} else {
 			discount = 0.0
 		}
-		mapped3[index] = prim.ShowNumber(1.0 - discount)
+		built[index+len(counts)+len(result)+len(counts)] = prim.ShowNumber(1.0 - discount)
 	}
-	return array.Append(mapped, array.Append(result, array.Append(mapped2, mapped3)))
+	return built
 }
 
 func describe(count int) string {
-	return "count " + strconvpkg.Itoa(count) + ", many " + strconvpkg.FormatBool(count > 1)
+	return "count " + strconv.Itoa(count) + ", many " + strconv.FormatBool(count > 1)
 }
 
 func lengths(n int) string {
-	strconv := append(array.Range(1, n), 9)
-	text := strconvpkg.AppendInt(nil, int64(len(strconv)), 10)
-	text = show.AppendShowArrayInt(text, strconv)
+	step, count := array.RangeSteps(1, n)
+	built := make([]int, count+1)
+	for index := range count {
+		element := 1 + index*step
+		built[index] = element
+	}
+	built[count] = 9
+	text := strconv.AppendInt(nil, int64(len(built)), 10)
+	text = show.AppendShowArrayInt(text, built)
 	return string(text)
 }
 

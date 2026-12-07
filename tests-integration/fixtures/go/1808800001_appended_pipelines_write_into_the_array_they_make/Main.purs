@@ -1,0 +1,50 @@
+module Main where
+
+import Prelude
+
+import Data.Array as Array
+
+numbers :: Array Int
+numbers = Array.range 1 5
+
+-- Every part's length is known: one allocation, the array copied and the
+-- mapped elements written at their positions behind it.
+appendMapped :: Array Int -> Array Int -> Array Int
+appendMapped xs ys = xs <> map (_ * 2) ys
+
+mappedThenAppended :: Array Int -> Array Int -> Array String
+mappedThenAppended xs ys = (xs <#> show <#> (_ <> "!")) <> (ys <#> show)
+
+-- A filter's length is not known: the parts are appended into room for the
+-- others.
+appendFiltered :: Array Int -> Array Int -> Array Int
+appendFiltered xs ys = xs <> (ys # Array.filter (_ > 2) <#> (_ + 1))
+
+snocMapped :: Array Int -> Array Int
+snocMapped xs = Array.snoc (xs <#> (_ * 3)) 7
+
+consMapped :: Array Int -> Array Int
+consMapped xs = Array.cons 0 (map (_ * 3) xs)
+
+concatenated :: Array Int -> Array Int -> Array Int
+concatenated xs ys = Array.concat [ map (_ * 5) xs, ys, Array.filter (_ > 1) ys ]
+
+aroundALiteral :: Array Int -> Array Int
+aroundALiteral xs = (xs <#> (_ - 1)) <> [ 42 ] <> (xs <#> (_ + 1))
+
+nestedArrays :: Array Int -> Array (Array Int)
+nestedArrays xs = Array.snoc (xs <#> \x -> [ x, x ]) [ 0 ]
+
+main :: { ints :: Array (Array Int), strings :: Array (Array String), nested :: Array (Array Int) }
+main =
+  { ints:
+      [ appendMapped numbers numbers
+      , appendFiltered numbers numbers
+      , snocMapped numbers
+      , consMapped numbers
+      , concatenated numbers numbers
+      , aroundALiteral numbers
+      ]
+  , strings: [ mappedThenAppended numbers numbers ]
+  , nested: nestedArrays numbers
+  }

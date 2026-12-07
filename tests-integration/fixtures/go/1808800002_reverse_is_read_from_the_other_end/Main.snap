@@ -1,0 +1,138 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/List/Types/types.go
+package types
+
+type List struct {
+	ListInt *List
+	Int     int
+}
+
+type Stack struct {
+	Items *List
+	Size  int
+}
+
+// main.go
+package main
+
+import (
+	list "fixture/Data/List/Types"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
+	"slices"
+	"strconv"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() shared.MainResult {
+	mapped := make([]int, len(numbers))
+	for source := len(numbers) - 1; source >= 0; source-- {
+		value := numbers[source]
+		index := len(numbers) - 1 - source
+		mapped[index] = value * 2
+	}
+	accumulator := 0
+	for index := len(numbers) - 1; index >= 0; index-- {
+		x := numbers[index]
+		accumulator = accumulator*10 + x
+	}
+	accumulator2 := 0
+	for _, value := range numbers {
+		x := value + 1
+		accumulator2 = accumulator2*10 + x
+	}
+	kept := []int{}
+	for index := len(numbers) - 1; index >= 0; index-- {
+		value := numbers[index]
+		if value > 2 {
+			if len(kept) == cap(kept) {
+				kept = slices.Grow(kept, len(kept)+16)
+			}
+			kept = kept[:len(kept)+1]
+			kept[len(kept)-1] = value
+		}
+	}
+	mapped2 := make([]int, 4)
+	for source := 3; source >= 0; source-- {
+		value := 1 + source
+		index := 3 - source
+		mapped2[index] = value * 3
+	}
+	array := arraypkg.Reverse(numbers)
+	mapped3 := make([]int, len(array))
+	for slot, x := range array {
+		mapped3[slot] = slot*100 + x
+	}
+	mapped4 := make([][]int, len(stacks))
+	for index, element := range stacks {
+		mapped4[index] = oldestFirst(element)
+	}
+	mapped5 := make([]string, len(numbers))
+	for source := len(numbers) - 1; source >= 0; source-- {
+		value := numbers[source]
+		index := len(numbers) - 1 - source
+		value2 := strconv.Itoa(value)
+		mapped5[index] = value2 + "?"
+	}
+	return shared.MainResult{Ints: [][]int{mapped, {accumulator, accumulator2, arraypkg.SumInts(numbers, 0)}, kept, mapped2, mapped3}, OldestFirst: mapped4, Shown: mapped5}
+}
+
+var numbers = initializeNumbers()
+
+func initializeNumbers() []int {
+	return arraypkg.Range(1, 5)
+}
+
+func oldestFirst(stack list.Stack) []int {
+	cell := stack.Items
+	elements := []int{}
+	for {
+		if cell == nil {
+			break
+		}
+		if len(elements) == cap(elements) {
+			elements = slices.Grow(elements, len(elements)+16)
+		}
+		elements = elements[:len(elements)+1]
+		elements[len(elements)-1] = cell.Int
+		cell = cell.ListInt
+	}
+	slices.Reverse(elements)
+	return elements
+}
+
+var stacks = initializeStacks()
+
+func initializeStacks() []list.Stack {
+	mapped := make([]list.Stack, len(numbers))
+	var listIntCells alloc.Cells[list.List]
+	for index, n := range numbers {
+		step, count := arraypkg.RangeSteps(1, n)
+		accumulator := list.Stack{Items: nil, Size: 0}
+		for index2 := range count {
+			a := 1 + index2*step
+			accumulator = list.Stack{Items: listIntCells.New(list.List{Int: a, ListInt: accumulator.Items}), Size: accumulator.Size + 1}
+		}
+		mapped[index] = accumulator
+	}
+	return mapped
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type MainResult struct {
+	Ints        [][]int
+	OldestFirst [][]int
+	Shown       []string
+}
+
+// note: the entry's value of type { ints, oldestFirst, shown } is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)

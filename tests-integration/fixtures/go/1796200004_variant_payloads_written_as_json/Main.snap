@@ -114,14 +114,16 @@ var main_ = initializeMain_()
 
 func initializeMain_() []string {
 	var shared any = "12"
-	mapped := make([]string, len(shapes))
-	for index := range shapes {
-		variant2 := &shapes[index]
-		mapped[index] = foreignvalue.Encode(variant.EncodeJSONVariantCountFlagNamePointRatioTags, *variant2)
-	}
 	object2 := object.New[any]()
 	performed := object.Poke("f", shared, object2)
-	return append(mapped, foreignvalue.UnsafeStringify(object.Insert("e", shared, performed)))
+	appended := foreignvalue.UnsafeStringify(object.Insert("e", shared, performed))
+	built := make([]string, len(shapes)+1)
+	for index := range shapes {
+		variant2 := &shapes[index]
+		built[index] = foreignvalue.Encode(variant.EncodeJSONVariantCountFlagNamePointRatioTags, *variant2)
+	}
+	built[len(shapes)] = appended
+	return built
 }
 
 var shapes []variant.CountFlagNamePointRatioTags = []variant.CountFlagNamePointRatioTags{variant.Name("a"), variant.Point(shared2.X{X: 1}), variant.Count(3), variant.Ratio(1.5), variant.Flag(true), variant.Tags([]string{"p", "q"})}
