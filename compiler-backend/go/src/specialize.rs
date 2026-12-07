@@ -330,7 +330,9 @@ where
             self.specialize_requested()?;
             self.note_reference_crossings();
             self.adopt_rank_n_fields();
-            if self.monotypes.schemes.version() == version {
+            if self.monotypes.schemes.version() == version
+                && !self.erase_rank_n_values_called_as_functions()
+            {
                 break;
             }
             let mut stale = self.stale_functions();
@@ -555,6 +557,84 @@ where
         (functions, self.monotypes, self.next_local, self.thunk_parameters)
     }
 
+    /// A rank-N value specialized per instantiation can also be passed on where the code
+    /// names no instantiation, as `interpret = run` hands its handler to `run` at `Run r a`:
+    /// a record of instantiations would then have to become a function. Such a type stays
+    /// erased, and the functions that read it are specialized again. Whether there is one is
+    /// known once the program is specialized, so this runs when nothing else changes.
+    fn erase_rank_n_values_called_as_functions(&mut self) -> bool {
+        let functions = std::mem::take(&mut self.functions);
+        let signatures: Vec<Option<MonotypeId>> = functions
+            .iter()
+            .map(|function| function.as_ref().map(|function| self.signature(function)))
+            .collect();
+        let mut crossings = vec![];
+        for function in functions.iter().flatten() {
+            mismatched_references(&function.body, &signatures, &mut crossings);
+            coercions(&function.body, &self.monotypes, &mut crossings);
+        }
+        self.functions = functions;
+        let mut keys = vec![];
+        let mut seen = FxHashSet::default();
+        for (from, to) in crossings {
+            self.records_called_as_functions(from, to, &mut keys, &mut seen);
+        }
+        let mut erased = false;
+        for key in keys {
+            let owner = self.monotypes.schemes.rank_n_owner(&key);
+            if owner.is_some_and(|owner| owner.starts_with(crate::monotype::PARAMETER_OWNER)) {
+                self.monotypes.schemes.erase_key(key);
+                erased = true;
+            }
+        }
+        erased
+    }
+
+    fn records_called_as_functions(
+        &self,
+        from: MonotypeId,
+        to: MonotypeId,
+        keys: &mut Vec<SchemeKey>,
+        seen: &mut FxHashSet<(MonotypeId, MonotypeId)>,
+    ) {
+        if from == to || !seen.insert((from, to)) {
+            return;
+        }
+        match (self.monotypes.get(from), self.monotypes.get(to)) {
+            (Monotype::Function(argument, result), Monotype::Function(target, answer)) => {
+                let (argument, result, target, answer) = (*argument, *result, *target, *answer);
+                self.records_called_as_functions(target, argument, keys, seen);
+                self.records_called_as_functions(result, answer, keys, seen);
+            }
+            (Monotype::Record(_), Monotype::Function(..)) | (Monotype::Function(..), Monotype::Record(_)) => {
+                let record = if let Monotype::Record(_) = self.monotypes.get(from) { from } else { to };
+                for key in self.monotypes.rank_n_record_keys(record) {
+                    if !keys.contains(key) {
+                        keys.push(key.clone());
+                    }
+                }
+            }
+            (Monotype::Record(sources), Monotype::Record(targets)) => {
+                let pairs: Vec<(MonotypeId, MonotypeId)> = targets
+                    .iter()
+                    .filter_map(|target| {
+                        let source = sources.iter().find(|source| source.label == target.label)?;
+                        Some((source.monotype, target.monotype))
+                    })
+                    .collect();
+                for (source, target) in pairs {
+                    self.records_called_as_functions(source, target, keys, seen);
+                }
+            }
+            (Monotype::Array(source), Monotype::Array(target))
+            | (Monotype::Effect(source), Monotype::Effect(target)) => {
+                let (source, target) = (*source, *target);
+                self.records_called_as_functions(source, target, keys, seen);
+            }
+            _ => {}
+        }
+    }
+
     fn note_reference_crossings(&mut self) {
         let functions = std::mem::take(&mut self.functions);
         let signatures: Vec<Option<MonotypeId>> = functions
@@ -712,6 +792,9 @@ where
         let (abstractions, equations) = value;
         scope.signedness = key.signedness;
         self.bind_abstractions(&mut scope, &abstractions, &key.types, &key.dictionaries)?;
+        if let Definition::Value { file_id, term } = key.definition {
+            self.note_rank_n_parameters(&scope, file_id, term)?;
+        }
         let first_source = equations.first().map(|first| first.source);
         let position = first_source.and_then(|source| definition_position(&scope.module, source));
         let mut body = self.equations(&mut scope, &equations)?;
@@ -722,6 +805,28 @@ where
             body = self.lambda(dictionary_parameters, body);
         }
         Ok(function_from_lambdas(name, Some(key.definition.origin()), body, position))
+    }
+
+    /// The parameters of a definition whose types are rank-N `forall`s (`Nat f g` taken by
+    /// `applyBoth`) are specialized per instantiation, as fields of those types are.
+    fn note_rank_n_parameters(
+        &mut self,
+        scope: &Scope,
+        file_id: FileId,
+        term: TermItemId,
+    ) -> GoResult<()> {
+        let module = self.context.module(file_id)?;
+        let Some(declared) = module.checked.lookup_term_item_type(term) else { return Ok(()) };
+        let mut current = self.outer_body(declared, &mut vec![]);
+        loop {
+            let expanded = crate::monotype::expand_synonyms(&mut self.context, current)?;
+            let Some((parameter, result)) = self.context.types.function_parts(expanded) else {
+                return Ok(());
+            };
+            let parameter = self.context.types.substitute(parameter, &scope.substitution);
+            self.monotypes.note_rank_n_parameter(&mut self.context, parameter)?;
+            current = result;
+        }
     }
 
     fn bind_abstractions(
@@ -944,4 +1049,27 @@ fn equation_position(module: &ModuleData, source: tree::EquationSource) -> Optio
     }?;
     let offset = u32::from(pointer.text_range().start());
     Some(SourcePosition { file: module.file_id, offset })
+}
+
+/// The types each coercion in `expression` converts between: its representation changes and
+/// its `unsafeCoerce`s, applied (`unsafeCoerce x`) or passed on as functions.
+fn coercions(
+    expression: &Expression,
+    monotypes: &Monotypes,
+    crossings: &mut Vec<(MonotypeId, MonotypeId)>,
+) {
+    match &expression.kind {
+        ExpressionKind::Coerce(inner) => crossings.push((inner.monotype, expression.monotype)),
+        ExpressionKind::Foreign { foreign: Foreign::UnsafeCoerce, arguments } => {
+            match (arguments.as_slice(), monotypes.get(expression.monotype)) {
+                ([argument], _) => crossings.push((argument.monotype, expression.monotype)),
+                ([], Monotype::Function(from, to)) => crossings.push((*from, *to)),
+                _ => {}
+            }
+        }
+        _ => {}
+    }
+    crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
+        coercions(child, monotypes, crossings)
+    });
 }

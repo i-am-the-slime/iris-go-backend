@@ -676,6 +676,33 @@ impl Monotypes {
         Ok(())
     }
 
+    /// A function parameter whose type is a rank-N `forall` (`Nat f g` taken by
+    /// `applyBoth`) is specialized per instantiation, as a field of that type is:
+    /// each parameter type is its own owner. A parameter the backend already
+    /// gives a meaning, a foreign's accumulator or `runExists`'s continuation,
+    /// keeps it.
+    pub fn note_rank_n_parameter<Q>(
+        &mut self,
+        context: &mut Context<'_, Q>,
+        parameter: TypeId,
+    ) -> QueryResult<()>
+    where
+        Q: checking::ExternalQueries,
+    {
+        let parameter = expand_synonyms(context, parameter)?;
+        if constrained_scheme(context, parameter)?.is_some() {
+            return Ok(());
+        }
+        let Some(scheme) = rank_n_scheme(context, parameter)? else { return Ok(()) };
+        if self.schemes.accumulator(&scheme.key).is_some()
+            || self.schemes.continuation_family(&scheme.key).is_some()
+        {
+            return Ok(());
+        }
+        let owner = format!("{}{:?}", super::PARAMETER_OWNER, scheme.key);
+        self.note_rank_n_field(context, parameter, &owner)
+    }
+
     /// An erased owner's field type stays erased in every other owner too.
     /// Specialized in this pass already, it is erased from the next one on;
     /// otherwise no conversion of this pass depends on it, so it is erased at
@@ -732,6 +759,12 @@ impl Monotypes {
         fields.sort_by(|left, right| left.label.cmp(&right.label));
         let instantiated = !fields.is_empty();
         let record = self.intern(Monotype::Record(Arc::from(fields)));
+        if scheme.constraints.is_empty() {
+            let keys = self.rank_n_records.entry(record).or_default();
+            if !keys.contains(&scheme.key) {
+                keys.push(scheme.key.clone());
+            }
+        }
         if instantiated {
             self.instantiated_records.insert(record);
         }

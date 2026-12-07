@@ -39,6 +39,19 @@ where
         Ok(format!("superclass {} of {class}", superclass.member + 1))
     }
 
+    /// Whether a parameter type is a rank-N `forall` specialized per instantiation, so that the
+    /// argument is constructed as one specialization per instantiation.
+    pub(super) fn is_specialized_rank_n(
+        &mut self,
+        scope: &Scope,
+        expected: TypeId,
+    ) -> GoResult<bool> {
+        let closed = self.context.types.substitute(expected, &scope.substitution);
+        let closed = crate::monotype::expand_synonyms(&mut self.context, closed)?;
+        let scheme = self.monotypes.scheme_for(&mut self.context, closed)?;
+        Ok(scheme.is_some_and(|scheme| scheme.constraints.is_empty()))
+    }
+
     pub(super) fn is_continuation(&mut self, scope: &Scope, expected: TypeId) -> GoResult<bool> {
         let closed = self.context.types.substitute(expected, &scope.substitution);
         let Some(scheme) = crate::scheme::rank_n_scheme(&mut self.context, closed)? else {

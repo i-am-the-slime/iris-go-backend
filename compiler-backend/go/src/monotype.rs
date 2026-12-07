@@ -182,6 +182,9 @@ pub struct DataConstructor {
 
 const NEWTYPE_EXPANSION_LIMIT: usize = 64;
 
+/// How the owner of a rank-N parameter type starts: the type itself owns it.
+pub const PARAMETER_OWNER: &str = "parameter ";
+
 #[derive(Default)]
 pub struct Monotypes {
     interned: Vec<Monotype>,
@@ -240,6 +243,8 @@ pub struct Monotypes {
     /// The records that hold a rank-N value specialized at each of its
     /// instantiations, one field per instantiation.
     instantiated_records: rustc_hash::FxHashSet<MonotypeId>,
+    /// The unconstrained rank-N types each record of instantiations stands for.
+    rank_n_records: FxHashMap<MonotypeId, Vec<crate::scheme::SchemeKey>>,
     existential: Option<(FileId, TypeItemId)>,
     variant: Option<(FileId, TypeItemId)>,
     collapsed: FxHashMap<MonotypeId, MonotypeId>,
@@ -373,6 +378,11 @@ impl Monotypes {
     /// rather than a PureScript record.
     pub fn is_instantiated_record(&self, id: MonotypeId) -> bool {
         self.instantiated_records.contains(&id)
+    }
+
+    /// The unconstrained rank-N types whose values a record of instantiations holds.
+    pub fn rank_n_record_keys(&self, id: MonotypeId) -> &[crate::scheme::SchemeKey] {
+        self.rank_n_records.get(&id).map_or(&[], Vec::as_slice)
     }
 
     pub fn function(&mut self, argument: MonotypeId, result: MonotypeId) -> MonotypeId {

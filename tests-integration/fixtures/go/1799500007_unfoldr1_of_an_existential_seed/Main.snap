@@ -6,13 +6,6 @@ package maybe
 
 const TagNothing = 0
 
-const TagJust = 1
-
-type Maybe struct {
-	Just any
-	Tag  uint8
-}
-
 type Unit struct {
 	Unit struct{}
 	Tag  uint8
@@ -60,20 +53,17 @@ import (
 )
 
 func main() {
-	original := func(_ struct{}) maybe_tuple.TupleMaybeUnit {
-		return maybe_tuple.TupleMaybeUnit{Int: 9, MaybeUnit: maybe.NoUnit}
-	}
-	journal.Log(show.ArrayInt(array.Unfoldr1(func(value *maybe.Maybe) bool {
+	journal.Log(show.ArrayInt(array.Unfoldr1(func(value maybe.Unit) bool {
 		return value.Tag == maybe.TagNothing
-	}, func(value *maybe.Maybe) any {
-		return value.Just
-	}, func(value *maybe_tuple.TupleMaybe) int {
+	}, func(value maybe.Unit) struct{} {
+		return value.Unit
+	}, func(value maybe_tuple.Tuple) int {
 		return int(value.Int)
-	}, func(value *maybe_tuple.TupleMaybe) *maybe.Maybe {
-		return value.Maybe
-	}, func(coerced any) *maybe_tuple.TupleMaybe {
-		return maybe_tuple.Convert2(original(coerced.(struct{})))
-	}, any(struct{}{}))))
+	}, func(value maybe_tuple.Tuple) maybe.Unit {
+		return value.MaybeUnit
+	}, func(_ struct{}) maybe_tuple.Tuple {
+		return maybe_tuple.Tuple{Int: 9, MaybeUnit: maybe.NoUnit}
+	}, struct{}{})))
 }
 
 // shared/Data.Maybe+Data.Tuple/maybe_tuple.go
@@ -81,25 +71,7 @@ package maybe_tuple
 
 import "fixture/Data/Maybe"
 
-type TupleMaybe struct {
-	Maybe *maybe.Maybe
-	Int   int32
-}
-
-type TupleMaybeUnit struct {
+type Tuple struct {
 	Int       int32
 	MaybeUnit maybe.Unit
-}
-
-func Convert(value maybe.Unit) *maybe.Maybe {
-	switch value.Tag {
-	case maybe.TagNothing:
-		return &maybe.Maybe{Tag: maybe.TagNothing}
-	default: // maybe.TagJust
-		return &maybe.Maybe{Tag: maybe.TagJust, Just: value.Unit}
-	}
-}
-
-func Convert2(value TupleMaybeUnit) *TupleMaybe {
-	return &TupleMaybe{Int: value.Int, Maybe: Convert(value.MaybeUnit)}
 }

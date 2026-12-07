@@ -1,13 +1,13 @@
-examples any 473
+examples any 446
 examples any:boxing 77
 examples any:empty-data 0
 examples any:existential 10
 examples any:foreign 103
 examples any:free-value 73
 examples any:polymorphic-recursion 27
-examples any:rank-n 52
-examples any:runtime 11
-examples any:type-variable 62
+examples any:rank-n 38
+examples any:runtime 8
+examples any:type-variable 52
 examples any:unsolved 1
 examples any:variant-row 58
 examples empty-interface 0
@@ -15,5 +15,5 @@ examples linked-fmt 0
 examples linked-reflect 0
 examples panic 30
 examples reflect 0
-examples type-assertion 173
+examples type-assertion 170
 examples unsafe 6

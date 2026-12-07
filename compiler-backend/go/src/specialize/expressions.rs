@@ -66,7 +66,7 @@ where
         }
         let type_id = scope.module.checked.tree[id].type_id;
         let closed = self.context.types.substitute(type_id, &scope.substitution);
-        let closed = self.instantiate_inner_quantifiers(scope, id, closed);
+        let closed = self.instantiate_inner_quantifiers(scope, id, closed)?;
         let Some(closed) = self.scheme_type(scope, closed)? else { return Ok(None) };
         if !matches!(
             self.context.types.lookup(self.context.types.strip_annotations(closed)),
@@ -133,26 +133,28 @@ where
         scope: &Scope,
         id: tree::ExpressionId,
         closed: TypeId,
-    ) -> TypeId {
+    ) -> GoResult<TypeId> {
         let stripped = self.context.types.strip_annotations(closed);
         let Type::Forall(binder, inner) = self.context.types.lookup(stripped).clone() else {
-            return closed;
+            return Ok(closed);
         };
         if !self.context.queries.lookup_forall_binder(binder).name.scoped {
-            return closed;
+            return Ok(closed);
         }
-        let rest = self.instantiate_inner_quantifiers(scope, id, inner);
-        let (names, body) = self.context.types.peel_quantifiers(rest);
+        let rest = self.instantiate_inner_quantifiers(scope, id, inner)?;
+        // A synonym that spells a `forall` (`Nat f g`) quantifies it once expanded.
+        let expanded = crate::monotype::expand_synonyms(&mut self.context, rest)?;
+        let (names, body) = self.context.types.peel_quantifiers(expanded);
         if names.iter().all(|name| name.scoped) || names.is_empty() {
-            return self.context.queries.intern_type(Type::Forall(binder, rest));
+            return Ok(self.context.queries.intern_type(Type::Forall(binder, rest)));
         }
         let instantiations = self.recorded_instantiations(scope, id);
         if !names.iter().all(|name| instantiations.contains_key(name)) {
-            return closed;
+            return Ok(closed);
         }
         let (_, body) = self.context.types.peel_constraints(body);
         let body = self.context.types.substitute(body, &instantiations);
-        self.context.queries.intern_type(Type::Forall(binder, body))
+        Ok(self.context.queries.intern_type(Type::Forall(binder, body)))
     }
 
     pub(super) fn translate_expression_at(
@@ -588,7 +590,9 @@ where
                     tree::ExpressionKind::Variable { .. }
                     | tree::ExpressionKind::EvidenceApplication { .. },
                     Some((expected, _)),
-                ) if !self.is_continuation(scope, expected)? => {
+                ) if !self.is_continuation(scope, expected)?
+                    && !self.is_specialized_rank_n(scope, expected)? =>
+                {
                     self.reference(scope, argument, Substitution::default(), Some(expected))?
                 }
                 _ => self.expression(scope, argument)?,
