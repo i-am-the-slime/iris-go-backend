@@ -3,6 +3,7 @@ module Main where
 import Prelude
 
 import Data.Array as Array
+import Data.Array as A
 
 numbers :: Array Int
 numbers = Array.range 1 5
@@ -35,6 +36,11 @@ aroundALiteral xs = (xs <#> (_ - 1)) <> [ 42 ] <> (xs <#> (_ + 1))
 nestedArrays :: Array Int -> Array (Array Int)
 nestedArrays xs = Array.snoc (xs <#> \x -> [ x, x ]) [ 0 ]
 
+-- A pipeline counting the positions of its own array appends, as its length
+-- is not known.
+countingItsOwnPositions :: Array (Array Int) -> Array Int
+countingItsOwnPositions xss = [ 0 ] <> A.concatMap (\r -> [ r.i, r.x ]) (A.mapWithIndex (\i x -> { i, x }) (A.concatMap identity xss))
+
 main :: { ints :: Array (Array Int), strings :: Array (Array String), nested :: Array (Array Int) }
 main =
   { ints:
@@ -44,6 +50,7 @@ main =
       , consMapped numbers
       , concatenated numbers numbers
       , aroundALiteral numbers
+      , countingItsOwnPositions [ numbers, numbers ]
       ]
   , strings: [ mappedThenAppended numbers numbers ]
   , nested: nestedArrays numbers

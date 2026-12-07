@@ -2064,7 +2064,10 @@ where
                     let opened = self.open(*pipeline, Need::Value, positioned.then_some("index"));
                     self.tail_loop = saved;
                     let mut opened = opened?;
-                    let stored = match &opened.index {
+                    // The loop may count positions for a mapWithIndex of its own: only an array made
+                    // at its full length is written by position.
+                    let position = opened.index.as_ref().filter(|_| positioned);
+                    let stored = match position {
                         Some(index) => {
                             let slot = Length::term(identifier_expression(index)).plus(&offset);
                             GoStatement::Assign {

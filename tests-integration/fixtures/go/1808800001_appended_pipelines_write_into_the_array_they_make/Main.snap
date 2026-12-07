@@ -6,7 +6,7 @@ package main
 
 import (
 	"fixture/shared"
-	"github.com/i-am-the-slime/iris-go/array"
+	arraypkg "github.com/i-am-the-slime/iris-go/array"
 	"slices"
 	"strconv"
 )
@@ -66,26 +66,35 @@ func initializeMain_() shared.MainResult {
 	for index, value := range numbers {
 		built6[index+len(numbers)+1] = value + 1
 	}
-	built7 := make([]string, len(numbers)+len(numbers))
+	array := [][]int{numbers, numbers}
+	bound := []int{}
+	for _, value := range array {
+		bound = append(bound, value...)
+	}
+	built7 := []int{0}
+	for index, x := range bound {
+		built7 = append(built7, []int{index, x}...)
+	}
+	built8 := make([]string, len(numbers)+len(numbers))
 	for index, value := range numbers {
 		value2 := strconv.Itoa(value)
-		built7[index] = value2 + "!"
+		built8[index] = value2 + "!"
 	}
 	for index, value := range numbers {
-		built7[index+len(numbers)] = strconv.Itoa(value)
+		built8[index+len(numbers)] = strconv.Itoa(value)
 	}
-	built8 := make([][]int, len(numbers)+1)
+	built9 := make([][]int, len(numbers)+1)
 	for index, x := range numbers {
-		built8[index] = []int{x, x}
+		built9[index] = []int{x, x}
 	}
-	built8[len(numbers)] = []int{0}
-	return shared.MainResult{Ints: [][]int{built, built2, built3, built4, built5, built6}, Strings: [][]string{built7}, Nested: built8}
+	built9[len(numbers)] = []int{0}
+	return shared.MainResult{Ints: [][]int{built, built2, built3, built4, built5, built6, built7}, Strings: [][]string{built8}, Nested: built9}
 }
 
 var numbers = initializeNumbers()
 
 func initializeNumbers() []int {
-	return array.Range(1, 5)
+	return arraypkg.Range(1, 5)
 }
 
 func main() {
