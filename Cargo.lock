@@ -1735,7 +1735,7 @@ dependencies = [
 
 [[package]]
 name = "iris-cli"
-version = "0.1.19-go.3"
+version = "0.1.19-go.4"
 dependencies = [
  "directories",
  "formatting",
