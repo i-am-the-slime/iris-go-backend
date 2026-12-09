@@ -582,11 +582,24 @@ struct Knot {
 }
 
 /// The layouts of the types met, made at first need.
+///
+/// A type met again while its layout is being made has no slots there, so the layout of a type
+/// on such a cycle depends on which of the cycle's types is being made: `Maybe Tree` on its own
+/// has the slots of a `Tree`, inside the record of a `Tree` none. A type's layout is the one it
+/// has on its own, made while nothing else is; one whose making met a type being made is kept
+/// for that alone and made again inside another type, while the layout of a type on no cycle
+/// is the same everywhere and kept for every use. Kept from inside a cycle, or used there, a
+/// layout would make the slots of a value depend on the order the types are met in: the record
+/// of a `Tree` built inside a `Just` had two slots, `left` and `named`, where the `Tree` it is
+/// stored as has one.
 #[derive(Clone)]
 struct Layouts {
-    known: FxHashMap<MonotypeId, Arc<Layout>>,
+    /// Each layout made, and whether it holds everywhere rather than for its type on its own.
+    known: FxHashMap<MonotypeId, (Arc<Layout>, bool)>,
     /// The types whose layouts are being made, so that a type that holds itself has no slots.
     visiting: FxHashSet<MonotypeId>,
+    /// Whether the layout being made met a type being made.
+    cut: bool,
     pub(super) unfoldings: Arc<FxHashMap<MonotypeId, MonotypeId>>,
 }
 
@@ -696,13 +709,16 @@ impl Layouts {
                 unfoldings.insert(unfolding, unfolding);
             }
         }
-        let unfoldings = Arc::new(unfoldings);
-        Layouts { known: FxHashMap::default(), visiting: FxHashSet::default(), unfoldings }
+        Layouts::with_unfoldings(Arc::new(unfoldings))
     }
 
     fn sharing_unfoldings(&self) -> Layouts {
-        let unfoldings = Arc::clone(&self.unfoldings);
-        Layouts { known: FxHashMap::default(), visiting: FxHashSet::default(), unfoldings }
+        Layouts::with_unfoldings(Arc::clone(&self.unfoldings))
+    }
+
+    fn with_unfoldings(unfoldings: Arc<FxHashMap<MonotypeId, MonotypeId>>) -> Layouts {
+        let (known, visiting) = (FxHashMap::default(), FxHashSet::default());
+        Layouts { known, visiting, cut: false, unfoldings }
     }
 
     fn holds_maps(
@@ -713,7 +729,7 @@ impl Layouts {
         monotype: MonotypeId,
     ) -> bool {
         match known.known.get(&monotype) {
-            Some(layout) => layout.width > 0,
+            Some((layout, _)) => layout.width > 0,
             None => self.layout(monotypes, shapes, monotype).width > 0,
         }
     }
@@ -724,9 +740,12 @@ impl Layouts {
         shapes: &FxHashMap<MonotypeId, MapShape>,
         monotype: MonotypeId,
     ) -> Arc<Layout> {
-        if let Some(layout) = self.known.get(&monotype) {
+        if let Some((layout, everywhere)) = self.known.get(&monotype)
+            && (*everywhere || self.visiting.is_empty())
+        {
             return Arc::clone(layout);
         }
+        let outer_cut = std::mem::replace(&mut self.cut, false);
         let layout = if let Some(shape) = shapes.get(&monotype) {
             let objects = vec![shape.object];
             let (paths, knots, maps) = (vec![vec![]], vec![None], vec![monotype]);
@@ -752,7 +771,11 @@ impl Layouts {
             Layout::default()
         };
         let layout = Arc::new(layout);
-        self.known.insert(monotype, Arc::clone(&layout));
+        let everywhere = !self.cut;
+        self.cut |= outer_cut;
+        if everywhere || self.visiting.is_empty() {
+            self.known.insert(monotype, (Arc::clone(&layout), everywhere));
+        }
         layout
     }
 
@@ -764,6 +787,7 @@ impl Layouts {
         record: &[RecordField],
     ) -> Layout {
         if !self.visiting.insert(monotype) {
+            self.cut = true;
             return Layout::default();
         }
         let mut layout = Layout::default();

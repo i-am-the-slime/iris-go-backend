@@ -1,0 +1,6 @@
+(Just (Tree { label: "root", left: (Just (Tree { label: "l", left: Nothing, named: (fromFoldable []) })), named: (fromFoldable [(Tuple "n" (Tree { label: "named", left: Nothing, named: (fromFoldable []) }))]) }))
+true
+(Just (Tree { label: "root", left: (Just (Tree { label: "l", left: Nothing, named: (fromFoldable []) })), named: (fromFoldable [(Tuple "grown" (Tree { label: "", left: Nothing, named: (fromFoldable []) })),(Tuple "n" (Tree { label: "named", left: Nothing, named: (fromFoldable []) }))]) }))
+(Tuple (fromFoldable [(Tuple 1 2)]) (Just (Tree { label: "p", left: Nothing, named: (fromFoldable [(Tuple "q" (Tree { label: "", left: Nothing, named: (fromFoldable []) }))]) })))
+(Just 4)
+(Just ["grown","n"])
