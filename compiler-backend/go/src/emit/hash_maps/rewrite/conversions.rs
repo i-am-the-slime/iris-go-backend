@@ -6,7 +6,7 @@
 //! tree is filled by walking the tree, made for as many entries as the tree holds.
 
 use super::{
-    Conversions, Representation, Rewrite, alternative, call, constructor, hash_map,
+    Conversions, Representation, Rewrite, alternative, applied, call, constructor, hash_map,
     placeholder_function, variable,
 };
 use crate::foreign::{Foreign, Operator};
@@ -304,5 +304,66 @@ impl Rewrite<'_> {
         let made = hash_map(HashMapOperation::New, vec![counted], hash);
         let body = call(fill, vec![node.expression(), made], hash);
         self.defined("tableFromTree", vec![node], hash, body)
+    }
+}
+
+impl Rewrite<'_> {
+    /// The function that folds the entries of a tree into a native map, `treeFoldedInto step
+    /// tree table`, `step key table value` of each entry in turn, made at first need: what a
+    /// union reads a tree it adds to a native map with, as it reads a native map.
+    pub(super) fn tree_fold(&mut self, tree: MonotypeId, hash: MonotypeId) -> FunctionId {
+        if let Some(&fold) = self.tree_folds.get(&(tree, hash)) {
+            return fold;
+        }
+        let Monotype::Data(data) = self.monotypes.get(tree).clone() else {
+            unreachable!("invariant violated: a map type is no data type")
+        };
+        let unit = self.unit();
+        let id = self.add_function(placeholder_function(unit));
+        self.tree_folds.insert((tree, hash), id);
+        let shape = self.shapes[&tree];
+        let int = self.monotypes.intern(Monotype::Int);
+        let step_type = self.function_type(&[shape.key, hash, shape.value], hash);
+        let step = self.fresh("step", step_type);
+        let node = self.fresh("tree", tree);
+        let table = self.fresh("table", hash);
+        let key = self.fresh("key", shape.key);
+        let value = self.fresh("value", shape.value);
+        let left = self.fresh("left", tree);
+        let right = self.fresh("right", tree);
+        let wildcard = |monotype| Pattern { kind: PatternKind::Wildcard, monotype };
+        let folded = |from: &Local, into: Expression| {
+            call(id, vec![step.expression(), from.expression(), into], hash)
+        };
+        let with_left = folded(&left, table.expression());
+        let stepped =
+            applied(step.expression(), vec![key.expression(), with_left, value.expression()], hash);
+        let with_right = folded(&right, stepped);
+        let alternatives = vec![
+            alternative(constructor(&data, 0, vec![], tree), table.expression()),
+            alternative(
+                constructor(
+                    &data,
+                    1,
+                    vec![
+                        wildcard(int),
+                        wildcard(int),
+                        variable(&key),
+                        variable(&value),
+                        variable(&left),
+                        variable(&right),
+                    ],
+                    tree,
+                ),
+                with_right,
+            ),
+        ];
+        let body = Expression::new(
+            ExpressionKind::Case { scrutinees: vec![node.expression()], alternatives },
+            hash,
+        );
+        let fold = self.defined("treeFoldedInto", vec![step, node, table], hash, body);
+        self.program.functions[id.0 as usize] = fold;
+        id
     }
 }

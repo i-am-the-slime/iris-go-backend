@@ -804,6 +804,10 @@ enum Flow {
     Result,
     /// A fold's seed, to the accumulator the fold owns.
     Seed,
+    /// The other map of a union, whose entries it adds to the map it writes
+    /// ([`MapOperation::walks_other`]): read as it is, a web of its own, unless the map it is
+    /// added to is a tree, whose union takes a tree.
+    Merged,
 }
 
 #[derive(Clone)]
@@ -1545,6 +1549,10 @@ impl<'p> Webs<'p> {
         for index in 0..self.soft.len() {
             let pairs: Vec<(Node, Node)> = {
                 let edge = &self.soft[index];
+                // A union only reads the other map: what it writes is the map it adds to.
+                if edge.flow == Flow::Merged {
+                    continue;
+                }
                 edge.from.iter().copied().zip(edge.to.iter().copied()).collect()
             };
             for (from, to) in pairs {
@@ -2199,7 +2207,8 @@ impl<'p> Webs<'p> {
             let other = &arguments[other];
             let removed = self.value(other);
             self.operated.push(removed[0]);
-            self.soft(removed, vec![node], Flow::Seed, other);
+            let flow = if operation.walks_other() { Flow::Merged } else { Flow::Seed };
+            self.soft(removed, vec![node], flow, other);
         }
         node
     }
@@ -3449,10 +3458,10 @@ impl<'p> Webs<'p> {
                         Hope::Results => !hands_on_hoped_maps(edge.at, &tree),
                         Hope::Calls => false,
                     },
-                    Flow::Seed => false,
+                    Flow::Seed | Flow::Merged => false,
                 };
                 let passes_back = match edge.flow {
-                    Flow::Argument | Flow::Seed => true,
+                    Flow::Argument | Flow::Seed | Flow::Merged => true,
                     Flow::Call => hope == Hope::None,
                     Flow::Result => passes_trees,
                 };
@@ -3462,8 +3471,9 @@ impl<'p> Webs<'p> {
                 let pairs = &fixed.pairs[fixed.edge_pairs[index]..fixed.edge_pairs[index + 1]];
                 for &(from, to) in pairs {
                     let object = self.objects[from] || self.objects[to];
-                    let forward =
-                        passes_trees || (object && edge.flow == Flow::Seed) || self.arrays[to];
+                    let forward = passes_trees
+                        || (object && matches!(edge.flow, Flow::Seed | Flow::Merged))
+                        || self.arrays[to];
                     if forward && tree[from] && !tree[to] {
                         tree[to] = true;
                         changed = true;
@@ -3521,6 +3531,16 @@ impl<'p> Webs<'p> {
             let own = &self.expressions[&at];
             let from_slots = from_edge.map_or(own, |edge| &self.soft[edge].from);
             let to_slots = to_edge.map_or(own, |edge| &self.soft[edge].to);
+            // A union reads the other map as it is, a tree as well, into a native map: only a tree
+            // it is added to takes a tree. The expression is then the tree it is given.
+            let merged = to_edge.is_some_and(|edge| self.soft[edge].flow == Flow::Merged);
+            let read_as_is = merged
+                && !escaped
+                && (from_edge.is_none()
+                    || own.iter().all(|&node| representation(node) == Representation::Tree));
+            let kept = |from: Representation, to: Representation| {
+                from == to || read_as_is && from == Representation::Tree
+            };
             let differs = match escaped {
                 true => {
                     from_slots.len() != own.len()
@@ -3531,7 +3551,7 @@ impl<'p> Webs<'p> {
                         || from_slots
                             .iter()
                             .zip(to_slots)
-                            .any(|(&from, &to)| representation(from) != representation(to))
+                            .any(|(&from, &to)| !kept(representation(from), representation(to)))
                 }
             };
             if !differs {
@@ -3542,7 +3562,11 @@ impl<'p> Webs<'p> {
             let to = if escaped {
                 vec![Representation::Tree; own.len()]
             } else {
-                to_slots.iter().map(|&node| representation(node)).collect()
+                let to = to_slots.iter().zip(&from).map(|(&node, &from)| {
+                    let to = representation(node);
+                    if kept(from, to) { from } else { to }
+                });
+                to.collect()
             };
             if from != to {
                 for slot in (0..from.len()).filter(|&slot| from[slot] != to[slot]) {

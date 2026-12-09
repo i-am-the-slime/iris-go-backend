@@ -754,6 +754,7 @@ impl<'p> Webs<'p> {
             Flow::Call => "a tree is passed to a parameter here",
             Flow::Result => "a tree is answered by a call here",
             Flow::Seed => "a tree seeds a fold here",
+            Flow::Merged => "a map is added to a tree here",
         };
         // SAFETY: the program is borrowed for the whole analysis, and the edge is in it.
         let expression = unsafe { &*edge.at.pointer() };

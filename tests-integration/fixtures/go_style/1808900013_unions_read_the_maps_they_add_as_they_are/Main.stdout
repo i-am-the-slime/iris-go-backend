@@ -1,0 +1,8 @@
+[(Tuple "" 854),(Tuple "A" 4754),(Tuple "a" 1994),(Tuple "ab" 2010),(Tuple "z" 2428),(Tuple "é" 3001),(Tuple "😀" 3237),(Tuple "ﬀ" 11282)]
+(fromFoldable ["a","ab","z","é","😀","ﬀ"])
+[]
+[(Tuple 0 -17),(Tuple 1 -19),(Tuple 2 -21),(Tuple 3 -5),(Tuple 4 -5)]
+[[(Tuple "z" 0),(Tuple "é" 0)],[(Tuple "a" 10),(Tuple "z" 0),(Tuple "é" 0),(Tuple "😀" 1)],[(Tuple "a" 10),(Tuple "ab" 2),(Tuple "z" 0),(Tuple "é" 0),(Tuple "😀" 21)],[(Tuple "a" 10),(Tuple "ab" 2),(Tuple "z" 0),(Tuple "é" 3),(Tuple "😀" 21),(Tuple "ﬀ" 30)]]
+[0,1,2,3,4,5,6,7,8,9,10,11,12]
+["","A","a","ab","z","é","😀","ﬀ"]
+true

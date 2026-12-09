@@ -312,6 +312,13 @@ impl MapOperation {
         }
     }
 
+    /// Whether the operation walks the other map's entries once, in no particular order, and
+    /// adds each to the map it writes: a union. A tree walks as well as a Go map does, so the
+    /// other map is read as whatever it is, rather than converted to what the written map is.
+    pub fn walks_other(self) -> bool {
+        matches!(self.copied(), MapOperation::UnionWith | MapOperation::SetUnion)
+    }
+
     /// The position of the other map that an operation reads the keys or entries of into the
     /// map it writes, once it takes all its parameters.
     pub fn other_position(self) -> Option<usize> {

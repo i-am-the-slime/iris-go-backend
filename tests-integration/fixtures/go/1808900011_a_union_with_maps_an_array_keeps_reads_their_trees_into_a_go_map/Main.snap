@@ -1,0 +1,141 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Map/Internal/internal.go
+package internal
+
+import (
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/oamap"
+	"math/bits"
+)
+
+type Map struct {
+	String        string
+	MapStringInt1 *Map
+	MapStringInt2 *Map
+	Int1          int
+	Int2          int
+	Int3          int
+}
+
+type Entries struct {
+	Keys   []string
+	Values []int
+}
+
+func TreeFoldedInto(step func(string, *oamap.Map[string, int], int) *oamap.Map[string, int], tree *Map, table *oamap.Map[string, int]) *oamap.Map[string, int] {
+	for {
+		if tree == nil {
+			return table
+		}
+		key := tree.String
+		value := tree.Int3
+		left := tree.MapStringInt1
+		right := tree.MapStringInt2
+		tree, table = right, step(key, TreeFoldedInto(step, left, table), value)
+	}
+}
+
+func TreeFromKeys(keys []string, values []int, low int, high int) *Map {
+	var cells alloc.Cells[Map]
+	return TreeFromKeysChunked(keys, values, low, high, &cells)
+}
+
+func TreeFromKeysChunked(keys []string, values []int, low int, high int, cells *alloc.Cells[Map]) *Map {
+	if low == high {
+		return nil
+	}
+	var middle int
+	var key string
+	var count int
+	middle = (low + high) >> 1
+	key = keys[middle]
+	count = high - low
+	return cells.New(Map{Int1: bits.Len(uint(count)), Int2: count, String: key, Int3: values[middle], MapStringInt1: TreeFromKeysChunked(keys, values, low, middle, cells), MapStringInt2: TreeFromKeysChunked(keys, values, middle+1, high, cells)})
+}
+
+func TreeFromTable(table *oamap.Map[string, int]) *Map {
+	var entries Entries
+	var keys []string
+	var values []int
+	keys2, values2 := table.Entries()
+	entries = Entries{Keys: keys2, Values: values2}
+	keys = entries.Keys
+	values = entries.Values
+	return TreeFromKeys(keys, values, 0, len(keys))
+}
+
+// Data/Semiring/semiring.go
+package semiring
+
+func Add(i int, i2 int) int {
+	return i + i2
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Map/Internal"
+	"fixture/Data/Semiring"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/oamap"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []int {
+	accumulator := oamap.NewStrings[int](0)
+	for _, pair := range pairs {
+		accumulator = internal.TreeFoldedInto(func(key string, accumulator2 *oamap.Map[string, int], value int) *oamap.Map[string, int] {
+			old2, found := accumulator2.Lookup(key)
+			var result int
+			if found {
+				old := old2
+				result = old*2 + value
+			} else {
+				result = value
+			}
+			if !accumulator2.PutBack(key, result) {
+				accumulator2.Insert(key, result)
+			}
+			return accumulator2
+		}, pair, accumulator)
+	}
+	accumulator3 := 0
+	for _, value := range accumulator.All() {
+		accumulator3 = semiring.Add(accumulator3, value)
+	}
+	return []int{accumulator.Len(), accumulator3}
+}
+
+var pairs = initializePairs()
+
+func initializePairs() []*internal.Map {
+	mapped := make([]*internal.Map, 40)
+	for index := range 40 {
+		i := 1 + index
+		table := oamap.NewStrings[int](0)
+		table.Insert(strconv.Itoa(i%5), 1)
+		table.Insert(strconv.Itoa(i%7), i)
+		mapped[index] = internal.TreeFromTable(table)
+	}
+	return mapped
+}
+
+func main() {
+	texts := make([]string, 0, len(main_))
+	for _, element := range main_ {
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+8)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = prim.ShowInt(element)
+	}
+	console.Print("[" + strings.Join(texts, " ") + "]")
+}

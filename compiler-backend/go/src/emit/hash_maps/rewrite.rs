@@ -44,6 +44,9 @@ pub(super) struct Rewrite<'r> {
     conversions: FxHashMap<(MonotypeId, Representation), Conversions>,
     /// The function that builds the tree of a map type from its sorted entries.
     builders: FxHashMap<MonotypeId, FunctionId>,
+    /// The function that folds the entries of a tree into a native map, by the tree type and
+    /// the native map type ([`Rewrite::tree_fold`]).
+    tree_folds: FxHashMap<(MonotypeId, MonotypeId), FunctionId>,
     layouts: Layouts,
     retyped: FxHashMap<(MonotypeId, Vec<Representation>), MonotypeId>,
     /// The constructors of each sum whose fields hold native maps, as they were before.
@@ -72,6 +75,7 @@ impl<'r> Rewrite<'r> {
             next_local,
             conversions: FxHashMap::default(),
             builders: FxHashMap::default(),
+            tree_folds: FxHashMap::default(),
             layouts,
             retyped: FxHashMap::default(),
             retyped_sums: FxHashMap::default(),
@@ -1200,10 +1204,12 @@ impl<'r> Rewrite<'r> {
         other: Expression,
         hash: MonotypeId,
     ) -> Expression {
-        if self.is_int_set(hash) {
+        // A tree that is added to a native map is read as the tree ([`Rewrite::tree_fold`]).
+        let tree = self.shapes.contains_key(&other.monotype).then_some(other.monotype);
+        if tree.is_none() && self.is_int_set(hash) {
             return hash_map(HashMapOperation::UnitedInts, vec![table, other], hash);
         }
-        let (key_type, value_type) = self.entry_types(other.monotype);
+        let (key_type, value_type) = self.entry_types(hash);
         let key = self.fresh("key", key_type);
         let value = self.fresh("value", value_type);
         let accumulator = self.fresh("accumulator", hash);
@@ -1227,7 +1233,10 @@ impl<'r> Rewrite<'r> {
         let step_type = self.function_type(&[key_type, hash, value_type], hash);
         let lambda = ExpressionKind::Lambda { parameters, body: Box::new(inserted) };
         let step = Expression::new(lambda, step_type);
-        hash_map(HashMapOperation::FoldedAnyOrder, vec![step, table, other], hash)
+        match tree {
+            Some(tree) => call(self.tree_fold(tree, hash), vec![step, other, table], hash),
+            None => hash_map(HashMapOperation::FoldedAnyOrder, vec![step, table, other], hash),
+        }
     }
 
     /// `\left _ -> left` of the values of a map type: the combination that keeps the first map's
