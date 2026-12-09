@@ -1,0 +1,204 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Int struct {
+	Int int
+	Tag uint8
+}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Int: just}
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+type Char int64
+
+const NoChar Char = 1 << 32
+
+// Data/Tuple/tuple.go
+package tuple
+
+type Tuple struct {
+	Int1 int
+	Int2 int
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/Data/Tuple"
+	"fixture/shared/Data.Maybe+Data.Tuple"
+	"github.com/i-am-the-slime/iris-go/prim"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []maybe.Int {
+	return []maybe.Int{sumExpression("(1+2)+(30+4)+((5))"), sumExpression("(1+2)+(3+x)"), sumExpression("(1+2)+(3+4)+é")}
+}
+
+func sumExpression(text string) maybe.Int {
+	scrutinee := sumExpressionExpression(text, 0)
+	if scrutinee.Tag == maybe.TagJust {
+		if scrutinee.TupleIntInt.Int2 == prim.CodeUnitLength(text) {
+			return maybe.JustInt(scrutinee.TupleIntInt.Int1)
+		}
+	}
+	return maybe.NoInt
+}
+
+func sumExpressionNumber(text string, digits int, at int) maybe_tuple.MaybeTupleIntInt {
+	textASCII := prim.ASCIIText(text)
+	textUnits := prim.UTF16WithASCII(textASCII, text)
+	for {
+		var codeUnitCharAt maybe.Char
+		if uint(at) < uint(len(textASCII)) {
+			codeUnitCharAt = maybe.Char(rune(textASCII[at]))
+		} else {
+			value, found := textUnits.CharAt(at)
+			if found {
+				codeUnitCharAt = maybe.Char(value)
+			} else {
+				codeUnitCharAt = maybe.NoChar
+			}
+		}
+		if codeUnitCharAt != maybe.NoChar {
+			c := rune(codeUnitCharAt)
+			if c >= '0' && c <= '9' {
+				digits, at = digits*10+prim.ToCharCode(c)-48, at+1
+				continue
+			}
+		}
+		if digits > 0 {
+			return maybe_tuple.JustTupleIntInt(tuple.Tuple{Int1: digits, Int2: at})
+		}
+		return maybe_tuple.NoTupleIntInt
+	}
+}
+
+func sumExpressionTerm(text string, at int) maybe_tuple.MaybeTupleIntInt {
+	value, found := prim.CodeUnitCharAt(at, text)
+	var codeUnitCharAt maybe.Char
+	if found {
+		codeUnitCharAt = maybe.Char(value)
+	} else {
+		codeUnitCharAt = maybe.NoChar
+	}
+	if codeUnitCharAt == '(' {
+		scrutinee := sumExpressionExpression(text, at+1)
+		switch scrutinee.Tag {
+		case maybe.TagJust:
+			at2 := scrutinee.TupleIntInt.Int2
+			value2, found2 := prim.CodeUnitCharAt(at2, text)
+			var codeUnitCharAt2 maybe.Char
+			if found2 {
+				codeUnitCharAt2 = maybe.Char(value2)
+			} else {
+				codeUnitCharAt2 = maybe.NoChar
+			}
+			if codeUnitCharAt2 == ')' {
+				return maybe_tuple.JustTupleIntInt(tuple.Tuple{Int1: scrutinee.TupleIntInt.Int1, Int2: at2 + 1})
+			}
+			return maybe_tuple.NoTupleIntInt
+		default: // maybe.TagNothing
+			return maybe_tuple.NoTupleIntInt
+		}
+	}
+	return sumExpressionNumber(text, 0, at)
+}
+
+func sumExpressionMoreTerms(text string, tuple2 tuple.Tuple) maybe_tuple.MaybeTupleIntInt {
+	total := tuple2.Int1
+	at := tuple2.Int2
+	value, found := prim.CodeUnitCharAt(at, text)
+	var codeUnitCharAt maybe.Char
+	if found {
+		codeUnitCharAt = maybe.Char(value)
+	} else {
+		codeUnitCharAt = maybe.NoChar
+	}
+	if codeUnitCharAt == '+' {
+		scrutinee := sumExpressionTerm(text, at+1)
+		switch scrutinee.Tag {
+		case maybe.TagJust:
+			return sumExpressionMoreTermsTuple(text, total+scrutinee.TupleIntInt.Int1, scrutinee.TupleIntInt.Int2)
+		default: // maybe.TagNothing
+			return maybe_tuple.NoTupleIntInt
+		}
+	}
+	return maybe_tuple.JustTupleIntInt(tuple.Tuple{Int1: total, Int2: at})
+}
+
+func sumExpressionExpression(text string, at int) maybe_tuple.MaybeTupleIntInt {
+	scrutinee := sumExpressionTerm(text, at)
+	switch scrutinee.Tag {
+	case maybe.TagJust:
+		return sumExpressionMoreTerms(text, scrutinee.TupleIntInt)
+	default: // maybe.TagNothing
+		return maybe_tuple.NoTupleIntInt
+	}
+}
+
+func sumExpressionMoreTermsTuple(text string, total int, at int) maybe_tuple.MaybeTupleIntInt {
+	textASCII := prim.ASCIIText(text)
+	textUnits := prim.UTF16WithASCII(textASCII, text)
+	for {
+		var codeUnitCharAt maybe.Char
+		if uint(at) < uint(len(textASCII)) {
+			codeUnitCharAt = maybe.Char(rune(textASCII[at]))
+		} else {
+			value, found := textUnits.CharAt(at)
+			if found {
+				codeUnitCharAt = maybe.Char(value)
+			} else {
+				codeUnitCharAt = maybe.NoChar
+			}
+		}
+		if codeUnitCharAt == '+' {
+			scrutinee := sumExpressionTerm(text, at+1)
+			switch scrutinee.Tag {
+			case maybe.TagJust:
+				total, at = total+scrutinee.TupleIntInt.Int1, scrutinee.TupleIntInt.Int2
+				continue
+			default: // maybe.TagNothing
+				return maybe_tuple.NoTupleIntInt
+			}
+		}
+		return maybe_tuple.JustTupleIntInt(tuple.Tuple{Int1: total, Int2: at})
+	}
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/Data.Maybe+Data.Tuple/maybe_tuple.go
+package maybe_tuple
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/Data/Tuple"
+)
+
+type MaybeTupleIntInt struct {
+	TupleIntInt tuple.Tuple
+	Tag         uint8
+}
+
+func JustTupleIntInt(just tuple.Tuple) MaybeTupleIntInt {
+	return MaybeTupleIntInt{Tag: maybe.TagJust, TupleIntInt: just}
+}
+
+var NoTupleIntInt = MaybeTupleIntInt{Tag: maybe.TagNothing}
+
+// note: the entry's value of type Array Data.Maybe.Maybe is not printed; use an Effect entry or a value of a printable type (Int, Number, Boolean, Char, String or an Array of them)
