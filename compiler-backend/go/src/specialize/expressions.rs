@@ -501,11 +501,25 @@ where
         applied: Vec<(EvidenceVarId, TypeId)>,
     ) -> GoResult<Expression> {
         let module = Arc::clone(&scope.module);
-        let spine::ApplicationSpine { head, arguments, trailing: mut evidence, instantiations } =
-            self.application_spine(scope, id);
+        let spine::ApplicationSpine {
+            head,
+            arguments,
+            trailing: mut evidence,
+            instantiations,
+            through_operator,
+        } = self.application_spine(scope, id, !applied.is_empty());
         evidence.extend(applied);
         let mut result_instantiations = instantiations;
         self.context.types.close(&mut result_instantiations);
+        if through_operator {
+            let head_and_arguments = (head, arguments.len());
+            self.recover_operand_instantiations(
+                scope,
+                head_and_arguments,
+                id,
+                &mut result_instantiations,
+            )?;
+        }
         let trailing = self.trailing_dictionaries(scope, &evidence)?;
         let head_instantiations = self.recorded_instantiations(scope, head);
         let (evidence, trailing) = self.float_instantiated_evidence(

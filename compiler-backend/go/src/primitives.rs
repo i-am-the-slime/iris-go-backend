@@ -33,6 +33,11 @@ pub enum Primitive {
     GenericShow,
     GenericEq,
     GenericCompare,
+    /// `Data.Function.apply` (`$`) and `applyFlipped` (`#`), which the specializer reads as the
+    /// application they stand for where the checker instantiated the result of the operator: a
+    /// rank-N result such as `prism Just $ fro` at the `Prism` it is checked against.
+    Apply,
+    ApplyFlipped,
 }
 
 pub fn known(module: &str, name: &str) -> Option<Primitive> {
@@ -61,6 +66,8 @@ pub fn known(module: &str, name: &str) -> Option<Primitive> {
         ("Data.Show.Generic", "genericShow") => Some(Primitive::GenericShow),
         ("Data.Eq.Generic", "genericEq") => Some(Primitive::GenericEq),
         ("Data.Ord.Generic", "genericCompare") => Some(Primitive::GenericCompare),
+        ("Data.Function", "apply") => Some(Primitive::Apply),
+        ("Data.Function", "applyFlipped") => Some(Primitive::ApplyFlipped),
         _ => None,
     }
 }

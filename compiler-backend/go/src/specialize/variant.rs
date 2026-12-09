@@ -55,7 +55,9 @@ where
             | Primitive::WriteJson
             | Primitive::GenericShow
             | Primitive::GenericEq
-            | Primitive::GenericCompare => Ok(None),
+            | Primitive::GenericCompare
+            | Primitive::Apply
+            | Primitive::ApplyFlipped => Ok(None),
         }
     }
 

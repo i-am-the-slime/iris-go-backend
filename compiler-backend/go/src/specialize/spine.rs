@@ -8,6 +8,7 @@ use crate::error::{GoResult, UnsupportedState};
 use crate::foreign::{self, Foreign};
 use crate::monomorphic::{Expression, ExpressionKind};
 use crate::monotype::MonotypeId;
+use crate::primitives::Primitive;
 use crate::types::Substitution;
 
 pub(super) struct ApplicationSpine {
@@ -15,6 +16,8 @@ pub(super) struct ApplicationSpine {
     pub arguments: Vec<tree::ExpressionId>,
     pub trailing: Vec<(EvidenceVarId, TypeId)>,
     pub instantiations: Substitution,
+    /// Whether the spine went through `$` or `#` to the function they apply.
+    pub through_operator: bool,
 }
 
 impl<'q, Q> Specializer<'q, Q>
@@ -25,6 +28,7 @@ where
         &mut self,
         scope: &Scope,
         id: tree::ExpressionId,
+        evidenced: bool,
     ) -> ApplicationSpine {
         let tree = &scope.module.checked.tree;
         let mut arguments = vec![];
@@ -32,6 +36,7 @@ where
         let mut pending = vec![];
         let mut instantiations = Substitution::default();
         let mut current = id;
+        let mut through_operator = false;
         loop {
             match tree[current].kind {
                 tree::ExpressionKind::TermApplication { function, argument } => {
@@ -57,13 +62,60 @@ where
                     pending.push(current);
                     current = function;
                 }
+                _ if pending.is_empty()
+                    && (evidenced || !trailing.is_empty() || !instantiations.is_empty())
+                    && let Some(function) =
+                        self.applied_operand(scope, current, &mut arguments) =>
+                {
+                    current = function;
+                    through_operator = true;
+                }
                 _ => break,
             }
         }
         let head = pending.first().copied().unwrap_or(current);
         arguments.reverse();
         trailing.reverse();
-        ApplicationSpine { head, arguments, trailing, instantiations }
+        ApplicationSpine { head, arguments, trailing, instantiations, through_operator }
+    }
+
+    /// The function that `f $ x` or `x # f` applies, where the checker instantiated the result
+    /// of the operator rather than of `f`: `prism Just $ fro` checked against a `Prism` gives
+    /// the `Prism`'s quantifier and `Choice` evidence to the operator. The spine goes on from
+    /// `f` with `x` as its next argument, so that `f`'s reference sees them as it does in
+    /// `prism Just fro`. `arguments` is the spine's, outermost first.
+    fn applied_operand(
+        &mut self,
+        scope: &Scope,
+        head: tree::ExpressionId,
+        arguments: &mut Vec<tree::ExpressionId>,
+    ) -> Option<tree::ExpressionId> {
+        let tree::ExpressionKind::Variable {
+            resolution:
+                tree::VariableResolution::Source(lowering::TermVariableResolution::Reference(
+                    file_id,
+                    term,
+                )),
+        } = scope.module.checked.tree[head].kind
+        else {
+            return None;
+        };
+        let module = self.context.module(file_id).ok()?;
+        let name = module.indexed.items[term].name.as_deref()?;
+        let primitive = crate::primitives::known(&module.name, name)?;
+        let count = arguments.len();
+        if count < 2 {
+            return None;
+        }
+        let (first, second) = (arguments[count - 1], arguments[count - 2]);
+        let (function, argument) = match primitive {
+            Primitive::Apply => (first, second),
+            Primitive::ApplyFlipped => (second, first),
+            _ => return None,
+        };
+        arguments.truncate(count - 2);
+        arguments.push(argument);
+        Some(function)
     }
 
     pub(super) fn trailing_dictionaries(
@@ -215,5 +267,61 @@ where
         let arguments = vec![argument];
         let kind = ExpressionKind::Apply { function: Box::new(function), arguments };
         Ok(Expression::new(kind, monotype))
+    }
+}
+
+impl<'q, Q> Specializer<'q, Q>
+where
+    Q: checking::ExternalQueries,
+{
+    /// The quantifiers of the function that `f $ x` applies which the checker instantiated
+    /// only at the operator's result, as `forall p. Choice p => p a b -> p s t` in
+    /// `prism Just $ fro`, recovered from the type the whole application was checked at.
+    pub(super) fn recover_operand_instantiations(
+        &mut self,
+        scope: &Scope,
+        (head, arguments): (tree::ExpressionId, usize),
+        application: tree::ExpressionId,
+        instantiations: &mut Substitution,
+    ) -> GoResult<()> {
+        let tree::ExpressionKind::Variable {
+            resolution:
+                tree::VariableResolution::Source(lowering::TermVariableResolution::Reference(
+                    file_id,
+                    term,
+                )),
+        } = scope.module.checked.tree[head].kind
+        else {
+            return Ok(());
+        };
+        let module = self.context.module(file_id)?;
+        let Some(declared) = module.checked.lookup_term_item_type(term) else {
+            return Ok(());
+        };
+        let mut known = self.recorded_instantiations(scope, head);
+        known.extend(instantiations.iter().map(|(&name, &argument)| (name, argument)));
+        let mut names = vec![];
+        let declared = crate::monotype::expand_synonyms(&mut self.context, declared)?;
+        let declared = self.outer_body(declared, &mut names);
+        let declared = self.context.types.substitute(declared, &known);
+        let mut pattern = self.strip_inner_quantifiers(declared, &mut names)?;
+        for _ in 0..arguments {
+            let Some((_, result)) = self.context.types.function_parts(pattern) else {
+                return Ok(());
+            };
+            pattern = result;
+        }
+        names.retain(|name| !known.contains_key(name));
+        if names.is_empty() {
+            return Ok(());
+        }
+        let checked = scope.module.checked.tree[application].type_id;
+        let checked = self.context.types.substitute(checked, &scope.substitution);
+        let checked = self.strip_inner_quantifiers(checked, &mut vec![])?;
+        let mut bindings = Substitution::default();
+        if self.context.types.match_type(pattern, checked, &names, &mut bindings) {
+            instantiations.extend(bindings);
+        }
+        Ok(())
     }
 }

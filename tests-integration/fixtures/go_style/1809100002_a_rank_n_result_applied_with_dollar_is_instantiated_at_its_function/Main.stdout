@@ -1,0 +1,7 @@
+(Just "Hello!")
+Nothing
+(Just 42)
+(Left "7")
+(Right true)
+[(Just 1),(Just 2)]
+[Nothing]
