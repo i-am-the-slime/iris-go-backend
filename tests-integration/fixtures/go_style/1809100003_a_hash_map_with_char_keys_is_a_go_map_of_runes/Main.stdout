@@ -1,0 +1,7 @@
+(Just 1)
+Nothing
+[(Tuple 'a' 1),(Tuple 'b' 3),(Tuple '日' 3),(Tuple 'z' 26)]
+(fromArray [(Tuple 'x' 11)])
+[(Tuple 'a' 1),(Tuple 'b' 2),(Tuple '日' 3)]
+[(Tuple 'i' 4),(Tuple 'm' 1),(Tuple 'p' 2),(Tuple 's' 4)]
+['a','q','Z']
