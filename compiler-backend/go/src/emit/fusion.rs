@@ -1480,6 +1480,12 @@ where
         body: &mut Vec<GoStatement>,
     ) -> GoResult<()> {
         let Zip { operands, callback, produces, .. } = zip;
+        // A callback's Unit result defines no variable, as a `map` to Unit runs no callback.
+        if self.is_unit(produces) {
+            let values = vec![super::unit_value()];
+            body.push(GoStatement::Define { names: vec![element.to_string()], values });
+            return Ok(());
+        }
         let mut arguments = vec![];
         for (position, operand) in operands.into_iter().enumerate() {
             let flow = self.element_at(operand, index, body)?;
@@ -1518,6 +1524,7 @@ where
                     "invariant violated: a guard, an object, parts or chars are not read by position"
                 )
             }
+            Source::Zip(zip) if self.is_unit(zip.produces) => super::unit_value(),
             Source::Zip(zip) => {
                 let element = self.temporary("element");
                 self.zip_element(*zip, index, &element, body)?;
