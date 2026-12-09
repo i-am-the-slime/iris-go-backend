@@ -428,6 +428,11 @@ where
             self.return_failures_apart(declarations)
         })
         .transpose()?;
+        // A `Right` whose value nothing reads becomes only its failure, `err = EFailure{}`, so
+        // the local its value was built in can be left without a reference.
+        plan.run(PassId::DropUnreferencedDefinitions, declarations, |declarations| {
+            unreferenced::drop_unreferenced_definitions(declarations)
+        });
         plan.run(PassId::TestBoundsUnsigned, declarations, |declarations| {
             conditions::test_bounds_unsigned(declarations)
         });

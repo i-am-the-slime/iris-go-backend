@@ -50,6 +50,24 @@ fn drop_unreferenced(declaration: &mut GoDeclaration) -> bool {
                     values.into_iter().for_each(|value| effects(value, block));
                     dropped = true;
                 }
+                // `table, err = table, EFailure{}`, as returning failures apart leaves a `Right`
+                // of the value already in place, assigns the value to itself, which vet rejects.
+                GoStatement::Assign { targets, values }
+                    if targets.len() == values.len()
+                        && targets.iter().zip(&values).any(|(target, value)| {
+                            is_self_assignment(target, value)
+                        }) =>
+                {
+                    let (targets, values): (Vec<_>, Vec<_>) = targets
+                        .into_iter()
+                        .zip(values)
+                        .filter(|(target, value)| !is_self_assignment(target, value))
+                        .unzip();
+                    if !targets.is_empty() {
+                        block.push(GoStatement::Assign { targets, values });
+                    }
+                    dropped = true;
+                }
                 GoStatement::Assign { mut targets, values }
                     if targets.iter().any(unread_target) =>
                 {
@@ -212,5 +230,15 @@ fn is_inert(value: &GoExpression) -> bool {
         | GoExpression::Type(_)
         | GoExpression::Spread(_)
         | GoExpression::Instantiation { .. } => false,
+    }
+}
+
+/// `x = x`, which has no effect.
+fn is_self_assignment(target: &GoExpression, value: &GoExpression) -> bool {
+    match (target.unattributed(), value.unattributed()) {
+        (GoExpression::Identifier(target), GoExpression::Identifier(value)) => {
+            target == value && target != "_"
+        }
+        _ => false,
     }
 }

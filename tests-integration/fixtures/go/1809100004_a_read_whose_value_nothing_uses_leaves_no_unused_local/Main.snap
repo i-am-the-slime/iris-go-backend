@@ -1,0 +1,630 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Control/Category/category.go
+package category
+
+func Identity(x string) string {
+	return x
+}
+
+// Data/Either/either.go
+package either
+
+import "github.com/i-am-the-slime/iris-go/exception"
+
+type OnComplete struct {
+	Handler func(func(struct{}, ErrorFailure))
+	Rethrow bool
+}
+
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
+}
+
+// Data/Generic/Rep/rep.go
+package rep
+
+type Sum struct {
+	String string
+	Int    int
+	Tag    uint8
+}
+
+const (
+	SumInl = iota
+	SumInr
+)
+
+func Inl(int_ int) Sum {
+	return Sum{Tag: SumInl, Int: int_}
+}
+
+func Inr(string_ string) Sum {
+	return Sum{Tag: SumInr, String: string_}
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type Int struct {
+	Int int
+	Tag uint8
+}
+
+func JustInt(just int) Int {
+	return Int{Tag: TagJust, Int: just}
+}
+
+var NoInt = Int{Tag: TagNothing}
+
+// Data/Tuple/tuple.go
+package tuple
+
+type Tuple struct {
+	String string
+	Tuple1 any
+}
+
+// Effect/Aff/aff.go
+package effectaff
+
+import "github.com/i-am-the-slime/iris-go/exception"
+
+func ThrowError(e exception.Error) {
+	panic(e)
+}
+
+// Foreign/Object/object.go
+package foreignobject
+
+import (
+	"fixture/Data/Tuple"
+	"github.com/i-am-the-slime/iris-go/object"
+)
+
+func FromFoldable(l []tuple.Tuple) *struct {
+	Index object.Index
+	Ints  int
+	Keys  []string
+	Vals  []any
+} {
+	object2 := object.NewWithCapacity[any](len(l))
+	for tupleIndex := range l {
+		object.Poke(l[tupleIndex].String, l[tupleIndex].Tuple1, object2)
+	}
+	return object2
+}
+
+// Foreign/foreign.go
+package foreign
+
+import "github.com/i-am-the-slime/iris-go/alloc"
+
+type ForeignError struct {
+	String1      string
+	String2      string
+	ForeignError *ForeignError
+	Int          int32
+	Tag          uint8
+}
+
+const (
+	ForeignErrorForeignError2 = iota
+	ForeignErrorTypeMismatch
+	ForeignErrorErrorAtIndex
+	ForeignErrorErrorAtProperty
+)
+
+type List struct {
+	ForeignError     *ForeignError
+	ListForeignError *List
+}
+
+type NonEmpty struct {
+	ForeignError     *ForeignError
+	ListForeignError *List
+}
+
+type NonEmptyListForeignErrorOrInt struct {
+	NonEmptyListForeignError NonEmpty
+	Int                      int
+	Tag                      uint8
+}
+
+const (
+	NonEmptyListForeignErrorOrIntLeft = iota
+	NonEmptyListForeignErrorOrIntRight
+)
+
+type NonEmptyListForeignErrorOrForeign struct {
+	NonEmptyListForeignError NonEmpty
+	Right                    any
+	Tag                      uint8
+}
+
+const (
+	NonEmptyListForeignErrorOrForeignLeft = iota
+	NonEmptyListForeignErrorOrForeignRight
+)
+
+type Tuple struct {
+	String string
+	Either NonEmptyListForeignErrorOrForeign
+}
+
+type NonEmptyFailure struct {
+	Failed bool
+	Left   NonEmpty
+}
+
+func ForeignErrorForeignError(string1 string) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorForeignError2, String1: string1}
+}
+
+func TypeMismatch(string1 string, string2 string) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorTypeMismatch, String1: string1, String2: string2}
+}
+
+func Left(nonEmptyListForeignError NonEmpty) NonEmptyListForeignErrorOrInt {
+	return NonEmptyListForeignErrorOrInt{Tag: NonEmptyListForeignErrorOrIntLeft, NonEmptyListForeignError: nonEmptyListForeignError}
+}
+
+func Right(int_ int) NonEmptyListForeignErrorOrInt {
+	return NonEmptyListForeignErrorOrInt{Tag: NonEmptyListForeignErrorOrIntRight, Int: int_}
+}
+
+func ErrorAtProperty(string1 string, foreignError *ForeignError) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String1: string1, ForeignError: foreignError}
+}
+
+func Cons(foreignError *ForeignError, listForeignError *List) *List {
+	return &List{ForeignError: foreignError, ListForeignError: listForeignError}
+}
+
+func MapFunction(s string, value NonEmpty) NonEmpty {
+	cell := value.ListForeignError
+	var head *List
+	var last *List
+	var cells alloc.Cells[List]
+	for {
+		if cell == nil {
+			break
+		}
+		x1 := cell.ForeignError
+		next := cells.New(List{ForeignError: ErrorAtProperty(s, x1), ListForeignError: nil})
+		if last == nil {
+			head = next
+		} else {
+			last.ListForeignError = next
+		}
+		last = next
+		cell = cell.ListForeignError
+	}
+	return NonEmpty{ForeignError: ErrorAtProperty(s, value.ForeignError), ListForeignError: head}
+}
+
+// Type/Proxy/proxy.go
+package proxy
+
+type Proxy uint8
+
+const (
+	ProxyProxy Proxy = iota
+)
+
+// Yoga/JSON/Generics/TaggedSumRep/taggedsumrep.go
+package taggedsumrep
+
+import (
+	"fixture/Control/Category"
+	gr "fixture/Data/Generic/Rep"
+	"fixture/Data/Maybe"
+	"fixture/Foreign"
+	"fixture/Yoga/JSON"
+	"github.com/i-am-the-slime/iris-go/foreignvalue"
+	"math"
+)
+
+type Options struct {
+	ToConstructorName func(string) string
+	TypeTag           string
+	ValueTag          string
+}
+
+var DefaultOptions Options = Options{TypeTag: "type", ValueTag: "value", ToConstructorName: category.Identity}
+
+func GenericReadForeignTaggedSumRep(options Options, f any) (gr.Sum, foreign.NonEmptyFailure) {
+	typeTag := options.TypeTag
+	valueTag := options.ValueTag
+	name := options.ToConstructorName("AnInt")
+	b, err := json.Read_(f)
+	if err.Failed {
+		return GenericReadForeignTaggedSumRepJoin(options, f, err.Left)
+	}
+	a, found := b.Lookup(typeTag)
+	if found {
+		if foreignvalue.TagOf(a) == "String" {
+			a2, found2 := b.Lookup(valueTag)
+			if found2 {
+				field := a.(string)
+				if field == name {
+					error_ := foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Int", foreignvalue.TagOf(a2)), ListForeignError: nil})
+					var result foreign.NonEmptyListForeignErrorOrInt
+					if foreignvalue.TagOf(a2) == "Number" {
+						number := foreignvalue.Number(a2)
+						var integer maybe.Int
+						if math.Trunc(number) == number && (number >= math.MinInt && number < -math.MinInt) {
+							integer = maybe.JustInt(int(number))
+						} else {
+							integer = maybe.NoInt
+						}
+						switch integer.Tag {
+						case maybe.TagNothing:
+							result = error_
+						default: // maybe.TagJust
+							result = foreign.Right(integer.Int)
+						}
+					} else {
+						result = error_
+					}
+					switch result.Tag {
+					case foreign.NonEmptyListForeignErrorOrIntLeft:
+						return GenericReadForeignTaggedSumRepJoin(options, f, foreign.MapFunction(name, result.NonEmptyListForeignError))
+					default: // foreign.NonEmptyListForeignErrorOrIntRight
+						return gr.Inl(result.Int), foreign.NonEmptyFailure{}
+					}
+				} else {
+					return GenericReadForeignTaggedSumRepJoin(options, f, foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Wrong constructor name tag " + field + " where " + name + " was expected."), ListForeignError: nil})
+				}
+			} else {
+				return GenericReadForeignTaggedSumRepJoin(options, f, foreign.NonEmpty{ForeignError: foreign.ErrorAtProperty(valueTag, foreign.ForeignErrorForeignError("Missing value tag: "+valueTag)), ListForeignError: nil})
+			}
+		}
+		return GenericReadForeignTaggedSumRepJoin(options, f, foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(a)), ListForeignError: nil})
+	} else {
+		return GenericReadForeignTaggedSumRepJoin(options, f, foreign.NonEmpty{ForeignError: foreign.ErrorAtProperty(typeTag, foreign.ForeignErrorForeignError("Missing type tag: "+typeTag)), ListForeignError: nil})
+	}
+}
+
+func GenericReadForeignTaggedSumRepJoin(options Options, f any, err foreign.NonEmpty) (gr.Sum, foreign.NonEmptyFailure) {
+	typeTag := options.TypeTag
+	valueTag := options.ValueTag
+	name := options.ToConstructorName("AString")
+	b, err2 := json.Read_(f)
+	if err2.Failed {
+		return GenericReadForeignTaggedSumRepJoinJoin(err, err2.Left)
+	}
+	a, found := b.Lookup(typeTag)
+	if found {
+		if foreignvalue.TagOf(a) == "String" {
+			a2, found2 := b.Lookup(valueTag)
+			if found2 {
+				field := a.(string)
+				if field == name {
+					if foreignvalue.TagOf(a2) == "String" {
+						return gr.Inr(a2.(string)), foreign.NonEmptyFailure{}
+					}
+					return GenericReadForeignTaggedSumRepJoinJoin(err, foreign.MapFunction(name, foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(a2)), ListForeignError: nil}))
+				}
+				return GenericReadForeignTaggedSumRepJoinJoin(err, foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError("Wrong constructor name tag " + field + " where " + name + " was expected."), ListForeignError: nil})
+			} else {
+				return GenericReadForeignTaggedSumRepJoinJoin(err, foreign.NonEmpty{ForeignError: foreign.ErrorAtProperty(valueTag, foreign.ForeignErrorForeignError("Missing value tag: "+valueTag)), ListForeignError: nil})
+			}
+		}
+		return GenericReadForeignTaggedSumRepJoinJoin(err, foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(a)), ListForeignError: nil})
+	} else {
+		return GenericReadForeignTaggedSumRepJoinJoin(err, foreign.NonEmpty{ForeignError: foreign.ErrorAtProperty(typeTag, foreign.ForeignErrorForeignError("Missing type tag: "+typeTag)), ListForeignError: nil})
+	}
+}
+
+func GenericReadForeignTaggedSumRepJoinJoin(err foreign.NonEmpty, err_ foreign.NonEmpty) (gr.Sum, foreign.NonEmptyFailure) {
+	return gr.Sum{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err.ForeignError, ListForeignError: json.GenericReadForeignTaggedSumRepJoinJoinGoConstructorArgumentStringReusing(foreign.Cons(err_.ForeignError, err_.ListForeignError), json.GenericReadForeignTaggedSumRepJoinJoinGoConstructorArgumentString(nil, err.ListForeignError))}}
+}
+
+// Yoga/JSON/json.go
+package json
+
+import (
+	"fixture/Foreign"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/foreignvalue"
+	"github.com/i-am-the-slime/iris-go/oamap"
+	"github.com/i-am-the-slime/iris-go/object"
+	"slices"
+)
+
+func Read_(a any) (*oamap.Map[string, any], foreign.NonEmptyFailure) {
+	if foreignvalue.TagOf(a) == "Object" {
+		source := a.(*struct {
+			Index object.Index
+			Ints  int
+			Keys  []string
+			Vals  []any
+		})
+		values := make([]foreign.NonEmptyListForeignErrorOrForeign, len(source.Vals))
+		for slot, value := range source.Vals {
+			values[slot] = foreign.NonEmptyListForeignErrorOrForeign{Tag: foreign.NonEmptyListForeignErrorOrForeignRight, Right: value}
+		}
+		mapped := object.WithValues(source, values)
+		xs := object.ToArrayWithKey(func(s string, either foreign.NonEmptyListForeignErrorOrForeign) foreign.Tuple {
+			return foreign.Tuple{String: s, Either: either}
+		}, mapped)
+		len_ := len(xs)
+		array := Read_Loop(xs, len_, 0, []foreign.Tuple{})
+		table := oamap.NewStrings[any](0)
+		var err foreign.NonEmptyFailure
+		for tupleIndex := range array {
+			if err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrForeignLeft {
+				err = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: err.Left.ForeignError, ListForeignError: GenericReadForeignTaggedSumRepJoinJoinGoConstructorArgumentStringReusing(foreign.Cons(array[tupleIndex].Either.NonEmptyListForeignError.ForeignError, array[tupleIndex].Either.NonEmptyListForeignError.ListForeignError), GenericReadForeignTaggedSumRepJoinJoinGoConstructorArgumentString(nil, err.Left.ListForeignError))}}
+			} else if err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrForeignRight {
+			} else if !err.Failed && array[tupleIndex].Either.Tag == foreign.NonEmptyListForeignErrorOrForeignRight {
+				table.Insert(array[tupleIndex].String, array[tupleIndex].Either.Right)
+				err = foreign.NonEmptyFailure{}
+			} else {
+				err = foreign.NonEmptyFailure{Failed: true, Left: array[tupleIndex].Either.NonEmptyListForeignError}
+			}
+		}
+		return table, err
+	}
+	return nil, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.TypeMismatch("Object", foreignvalue.TagOf(a)), ListForeignError: nil}}
+}
+
+func WriteImpl(x any) any {
+	return x
+}
+
+func GenericReadForeignTaggedSumRepJoinJoinGoConstructorArgumentString(acc *foreign.List, list *foreign.List) *foreign.List {
+	var listForeignErrorCells alloc.Cells[foreign.List]
+	for {
+		if list == nil {
+			return acc
+		}
+		x := list.ForeignError
+		xs := list.ListForeignError
+		acc, list = listForeignErrorCells.New(foreign.List{ForeignError: x, ListForeignError: acc}), xs
+	}
+}
+
+func Read_Loop(xs []foreign.Tuple, len_ int, state int, produced []foreign.Tuple) []foreign.Tuple {
+	for {
+		if state < len_ {
+			if len(produced) == cap(produced) {
+				produced = slices.Grow(produced, len(produced)+1)
+			}
+			produced = produced[:len(produced)+1]
+			produced[len(produced)-1] = xs[state]
+			state += 1
+			continue
+		}
+		return produced
+	}
+}
+
+func GenericReadForeignTaggedSumRepJoinJoinGoConstructorArgumentStringReusing(acc *foreign.List, list *foreign.List) *foreign.List {
+	for {
+		if list == nil {
+			return acc
+		}
+		xs := list.ListForeignError
+		list.ListForeignError = acc
+		acc, list = list, xs
+	}
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/Data/Tuple"
+	"fixture/Effect/Aff"
+	"fixture/Foreign"
+	"fixture/Foreign/Object"
+	"fixture/Type/Proxy"
+	"fixture/Yoga/JSON"
+	"fixture/Yoga/JSON/Generics/TaggedSumRep"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/aff"
+	"github.com/i-am-the-slime/iris-go/direct"
+	"github.com/i-am-the-slime/iris-go/eventloop"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/foreignvalue"
+	"github.com/i-am-the-slime/iris-go/object"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+type IntOrString struct {
+	String string
+	Int    int32
+	Tag    uint8
+}
+
+const (
+	IntOrStringAnInt = iota
+	IntOrStringAString
+)
+
+func AnInt(int_ int) IntOrString {
+	return IntOrString{Tag: IntOrStringAnInt, Int: int32(int_)}
+}
+
+func AString(string_ string) IntOrString {
+	return IntOrString{Tag: IntOrStringAString, String: string_}
+}
+
+func main() {
+	defer eventloop.Await()
+	fiber := aff.NewFiber(func() struct{} {
+		roundtrips(AnInt(1))
+		roundtrips(AString("x"))
+		return struct{}{}
+	})
+	_, _, _, _, run := aff.FiberFieldsResults(fiber, func(value either.OnComplete) func(func(struct{}, either.ErrorFailure)) {
+		return value.Handler
+	})
+	run()
+}
+
+func roundtrips(x IntOrString) {
+	var result any
+	switch x.Tag {
+	case IntOrStringAnInt:
+		result = object.MapWithKey(foreignobject.FromFoldable([]tuple.Tuple{{String: taggedsumrep.DefaultOptions.TypeTag, Tuple1: taggedsumrep.DefaultOptions.ToConstructorName("AnInt")}, {String: taggedsumrep.DefaultOptions.ValueTag, Tuple1: int(x.Int)}}), func(_ string, x2 any) any {
+			return json.WriteImpl(x2)
+		})
+	default: // IntOrStringAString
+		result = object.MapWithKey(foreignobject.FromFoldable([]tuple.Tuple{{String: taggedsumrep.DefaultOptions.TypeTag, Tuple1: taggedsumrep.DefaultOptions.ToConstructorName("AString")}, {String: taggedsumrep.DefaultOptions.ValueTag, Tuple1: x.String}}), func(_ string, x2 any) any {
+			return json.WriteImpl(x2)
+		})
+	}
+	_, err := taggedsumrep.GenericReadForeignTaggedSumRep(taggedsumrep.DefaultOptions, result)
+	if err.Failed {
+		effectaff.ThrowError(exception.NewError("does not read"))
+	}
+	var result2 any
+	switch x.Tag {
+	case IntOrStringAnInt:
+		result2 = object.MapWithKey(foreignobject.FromFoldable([]tuple.Tuple{{String: taggedsumrep.DefaultOptions.TypeTag, Tuple1: taggedsumrep.DefaultOptions.ToConstructorName("AnInt")}, {String: taggedsumrep.DefaultOptions.ValueTag, Tuple1: int(x.Int)}}), func(_ string, x2 any) any {
+			return json.WriteImpl(x2)
+		})
+	default: // IntOrStringAString
+		result2 = object.MapWithKey(foreignobject.FromFoldable([]tuple.Tuple{{String: taggedsumrep.DefaultOptions.TypeTag, Tuple1: taggedsumrep.DefaultOptions.ToConstructorName("AString")}, {String: taggedsumrep.DefaultOptions.ValueTag, Tuple1: x.String}}), func(_ string, x2 any) any {
+			return json.WriteImpl(x2)
+		})
+	}
+	shouldReadJSON(proxy.ProxyProxy, foreignvalue.UnsafeStringify(result2))
+}
+
+func shouldReadJSON(ignored proxy.Proxy, x string) {
+	argument2, err := direct.CatchExceptionResults(func(x2 exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x2}
+	}, func() (any, either.ErrorFailure) {
+		argument := foreignvalue.ParseJSON(x)
+		return argument, either.ErrorFailure{}
+	})
+	var err2 foreign.NonEmptyFailure
+	if err.Failed {
+		err2 = foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: nil}}
+	} else {
+		_, err3 := taggedsumrep.GenericReadForeignTaggedSumRep(taggedsumrep.DefaultOptions, argument2)
+		if err3.Failed {
+			err2 = err3
+		} else {
+			err2 = foreign.NonEmptyFailure{}
+		}
+	}
+	if err2.Failed {
+		e := err2.Left
+		a := e.ForeignError
+		text := []byte("$")
+		text = appendShouldReadJSONIntOrStringGoGo(text, a)
+		path := string(text)
+		scrutinee := shouldReadJSONGoGo(path, a)
+		a2 := scrutinee.Message + " at " + scrutinee.Path
+		text2 := []byte("$")
+		text2 = appendShouldReadJSONIntOrStringGoGo(text2, e.ForeignError)
+		a3 := string(text2)
+		effectaff.ThrowError(exception.NewError(shouldReadJSONGo(func(_ string) string {
+			return a2
+		}, e.ListForeignError)("\n") + "\n" + shouldReadJSONGo2(func(_ string) string {
+			return a3
+		}, e.ListForeignError)("\n")))
+		return
+	}
+}
+
+func shouldReadJSONGo(b func(string) string, value *foreign.List) func(string) string {
+	for {
+		bCaptured := b
+		if value == nil {
+			return bCaptured
+		}
+		a := value.ForeignError
+		as := value.ListForeignError
+		text := []byte("$")
+		text = appendShouldReadJSONIntOrStringGoGo(text, a)
+		path := string(text)
+		scrutinee := shouldReadJSONGoGo(path, a)
+		a2 := scrutinee.Message + " at " + scrutinee.Path
+		b, value = func(j string) string {
+			return prim.Concat(bCaptured(j), j, a2)
+		}, as
+	}
+}
+
+func shouldReadJSONGoGo(path string, value *foreign.ForeignError) shared.MessagePath {
+	for {
+		if value.Tag == foreign.ForeignErrorForeignError2 {
+			s := value.String1
+			return shared.MessagePath{Path: path, Message: s}
+		}
+		if value.Tag == foreign.ForeignErrorTypeMismatch && value.String2 == "Undefined" {
+			exp := value.String1
+			return shared.MessagePath{Path: path, Message: "Must provide a value of type '" + exp + "'"}
+		}
+		if value.Tag == foreign.ForeignErrorTypeMismatch && value.String2 == "undefined" {
+			exp := value.String1
+			return shared.MessagePath{Path: path, Message: "Must provide a value of type '" + exp + "'"}
+		}
+		if value.Tag == foreign.ForeignErrorTypeMismatch {
+			exp := value.String1
+			act := value.String2
+			return shared.MessagePath{Path: path, Message: "Must provide a value of type '" + exp + "' instead of '" + act + "'"}
+		}
+		if value.Tag == foreign.ForeignErrorErrorAtIndex {
+			value = value.ForeignError
+			continue
+		}
+		value = value.ForeignError
+	}
+}
+
+func shouldReadJSONGo2(b func(string) string, value *foreign.List) func(string) string {
+	for {
+		bCaptured := b
+		if value == nil {
+			return bCaptured
+		}
+		a := value.ForeignError
+		as := value.ListForeignError
+		text := []byte("$")
+		text = appendShouldReadJSONIntOrStringGoGo(text, a)
+		a2 := string(text)
+		b, value = func(j string) string {
+			return prim.Concat(bCaptured(j), j, a2)
+		}, as
+	}
+}
+
+func appendShouldReadJSONIntOrStringGoGo(buffer []byte, value *foreign.ForeignError) []byte {
+	if value.Tag != foreign.ForeignErrorForeignError2 {
+		if value.Tag != foreign.ForeignErrorTypeMismatch {
+			if value.Tag == foreign.ForeignErrorErrorAtIndex {
+				buffer = append(buffer, '[')
+				buffer = strconv.AppendInt(buffer, int64(int(value.Int)), 10)
+				buffer = append(buffer, ']')
+				buffer = appendShouldReadJSONIntOrStringGoGo(buffer, value.ForeignError)
+			} else if !(value.Tag == foreign.ForeignErrorErrorAtProperty && value.ForeignError.Tag == foreign.ForeignErrorTypeMismatch && value.ForeignError.String2 == "undefined") {
+				buffer = append(buffer, '.')
+				buffer = prim.AppendString(buffer, value.String1)
+				buffer = appendShouldReadJSONIntOrStringGoGo(buffer, value.ForeignError)
+			}
+		}
+	}
+	return buffer
+}
+
+// shared/shared.go
+package shared
+
+type MessagePath struct {
+	Message string
+	Path    string
+}
