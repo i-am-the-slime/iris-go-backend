@@ -69,6 +69,7 @@ mod callers;
 mod early_reads;
 pub(crate) mod explain;
 mod in_place;
+mod loops;
 mod repetition;
 mod rewrite;
 #[cfg(test)]
@@ -990,6 +991,13 @@ struct Webs<'p> {
     /// The one tree web of each map type that has no [`MapShape`], while explaining.
     unshaped: FxHashMap<MonotypeId, Node>,
     web_sites: Vec<WebSite>,
+    /// The parameters whose maps their function's loop owns ([`loops`]), by function and position.
+    owned_by_loops: Arc<loops::LoopOwners>,
+    /// The function being found.
+    finding: Option<FunctionId>,
+    /// The arguments that hand a loop the map it owns ([`loops`]): converted there once, whether
+    /// or not the call runs repeatedly, as the loop's writes repay it.
+    loop_entries: FxHashSet<At>,
 }
 
 /// A map operation's call, as the line of its web names it ([`explain`]).
@@ -1181,6 +1189,11 @@ impl<'p> Webs<'p> {
             expression_functions: FxHashMap::default(),
             web_sites: vec![],
             unshaped: FxHashMap::default(),
+            owned_by_loops: Arc::new(loops::LoopOwners::of(program, operations, |monotype| {
+                shapes.get(&monotype).is_some_and(|shape| !shape.object && !shape.array)
+            })),
+            finding: None,
+            loop_entries: FxHashSet::default(),
         }
     }
 
@@ -1586,6 +1599,7 @@ impl<'p> Webs<'p> {
 
     fn function(&mut self, id: FunctionId, function: &'p Function) {
         self.enter(id, function);
+        self.finding = Some(id);
         for parameter in &function.parameters {
             if self.holds_maps(parameter.monotype) {
                 let slots = self.local(parameter.id, parameter.monotype);
@@ -2344,13 +2358,22 @@ impl<'p> Webs<'p> {
         let parameters = &self.program.function(id).parameters;
         let mut passed = vec![];
         let mut handed = vec![];
-        for (argument, parameter) in arguments.iter().zip(parameters) {
+        for (position, (argument, parameter)) in arguments.iter().zip(parameters).enumerate() {
             if argument.monotype == parameter.monotype && self.holds_maps(argument.monotype) {
                 let from = self.value(argument);
                 let to = self.local(parameter.id, parameter.monotype);
                 passed.push(Some(from.clone()));
                 handed.extend(from.iter().copied().zip(to.iter().copied()));
-                self.soft(from, to, Flow::Call, argument);
+                // A loop takes the map it owns as a fold takes its seed, where it is entered.
+                let enters = self.owned_by_loops.enters(self.finding, id, position);
+                let flow = match enters {
+                    true => {
+                        self.loop_entries.insert(At::of(argument));
+                        Flow::Seed
+                    }
+                    false => Flow::Call,
+                };
+                self.soft(from, to, flow, argument);
             } else {
                 passed.push(None);
                 self.expression(argument);
@@ -3371,7 +3394,9 @@ impl<'p> Webs<'p> {
         let mut leaving_why: FxHashMap<Node, Why> = FxHashMap::default();
         for converted in &settled.converted_slots {
             let Some(scope) = repetition.scope(converted.at) else { continue };
-            if !repetition.repeats(scope) {
+            if !repetition.repeats(scope)
+                || converted.into_native && self.loop_entries.contains(&converted.at)
+            {
                 continue;
             }
             let why = self.conversion_why(settled, converted, How::ConvertsInLoop, None);

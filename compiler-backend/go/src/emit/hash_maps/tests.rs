@@ -6,7 +6,9 @@ use smol_str::SmolStr;
 use super::explain::{self, Explaining, How, Line, Reason};
 use super::{analyse, map_shapes};
 use crate::maps::MapOperation;
-use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId, Local, Program};
+use crate::monomorphic::{
+    Expression, ExpressionKind, Function, FunctionId, Literal, Local, Program,
+};
 use crate::monotype::{Monotype, MonotypeId, Monotypes};
 use crate::ownership::Summaries;
 
@@ -54,6 +56,60 @@ fn a_constant_map_is_a_tree_every_use_shares() {
     let explained = line.explained.expect("a reason");
     assert_eq!(explained.reason, Reason::Constant);
     assert_eq!(explained.at.detail.as_deref(), Some("the constant `table`"));
+}
+
+/// A loop that writes the map on one of every eight calls of itself owns it: the constant tree it
+/// is entered with is converted to a Go map there.
+#[test]
+fn a_loop_that_writes_on_enough_turns_converts_the_tree_it_is_entered_with() {
+    let world = entered_loop(8);
+    assert_eq!(loop_representation(&world), "go-map");
+}
+
+/// A loop that writes the map on fewer of its turns reads the tree it is handed.
+#[test]
+fn a_loop_that_writes_on_few_turns_keeps_the_tree_it_is_entered_with() {
+    let world = entered_loop(9);
+    assert_eq!(loop_representation(&world), "tree");
+}
+
+/// `walk m = if true then walk (insert 1 1 m) else if true then walk m else ... lookup 1 m`, of
+/// `turns` calls of itself of which one writes, and `entry = walk table` of the constant `table`.
+fn entered_loop(turns: usize) -> World {
+    let mut world = World::new();
+    let empty = world.empty();
+    let table_body = world.insert(empty);
+    let table = world.function("table", vec![], world.map, table_body);
+    let walk = FunctionId(table.0 + 2);
+    let call_walk = |world: &World, map: Expression| {
+        let function = Box::new(Expression::new(ExpressionKind::Function(walk), world.int));
+        Expression::new(ExpressionKind::Apply { function, arguments: vec![map] }, world.int)
+    };
+    let constant = Expression::new(ExpressionKind::Function(table), world.map);
+    let entered = call_walk(&world, constant);
+    world.function("entry", vec![], world.int, entered);
+    let m = world.local("m", world.map);
+    let boolean = world.monotypes.intern(Monotype::Boolean);
+    let condition = Expression::new(ExpressionKind::Literal(Literal::Boolean(true)), boolean);
+    let mut body = world.lookup(world.key(), m.expression());
+    for turn in 0..turns {
+        let handed = match turn {
+            0 => world.insert(m.expression()),
+            _ => m.expression(),
+        };
+        let then = Box::new(call_walk(&world, handed));
+        let otherwise = Box::new(body);
+        let choice = ExpressionKind::If { condition: Box::new(condition.clone()), then, otherwise };
+        body = Expression::new(choice, world.int);
+    }
+    world.function("walk", vec![m], world.int, body);
+    world
+}
+
+fn loop_representation(world: &World) -> String {
+    let lines = world.lines();
+    let walk = lines.iter().find(|line| line.web.function == "walk").expect("the loop's web");
+    walk.representation.to_string()
 }
 
 /// Explaining only notes: the webs are decided as they are without it.

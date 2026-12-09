@@ -1,0 +1,486 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+import "fixture/shared"
+
+type ItemOrInt struct {
+	Left shared.Item
+	Int  int
+	Tag  uint8
+}
+
+const (
+	ItemOrIntLeft = iota
+	ItemOrIntRight
+)
+
+func Right(int_ int) ItemOrInt {
+	return ItemOrInt{Tag: ItemOrIntRight, Int: int_}
+}
+
+func Left(left shared.Item) ItemOrInt {
+	return ItemOrInt{Tag: ItemOrIntLeft, Left: left}
+}
+
+// Data/List/Types/types.go
+package types
+
+import dataeither "fixture/Data/Either"
+
+type ListItemOrInt struct {
+	Either     dataeither.ItemOrInt
+	ListEither *ListItemOrInt
+}
+
+type ListInt struct {
+	ListInt *ListInt
+	Int     int
+}
+
+func Cons(either dataeither.ItemOrInt, listEither *ListItemOrInt) *ListItemOrInt {
+	return &ListItemOrInt{Either: either, ListEither: listEither}
+}
+
+// Data/List/list.go
+package list
+
+import nel "fixture/Data/List/Types"
+
+func Length(value *nel.ListInt) int {
+	return LengthGo(0, value)
+}
+
+func LengthGo(b int, value *nel.ListInt) int {
+	for {
+		if value == nil {
+			return b
+		}
+		as := value.ListInt
+		b, value = b+1, as
+	}
+}
+
+func TakeIntGoFolded(n int, list *nel.ListInt, state int) int {
+	for {
+		if n < 1 {
+			return state
+		}
+		if list == nil {
+			return state
+		}
+		x := list.Int
+		xs := list.ListInt
+		n, list, state = n-1, xs, state+x
+	}
+}
+
+func Reverse(list *nel.ListInt) *nel.ListInt {
+	return ReverseGo(nil, list)
+}
+
+func ReverseGo(acc *nel.ListInt, list *nel.ListInt) *nel.ListInt {
+	for {
+		if list == nil {
+			return acc
+		}
+		xs := list.ListInt
+		list.ListInt = acc
+		acc, list = list, xs
+	}
+}
+
+// Data/Map/Internal/internal.go
+package internal
+
+import (
+	datatuple "fixture/Data/Tuple"
+	"github.com/i-am-the-slime/iris-go/intmap"
+)
+
+type Map struct {
+	Tuple        datatuple.TupleBoolean
+	MapIntTuple1 *Map
+	MapIntTuple2 *Map
+	Int1         int
+	Int2         int
+	Int3         int
+}
+
+func Node(int1 int, int2 int, int3 int, tuple datatuple.TupleBoolean, mapIntTuple1 *Map, mapIntTuple2 *Map) *Map {
+	return &Map{Int1: int1, Int2: int2, Int3: int3, Tuple: tuple, MapIntTuple1: mapIntTuple1, MapIntTuple2: mapIntTuple2}
+}
+
+func Size(value *Map) int {
+	if value == nil {
+		return 0
+	}
+	return value.Int2
+}
+
+func SingletonTupleBooleanItem(k int, v datatuple.TupleBoolean) *Map {
+	return Node(1, 1, k, v, nil, nil)
+}
+
+var Empty *Map = nil
+
+func UnsafeNodeTupleBooleanItem(k int, v datatuple.TupleBoolean, l *Map, r *Map) *Map {
+	if l == nil {
+		if r == nil {
+			return Node(1, 1, k, v, l, r)
+		}
+		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
+	}
+	h1 := l.Int1
+	s1 := l.Int2
+	if r == nil {
+		return Node(1+h1, 1+s1, k, v, l, r)
+	}
+	h2 := r.Int1
+	result := max(h1, h2)
+	return Node(1+result, 1+s1+r.Int2, k, v, l, r)
+}
+
+func TableFromTreeInto(node *Map, table2 *intmap.Map[int, datatuple.TupleBoolean]) *intmap.Map[int, datatuple.TupleBoolean] {
+	for {
+		if node == nil {
+			return table2
+		}
+		key := node.Int3
+		value := node.Tuple
+		left := node.MapIntTuple1
+		right := node.MapIntTuple2
+		table := TableFromTreeInto(left, table2)
+		table.Insert(key, value)
+		node, table2 = right, table
+	}
+}
+
+func TableFromTree(tree *Map) *intmap.Map[int, datatuple.TupleBoolean] {
+	return TableFromTreeInto(tree, intmap.New[int, datatuple.TupleBoolean]())
+}
+
+func InsertGo(k int, v datatuple.TupleBoolean, value *Map) *Map {
+	if value == nil {
+		return SingletonTupleBooleanItem(k, v)
+	}
+	mk := value.Int3
+	mv := value.Tuple
+	ml := value.MapIntTuple1
+	mr := value.MapIntTuple2
+	if k < mk {
+		return UnsafeBalancedNode(mk, mv, InsertGo(k, v, ml), mr, value)
+	}
+	if k == mk {
+		value.Int3 = k
+		value.Tuple = v
+		return value
+	}
+	return UnsafeBalancedNode(mk, mv, ml, InsertGo(k, v, mr), value)
+}
+
+func UnsafeBalancedNode(k int, v datatuple.TupleBoolean, l *Map, r *Map, donor *Map) *Map {
+	if l == nil {
+		if r == nil {
+			return SingletonTupleBooleanItemReusing(k, v, donor)
+		}
+		if r != nil {
+			rh := r.Int1
+			rk := r.Int3
+			rv := r.Tuple
+			rl := r.MapIntTuple1
+			rr := r.MapIntTuple2
+			if rh > 1 {
+				return UnsafeBalancedNodeRotateLeft(k, v, l, rk, rv, rl, rr, donor)
+			}
+		}
+		return UnsafeNodeTupleBooleanItemReusing(k, v, l, r, donor)
+	}
+	lh := l.Int1
+	lk := l.Int3
+	lv := l.Tuple
+	ll := l.MapIntTuple1
+	lr := l.MapIntTuple2
+	if r != nil {
+		rh := r.Int1
+		rk := r.Int3
+		rv := r.Tuple
+		rl := r.MapIntTuple1
+		rr := r.MapIntTuple2
+		if rh > lh+1 {
+			return UnsafeBalancedNodeRotateLeft(k, v, l, rk, rv, rl, rr, donor)
+		}
+		if lh > rh+1 {
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r, donor)
+		}
+	}
+	if r == nil {
+		if lh > 1 {
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r, donor)
+		}
+	}
+	return UnsafeNodeTupleBooleanItemReusing(k, v, l, r, donor)
+}
+
+func SingletonTupleBooleanItemReusing(k int, v datatuple.TupleBoolean, donor *Map) *Map {
+	donor.Int1 = 1
+	donor.Int2 = 1
+	donor.Int3 = k
+	donor.Tuple = v
+	donor.MapIntTuple1 = nil
+	donor.MapIntTuple2 = nil
+	return donor
+}
+
+func UnsafeNodeTupleBooleanItemReusing(k int, v datatuple.TupleBoolean, l *Map, r *Map, donor *Map) *Map {
+	if l == nil {
+		if r == nil {
+			donor.Int1 = 1
+			donor.Int2 = 1
+			donor.Int3 = k
+			donor.Tuple = v
+			donor.MapIntTuple1 = l
+			donor.MapIntTuple2 = r
+			return donor
+		}
+		h2 := r.Int1
+		s2 := r.Int2
+		donor.Int1 = 1 + h2
+		donor.Int2 = 1 + s2
+		donor.Int3 = k
+		donor.Tuple = v
+		donor.MapIntTuple1 = l
+		donor.MapIntTuple2 = r
+		return donor
+	}
+	h1 := l.Int1
+	s1 := l.Int2
+	if r == nil {
+		donor.Int1 = 1 + h1
+		donor.Int2 = 1 + s1
+		donor.Int3 = k
+		donor.Tuple = v
+		donor.MapIntTuple1 = l
+		donor.MapIntTuple2 = r
+		return donor
+	}
+	h22 := r.Int1
+	s22 := r.Int2
+	result := max(h1, h22)
+	donor.Int1 = 1 + result
+	donor.Int2 = 1 + s1 + s22
+	donor.Int3 = k
+	donor.Tuple = v
+	donor.MapIntTuple1 = l
+	donor.MapIntTuple2 = r
+	return donor
+}
+
+func UnsafeBalancedNodeRotateLeft(k int, v datatuple.TupleBoolean, l *Map, rk int, rv datatuple.TupleBoolean, rl *Map, rr *Map, donor *Map) *Map {
+	if rl != nil {
+		lh := rl.Int1
+		lk := rl.Int3
+		lv := rl.Tuple
+		ll := rl.MapIntTuple1
+		lr := rl.MapIntTuple2
+		var result int
+		if rr == nil {
+			result = 0
+		} else {
+			result = rr.Int1
+		}
+		if lh > result {
+			return UnsafeNodeTupleBooleanItemReusing(lk, lv, UnsafeNodeTupleBooleanItem(k, v, l, ll), UnsafeNodeTupleBooleanItem(rk, rv, lr, rr), donor)
+		}
+	}
+	return UnsafeNodeTupleBooleanItemReusing(rk, rv, UnsafeNodeTupleBooleanItem(k, v, l, rl), rr, donor)
+}
+
+func UnsafeBalancedNodeRotateRight(k int, v datatuple.TupleBoolean, lk int, lv datatuple.TupleBoolean, ll *Map, lr *Map, r *Map, donor *Map) *Map {
+	if lr != nil {
+		rh := lr.Int1
+		rk := lr.Int3
+		rv := lr.Tuple
+		rl := lr.MapIntTuple1
+		rr := lr.MapIntTuple2
+		var result int
+		if ll == nil {
+			result = 0
+		} else {
+			result = ll.Int1
+		}
+		if result <= rh {
+			return UnsafeNodeTupleBooleanItemReusing(rk, rv, UnsafeNodeTupleBooleanItem(lk, lv, ll, rl), UnsafeNodeTupleBooleanItem(k, v, rr, r), donor)
+		}
+	}
+	return UnsafeNodeTupleBooleanItemReusing(lk, lv, ll, UnsafeNodeTupleBooleanItem(k, v, lr, r), donor)
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+const TagNothing = 0
+
+const TagJust = 1
+
+// Data/Tuple/tuple.go
+package tuple
+
+import "fixture/shared"
+
+type TupleBoolean struct {
+	Tuple1  shared.Item
+	Boolean bool
+}
+
+type TupleInt struct {
+	Tuple TupleBoolean
+	Int   int
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/Data/List"
+	"fixture/Data/List/Types"
+	"fixture/Data/Map/Internal"
+	"fixture/Data/Tuple"
+	"fixture/shared"
+	"fixture/shared/Data.Maybe+Data.Tuple"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/intmap"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []int {
+	var accumulator *types.ListItemOrInt
+	var listEitherRecordDepsIdIntCells alloc.Cells[types.ListItemOrInt]
+	for index := len(items) - 1; index >= 0; index-- {
+		it := items[index]
+		either2 := either.Right(it.Id)
+		accumulator = listEitherRecordDepsIdIntCells.New(types.ListItemOrInt{Either: either2, ListEither: accumulator})
+	}
+	sorted := topoSortReusing(index, accumulator)
+	argument := list.Length(sorted)
+	b := list.TakeIntGoFolded(5, sorted, 0)
+	return []int{argument, b, internal.Size(index)}
+}
+
+var index = initializeIndex()
+
+func initializeIndex() *internal.Map {
+	accumulator := internal.Empty
+	for _, it := range items {
+		tuple2 := tuple.TupleInt{Int: it.Id, Tuple: tuple.TupleBoolean{Boolean: false, Tuple1: it}}
+		accumulator = internal.InsertGo(tuple2.Int, tuple2.Tuple, accumulator)
+	}
+	return accumulator
+}
+
+var items = initializeItems()
+
+func initializeItems() []shared.Item {
+	mapped := make([]shared.Item, 31)
+	for index := range 31 {
+		var result []int
+		if index < 2 {
+			result = []int{}
+		} else {
+			result = []int{index - 1, index >> 1}
+		}
+		mapped[index] = shared.Item{Id: index, Deps: result}
+	}
+	return mapped
+}
+
+func topoSortGoReusing(acc *types.ListInt, seen *intmap.Map[int, tuple.TupleBoolean], value *types.ListItemOrInt) *types.ListInt {
+	var listIntCells alloc.Cells[types.ListInt]
+	var listEitherRecordDepsIdIntCells alloc.Cells[types.ListItemOrInt]
+	for {
+		if value != nil && value.Either.Tag == either.ItemOrIntLeft {
+			done := value.Either.Left
+			rest := value.ListEither
+			acc, value = listIntCells.New(types.ListInt{Int: done.Id, ListInt: acc}), rest
+			continue
+		}
+		if value != nil && value.Either.Tag == either.ItemOrIntRight {
+			key := value.Either.Int
+			rest := value.ListEither
+			value2, found := seen.Lookup(key)
+			var entry maybe_tuple.MaybeTupleBooleanItem
+			if found {
+				entry = maybe_tuple.JustTupleBooleanItem(value2)
+			} else {
+				entry = maybe_tuple.NoTupleBooleanItem
+			}
+			if found && !entry.Tuple.Boolean {
+				found2 := entry.Tuple.Tuple1
+				seen.Insert(key, tuple.TupleBoolean{Boolean: true, Tuple1: found2})
+				accumulator := types.Cons(either.Left(found2), rest)
+				for index := len(found2.Deps) - 1; index >= 0; index-- {
+					x := found2.Deps[index]
+					accumulator = listEitherRecordDepsIdIntCells.New(types.ListItemOrInt{Either: either.Right(x), ListEither: accumulator})
+				}
+				value = accumulator
+				continue
+			}
+		}
+		if value != nil {
+			value = value.ListEither
+			continue
+		}
+		return list.Reverse(acc)
+	}
+}
+
+func topoSortReusing(seen *internal.Map, value *types.ListItemOrInt) *types.ListInt {
+	return topoSortGoReusing(nil, internal.TableFromTree(seen), value)
+}
+
+func main() {
+	texts := make([]string, 0, len(main_))
+	for _, element := range main_ {
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+8)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = prim.ShowInt(element)
+	}
+	console.Print("[" + strings.Join(texts, " ") + "]")
+}
+
+// shared/Data.Maybe+Data.Tuple/maybe_tuple.go
+package maybe_tuple
+
+import (
+	"fixture/Data/Maybe"
+	"fixture/Data/Tuple"
+)
+
+type MaybeTupleBooleanItem struct {
+	Tuple tuple.TupleBoolean
+	Tag   uint8
+}
+
+func JustTupleBooleanItem(just tuple.TupleBoolean) MaybeTupleBooleanItem {
+	return MaybeTupleBooleanItem{Tag: maybe.TagJust, Tuple: just}
+}
+
+var NoTupleBooleanItem = MaybeTupleBooleanItem{Tag: maybe.TagNothing}
+
+// shared/shared.go
+package shared
+
+type Item struct {
+	Deps []int
+	Id   int
+}

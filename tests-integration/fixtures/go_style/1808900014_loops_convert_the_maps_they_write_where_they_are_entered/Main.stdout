@@ -1,0 +1,13 @@
+(0 : 1 : 2 : 3 : 4 : 5 : 6 : 7 : 8 : 9 : 10 : 11 : 12 : Nil)
+(1 : 0 : 2 : 3 : 4 : 5 : 6 : 7 : 8 : 9 : Nil)
+[10,11,12,13,0,0]
+[(Tuple 0 false),(Tuple 1 false),(Tuple 2 false),(Tuple 3 false),(Tuple 4 false),(Tuple 5 false),(Tuple 6 false),(Tuple 7 false),(Tuple 8 false),(Tuple 9 false),(Tuple 10 false),(Tuple 11 false),(Tuple 12 false)]
+[0,1,2,3,4,5,6,7,8,9,10,11,12]
+[0,1,2,3]
+[(Tuple "" 1),(Tuple "a" 12),(Tuple "b" 3),(Tuple "z" 1),(Tuple "é" 1),(Tuple "😀" 1),(Tuple "ﬀ" 1)]
+[(Tuple "a" 10),(Tuple "z" 1)]
+(fromFoldable ["","a","b","é","😀","ﬀ"])
+3
+100
+12
+[(Tuple 4 2),(Tuple 9 100)]
