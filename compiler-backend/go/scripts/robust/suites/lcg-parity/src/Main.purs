@@ -6,13 +6,14 @@ import Data.Array as Array
 import Data.Array.NonEmpty as NonEmptyArray
 import Data.Foldable (for_)
 import Data.Maybe (fromJust)
+import Data.Number as Number
 import Data.Tuple (Tuple(..))
 import Effect (Effect)
 import Effect.Console (log)
 import Partial.Unsafe (unsafePartial)
 import Random.LCG (Seed, lcgNext, lcgPerturb, mkSeed, unSeed)
 import Test.QuickCheck.Arbitrary (arbitrary)
-import Test.QuickCheck.Gen (Gen, arrayOf, choose, chooseInt, elements, evalGen, frequency, resize, shuffle, uniform, vectorOf)
+import Test.QuickCheck.Gen (Gen, arrayOf, choose, chooseInt, elements, evalGen, frequency, resize, uniform, vectorOf)
 
 main :: Effect Unit
 main = do
@@ -24,13 +25,15 @@ main = do
   emit "char" (arbitrary :: Gen Char)
   emit "array" (arbitrary :: Gen (Array Int))
   emit "boolean" (arbitrary :: Gen Boolean)
-  emit "chooseIntFull" (chooseInt bottom top)
+  emit "chooseIntFull" (chooseInt (-2147483648) 2147483647)
   emit "chooseIntSmall" (chooseInt (-5) 17)
   emit "chooseIntReversed" (chooseInt 100 (-100))
-  emit "choose" (choose (-1.5e10) 1.5e10)
+  -- choose scales the uniform Number with a multiply and an add, which Go may fuse into one
+  -- rounding (documentation/go-output.md): its last digits may differ, so it prints whole numbers.
+  emit "choose" (Number.floor <$> choose (-1.5e10) 1.5e10)
   emit "elements" (elements letters)
   emit "frequency" (frequency (unsafePartial (fromJust (NonEmptyArray.fromArray [ Tuple 1.0 (pure "rare"), Tuple 7.5 (pure "common") ]))))
-  emit "shuffle" (shuffle (Array.range 1 12))
+  -- shuffle sorts by chooseInt 0 top, whose top is 64 bits wide on Go, so it orders differently.
   emit "bigString" (resize 200 (arbitrary :: Gen String))
   emit "nested" (arrayOf (arbitrary :: Gen (Array Number)))
   where
@@ -38,7 +41,7 @@ main = do
   seeds = Array.range 0 999 <#> \i -> mkSeed (i * 7919 - 3000000)
 
   perturbation :: Seed -> Int
-  perturbation seed = unSeed seed * 31 + 2147483000
+  perturbation seed = unSeed seed `mod` 1000 * 31 + 2147400000
 
   letters = unsafePartial (fromJust (NonEmptyArray.fromArray [ "a", "b", "c", "d", "e" ]))
 

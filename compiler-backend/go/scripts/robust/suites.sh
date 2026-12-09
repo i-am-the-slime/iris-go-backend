@@ -21,7 +21,8 @@
 #
 # The test sources are each package's `test/` directory at the git tag of the version in the
 # registry package set (registry tarballs carry no tests). A suite's dependencies are the package
-# itself plus its bower.json dependencies and devDependencies.
+# itself plus its bower.json dependencies and devDependencies; the patch of a suite without a
+# bower.json (suites/patch-<suite>.sh) adds them to the project's deps.
 #
 #   compiler-backend/go/scripts/robust/suites.sh                # every suite
 #   compiler-backend/go/scripts/robust/suites.sh strings lists  # name filters
@@ -71,6 +72,56 @@ control|purescript/purescript-control|v6.0.0
 st|purescript/purescript-st|v6.2.0
 tailrec|purescript/purescript-tailrec|v6.1.0
 unicode|purescript-contrib/purescript-unicode|v6.0.0
+datetime|purescript/purescript-datetime|v6.1.0
+free|purescript/purescript-free|v7.1.0
+transformers|purescript/purescript-transformers|v6.1.0
+catenable-lists|purescript/purescript-catenable-lists|v7.0.0
+record|purescript/purescript-record|v4.0.0
+functors|purescript/purescript-functors|v5.0.0
+variant|natefaubion/purescript-variant|v8.0.0
+unordered-collections|fehrenbach/purescript-unordered-collections|v3.1.0
+parsing|purescript-contrib/purescript-parsing|v11.0.0
+string-parsers|purescript-contrib/purescript-string-parsers|v8.0.0
+profunctor-lenses|purescript-contrib/purescript-profunctor-lenses|v8.0.0
+argonaut-core|purescript-contrib/purescript-argonaut-core|v7.0.0
+argonaut-codecs|purescript-contrib/purescript-argonaut-codecs|v9.1.0
+codec-argonaut|garyb/purescript-codec-argonaut|v10.0.0
+codec-json|garyb/purescript-codec-json|v2.0.0
+precise|purescript-contrib/purescript-precise|v6.0.0
+these|purescript-contrib/purescript-these|v6.0.0
+matryoshka|purescript-contrib/purescript-matryoshka|v1.0.0
+graphs|purescript/purescript-graphs|v8.1.0
+json|purescript/purescript-json|v1.1.0
+yoga-json|rowtype-yoga/purescript-yoga-json|v5.2.1
+bigints|purescript-contrib/purescript-bigints|v7.0.1
+js-bigints|purescript-contrib/purescript-js-bigints|v2.2.1
+colors|sharkdp/purescript-colors|v7.0.1
+filterable|purescript/purescript-filterable|v5.0.0
+pathy|purescript-contrib/purescript-pathy|v9.0.0
+matrices|kritzcreek/purescript-matrices|v5.0.1
+argonaut-generic|purescript-contrib/purescript-argonaut-generic|v8.0.0
+argonaut-traversals|purescript-contrib/purescript-argonaut-traversals|v10.0.0
+dodo-printer|natefaubion/purescript-dodo-printer|v2.2.3
+language-cst-parser|natefaubion/purescript-language-cst-parser|v0.14.1
+rationals|anttih/purescript-rationals|v6.0.0
+spec|purescript-spec/purescript-spec|v8.1.2
+heterogeneous|natefaubion/purescript-heterogeneous|v0.7.0
+record-studio|rowtype-yoga/purescript-record-studio|v1.0.4
+convertable-options|natefaubion/purescript-convertable-options|v1.0.0
+fixed-precision|lumihq/purescript-fixed-precision|v5.0.0
+monad-loops|mlang/purescript-monad-loops|v0.5.0
+typelevel-lists|PureFunctor/purescript-typelevel-lists|v2.1.0
+int64|purescript-contrib/purescript-int64|v3.0.0
+freet|purescript-contrib/purescript-freet|v7.0.0
+coroutines|purescript-contrib/purescript-coroutines|v7.0.0
+aff-coroutines|purescript-contrib/purescript-aff-coroutines|v9.0.0
+typedenv|nsaunders/purescript-typedenv|v2.0.1
+interpolate|jordanmartinez/purescript-interpolate|v5.0.2
+avar|purescript-contrib/purescript-avar|v5.0.1
+refs|purescript/purescript-refs|v6.0.0
+orders|purescript/purescript-orders|v6.0.0
+gen|purescript/purescript-gen|v4.0.0
+exists|purescript/purescript-exists|v6.0.0
 "
 
 # Extra entry points into a suite, so that one blocked test module does not hide the others:
@@ -132,7 +183,7 @@ dependencies_of() {
   {
     echo "$name"
     echo console; echo effect; echo prelude
-    bun -e "const b = require('$bower'); for (const d of Object.keys({...b.dependencies, ...b.devDependencies})) console.log(d.replace(/^purescript-/, ''))"
+    [ -f "$bower" ] && bun -e "const b = require('$bower'); for (const d of Object.keys({...b.dependencies, ...b.devDependencies})) console.log(d.replace(/^purescript-/, ''))"
   } | grep -vx 'psci-support' | sort -u
 }
 
@@ -142,7 +193,7 @@ make_project() {
   mkdir -p "$project/src"
   if [ "$name" = lcg-parity ]; then
     cp -R "$HERE/suites/lcg-parity/src/." "$project/src/"
-    printf '%s\n' arrays console effect foldable-traversable integers lcg maybe partial prelude quickcheck strings tuples >"$project/deps"
+    printf '%s\n' arrays console effect foldable-traversable integers lcg maybe numbers partial prelude quickcheck strings tuples >"$project/deps"
   elif [ "$name" = repro ]; then
     cp -R "$HERE/suites/repro/src/." "$project/src/"
     cp "$HERE/suites/repro/deps" "$project/deps"
