@@ -15,7 +15,7 @@ use super::iteration::Callback;
 use super::ownership::{self, Carried, Place};
 use super::{Emitter, Mode, Sink, identifier_expression};
 use crate::error::GoResult;
-use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId};
+use crate::monomorphic::{Expression, ExpressionKind, Function, FunctionId, LocalId};
 use crate::monotype::{Monotype, MonotypeId};
 use crate::syntax::{GoExpression, GoStatement, GoType};
 
@@ -41,6 +41,32 @@ where
         }
         let suffix = self.value(&arguments[1], out)?;
         Ok(self.buffer_append(buffer, suffix))
+    }
+
+    /// The string parameter of a self-recursive loop that grows in `place`, a `[]byte` of its own.
+    pub(super) fn buffered_local(&self, place: &GoExpression) -> Option<LocalId> {
+        let GoExpression::Identifier(name) = place else { return None };
+        let mut buffered = self.byte_buffers.iter();
+        buffered.find(|(_, buffer)| *buffer == name).map(|(local, _)| *local)
+    }
+
+    /// Hands the string a tail call passes on to the buffer its loop grows: an owned `acc <> s`
+    /// appends `s` to it, and a branch picking `acc <> s` or `acc` appends in the branch that
+    /// appends and leaves the buffer alone in the other. Within the argument the accumulator is
+    /// the buffer itself, as a fold's is, so a branch's value is never a string set from bytes.
+    pub(super) fn sink_into_buffer(
+        &mut self,
+        local: LocalId,
+        argument: &Expression,
+        out: &mut Vec<GoStatement>,
+    ) -> GoResult<()> {
+        let buffer = self.byte_buffers[&local].clone();
+        let as_text = self.locals.insert(local, identifier_expression(&buffer));
+        let sunk = self.sink(argument, Mode::Value, Sink::Assign(buffer), out);
+        if let Some(as_text) = as_text {
+            self.locals.insert(local, as_text);
+        }
+        sunk.map(|_| ())
     }
 
     /// Whether a call only peeks at one of its arguments, as a function that borrows it does.

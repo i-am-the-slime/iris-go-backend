@@ -1025,6 +1025,10 @@ where
             {
                 continue;
             }
+            if let Some(local) = self.buffered_local(parameter) {
+                self.sink_into_buffer(local, argument, out)?;
+                continue;
+            }
             let value = self.value(argument, out)?;
             if same_place(&value, parameter) {
                 continue;
