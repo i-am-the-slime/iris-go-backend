@@ -915,22 +915,60 @@ fn walk_binary(expression: &GoExpression) -> (bool, bool, u8) {
     {
         absorb(left);
     }
-    match right.unattributed() {
-        GoExpression::Binary { operator: right_operator, .. }
-            if right_operator.precedence() > precedence =>
-        {
-            absorb(right)
+    if let GoExpression::Binary { operator: right_operator, .. } = right.unattributed()
+        && right_operator.precedence() > precedence
+    {
+        absorb(right)
+    }
+    let leading = match right.unattributed() {
+        GoExpression::Binary { .. } => leading_prefix_within(right, precedence + 1),
+        _ => leading_prefix(right),
+    };
+    match (*operator, leading) {
+        (GoBinaryOperator::Divide, Some(Prefix::Unary(GoUnaryOperator::Dereference)))
+        | (GoBinaryOperator::BitwiseAnd, Some(Prefix::Unary(GoUnaryOperator::Complement)))
+        | (GoBinaryOperator::BitwiseAnd, Some(Prefix::Address)) => problem = 5,
+        (GoBinaryOperator::Subtract, Some(Prefix::Unary(GoUnaryOperator::Negate))) => {
+            problem = problem.max(4)
         }
-        GoExpression::Unary { operator: unary, .. } => match (*operator, *unary) {
-            (GoBinaryOperator::Divide, GoUnaryOperator::Dereference)
-            | (GoBinaryOperator::BitwiseAnd, GoUnaryOperator::Complement) => problem = 5,
-            (GoBinaryOperator::Subtract, GoUnaryOperator::Negate) => problem = problem.max(4),
-            _ => {}
-        },
-        GoExpression::Address(_) if *operator == GoBinaryOperator::BitwiseAnd => problem = 5,
         _ => {}
     }
     (has_sums, has_products, problem)
+}
+
+/// What an operand printed without parentheses starts with when it starts with an operator.
+#[derive(Clone, Copy)]
+enum Prefix {
+    Unary(GoUnaryOperator),
+    Address,
+}
+
+/// The operator `expression` prints first, as the right operand of a binary operator: a unary
+/// operator, `&`, the sign of a negative literal (`a - -1` must not read as `a--1`), or the one
+/// that starts the left operand of a tighter binary operator (`a - -b*c`).
+fn leading_prefix(expression: &GoExpression) -> Option<Prefix> {
+    match expression.unattributed() {
+        GoExpression::Unary { operator, .. } => Some(Prefix::Unary(*operator)),
+        GoExpression::Address(_) => Some(Prefix::Address),
+        GoExpression::Integer(value) if *value < 0 => Some(Prefix::Unary(GoUnaryOperator::Negate)),
+        GoExpression::Float(value) if value.starts_with('-') => {
+            Some(Prefix::Unary(GoUnaryOperator::Negate))
+        }
+        GoExpression::Binary { operator, left, .. } => {
+            leading_prefix_within(left, operator.precedence())
+        }
+        _ => None,
+    }
+}
+
+/// The operator the left operand of a binary operator of `precedence` prints first, unless the
+/// printer parenthesises that operand.
+fn leading_prefix_within(expression: &GoExpression, precedence: u8) -> Option<Prefix> {
+    match expression.unattributed() {
+        GoExpression::Unary { .. } if precedence > 5 => None,
+        GoExpression::Binary { operator, .. } if operator.precedence() < precedence => None,
+        _ => leading_prefix(expression),
+    }
 }
 
 /// A variable, or a field or element of one at a constant or variable index: a place whose
