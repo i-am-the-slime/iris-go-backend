@@ -1,0 +1,10 @@
+[(Node (Many [(Leaf 10),(Node (Leaf 21) (Leaf 32))]) (Node (Leaf 43) (Many []))),(Node (Node (Leaf 10) (Leaf 21)) (Node (Leaf 32) (Leaf 43))),(Many [(Node (Node (Leaf 10) (Leaf 21)) (Node (Leaf 32) (Leaf 43))),(Leaf 54)])]
+[807,259,2483]
+(Tuple 11 12)
+4
+15
+8
+[7,13,3]
+5
+9
+1

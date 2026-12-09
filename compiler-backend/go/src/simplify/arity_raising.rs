@@ -1,10 +1,12 @@
+use super::only_computes;
 use crate::monomorphic::traversal::{
-    for_each_child_mut_unguarded, for_each_child_unguarded, reference_graph, rename_local,
+    any_node, for_each_child_mut_unguarded, for_each_child_unguarded, reference_graph, rename_local,
 };
 use crate::monomorphic::{
-    Expression, ExpressionKind, Function, FunctionId, Guarded, Local, LocalId,
+    Binding, Expression, ExpressionKind, Function, FunctionId, Guarded, Local, LocalId,
 };
 use crate::monotype::{MonotypeId, Monotypes};
+use crate::purity::{is_recursive_group, occurrences};
 
 /// Makes each function from `from` on whose answers are lambdas of one parameter, and that is
 /// only ever called with that parameter's argument too, take it as its last parameter.
@@ -34,7 +36,7 @@ pub(super) fn take_answered_lambdas_parameter(
         let arity = function.parameters.len();
         let refers_unapplied = referrers[index].iter().any(|&other| {
             if other == index {
-                refers_unapplied_once_taken(function, id, (argument, result))
+                refers_unapplied_once_taken(function, id, (argument, result), *next_local)
             } else {
                 refers_unapplied(&functions[other].body, id, arity)
             }
@@ -46,6 +48,7 @@ pub(super) fn take_answered_lambdas_parameter(
         let taken = Local::fresh(next_local, name, argument);
         let function = &mut functions[index];
         take_parameter(&mut function.body, &taken, result);
+        apply_closures_of_itself_where_called(&mut function.body, id, next_local);
         function.parameters.push(taken);
         function.result = result;
         for &referrer in &referrers[index] {
@@ -107,11 +110,13 @@ fn refers_unapplied_once_taken(
     function: &Function,
     id: FunctionId,
     (argument, result): (MonotypeId, MonotypeId),
+    mut next_local: u32,
 ) -> bool {
     let arity = function.parameters.len();
     let mut body = function.body.clone();
     let taken = Local { id: LocalId(u32::MAX), name: "taken".into(), monotype: argument };
     take_parameter(&mut body, &taken, result);
+    apply_closures_of_itself_where_called(&mut body, id, &mut next_local);
     saturate(&mut body, id, arity);
     refers_unapplied(&body, id, arity)
 }
@@ -215,4 +220,130 @@ fn saturate_call(expression: &mut Expression, id: FunctionId, arity: usize) {
     let placeholder = Expression::new(ExpressionKind::Unit, inner.monotype);
     let callee = std::mem::replace(inner.as_mut(), placeholder);
     expression.kind = ExpressionKind::Apply { function: Box::new(callee), arguments: saturated };
+}
+
+/// Calls in place each closure the body binds to a local, mentioning the function itself, and
+/// calls once and not from within a lambda. Once the function takes its lambdas' parameter,
+/// `let f = go left in … f state …` reads `… go left state …`, and a closure a case chooses,
+/// `let f = case syntax of … -> \state -> body`, becomes the chosen branch's body. The function
+/// is only ever called with that parameter too, so each such closure was built to be called once
+/// and calling it in place repeats no work.
+fn apply_closures_of_itself_where_called(
+    expression: &mut Expression,
+    id: FunctionId,
+    next_local: &mut u32,
+) {
+    let mut pending = vec![expression];
+    while let Some(expression) = pending.pop() {
+        while apply_bound_closures(expression, id, next_local) {}
+        for_each_child_mut_unguarded(expression, &mut |child| pending.push(child));
+    }
+}
+
+/// Whether the let lost all its bindings, so that the expression is now its body.
+fn apply_bound_closures(expression: &mut Expression, id: FunctionId, next_local: &mut u32) -> bool {
+    let ExpressionKind::Let { bindings, body } = &mut expression.kind else { return false };
+    if is_recursive_group(bindings) {
+        return false;
+    }
+    let mut index = 0;
+    while index < bindings.len() {
+        let (binding, later) = bindings[index..].split_first_mut().expect("index is in bounds");
+        if !is_closure_of_itself_called_once(binding, later, body, id) {
+            index += 1;
+            continue;
+        }
+        let local = binding.local.id;
+        let placeholder = Expression::new(ExpressionKind::Unit, binding.value.monotype);
+        let mut closure = Some(std::mem::replace(&mut binding.value, placeholder));
+        for value in later.iter_mut().map(|binding| &mut binding.value) {
+            call_in_place(value, local, &mut closure, next_local);
+        }
+        call_in_place(body, local, &mut closure, next_local);
+        match closure {
+            Some(unused) => {
+                bindings[index].value = unused;
+                index += 1;
+            }
+            None => {
+                bindings.remove(index);
+            }
+        }
+    }
+    if bindings.is_empty() {
+        let placeholder = Expression::new(ExpressionKind::Unit, expression.monotype);
+        let body = std::mem::replace(body.as_mut(), placeholder);
+        *expression = body;
+        return true;
+    }
+    false
+}
+
+fn is_closure_of_itself_called_once(
+    binding: &Binding,
+    later: &[Binding],
+    body: &Expression,
+    id: FunctionId,
+) -> bool {
+    let mentions_itself = any_node(
+        &binding.value,
+        &|node| matches!(node.kind, ExpressionKind::Function(f) if f == id),
+    );
+    if !mentions_itself || !only_computes(&binding.value) {
+        return false;
+    }
+    let local = binding.local.id;
+    let (mut total, mut applied, mut under_lambda) = (0, 0, 0);
+    let scopes = later.iter().map(|binding| &binding.value).chain(std::iter::once(body));
+    for scope in scopes {
+        let uses = occurrences(scope, local);
+        total += uses.total;
+        applied += uses.applied;
+        under_lambda += uses.under_lambda;
+    }
+    total == 1 && applied == 1 && under_lambda == 0
+}
+
+/// Replaces the call of `local` with one argument by the closure's answer to that argument,
+/// taking the closure once it is used.
+fn call_in_place(
+    expression: &mut Expression,
+    local: LocalId,
+    closure: &mut Option<Expression>,
+    next_local: &mut u32,
+) {
+    if closure.is_none() {
+        return;
+    }
+    let mut pending = vec![expression];
+    while let Some(expression) = pending.pop() {
+        let ExpressionKind::Apply { function, arguments } = &mut expression.kind else {
+            for_each_child_mut_unguarded(expression, &mut |child| pending.push(child));
+            continue;
+        };
+        let calls = matches!(function.kind, ExpressionKind::Local(called) if called == local);
+        if !calls || arguments.len() != 1 {
+            for_each_child_mut_unguarded(expression, &mut |child| pending.push(child));
+            continue;
+        }
+        let argument = arguments.pop().expect("one argument");
+        let mut answer = closure.take().expect("the closure is called once");
+        let result = expression.monotype;
+        match argument.kind {
+            ExpressionKind::Local(argument_id) => {
+                let given =
+                    Local { id: argument_id, name: "given".into(), monotype: argument.monotype };
+                take_parameter(&mut answer, &given, result);
+                *expression = answer;
+            }
+            _ => {
+                let given = Local::fresh(next_local, "argument".into(), argument.monotype);
+                take_parameter(&mut answer, &given, result);
+                let bindings = vec![Binding { local: given, value: argument }];
+                let kind = ExpressionKind::Let { bindings, body: Box::new(answer) };
+                *expression = Expression::new(kind, result);
+            }
+        }
+        return;
+    }
 }

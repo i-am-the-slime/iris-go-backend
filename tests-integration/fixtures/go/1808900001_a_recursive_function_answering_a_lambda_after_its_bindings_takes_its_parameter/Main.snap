@@ -1,0 +1,142 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"slices"
+)
+
+type Syntax struct {
+	Node1 *Syntax
+	Node2 *Syntax
+	Nodes []*Syntax
+	Int   int
+	Tag   uint8
+}
+
+const (
+	SyntaxLit = iota
+	SyntaxPair
+	SyntaxMany
+)
+
+type StateValueOfNode struct {
+	Value *Syntax
+	State int
+}
+
+type StateValueOfSyntaxNode struct {
+	Value *Syntax
+	State int
+}
+
+type StateValueOfFnNodeSyntaxNode struct {
+	Value func(*Syntax) *Syntax
+	State int
+}
+
+type State struct {
+	Value []*Syntax
+	State int
+}
+
+func Lit(int_ int) *Syntax {
+	return &Syntax{Tag: SyntaxLit, Int: int_}
+}
+
+func Pair(node1 *Syntax, node2 *Syntax) *Syntax {
+	return &Syntax{Tag: SyntaxPair, Node1: node1, Node2: node2}
+}
+
+func Many(nodes []*Syntax) *Syntax {
+	return &Syntax{Tag: SyntaxMany, Nodes: nodes}
+}
+
+func main_(depth int) shared.StateTotal {
+	scrutinee := renumber(tree(depth), 100)
+	return shared.StateTotal{Total: total(scrutinee.Value), State: scrutinee.State}
+}
+
+func renumber(node *Syntax, s int) StateValueOfNode {
+	switch node.Tag {
+	case SyntaxLit:
+		return StateValueOfNode{Value: Lit(s), State: s + 1}
+	default:
+		var result StateValueOfSyntaxNode
+		switch node.Tag {
+		case SyntaxLit:
+			result = StateValueOfSyntaxNode{Value: Lit(node.Int), State: s}
+		case SyntaxPair:
+			scrutinee := renumber(node.Node1, s)
+			scrutinee2 := StateValueOfFnNodeSyntaxNode{Value: func(node2 *Syntax) *Syntax {
+				return Pair(scrutinee.Value, node2)
+			}, State: scrutinee.State}
+			scrutinee3 := renumber(node.Node2, scrutinee2.State)
+			result = StateValueOfSyntaxNode{Value: scrutinee2.Value(scrutinee3.Value), State: scrutinee3.State}
+		default: // SyntaxMany
+			accumulator := State{Value: []*Syntax{}, State: s}
+			accumulator.Value = slices.Grow(slices.Clip(accumulator.Value), len(node.Nodes))
+			for _, element := range node.Nodes {
+				scrutinee := renumber(element, accumulator.State)
+				accumulator = State{Value: append(accumulator.Value, scrutinee.Value), State: scrutinee.State}
+			}
+			result = StateValueOfSyntaxNode{Value: Many(accumulator.Value), State: accumulator.State}
+		}
+		return StateValueOfNode{Value: result.Value, State: result.State}
+	}
+}
+
+func tree(depth int) *Syntax {
+	var cells alloc.Cells[Syntax]
+	return treeChunked(depth, &cells)
+}
+
+func treeChunked(depth int, cells *alloc.Cells[Syntax]) *Syntax {
+	if depth <= 0 {
+		return cells.New(Syntax{Tag: SyntaxLit, Int: 0})
+	}
+	return cells.New(Syntax{Tag: SyntaxPair, Node1: treeChunked(depth-1, cells), Node2: cells.New(Syntax{Tag: SyntaxMany, Nodes: []*Syntax{treeChunked(depth-2, cells), cells.New(Syntax{Tag: SyntaxLit, Int: 9})}})})
+}
+
+func total(node *Syntax) int {
+	return totalAccumulated(node, 0)
+}
+
+func totalAccumulated(node *Syntax, accumulator int) int {
+	for {
+		switch node.Tag {
+		case SyntaxLit:
+			n := node.Int
+			return accumulator + n
+		case SyntaxPair:
+			a := node.Node1
+			b := node.Node2
+			operand := total(a) * 3
+			node, accumulator = b, accumulator+operand
+			continue
+		default: // SyntaxMany
+			xs := node.Nodes
+			accumulator2 := 1
+			for _, x := range xs {
+				accumulator2 = accumulator2*7 + total(x)
+			}
+			return accumulator + accumulator2
+		}
+	}
+}
+
+func main() {
+	_ = main_
+}
+
+// shared/shared.go
+package shared
+
+type StateTotal struct {
+	State int
+	Total int
+}
