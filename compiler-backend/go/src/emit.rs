@@ -927,6 +927,14 @@ where
                 self.bindings(bindings, out)?;
                 self.sink(body, mode, sink, out)
             }
+            // A branch a constant condition never takes is not emitted: Go rejects some code
+            // even where it cannot run, such as `elements[-1]` that `Array.last []` reads.
+            ExpressionKind::If { condition, then, otherwise }
+                if let ExpressionKind::Literal(Literal::Boolean(holds)) = condition.kind =>
+            {
+                let taken = if holds { then } else { otherwise };
+                self.sink(taken, mode, sink, out)
+            }
             ExpressionKind::If { condition, then, otherwise } => {
                 let line = self.branch_line(condition.position)?;
                 let otherwise_line = self.branch_line(otherwise.position)?;
