@@ -231,6 +231,13 @@ impl<'m> Simplifier<'m> {
                 Expression::new(ExpressionKind::Foreign { foreign, arguments }, monotype)
             }
             foreign
+                if foreign.calls(crate::foreign::STRING_JOIN_WITH)
+                    && is_empty_string(&arguments[0])
+                    && matches!(arguments[1].kind, ExpressionKind::Array(_)) =>
+            {
+                self.joined_without_separator(arguments, monotype)
+            }
+            foreign
                 if foreign.calls(crate::foreign::INT_DIVIDE)
                     || foreign.calls(crate::foreign::INT_MODULO)
                     || foreign.calls(crate::foreign::SHOW_NUMBER)
@@ -651,6 +658,25 @@ impl<'m> Simplifier<'m> {
         }
     }
 
+    /// `joinWith "" [a, b, c]`, or `intercalate ""` of such an array, is `a <> b <> c`: one
+    /// concatenation instead of building a slice for `strings.Join`.
+    fn joined_without_separator(
+        &mut self,
+        mut arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let array = arguments.pop().expect("invariant violated: joinWith has two arguments");
+        let ExpressionKind::Array(parts) = array.kind else {
+            unreachable!("invariant violated: the argument was just matched as an array")
+        };
+        let append = Foreign::Operator(Operator::StringAppend).interned();
+        let mut parts = parts.into_iter();
+        let Some(first) = parts.next() else {
+            return Expression::new(ExpressionKind::Literal(Literal::String("".into())), monotype);
+        };
+        parts.fold(first, |joined, part| self.operator(append, vec![joined, part], monotype))
+    }
+
     pub(super) fn is_empty_array(&self, expression: &Expression) -> bool {
         match &expression.kind {
             ExpressionKind::Array(elements) => elements.is_empty(),
@@ -878,4 +904,8 @@ impl Simplifier<'_> {
         };
         Expression::new(kind, monotype)
     }
+}
+
+fn is_empty_string(expression: &Expression) -> bool {
+    matches!(&expression.kind, ExpressionKind::Literal(Literal::String(text)) if text.is_empty())
 }

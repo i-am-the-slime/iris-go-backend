@@ -253,6 +253,8 @@ pub const STRING_TO_LOWER: Foreign = prim("StringToLower", 1);
 
 pub const STRING_TRIM: Foreign = prim("StringTrim", 1);
 
+pub const STRING_JOIN_WITH: Foreign = prim("StringJoinWith", 2);
+
 pub const STRING_REPLACE_ALL: Foreign = prim("StringReplaceAll", 3);
 
 pub const CODE_UNIT_CONTAINS: Foreign = prim("CodeUnitContains", 2);
@@ -328,8 +330,8 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Ord", "ordStringImpl", Foreign::Ordering),
     ("Data.Ord", "ordCharImpl", Foreign::Ordering),
     ("Data.Ord", "ordArrayImpl", uncurried(direct("CompareArray", 3), &[(0, 2)])),
-    ("Data.Show", "intercalate", prim("StringJoinWith", 2)),
-    ("Data.Show.Generic", "intercalate", prim("StringJoinWith", 2)),
+    ("Data.Show", "intercalate", STRING_JOIN_WITH),
+    ("Data.Show.Generic", "intercalate", STRING_JOIN_WITH),
     ("Control.Apply", "arrayApply", ARRAY_APPLY),
     ("Record.Unsafe", "unsafeGet", Foreign::RecordGet),
     // Whether a record has a field of a label; `Data.Variant` asks it before
@@ -613,7 +615,7 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Unfoldable", "unfoldrArrayImpl", Foreign::Unfoldr),
     ("Data.Unfoldable1", "unfoldr1ArrayImpl", Foreign::Unfoldr1),
     ("Control.Bind", "arrayBind", iteration(GoPackage::Array, "Bind", 2, Iteration::Bind)),
-    ("Data.String.Common", "joinWith", prim("StringJoinWith", 2)),
+    ("Data.String.Common", "joinWith", STRING_JOIN_WITH),
     ("Data.String.Common", "split", prim("StringSplit", 2)),
     ("Data.String.Common", "toUpper", STRING_TO_UPPER),
     ("Data.String.Common", "toLower", STRING_TO_LOWER),
@@ -920,8 +922,8 @@ pub(super) const INTRINSICS: &[(&str, &str, &[&str], Foreign)] = &[
     ("Data.Array", "groupBy", &[], uncurried(array("GroupBy", 2), &[(0, 2)])),
     ("Data.Array", "unzip", &[], ARRAY_UNZIP),
     ("Data.Array", "fromFoldable", &["foldableList"], ARRAY_FROM_LIST),
-    ("Data.Foldable", "intercalate", &["foldableArray", "monoidString"], prim("StringJoinWith", 2)),
-    ("Data.Array", "intercalate", &["monoidString"], prim("StringJoinWith", 2)),
+    ("Data.Foldable", "intercalate", &["foldableArray", "monoidString"], STRING_JOIN_WITH),
+    ("Data.Array", "intercalate", &["monoidString"], STRING_JOIN_WITH),
     ("Data.String.CodeUnits", "contains", &[], CODE_UNIT_CONTAINS),
     (
         "Data.Foldable",

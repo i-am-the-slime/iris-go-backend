@@ -1,0 +1,28 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// main.go
+package main
+
+import (
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/direct"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+	"strings"
+)
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	array := []string{"Ada", "Grace"}
+	bound := make([]string, 0, 5*len(array))
+	for _, name := range array {
+		bound = append(bound, "Hello, "+name+"! You have "+strconv.Itoa(direct.CodePointLength(name))+" messages.", name+"/sub/notes.txt", name, "", prim.StringJoinWith(", ", []string{name, "b"}))
+	}
+	return bound
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
