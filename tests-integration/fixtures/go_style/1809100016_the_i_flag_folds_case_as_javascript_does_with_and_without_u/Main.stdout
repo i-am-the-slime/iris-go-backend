@@ -1,0 +1,80 @@
+s (ignoreCase) 2 [(Just "s"),(Just "S")] | (Just 0) | true
+s (ignoreCase) 2 [(Just "S"),(Just "S")] | (Just 4) | true
+s (ignoreCase) 1 [(Just "s")] | (Just 7) | true
+s (ignoreCase) 200 [(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S"),(Just "S")] | (Just 0) | true
+k (ignoreCase) 3 [(Just "k"),(Just "K"),(Just "K")] | (Just 6) | true
+k (ignoreCase) 0 [] | Nothing | false
+k (ignoreCase) 1 [(Just "K")] | (Just 4) | true
+k (ignoreCase) 400 [(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K")] | (Just 15) | true
+ß (ignoreCase) 0 [] | Nothing | false
+ß (ignoreCase) 1 [(Just "ß")] | (Just 0) | true
+ß (ignoreCase) 0 [] | Nothing | false
+ß (ignoreCase) 200 [(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß"),(Just "ß")] | (Just 4) | true
+Ω (ignoreCase) 0 [] | Nothing | false
+Ω (ignoreCase) 3 [(Just "Ω"),(Just "ω"),(Just "Ω")] | (Just 7) | true
+Ω (ignoreCase) 0 [] | Nothing | false
+Ω (ignoreCase) 0 [] | Nothing | false
+å (ignoreCase) 0 [] | Nothing | false
+å (ignoreCase) 3 [(Just "Å"),(Just "å"),(Just "Å")] | (Just 13) | true
+å (ignoreCase) 0 [] | Nothing | false
+å (ignoreCase) 0 [] | Nothing | false
+[a-z]+ (ignoreCase) 5 [(Just "s"),(Just "S"),(Just "k"),(Just "K"),(Just "K")] | (Just 0) | true
+[a-z]+ (ignoreCase) 1 [(Just "SS")] | (Just 4) | true
+[a-z]+ (ignoreCase) 3 [(Just "a"),(Just "aK"),(Just "as")] | (Just 0) | true
+[a-z]+ (ignoreCase) 1200 [(Just "Stra"),(Just "e"),(Just "tra"),(Just "e"),(Just "KELVIN"),(Just "Kelvin"),(Just "Stra"),(Just "e"),(Just "tra"),(Just "e"),(Just "KELVIN"),(Just "Kelvin")] | (Just 0) | true
+[^k] (ignoreCase) 8 [(Just "s"),(Just " "),(Just "S"),(Just " "),(Just "ſ"),(Just " "),(Just " "),(Just " ")] | (Just 0) | true
+[^k] (ignoreCase) 28 [(Just "ß"),(Just " "),(Just "ẞ"),(Just " "),(Just "S"),(Just "S"),(Just " "),(Just "Ω"),(Just " "),(Just "ω"),(Just " "),(Just "Ω")] | (Just 0) | true
+[^k] (ignoreCase) 7 [(Just "a"),(Just "ſ"),(Just " "),(Just "a"),(Just " "),(Just "a"),(Just "s")] | (Just 0) | true
+[^k] (ignoreCase) 5400 [(Just "S"),(Just "t"),(Just "r"),(Just "a"),(Just "ß"),(Just "e"),(Just " "),(Just "ſ"),(Just "t"),(Just "r"),(Just "a"),(Just "ſ")] | (Just 0) | true
+\w+ (ignoreCase) 5 [(Just "s"),(Just "S"),(Just "k"),(Just "K"),(Just "K")] | (Just 0) | true
+\w+ (ignoreCase) 1 [(Just "SS")] | (Just 4) | true
+\w+ (ignoreCase) 3 [(Just "a"),(Just "aK"),(Just "as")] | (Just 0) | true
+\w+ (ignoreCase) 1200 [(Just "Stra"),(Just "e"),(Just "tra"),(Just "e"),(Just "KELVIN"),(Just "Kelvin"),(Just "Stra"),(Just "e"),(Just "tra"),(Just "e"),(Just "KELVIN"),(Just "Kelvin")] | (Just 0) | true
+\W (ignoreCase) 6 [(Just " "),(Just " "),(Just "ſ"),(Just " "),(Just " "),(Just " ")] | (Just 1) | true
+\W (ignoreCase) 26 [(Just "ß"),(Just " "),(Just "ẞ"),(Just " "),(Just " "),(Just "Ω"),(Just " "),(Just "ω"),(Just " "),(Just "Ω"),(Just " "),(Just "Å")] | (Just 0) | true
+\W (ignoreCase) 3 [(Just "ſ"),(Just " "),(Just " ")] | (Just 1) | true
+\W (ignoreCase) 1600 [(Just "ß"),(Just " "),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just " "),(Just " "),(Just " "),(Just "ß"),(Just " "),(Just "ſ"),(Just "ſ")] | (Just 4) | true
+\u017f (ignoreCase) 1 [(Just "ſ")] | (Just 4) | true
+\u017f (ignoreCase) 0 [] | Nothing | false
+\u017f (ignoreCase) 1 [(Just "ſ")] | (Just 1) | true
+\u017f (ignoreCase) 600 [(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "ſ")] | (Just 7) | true
+s (ignoreCase <> unicode) 3 [(Just "s"),(Just "S"),(Just "ſ")] | (Just 0) | true
+s (ignoreCase <> unicode) 2 [(Just "S"),(Just "S")] | (Just 4) | true
+s (ignoreCase <> unicode) 2 [(Just "ſ"),(Just "s")] | (Just 1) | true
+s (ignoreCase <> unicode) 800 [(Just "S"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "S"),(Just "ſ"),(Just "ſ"),(Just "ſ"),(Just "S"),(Just "ſ"),(Just "ſ"),(Just "ſ")] | (Just 0) | true
+k (ignoreCase <> unicode) 3 [(Just "k"),(Just "K"),(Just "K")] | (Just 6) | true
+k (ignoreCase <> unicode) 0 [] | Nothing | false
+k (ignoreCase <> unicode) 1 [(Just "K")] | (Just 4) | true
+k (ignoreCase <> unicode) 400 [(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K"),(Just "K")] | (Just 15) | true
+[^k] (ignoreCase <> unicode) 8 [(Just "s"),(Just " "),(Just "S"),(Just " "),(Just "ſ"),(Just " "),(Just " "),(Just " ")] | (Just 0) | true
+[^k] (ignoreCase <> unicode) 28 [(Just "ß"),(Just " "),(Just "ẞ"),(Just " "),(Just "S"),(Just "S"),(Just " "),(Just "Ω"),(Just " "),(Just "ω"),(Just " "),(Just "Ω")] | (Just 0) | true
+[^k] (ignoreCase <> unicode) 7 [(Just "a"),(Just "ſ"),(Just " "),(Just "a"),(Just " "),(Just "a"),(Just "s")] | (Just 0) | true
+[^k] (ignoreCase <> unicode) 5400 [(Just "S"),(Just "t"),(Just "r"),(Just "a"),(Just "ß"),(Just "e"),(Just " "),(Just "ſ"),(Just "t"),(Just "r"),(Just "a"),(Just "ſ")] | (Just 0) | true
+\w+ (ignoreCase <> unicode) 6 [(Just "s"),(Just "S"),(Just "ſ"),(Just "k"),(Just "K"),(Just "K")] | (Just 0) | true
+\w+ (ignoreCase <> unicode) 1 [(Just "SS")] | (Just 4) | true
+\w+ (ignoreCase <> unicode) 3 [(Just "aſ"),(Just "aK"),(Just "as")] | (Just 0) | true
+\w+ (ignoreCase <> unicode) 1000 [(Just "Stra"),(Just "e"),(Just "ſtraſſe"),(Just "KELVIN"),(Just "Kelvin"),(Just "Stra"),(Just "e"),(Just "ſtraſſe"),(Just "KELVIN"),(Just "Kelvin"),(Just "Stra"),(Just "e")] | (Just 0) | true
+a\b (ignoreCase <> unicode) 0 [] | Nothing | false
+a\b (ignoreCase <> unicode) 0 [] | Nothing | false
+a\b (ignoreCase <> unicode) 0 [] | Nothing | false
+a\b (ignoreCase <> unicode) 200 [(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a")] | (Just 3) | true
+\B\W (ignoreCase <> unicode) 0 [] | Nothing | false
+\B\W (ignoreCase <> unicode) 25 [(Just "ß"),(Just " "),(Just "ẞ"),(Just " "),(Just "Ω"),(Just " "),(Just "ω"),(Just " "),(Just "Ω"),(Just " "),(Just "Å"),(Just " ")] | (Just 0) | true
+\B\W (ignoreCase <> unicode) 0 [] | Nothing | false
+\B\W (ignoreCase <> unicode) 0 [] | Nothing | false
+\b\w+\b (ignoreCase <> unicode) 6 [(Just "s"),(Just "S"),(Just "ſ"),(Just "k"),(Just "K"),(Just "K")] | (Just 0) | true
+\b\w+\b (ignoreCase <> unicode) 1 [(Just "SS")] | (Just 4) | true
+\b\w+\b (ignoreCase <> unicode) 3 [(Just "aſ"),(Just "aK"),(Just "as")] | (Just 0) | true
+\b\w+\b (ignoreCase <> unicode) 1000 [(Just "Stra"),(Just "e"),(Just "ſtraſſe"),(Just "KELVIN"),(Just "Kelvin"),(Just "Stra"),(Just "e"),(Just "ſtraſſe"),(Just "KELVIN"),(Just "Kelvin"),(Just "Stra"),(Just "e")] | (Just 0) | true
+\b (ignoreCase <> sticky <> unicode) 12 [(Just ""),(Just ""),(Just ""),(Just ""),(Just ""),(Just ""),(Just ""),(Just ""),(Just ""),(Just ""),(Just ""),(Just "")] | (Just 0) | true
+\b (ignoreCase <> sticky <> unicode) 0 [] | Nothing | false
+\b (ignoreCase <> sticky <> unicode) 1 [(Just "")] | (Just 0) | true
+\b (ignoreCase <> sticky <> unicode) 1 [(Just "")] | (Just 0) | true
+a\b (ignoreCase) 0 [] | Nothing | false
+a\b (ignoreCase) 0 [] | Nothing | false
+a\b (ignoreCase) 1 [(Just "a")] | (Just 0) | true
+a\b (ignoreCase) 400 [(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a")] | (Just 3) | true
+a\b (unicode) 0 [] | Nothing | false
+a\b (unicode) 0 [] | Nothing | false
+a\b (unicode) 1 [(Just "a")] | (Just 0) | true
+a\b (unicode) 400 [(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a"),(Just "a")] | (Just 3) | true
