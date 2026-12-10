@@ -1,0 +1,294 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+type IntOrString struct {
+	String string
+	Int    int
+	Tag    uint8
+}
+
+const (
+	IntOrStringLeft = iota
+	IntOrStringRight
+)
+
+type StringOrInt struct {
+	String string
+	Int    int
+	Tag    uint8
+}
+
+const (
+	StringOrIntLeft = iota
+	StringOrIntRight
+)
+
+type Or struct {
+	Left   any
+	Origin any
+	Tag    uint8
+}
+
+const (
+	OrLeft = iota
+	OrRight
+)
+
+func LeftOr(left any) *Or {
+	return &Or{Tag: OrLeft, Left: left}
+}
+
+func LeftIntOrString(int_ int) IntOrString {
+	return IntOrString{Tag: IntOrStringLeft, Int: int_}
+}
+
+type FailWith struct {
+	ForErased    func(any) *Or
+	ForIntString func(int) (string, IntFailure)
+}
+
+func RightOr(left any) *Or {
+	return &Or{Tag: OrRight, Left: left}
+}
+
+func RightIntOrString(string_ string) IntOrString {
+	return IntOrString{Tag: IntOrStringRight, String: string_}
+}
+
+type SucceedWith struct {
+	ForErased    func(any) *Or
+	ForIntString func(string) (string, IntFailure)
+}
+
+func Convert(value *Or) StringOrInt {
+	switch value.Tag {
+	case OrLeft:
+		return StringOrInt{Tag: StringOrIntLeft, String: value.Left.(string)}
+	default: // OrRight
+		return StringOrInt{Tag: StringOrIntRight, Int: value.Left.(int)}
+	}
+}
+
+type IntFailure struct {
+	Failed bool
+	Left   int
+}
+
+func IntOrStringResults(either IntOrString) (string, IntFailure) {
+	if either.Tag == IntOrStringLeft {
+		return "", IntFailure{Failed: true, Left: either.Int}
+	}
+	return either.String, IntFailure{}
+}
+
+// Data/Maybe/maybe.go
+package maybe
+
+type Char int64
+
+const NoChar Char = 1 << 32
+
+const TagNothing = 0
+
+const TagJust = 1
+
+type String struct {
+	String string
+	Tag    uint8
+}
+
+type Boolean uint8
+
+const (
+	False Boolean = iota
+	True
+	NoBoolean
+)
+
+type Maybe struct {
+	Just   any
+	Origin any
+	Tag    uint8
+}
+
+var No = &Maybe{Tag: TagNothing}
+
+type Absent struct {
+	ForErased  *Maybe
+	ForBoolean Boolean
+}
+
+func JustChar(just rune) Char {
+	return Char(just)
+}
+
+func Just(just any) *Maybe {
+	return &Maybe{Tag: TagJust, Just: just}
+}
+
+type Present struct {
+	ForChar   func(rune) Char
+	ForErased func(any) *Maybe
+}
+
+var NoString = String{Tag: TagNothing}
+
+func JustString(just string) String {
+	return String{Tag: TagJust, String: just}
+}
+
+func Convert(value *Maybe) String {
+	switch value.Tag {
+	case TagNothing:
+		return NoString
+	default: // TagJust
+		return JustString(value.Just.(string))
+	}
+}
+
+// Data/Tuple/tuple.go
+package tuple
+
+type Tuple struct {
+	Tuple0 any
+	Tuple1 any
+}
+
+type TupleNumber struct {
+	String string
+	Number float64
+}
+
+type FirstHalf struct {
+	ForErased       func(*Tuple) any
+	ForNumberString func(TupleNumber) float64
+}
+
+type TupleString struct {
+	String string
+	Int    int
+}
+
+func Convert(value TupleString) *Tuple {
+	return &Tuple{Tuple0: value.String, Tuple1: value.Int}
+}
+
+func Convert2(value []TupleString) []*Tuple {
+	converted := make([]*Tuple, len(value))
+	for index, element := range value {
+		converted[index] = Convert(element)
+	}
+	return converted
+}
+
+func Fst(tuple *Tuple) any {
+	return tuple.Tuple0
+}
+
+func Snd(tuple *Tuple) any {
+	return tuple.Tuple1
+}
+
+func FstNumber(tuple TupleNumber) float64 {
+	return tuple.Number
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Either"
+	"fixture/Data/Maybe"
+	"fixture/Data/Tuple"
+	decode "fixture/Decode_ffi"
+	"fixture/shared/Data.Either+Data.Tuple"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+)
+
+func main_() string {
+	s, err := constructors.FailWith.ForIntString(1)
+	var result string
+	if err.Failed {
+		result = "(Left " + strconv.Itoa(err.Left) + ")"
+	} else {
+		result = "(Right " + prim.ShowString(s) + ")"
+	}
+	s2, err := constructors.SucceedWith.ForIntString("ok")
+	var result2 string
+	if err.Failed {
+		result2 = "(Left " + strconv.Itoa(err.Left) + ")"
+	} else {
+		result2 = "(Right " + prim.ShowString(s2) + ")"
+	}
+	scrutinee := constructors.Present.ForChar('p')
+	var result3 string
+	if scrutinee != maybe.NoChar {
+		result3 = "(Just " + prim.ShowChar(rune(scrutinee)) + ")"
+	} else {
+		result3 = "Nothing"
+	}
+	scrutinee2 := either.Convert(decode.ParseDigitImpl(either.LeftOr, either.RightOr, "7"))
+	var result4 string
+	switch scrutinee2.Tag {
+	case either.StringOrIntLeft:
+		result4 = "(Left " + prim.ShowString(scrutinee2.String) + ")"
+	default: // either.StringOrIntRight
+		result4 = "(Right " + strconv.Itoa(scrutinee2.Int) + ")"
+	}
+	scrutinee3 := either.Convert(decode.ParseDigitImpl(either.LeftOr, either.RightOr, "x"))
+	var result5 string
+	switch scrutinee3.Tag {
+	case either.StringOrIntLeft:
+		result5 = "(Left " + prim.ShowString(scrutinee3.String) + ")"
+	default: // either.StringOrIntRight
+		result5 = "(Right " + strconv.Itoa(scrutinee3.Int) + ")"
+	}
+	scrutinee4 := maybe.Convert(decode.LookupImpl(maybe.No, maybe.Just, 1, []string{"zero", "one"}))
+	var result6 string
+	switch scrutinee4.Tag {
+	case maybe.TagJust:
+		result6 = "(Just " + prim.ShowString(scrutinee4.String) + ")"
+	default: // maybe.TagNothing
+		result6 = "Nothing"
+	}
+	scrutinee5 := maybe.Convert(decode.LookupImpl(maybe.No, maybe.Just, 5, []string{"zero"}))
+	var result7 string
+	switch scrutinee5.Tag {
+	case maybe.TagJust:
+		result7 = "(Just " + prim.ShowString(scrutinee5.String) + ")"
+	default: // maybe.TagNothing
+		result7 = "Nothing"
+	}
+	return prim.StringJoinWith("\n", []string{result + " " + result2, result3 + " Nothing 2.5", result4 + " " + result5, result6 + " " + result7, decode.FirstOfImpl(tuple.Fst, tuple.Snd, tuple.Convert2([]tuple.TupleString{{String: "first", Int: 1}, {String: "second", Int: 2}})) + " " + prim.ShowString(decode.FirstOfImpl(tuple.Fst, tuple.Snd, tuple.Convert2([]tuple.TupleString{})))})
+}
+
+var constructors either_tuple.AbsentFailWithFirstHalfPresentSucceedWith = either_tuple.AbsentFailWithFirstHalfPresentSucceedWith{FailWith: either.FailWith{ForErased: either.LeftOr, ForIntString: func(x int) (string, either.IntFailure) {
+	return either.IntOrStringResults(either.LeftIntOrString(x))
+}}, SucceedWith: either.SucceedWith{ForErased: either.RightOr, ForIntString: func(x string) (string, either.IntFailure) {
+	return either.IntOrStringResults(either.RightIntOrString(x))
+}}, Present: maybe.Present{ForChar: maybe.JustChar, ForErased: maybe.Just}, Absent: maybe.Absent{ForBoolean: maybe.NoBoolean, ForErased: maybe.No}, FirstHalf: tuple.FirstHalf{ForErased: tuple.Fst, ForNumberString: tuple.FstNumber}}
+
+func main() {
+	main_()
+}
+
+// shared/Data.Either+Data.Tuple/either_tuple.go
+package either_tuple
+
+import (
+	"fixture/Data/Either"
+	"fixture/Data/Maybe"
+	"fixture/Data/Tuple"
+)
+
+type AbsentFailWithFirstHalfPresentSucceedWith struct {
+	Absent      maybe.Absent
+	FailWith    either.FailWith
+	FirstHalf   tuple.FirstHalf
+	Present     maybe.Present
+	SucceedWith either.SucceedWith
+}

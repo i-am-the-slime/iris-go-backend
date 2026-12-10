@@ -8,6 +8,7 @@ use indexing::TermItemId;
 use smol_str::SmolStr;
 
 use super::{Scope, Specializer};
+use crate::erasure::Erasure;
 use crate::error::{GoError, GoResult, UnsupportedState};
 use crate::foreign::{
     Accumulator, Boundary, Foreign, ForeignPackages, Forwarding, HandsBack, Signature, Spelled,
@@ -253,6 +254,56 @@ where
             ("Effect", "Effect", &[argument]) => Spelled::Effect(Box::new(self.spelled(argument)?)),
             _ => Spelled::Opaque,
         })
+    }
+
+    /// A foreign written in Go takes a rank-N argument at its erased type, `func(any) F` for
+    /// `forall a b. a -> f a b`: it cannot pick an instantiation out of a record of them, the
+    /// representation a field or parameter of the same type elsewhere in the program
+    /// (`Effect.Aff`'s `FFIUtil`) gives that type.
+    pub(super) fn project_foreign_monotype(
+        &mut self,
+        scope: &Scope,
+        file_id: FileId,
+        term: TermItemId,
+        instantiations: &Substitution,
+        monotype: MonotypeId,
+    ) -> GoResult<MonotypeId> {
+        let module = self.context.module(file_id)?;
+        let Some(declared) = module.checked.lookup_term_item_type(term) else {
+            return Ok(monotype);
+        };
+        let instantiated = self.instantiated_type(scope, declared, instantiations)?;
+        let erased = self.context.types.erased(Erasure::RankN);
+        let mut quantified = vec![];
+        let erased_type =
+            self.context.types.erase_quantified(instantiated, erased, &mut quantified);
+        if erased_type == instantiated {
+            return Ok(monotype);
+        }
+        for quantified in quantified {
+            self.instantiate_at_erased_types(scope, quantified, erased)?;
+        }
+        self.closed_monotype(scope, erased_type)
+    }
+
+    /// A rank-N type specialized per instantiation reaches the foreign as a record of its
+    /// instantiations, so it gets one at the erased types for the foreign to take.
+    fn instantiate_at_erased_types(
+        &mut self,
+        scope: &Scope,
+        quantified: TypeId,
+        erased: TypeId,
+    ) -> GoResult<()> {
+        let Some(scheme) = rank_n_scheme(&mut self.context, quantified)? else { return Ok(()) };
+        if !self.monotypes.schemes.is_rank_n(&scheme.key) {
+            return Ok(());
+        }
+        let types: Vec<TypeId> = scheme.names.iter().map(|_| erased).collect();
+        if self.monotypes.schemes.find(&scheme.key, &types).is_some() {
+            return Ok(());
+        }
+        let label = Some(SmolStr::new_static("Erased"));
+        self.discover_labelled(scope, scheme.key, types, vec![], label)
     }
 
     pub(super) fn project_foreign(

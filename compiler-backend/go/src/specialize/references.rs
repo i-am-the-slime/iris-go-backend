@@ -99,6 +99,13 @@ where
                     }
                 }
                 if self.foreign_packages.provides(&module.name) {
+                    let monotype = self.project_foreign_monotype(
+                        scope,
+                        file_id,
+                        term,
+                        instantiations,
+                        monotype,
+                    )?;
                     let foreign =
                         self.project_foreign(scope, file_id, term, instantiations, monotype)?;
                     let foreign = foreign.interned();

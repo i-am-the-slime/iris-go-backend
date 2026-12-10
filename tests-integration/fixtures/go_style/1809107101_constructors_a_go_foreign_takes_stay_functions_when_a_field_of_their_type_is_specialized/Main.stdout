@@ -1,0 +1,5 @@
+(Left 1) (Right "ok")
+(Just 'p') Nothing 2.5
+(Right 7) (Left "not a digit: x")
+(Just "one") Nothing
+first ""

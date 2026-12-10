@@ -469,6 +469,63 @@ where
         self.substitute_nodes(inner, &shadowed)
     }
 
+    /// The type with every `forall` inside it replaced by its body at `erased`: what a foreign
+    /// written in Go sees of a rank-N argument, `either.Left` for `forall a b. a -> Either a b`,
+    /// whichever instantiations the rest of the program gives that type. Each `forall` replaced
+    /// is added to `quantified`.
+    pub fn erase_quantified(
+        &self,
+        type_id: TypeId,
+        erased: TypeId,
+        quantified: &mut Vec<TypeId>,
+    ) -> TypeId {
+        let rebuilt = match self.lookup(type_id).clone() {
+            Type::Forall(..) => {
+                quantified.push(type_id);
+                let (names, inner) = self.peel_quantifiers(type_id);
+                let substitution: Substitution =
+                    names.into_iter().map(|name| (name, erased)).collect();
+                let inner = self.substitute(inner, &substitution);
+                return self.erase_quantified(inner, erased, quantified);
+            }
+            Type::Application(function, argument) => {
+                let erased_function = self.erase_quantified(function, erased, quantified);
+                let erased_argument = self.erase_quantified(argument, erased, quantified);
+                if erased_function == function && erased_argument == argument {
+                    return type_id;
+                }
+                Type::Application(erased_function, erased_argument)
+            }
+            Type::Function(argument, result) => {
+                let erased_argument = self.erase_quantified(argument, erased, quantified);
+                let erased_result = self.erase_quantified(result, erased, quantified);
+                if erased_argument == argument && erased_result == result {
+                    return type_id;
+                }
+                Type::Function(erased_argument, erased_result)
+            }
+            Type::Kinded(inner, _) => return self.erase_quantified(inner, erased, quantified),
+            Type::Row(row) => {
+                let row = self.queries.lookup_row_type(row).clone();
+                let fields = row.fields.iter().map(|field| RowField {
+                    label: field.label.clone(),
+                    id: self.erase_quantified(field.id, erased, quantified),
+                });
+                let fields: Vec<RowField> = fields.collect();
+                let tail = row.tail.map(|tail| self.erase_quantified(tail, erased, quantified));
+                let unchanged = tail == row.tail
+                    && row.fields.iter().zip(&fields).all(|(before, after)| before.id == after.id);
+                if unchanged {
+                    return type_id;
+                }
+                let row = RowType { fields: Arc::from(fields), tail };
+                Type::Row(self.queries.intern_row_type(row))
+            }
+            _ => return type_id,
+        };
+        self.queries.intern_type(rebuilt)
+    }
+
     fn substitute_row(&self, type_id: TypeId, row: RowType, substitution: &Substitution) -> TypeId {
         let fields = row.fields.iter().map(|field| RowField {
             label: field.label.clone(),

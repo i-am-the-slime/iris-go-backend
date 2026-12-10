@@ -156,6 +156,17 @@ where
                 }
                 self.record_value(to, values)
             }
+            // A specialized rank-N value handed to a foreign is its instantiation at the
+            // foreign's erased type.
+            (Monotype::Record(ref fields), _)
+                if self.monotypes.is_instantiated_record(from)
+                    && let Some(instantiation) = fields
+                        .iter()
+                        .find(|field| self.monotypes.same_without_causes(field.monotype, to)) =>
+            {
+                let label = instantiation.label.clone();
+                Ok(self.read_field(value, from, &label))
+            }
             // A function at its erased polymorphic type becomes a specialized
             // rank-N value: each instantiation is the function used at it.
             (Monotype::Function(..), Monotype::Record(fields)) => {

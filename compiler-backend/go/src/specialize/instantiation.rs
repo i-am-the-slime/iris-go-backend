@@ -633,7 +633,7 @@ where
         self.closed_monotype(scope, closed)
     }
 
-    fn instantiated_type(
+    pub(super) fn instantiated_type(
         &mut self,
         scope: &Scope,
         declared: TypeId,
