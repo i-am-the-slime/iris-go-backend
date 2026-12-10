@@ -633,7 +633,9 @@ where
             arguments.insert(0, identifier_expression(&index));
         }
         let value = self.callback_value(callback, arguments, opened.body.body())?;
-        let statement = match &opened.index {
+        // The loop may count positions for a mapWithIndex of its own: only an array made at its
+        // full length is written by position.
+        let statement = match opened.index.as_ref().filter(|_| in_place) {
             Some(slot) => GoStatement::Assign {
                 targets: vec![GoExpression::Index {
                     value: Box::new(identifier_expression(mapped)),
