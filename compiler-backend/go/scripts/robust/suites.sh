@@ -117,6 +117,10 @@ coroutines|purescript-contrib/purescript-coroutines|v7.0.0
 aff-coroutines|purescript-contrib/purescript-aff-coroutines|v9.0.0
 typedenv|nsaunders/purescript-typedenv|v2.0.1
 interpolate|jordanmartinez/purescript-interpolate|v5.0.2
+css|purescript-contrib/purescript-css|v6.0.0
+safe-coerce|purescript/purescript-safe-coerce|v2.0.0
+unsafe-coerce|purescript/purescript-unsafe-coerce|v6.0.0
+nullable|purescript-contrib/purescript-nullable|v6.0.0
 avar|purescript-contrib/purescript-avar|v5.0.1
 refs|purescript/purescript-refs|v6.0.0
 orders|purescript/purescript-orders|v6.0.0
