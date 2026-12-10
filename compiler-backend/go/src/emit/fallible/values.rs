@@ -1038,8 +1038,21 @@ impl<'t> Typer<'t> {
             }
             GoExpression::Composite { type_, fields } => {
                 let type_ = type_.clone();
-                for (_, field) in fields.iter_mut() {
-                    self.expression(field, false);
+                for (name, field) in fields.iter_mut() {
+                    let ty = self.expression(field, false);
+                    // A field given a value a foreign function made, such as the kill of a
+                    // Fiber that aff.FiberFields hands back, keeps the function types the
+                    // foreign was not told about as it built them.
+                    if let Ty::Unknown { all, told: true, .. } = &ty
+                        && let Some(name) = name
+                        && let Some(field_type) = self.program.field(&type_, name)
+                    {
+                        for index in self.contained(&field_type) {
+                            if !all.contains(&index) {
+                                self.remove(index);
+                            }
+                        }
+                    }
                 }
                 Ty::Known(type_)
             }
@@ -1387,6 +1400,14 @@ impl<'t> Typer<'t> {
             false => None,
         };
         let mut all = FxHashSet::default();
+        // The functions the variant hands back call back with these Eithers taken apart.
+        for position in variant.eithers {
+            if let Some(either) = self.either_named(&arguments[*position]) {
+                let callback =
+                    GoType::Function { parameters: vec![GoType::Named(either)], result: None };
+                all.extend(self.lowered(&callback));
+            }
+        }
         for (position, argument) in arguments.iter_mut().enumerate() {
             let dropped = variant.dropped.contains(&position);
             let ty = self.expression(argument, dropped);
