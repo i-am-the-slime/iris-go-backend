@@ -122,6 +122,7 @@ safe-coerce|purescript/purescript-safe-coerce|v2.0.0
 unsafe-coerce|purescript/purescript-unsafe-coerce|v6.0.0
 nullable|purescript-contrib/purescript-nullable|v6.0.0
 avar|purescript-contrib/purescript-avar|v5.0.1
+aff|purescript-contrib/purescript-aff|v8.0.0
 refs|purescript/purescript-refs|v6.0.0
 orders|purescript/purescript-orders|v6.0.0
 gen|purescript/purescript-gen|v4.0.0

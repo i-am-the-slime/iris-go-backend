@@ -1,0 +1,8 @@
+in aff
+joined 1
+after launchAff_
+child
+parent
+child joined
+parent joined 2
+after the second launchAff_

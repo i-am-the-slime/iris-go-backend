@@ -4,6 +4,7 @@
     "aff",
     "arrays",
     "ask",
+    "avar",
     "call-by-name",
     "bifunctors",
     "console",
