@@ -90,6 +90,7 @@ fn go_foreign_packages(
     let mut modules = vec![];
     let mut structs = vec![];
     let mut sized_fields = vec![];
+    let mut scalar_types = vec![];
     let mut sources = vec![];
     let mut source_paths = vec![];
     let mut vendored = vec![];
@@ -114,6 +115,9 @@ fn go_foreign_packages(
             }
             for (struct_name, field, type_) in go::foreign_sized_fields(&text) {
                 sized_fields.push((module.clone(), struct_name, field, type_));
+            }
+            for (name, basic) in go::foreign_scalar_types(&text) {
+                scalar_types.push((module.clone(), name, basic));
             }
             let (values, types) = go::foreign_declarations(&text);
             source.values.extend(values);
@@ -152,6 +156,7 @@ fn go_foreign_packages(
         modules,
         structs,
         sized_fields,
+        scalar_types,
         sources,
         source_paths,
         line_directives,

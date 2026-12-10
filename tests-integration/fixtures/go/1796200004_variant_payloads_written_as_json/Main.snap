@@ -12,9 +12,9 @@ import (
 type CountFlagNamePointRatioTags struct {
 	String  string
 	Strings []string
+	Point   shared.X
 	Number  float64
 	Int     int32
-	Point   shared.X
 	Tag     uint8
 	Boolean bool
 }

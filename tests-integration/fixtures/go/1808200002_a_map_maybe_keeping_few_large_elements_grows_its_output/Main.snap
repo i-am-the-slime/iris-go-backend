@@ -117,11 +117,11 @@ package shared
 
 type Box struct {
 	Label  string
+	Depth  int
 	Height float64
 	Width  float64
 	X      float64
 	Y      float64
-	Depth  int
 }
 
 type Window struct {

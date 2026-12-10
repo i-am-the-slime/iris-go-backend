@@ -33,8 +33,8 @@ pub use imports::{
 pub use opacity::{ForeignShape, ForeignSignature, Opacity, OpaqueDeclaration, foreign_opacity};
 pub use packages::{ForeignPackages, ForeignSource, LineCoverage, LineDirectives};
 pub use sources::{
-    Forward, foreign_declarations, foreign_files, foreign_forwarders, foreign_sized_fields,
-    foreign_source, foreign_structs, recovers, uses_event_loop,
+    Forward, foreign_declarations, foreign_files, foreign_forwarders, foreign_scalar_types,
+    foreign_sized_fields, foreign_source, foreign_structs, recovers, scalar_size, uses_event_loop,
 };
 
 use crate::syntax::GoPackage;

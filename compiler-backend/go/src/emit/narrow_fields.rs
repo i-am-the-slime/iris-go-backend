@@ -27,6 +27,104 @@ pub(super) fn narrow_int_fields(
         let mut storage = Storage { narrowed: &narrowed, data_structs };
         go_traversal::declaration(&mut storage, declaration);
     });
+    pack_narrowed_fields(declarations, data_structs, &narrowed);
+}
+
+/// Moves each narrowed field of a data struct past the 8-byte fields after it, to where the
+/// struct's narrower fields start, so that the `int32` leaves no padding before an `int` or
+/// `float64`. A data struct declares its fields by descending alignment ([`super::layout`]), and
+/// this keeps that order. No literal of a struct with a narrowed field lists its fields by
+/// position (the census leaves such structs' fields wide), so nothing depends on their order.
+fn pack_narrowed_fields(
+    declarations: &mut [GoDeclaration],
+    data_structs: &FxHashSet<String>,
+    narrowed: &FxHashSet<String>,
+) {
+    let types: FxHashMap<&str, &GoType> = declarations
+        .iter()
+        .filter_map(|declaration| match declaration {
+            GoDeclaration::Type { name, type_, .. } => Some((name.as_str(), type_)),
+            _ => None,
+        })
+        .collect();
+    let orders: Vec<(usize, Vec<usize>)> = declarations
+        .iter()
+        .enumerate()
+        .filter_map(|(index, declaration)| {
+            let (GoDeclaration::Type { name, type_: GoType::Struct(fields), .. }
+            | GoDeclaration::GenericType { name, type_: GoType::Struct(fields), .. }) = declaration
+            else {
+                return None;
+            };
+            if !data_structs.contains(name.as_str()) {
+                return None;
+            }
+            Some((index, packed_order(fields, narrowed, &types)?))
+        })
+        .collect();
+    for (index, order) in orders {
+        let (GoDeclaration::Type { type_: GoType::Struct(fields), .. }
+        | GoDeclaration::GenericType { type_: GoType::Struct(fields), .. }) =
+            &mut declarations[index]
+        else {
+            unreachable!("invariant violated: a packed declaration is a struct")
+        };
+        let mut taken: Vec<Option<StructField>> = fields.drain(..).map(Some).collect();
+        fields.extend(order.into_iter().filter_map(|position| taken[position].take()));
+    }
+}
+
+/// The order of a struct's fields with each narrowed one moved past the 8-byte fields after it,
+/// or `None` when none moves. A field of unknown alignment stops a move.
+fn packed_order(
+    fields: &[StructField],
+    narrowed: &FxHashSet<String>,
+    types: &FxHashMap<&str, &GoType>,
+) -> Option<Vec<usize>> {
+    let mut order: Vec<usize> = (0..fields.len()).collect();
+    let mut moved = false;
+    for start in (0..order.len()).rev() {
+        if !narrowed.contains(slot_key(&fields[order[start]].name)) {
+            continue;
+        }
+        let mut at = start;
+        while at + 1 < order.len() && alignment(&fields[order[at + 1]].type_, types, 0) == Some(8) {
+            order.swap(at, at + 1);
+            at += 1;
+            moved = true;
+        }
+    }
+    moved.then_some(order)
+}
+
+/// The alignment Go gives a value of the type, where the declarations tell it.
+fn alignment(type_: &GoType, types: &FxHashMap<&str, &GoType>, depth: usize) -> Option<usize> {
+    const DEPTH_LIMIT: usize = 16;
+    if depth > DEPTH_LIMIT {
+        return None;
+    }
+    match type_ {
+        GoType::Int
+        | GoType::Float64
+        | GoType::String
+        | GoType::Any
+        | GoType::Erased(_)
+        | GoType::Slice(_)
+        | GoType::Pointer(_)
+        | GoType::Map(..)
+        | GoType::Function { .. } => Some(8),
+        GoType::Rune => Some(4),
+        GoType::Bool | GoType::EmptyStruct => Some(1),
+        GoType::Array(_, element) => alignment(element, types, depth + 1),
+        GoType::Struct(fields) => fields.iter().try_fold(1, |widest, field| {
+            Some(widest.max(alignment(&field.type_, types, depth + 1)?))
+        }),
+        GoType::Named(name) => match crate::foreign::scalar_size(name) {
+            Some(size) => Some(size),
+            None => alignment(types.get(name.as_str())?, types, depth + 1),
+        },
+        GoType::Generic { .. } | GoType::Results(_) => None,
+    }
 }
 
 fn candidate_fields(

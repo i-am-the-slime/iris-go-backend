@@ -448,14 +448,18 @@ where
         Ok(match self.monotypes.get(monotype).clone() {
             Monotype::Unit => Shape::scalar(0),
             Monotype::Boolean => Shape::scalar(1),
-            Monotype::Int | Monotype::Char => Shape::scalar(4),
-            Monotype::Number | Monotype::Int64 | Monotype::UInt64 => Shape::scalar(8),
-            // A foreign type's size is the foreign package's choice; it is
-            // counted as an interface value.
-            Monotype::String
-            | Monotype::Erased(_)
-            | Monotype::Opaque
-            | Monotype::ForeignData(_) => Shape::words(2),
+            Monotype::Char => Shape::scalar(4),
+            Monotype::Int | Monotype::Number | Monotype::Int64 | Monotype::UInt64 => {
+                Shape::scalar(8)
+            }
+            // A foreign type's size is the foreign package's choice; one it
+            // declares as a number is that number, and any other is counted
+            // as an interface value.
+            Monotype::ForeignData(data) => match self.foreign_scalar_size(&data)? {
+                Some(size) => Shape::scalar(size),
+                None => Shape::words(2),
+            },
+            Monotype::String | Monotype::Erased(_) | Monotype::Opaque => Shape::words(2),
             Monotype::Error => Shape::words(4),
             Monotype::Array(_) => Shape::words(3),
             Monotype::FixedArray(length, element) => {
@@ -492,6 +496,27 @@ where
             | Monotype::OrderedMap(..)
             | Monotype::Recursive(_) => Shape::POINTER,
         })
+    }
+
+    /// The size of a foreign type that the Go next to its module declares as one of Go's
+    /// numbers or `bool`, `type Int32 = int32`.
+    fn foreign_scalar_size(&mut self, data: &DataType) -> GoResult<Option<usize>> {
+        if !data.arguments.is_empty() {
+            return Ok(None);
+        }
+        let module = self.context.module(data.file_id)?;
+        let module_name = module.name.clone();
+        let type_name = self.context.type_name(data.file_id, data.item)?;
+        if crate::foreign::support_data(&module_name, &type_name).is_some() {
+            return Ok(None);
+        }
+        let go_name = self.context.module(data.file_id)?.foreign_type_name(&type_name);
+        let declared = self
+            .foreign_packages
+            .scalar_types
+            .iter()
+            .find(|(owner, name, _)| *owner == module_name && *name == go_name);
+        Ok(declared.and_then(|(_, _, basic)| crate::foreign::scalar_size(basic)))
     }
 }
 

@@ -598,8 +598,8 @@ func EncodeJSONPair(e *foreignvalue.Encoder, value Pair) {
 
 type Triple struct {
 	A  string
-	A2 float64
 	A_ int `purescript:"A"`
+	A2 float64
 }
 
 func EncodeJSONTriple(e *foreignvalue.Encoder, value Triple) {

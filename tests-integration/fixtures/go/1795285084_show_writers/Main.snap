@@ -251,7 +251,6 @@ import (
 	"fixture/Data/Either"
 	"fixture/Data/Maybe"
 	"fixture/Data/Show"
-	"fixture/shared"
 	"fixture/shared/Data.Maybe+Data.Tuple"
 	"github.com/i-am-the-slime/iris-go/console"
 	"github.com/i-am-the-slime/iris-go/prim"
@@ -262,9 +261,9 @@ import (
 
 type Shape struct {
 	Number   float64
-	Rect     shared.HW
-	Int      int32
 	MaybeInt maybe.Int
+	Int1     int32
+	Int2     int32
 	Tag      uint8
 }
 
@@ -303,12 +302,12 @@ func Circle(number float64) Shape {
 	return Shape{Tag: ShapeCircle, Number: number}
 }
 
-func Rect(rect shared.HW) Shape {
-	return Shape{Tag: ShapeRect, Rect: rect}
+func Rect(int1 int, int2 int) Shape {
+	return Shape{Tag: ShapeRect, Int1: int32(int1), Int2: int32(int2)}
 }
 
-func Pair(int_ int, maybeInt maybe.Int) Shape {
-	return Shape{Tag: ShapePair, Int: int32(int_), MaybeInt: maybeInt}
+func Pair(int1 int, maybeInt maybe.Int) Shape {
+	return Shape{Tag: ShapePair, Int1: int32(int1), MaybeInt: maybeInt}
 }
 
 func Named(string_ string) *Colour {
@@ -333,7 +332,7 @@ func initializeMain_() []string {
 	text2 = maybe_tuple.AppendShowArrayTupleCharArrayMaybeNumber(text2, []maybe_tuple.Tuple{{Char: 'a', MaybeNumbers: []maybe.Number{maybe.JustNumber(2.5)}}})
 	text3 := appendShowArrayNumber(nil, []float64{1.0})
 	text3 = show.AppendShowArrayNumber(text3, []float64{1.0})
-	return []string{show.ArrayInt([]int{1, 2, 3}), show.ArrayInt([]int{}), show.ArrayArrayInt([][]int{{1}, {}, {-2, 3}}), string(text), maybe.ArrayXY([]maybe.XY{{X: maybe.JustInt(1), Y: maybe.NoInt}}), string(text2), arrayShape([]Shape{Circle(1.0), Rect(shared.HW{W: 1, H: -2}), {Tag: ShapeEmpty}, Pair(-3, maybe.JustInt(-4))}), arrayColour([]*Colour{sharedColourRed, Mixed(sharedColourRed, Named("x\"y"))}), string(text3), arrayWrapped([]Wrapped{{A: 1}}), arrayPoint([]Point{{Int1: 1, Int2: 2}})}
+	return []string{show.ArrayInt([]int{1, 2, 3}), show.ArrayInt([]int{}), show.ArrayArrayInt([][]int{{1}, {}, {-2, 3}}), string(text), maybe.ArrayXY([]maybe.XY{{X: maybe.JustInt(1), Y: maybe.NoInt}}), string(text2), arrayShape([]Shape{Circle(1.0), Rect(-2, 1), {Tag: ShapeEmpty}, Pair(-3, maybe.JustInt(-4))}), arrayColour([]*Colour{sharedColourRed, Mixed(sharedColourRed, Named("x\"y"))}), string(text3), arrayWrapped([]Wrapped{{A: 1}}), arrayPoint([]Point{{Int1: 1, Int2: 2}})}
 }
 
 func appendShowColour(buffer []byte, colour *Colour) []byte {
@@ -465,17 +464,16 @@ func appendShowShape(buffer []byte, shape Shape) []byte {
 		buffer = prim.AppendShowNumber(buffer, shape.Number)
 		buffer = append(buffer, ')')
 	case ShapeRect:
-		hw := shape.Rect
 		buffer = append(buffer, "(Rect { h: "...)
-		buffer = strconv.AppendInt(buffer, int64(hw.H), 10)
+		buffer = strconv.AppendInt(buffer, int64(int(shape.Int1)), 10)
 		buffer = append(buffer, ", w: "...)
-		buffer = strconv.AppendInt(buffer, int64(hw.W), 10)
+		buffer = strconv.AppendInt(buffer, int64(int(shape.Int2)), 10)
 		buffer = append(buffer, " })"...)
 	case ShapeEmpty:
 		buffer = append(buffer, "Empty"...)
 	default: // ShapePair
 		buffer = append(buffer, "(Pair "...)
-		buffer = strconv.AppendInt(buffer, int64(int(shape.Int)), 10)
+		buffer = strconv.AppendInt(buffer, int64(int(shape.Int1)), 10)
 		buffer = append(buffer, ' ')
 		switch shape.MaybeInt.Tag {
 		case maybe.TagJust:
@@ -547,12 +545,4 @@ func AppendShowTupleCharArrayMaybeNumber(buffer []byte, tuple Tuple) []byte {
 	buffer = maybe.AppendShowArrayMaybeNumber(buffer, tuple.MaybeNumbers)
 	buffer = append(buffer, ')')
 	return buffer
-}
-
-// shared/shared.go
-package shared
-
-type HW struct {
-	H int
-	W int
 }

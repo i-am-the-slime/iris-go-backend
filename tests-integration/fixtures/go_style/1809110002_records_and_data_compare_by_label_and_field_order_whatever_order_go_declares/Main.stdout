@@ -1,0 +1,6 @@
+GT
+false
+{ a: 'b', b: 1, c: 'y', d: 2 }
+[{ a: 'a', b: 1, c: 'y', d: 2 },{ a: 'a', b: 2, c: 'y', d: 4 },{ a: 'b', b: 1, c: 'y', d: 2 }]
+GT
+[(Pair 'a' 2 false 9.0),(Pair 'a' 2 true 1.5),(Pair 'b' 1 false 0.5)]

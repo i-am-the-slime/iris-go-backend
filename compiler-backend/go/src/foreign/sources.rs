@@ -102,6 +102,36 @@ fn sized_field<'t, 's>(field: &'t [Token<'s>]) -> Option<(&'t [Token<'s>], &'s s
 pub(super) const SIZED_NUMBERS: &[&str] =
     &["int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "float32"];
 
+/// The types a foreign file declares at its top level as one of Go's numbers or `bool`, `type
+/// Int32 = int32` or `type Mode uint8`, as `(type, basic type)`. Go lays a value of one out as
+/// the basic type, so a struct that holds one is sized and ordered by it.
+pub fn foreign_scalar_types(source: &str) -> Vec<(String, String)> {
+    let tokens = code_tokens(source).unwrap_or_default();
+    let declarations = split_top(&tokens, ";").into_iter().filter_map(|declaration| {
+        let (name, basic) = match declaration {
+            [keyword, name, basic] if keyword.is_word("type") => (name, basic),
+            [keyword, name, equals, basic] if keyword.is_word("type") && equals.is("=") => {
+                (name, basic)
+            }
+            _ => return None,
+        };
+        let basic = basic.word().filter(|basic| scalar_size(basic).is_some())?;
+        Some((name.word()?.to_string(), basic.to_string()))
+    });
+    declarations.collect()
+}
+
+/// The size, which is also the alignment, of one of Go's numbers or `bool`.
+pub fn scalar_size(basic: &str) -> Option<usize> {
+    match basic {
+        "bool" | "int8" | "uint8" | "byte" => Some(1),
+        "int16" | "uint16" => Some(2),
+        "int32" | "uint32" | "rune" | "float32" => Some(4),
+        "int" | "uint" | "int64" | "uint64" | "uintptr" | "float64" => Some(8),
+        _ => None,
+    }
+}
+
 /// The top-level names a foreign file declares: its functions, variables and constants, which
 /// implement foreign imports, and its types, which represent foreign data. It reads declarations
 /// at the start of a line, and in `var (`, `const (` and `type (` groups.
@@ -437,6 +467,14 @@ mod tests {
             ("Stroke", "Scale", "float32"),
         ];
         assert_eq!(foreign_sized_fields(source), expected.map(sized));
+    }
+
+    #[test]
+    fn a_file_declares_the_types_it_lays_out_as_numbers() {
+        let source = "package ffi\n\ntype Int32 = int32\n\ntype Mode uint8\n\ntype Name string\n\ntype Pair struct{ A int32 }\n\ntype Handle *int\n";
+        let scalar = |(name, basic): (&str, &str)| (name.to_string(), basic.to_string());
+        let expected = [("Int32", "int32"), ("Mode", "uint8")];
+        assert_eq!(foreign_scalar_types(source), expected.map(scalar));
     }
 
     #[test]

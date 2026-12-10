@@ -20,6 +20,10 @@ pub struct ForeignPackages {
     /// The fields of those structs that hold a sized number, by module: `(module, struct, field,
     /// type)`, as [`sources::foreign_sized_fields`](super::sources::foreign_sized_fields) says.
     pub sized_fields: Vec<(String, String, String, String)>,
+    /// The types those Go files declare as one of Go's numbers or `bool`, by module: `(module, type,
+    /// basic type)`, as [`sources::foreign_scalar_types`](super::sources::foreign_scalar_types)
+    /// says.
+    pub scalar_types: Vec<(String, String, String)>,
     /// What the Go files next to each module's source declare.
     pub sources: Vec<ForeignSource>,
     /// The paths of the project's source files, as messages that point into them show them.

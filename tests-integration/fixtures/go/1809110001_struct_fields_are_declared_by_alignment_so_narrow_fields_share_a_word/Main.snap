@@ -1,0 +1,158 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Show/show.go
+package show
+
+import (
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+	"strconv"
+)
+
+func AppendShowArrayString(buffer []byte, array []string) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+128)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
+		}
+		buffer = prim.AppendShowString(buffer, element)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func AppendShowArrayInt(buffer []byte, array []int) []byte {
+	buffer = append(buffer, '[')
+	for index, element := range array {
+		if index > 0 {
+			if len(buffer) == cap(buffer) {
+				buffer = slices.Grow(buffer, len(buffer)+128)
+			}
+			buffer = buffer[:len(buffer)+1]
+			buffer[len(buffer)-1] = ','
+		}
+		buffer = strconv.AppendInt(buffer, int64(element), 10)
+	}
+	buffer = append(buffer, ']')
+	return buffer
+}
+
+func ArrayString(array []string) string {
+	return string(AppendShowArrayString(nil, array))
+}
+
+func ArrayInt(array []int) string {
+	return string(AppendShowArrayInt(nil, array))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/Show"
+	"fixture/shared"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"strconv"
+	"strings"
+)
+
+type Chain struct {
+	Chain   *Chain
+	Number  float64
+	Int     int32
+	Boolean bool
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []string {
+	mapped := make([]int, 3)
+	for index := range 3 {
+		element := 1 + index
+		l := link(element)
+		mapped[index] = int(l.From) + int(l.To) + len(l.Members)
+	}
+	mapped2 := make([]string, 3)
+	for index := range 3 {
+		element := 1 + index
+		m := mixed(element)
+		mapped2[index] = prim.ShowChar(m.A) + strconv.Itoa(m.B) + prim.ShowChar(m.C) + strconv.Itoa(m.D)
+	}
+	return []string{show.ArrayInt(mapped), show.ArrayString(mapped2), prim.ShowNumber(walked(chain(100)))}
+}
+
+func link(n int) shared.Link {
+	return shared.Link{From: int32(n), Members: []string{strconv.Itoa(n)}, To: int32(n + 1)}
+}
+
+func mixed(n int) shared.Mixed {
+	return shared.Mixed{A: 'x', B: n, C: 'y', D: n * 2}
+}
+
+func walked(value *Chain) float64 {
+	if value != nil {
+		var result float64
+		if value.Boolean {
+			result = value.Number
+		} else {
+			result = 0.0
+		}
+		var result2 float64
+		if int(value.Int) > 90 {
+			result2 = 1.0
+		} else {
+			result2 = 0.0
+		}
+		return result + walked(value.Chain) + result2
+	}
+	return 0.0
+}
+
+func chain(n int) *Chain {
+	return chainGo(nil, n)
+}
+
+func chainGo(built *Chain, n int) *Chain {
+	var chainCells alloc.Cells[Chain]
+	for {
+		if n <= 0 {
+			return built
+		}
+		var result float64
+		if n > 50 {
+			result = 2.0
+		} else {
+			result = 1.0
+		}
+		built, n = chainCells.New(Chain{Int: int32(n), Number: 0.5 * result, Boolean: n > 3, Chain: built}), n-1
+	}
+}
+
+func main() {
+	console.Print("[" + strings.Join(main_, " ") + "]")
+}
+
+// shared/shared.go
+package shared
+
+import int32ffi "fixture/Data_Int32_ffi"
+
+type Link struct {
+	Members []string
+	From    int32ffi.Int32
+	To      int32ffi.Int32
+}
+
+type Mixed struct {
+	B int
+	D int
+	A rune
+	C rune
+}

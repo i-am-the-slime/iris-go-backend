@@ -294,9 +294,9 @@ func ReverseIfDescending[T ~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~ui
 }
 type Entry struct {
 	Name    string
+	Rank    int
 	Weight  float64
 	Initial rune
-	Rank    int
 }
 
 type SortByKeyOrdered interface {

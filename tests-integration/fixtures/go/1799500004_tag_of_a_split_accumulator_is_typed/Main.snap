@@ -31,9 +31,9 @@ package distances
 type Distance struct {
 	Int1 int
 	Int2 int
+	Int5 int
 	Int3 int32
 	Int4 int32
-	Int5 int
 	Int6 int32
 	Tag  uint8
 }

@@ -8,8 +8,8 @@ import "fixture/shared"
 
 type InvalidLateMissing struct {
 	String string
-	Int    int32
 	Late   shared.After
+	Int    int32
 	Tag    uint8
 }
 
