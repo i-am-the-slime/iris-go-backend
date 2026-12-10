@@ -262,6 +262,11 @@ fn method_forwarder(function: &Header, value_receivers: &[&str]) -> Option<Forwa
         return None;
     }
     let method = method.word()?;
+    // Generated code calls the method from another package, which sees only exported names: a
+    // call of an unexported method or func-typed field stays inside the foreign function.
+    if !method.starts_with(|character: char| character.is_uppercase()) {
+        return None;
+    }
     let forwarded = forwards_parameters(arguments, others);
     let typed_by_receiver = type_parameter_names(function.type_parameters)
         .all(|parameter| receiver_type.iter().any(|token| token.is_word(parameter)));
@@ -333,6 +338,9 @@ fn method_expression(declaration: &[Token], types: &[String]) -> Option<(String,
         return None;
     }
     let (name, type_, method) = (name.word()?, type_.word()?, method.word()?);
+    if !method.starts_with(|character: char| character.is_uppercase()) {
+        return None;
+    }
     types
         .iter()
         .any(|declared| declared == type_)
@@ -550,6 +558,28 @@ func Longer[A any](ref *ioref[A]) A {
                 ("ByPointer".to_string(), Forward::MethodOfCopy("Grow".to_string())),
             ]
         );
+    }
+
+    #[test]
+    fn a_foreign_that_calls_an_unexported_method_or_field_keeps_the_call_inside() {
+        let source = "package ffi
+
+type WebSocket struct {
+	send  func(string)
+	close func()
+}
+
+func (socket WebSocket) flush() {}
+
+func SendImpl(socket WebSocket, message string) { socket.send(message) }
+
+func CloseImpl(socket WebSocket) { socket.close() }
+
+func FlushImpl(socket WebSocket) { socket.flush() }
+
+var flushed = WebSocket.flush
+";
+        assert_eq!(foreign_forwarders(source), []);
     }
 
     #[test]
