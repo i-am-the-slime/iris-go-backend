@@ -1,0 +1,597 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/List/Types/types.go
+package types
+
+type List struct {
+	ListInt *List
+	Int     int
+}
+
+type TupleListInt struct {
+	ListInt *List
+	Int     int
+}
+
+type TupleTupleIntListInt struct {
+	TupleIntListInt TupleListInt
+	Int             int
+}
+
+func Cons(int_ int, listInt *List) *List {
+	return &List{Int: int_, ListInt: listInt}
+}
+
+// Data/List/list.go
+package list
+
+import nel "fixture/Data/List/Types"
+
+func Length(value *nel.List) int {
+	return LengthGo(0, value)
+}
+
+func LengthGo(b int, value *nel.List) int {
+	for {
+		if value == nil {
+			return b
+		}
+		as := value.ListInt
+		b, value = b+1, as
+	}
+}
+
+// Data/Map/Internal/internal.go
+package internal
+
+import (
+	"fixture/Data/List/Types"
+	"github.com/i-am-the-slime/iris-go/intmap"
+	"math/bits"
+)
+
+type Map struct {
+	TupleIntListInt        types.TupleListInt
+	MapIntTupleIntListInt1 *Map
+	MapIntTupleIntListInt2 *Map
+	Int1                   int
+	Int2                   int
+	Int3                   int
+}
+
+type KeyValue struct {
+	Value types.TupleListInt
+	Key   int
+}
+
+type SplitLast struct {
+	TupleIntListInt       types.TupleListInt
+	MapIntTupleIntListInt *Map
+	Int                   int
+}
+
+type SortState struct {
+	Result    *types.List
+	Unvisited *Map
+}
+
+type Entries struct {
+	Keys   []int
+	Values []types.TupleListInt
+}
+
+func Node(int1 int, int2 int, int3 int, tupleIntListInt types.TupleListInt, mapIntTupleIntListInt1 *Map, mapIntTupleIntListInt2 *Map) *Map {
+	return &Map{Int1: int1, Int2: int2, Int3: int3, TupleIntListInt: tupleIntListInt, MapIntTupleIntListInt1: mapIntTupleIntListInt1, MapIntTupleIntListInt2: mapIntTupleIntListInt2}
+}
+
+func FindMinIntTupleIntListIntFound(value *Map) (KeyValue, bool) {
+	for {
+		if value == nil {
+			return KeyValue{}, false
+		}
+		k := value.Int3
+		v := value.TupleIntListInt
+		l := value.MapIntTupleIntListInt1
+		if l == nil {
+			return KeyValue{Key: k, Value: v}, true
+		}
+		value = l
+	}
+}
+
+func UnsafeBalancedNode(k int, v types.TupleListInt, l *Map, r *Map) *Map {
+	if l == nil {
+		if r == nil {
+			return Singleton(k, v)
+		}
+		if r.Int1 > 1 {
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.TupleIntListInt, r.MapIntTupleIntListInt1, r.MapIntTupleIntListInt2)
+		}
+		return UnsafeNode(k, v, l, r)
+	}
+	lh := l.Int1
+	lk := l.Int3
+	lv := l.TupleIntListInt
+	ll := l.MapIntTupleIntListInt1
+	lr := l.MapIntTupleIntListInt2
+	if r != nil {
+		rh := r.Int1
+		if rh > lh+1 {
+			return UnsafeBalancedNodeRotateLeft(k, v, l, r.Int3, r.TupleIntListInt, r.MapIntTupleIntListInt1, r.MapIntTupleIntListInt2)
+		}
+		if lh > rh+1 {
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
+		}
+	}
+	if r == nil {
+		if lh > 1 {
+			return UnsafeBalancedNodeRotateRight(k, v, lk, lv, ll, lr, r)
+		}
+	}
+	return UnsafeNode(k, v, l, r)
+}
+
+func UnsafeNode(k int, v types.TupleListInt, l *Map, r *Map) *Map {
+	if l == nil {
+		if r == nil {
+			return Node(1, 1, k, v, l, r)
+		}
+		return Node(1+r.Int1, 1+r.Int2, k, v, l, r)
+	}
+	h1 := l.Int1
+	s1 := l.Int2
+	if r == nil {
+		return Node(1+h1, 1+s1, k, v, l, r)
+	}
+	h2 := r.Int1
+	result := max(h1, h2)
+	return Node(1+result, 1+s1+r.Int2, k, v, l, r)
+}
+
+func Singleton(k int, v types.TupleListInt) *Map {
+	return Node(1, 1, k, v, nil, nil)
+}
+
+func UnsafeSplitLast(k int, v types.TupleListInt, l *Map, r *Map) SplitLast {
+	if r == nil {
+		return SplitLast{Int: k, TupleIntListInt: v, MapIntTupleIntListInt: l}
+	}
+	scrutinee := UnsafeSplitLast(r.Int3, r.TupleIntListInt, r.MapIntTupleIntListInt1, r.MapIntTupleIntListInt2)
+	return SplitLast{Int: scrutinee.Int, TupleIntListInt: scrutinee.TupleIntListInt, MapIntTupleIntListInt: UnsafeBalancedNode(k, v, l, scrutinee.MapIntTupleIntListInt)}
+}
+
+func MemberGo(k int, value *Map) bool {
+	for {
+		if value == nil {
+			return false
+		}
+		mk := value.Int3
+		ml := value.MapIntTupleIntListInt1
+		mr := value.MapIntTupleIntListInt2
+		if k < mk {
+			value = ml
+			continue
+		}
+		if k == mk {
+			return true
+		}
+		value = mr
+	}
+}
+
+func DeleteGo(k int, value *Map) *Map {
+	if value == nil {
+		return nil
+	}
+	mk := value.Int3
+	mv := value.TupleIntListInt
+	ml := value.MapIntTupleIntListInt1
+	mr := value.MapIntTupleIntListInt2
+	if k < mk {
+		return UnsafeBalancedNode(mk, mv, DeleteGo(k, ml), mr)
+	}
+	if k == mk {
+		if ml == nil {
+			return mr
+		}
+		scrutinee := UnsafeSplitLast(ml.Int3, ml.TupleIntListInt, ml.MapIntTupleIntListInt1, ml.MapIntTupleIntListInt2)
+		return UnsafeBalancedNode(scrutinee.Int, scrutinee.TupleIntListInt, scrutinee.MapIntTupleIntListInt, mr)
+	}
+	return UnsafeBalancedNode(mk, mv, ml, DeleteGo(k, mr))
+}
+
+func UnsafeBalancedNodeRotateLeft(k int, v types.TupleListInt, l *Map, rk int, rv types.TupleListInt, rl *Map, rr *Map) *Map {
+	if rl != nil {
+		var result int
+		if rr == nil {
+			result = 0
+		} else {
+			result = rr.Int1
+		}
+		if rl.Int1 > result {
+			return UnsafeNode(rl.Int3, rl.TupleIntListInt, UnsafeNode(k, v, l, rl.MapIntTupleIntListInt1), UnsafeNode(rk, rv, rl.MapIntTupleIntListInt2, rr))
+		}
+	}
+	return UnsafeNode(rk, rv, UnsafeNode(k, v, l, rl), rr)
+}
+
+func UnsafeBalancedNodeRotateRight(k int, v types.TupleListInt, lk int, lv types.TupleListInt, ll *Map, lr *Map, r *Map) *Map {
+	if lr != nil {
+		var result int
+		if ll == nil {
+			result = 0
+		} else {
+			result = ll.Int1
+		}
+		if result <= lr.Int1 {
+			return UnsafeNode(lr.Int3, lr.TupleIntListInt, UnsafeNode(lk, lv, ll, lr.MapIntTupleIntListInt1), UnsafeNode(k, v, lr.MapIntTupleIntListInt2, r))
+		}
+	}
+	return UnsafeNode(lk, lv, ll, UnsafeNode(k, v, lr, r))
+}
+
+func TreeFromKeys(keys []int, values []types.TupleListInt, low int, high int) *Map {
+	if low == high {
+		return nil
+	}
+	var middle int
+	var key int
+	var count int
+	middle = (low + high) >> 1
+	key = keys[middle]
+	count = high - low
+	return Node(bits.Len(uint(count)), count, key, values[middle], TreeFromKeys(keys, values, low, middle), TreeFromKeys(keys, values, middle+1, high))
+}
+
+func TreeFromTable(table *intmap.Map[int, types.TupleListInt]) *Map {
+	var entries Entries
+	var keys []int
+	var values []types.TupleListInt
+	keys2, values2 := table.Entries()
+	entries = Entries{Keys: keys2, Values: values2}
+	keys = entries.Keys
+	values = entries.Values
+	return TreeFromKeys(keys, values, 0, len(keys))
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Data/List"
+	"fixture/Data/List/Types"
+	"fixture/Data/Map/Internal"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/array"
+	"github.com/i-am-the-slime/iris-go/console"
+	"github.com/i-am-the-slime/iris-go/intmap"
+	"github.com/i-am-the-slime/iris-go/prim"
+	"slices"
+	"strings"
+)
+
+type Step struct {
+	Int int
+	Tag uint8
+}
+
+const (
+	StepEmit = iota
+	StepVisit
+)
+
+type List struct {
+	ListStepInt *List
+	StepInt     Step
+}
+
+type HeadTail struct {
+	Tail *List
+	Head Step
+}
+
+func Visit(int_ int) Step {
+	return Step{Tag: StepVisit, Int: int_}
+}
+
+func Emit(int_ int) Step {
+	return Step{Tag: StepEmit, Int: int_}
+}
+
+func Cons(stepInt Step, listStepInt *List) *List {
+	return &List{StepInt: stepInt, ListStepInt: listStepInt}
+}
+
+var main_ = initializeMain_()
+
+func initializeMain_() []int {
+	return []int{list.Length(topologicalSort(graphOf(3000))), list.Length(topologicalSort(graphOf(12)))}
+}
+
+func topologicalSort(graph *intmap.Map[int, types.TupleListInt]) *types.List {
+	return topologicalSortGoState(graph, nil, graph)
+}
+
+func graphOf(size int) *intmap.Map[int, types.TupleListInt] {
+	step, count := array.RangeSteps(1, size)
+	accumulator := intmap.New[int, types.TupleListInt]()
+	for index := range count {
+		k := 1 + index*step
+		var result *types.List
+		if k*2 <= size {
+			var result2 *types.List
+			if k*3 <= size {
+				result2 = types.Cons(k*3, nil)
+			} else {
+				result2 = nil
+			}
+			result = types.Cons(k*2, result2)
+		} else {
+			result = nil
+		}
+		tuple := types.TupleTupleIntListInt{Int: k, TupleIntListInt: types.TupleListInt{Int: k * 10, ListInt: result}}
+		accumulator.Insert(tuple.Int, tuple.TupleIntListInt)
+	}
+	return accumulator
+}
+
+func topologicalSortVisit(graph *intmap.Map[int, types.TupleListInt], state internal.SortState, stack *List) internal.SortState {
+	for {
+		var resultFound bool
+		var resultValue HeadTail
+		if stack == nil {
+			resultFound = false
+		} else {
+			x := stack.StepInt
+			xs := stack.ListStepInt
+			resultValue, resultFound = HeadTail{Head: x, Tail: xs}, true
+		}
+		if !resultFound {
+			return state
+		}
+		if resultValue.Head.Tag == StepEmit {
+			k := resultValue.Head.Int
+			rest := resultValue.Tail
+			return topologicalSortVisitStateInt(graph, types.Cons(k, state.Result), state.Unvisited, rest)
+		}
+		if resultValue.Head.Tag == StepVisit {
+			k := resultValue.Head.Int
+			rest := resultValue.Tail
+			if internal.MemberGo(k, state.Unvisited) {
+				a, found := graph.Lookup(k)
+				var next *types.List
+				if found {
+					next = a.ListInt
+				} else {
+					next = nil
+				}
+				var head *List
+				var last *List
+				var cells alloc.Cells[List]
+				for {
+					if next == nil {
+						break
+					}
+					x1 := next.Int
+					next2 := cells.New(List{StepInt: Visit(x1), ListStepInt: nil})
+					if last == nil {
+						head = next2
+					} else {
+						last.ListStepInt = next2
+					}
+					last = next2
+					next = next.ListInt
+				}
+				return topologicalSortVisitStateInt(graph, state.Result, internal.DeleteGo(k, state.Unvisited), topologicalSortVisitGoIntReusing(Cons(Emit(k), rest), topologicalSortVisitGoInt(nil, head)))
+			}
+		}
+		stack = resultValue.Tail
+	}
+}
+
+func topologicalSortVisitStateInt(graph *intmap.Map[int, types.TupleListInt], result *types.List, unvisited *internal.Map, stack *List) internal.SortState {
+	var listIntCells alloc.Cells[types.List]
+	for {
+		var resultFound bool
+		var resultValue HeadTail
+		if stack == nil {
+			resultFound = false
+		} else {
+			x := stack.StepInt
+			xs := stack.ListStepInt
+			resultValue, resultFound = HeadTail{Head: x, Tail: xs}, true
+		}
+		if !resultFound {
+			return internal.SortState{Result: result, Unvisited: unvisited}
+		}
+		if resultValue.Head.Tag == StepEmit {
+			k := resultValue.Head.Int
+			rest := resultValue.Tail
+			result, stack = listIntCells.New(types.List{Int: k, ListInt: result}), rest
+			continue
+		}
+		if resultValue.Head.Tag == StepVisit {
+			k := resultValue.Head.Int
+			rest := resultValue.Tail
+			if internal.MemberGo(k, unvisited) {
+				a, found := graph.Lookup(k)
+				var next *types.List
+				if found {
+					next = a.ListInt
+				} else {
+					next = nil
+				}
+				var head *List
+				var last *List
+				var cells alloc.Cells[List]
+				for {
+					if next == nil {
+						break
+					}
+					x1 := next.Int
+					next2 := cells.New(List{StepInt: Visit(x1), ListStepInt: nil})
+					if last == nil {
+						head = next2
+					} else {
+						last.ListStepInt = next2
+					}
+					last = next2
+					next = next.ListInt
+				}
+				unvisited, stack = internal.DeleteGo(k, unvisited), topologicalSortVisitGoIntReusing(Cons(Emit(k), rest), topologicalSortVisitGoInt(nil, head))
+				continue
+			}
+		}
+		stack = resultValue.Tail
+	}
+}
+
+func topologicalSortVisitGoInt(acc *List, list *List) *List {
+	var listStepIntCells alloc.Cells[List]
+	for {
+		if list == nil {
+			return acc
+		}
+		x := list.StepInt
+		xs := list.ListStepInt
+		acc, list = listStepIntCells.New(List{StepInt: x, ListStepInt: acc}), xs
+	}
+}
+
+func topologicalSortGo(graph *intmap.Map[int, types.TupleListInt], state internal.SortState) *types.List {
+	for {
+		result := state.Result
+		unvisited := state.Unvisited
+		scrutineeValue, scrutineeFound := internal.FindMinIntTupleIntListIntFound(unvisited)
+		if scrutineeFound {
+			key := scrutineeValue.Key
+			state = topologicalSortVisitCons(graph, state, Visit(key), nil)
+			continue
+		}
+		return result
+	}
+}
+
+func topologicalSortVisitCons(graph *intmap.Map[int, types.TupleListInt], state internal.SortState, x Step, xs *List) internal.SortState {
+	if x.Tag == StepEmit {
+		return topologicalSortVisitStateInt(graph, types.Cons(x.Int, state.Result), state.Unvisited, xs)
+	}
+	if x.Tag == StepVisit {
+		k := x.Int
+		if internal.MemberGo(k, state.Unvisited) {
+			a, found := graph.Lookup(k)
+			var next *types.List
+			if found {
+				next = a.ListInt
+			} else {
+				next = nil
+			}
+			var head *List
+			var last *List
+			var cells alloc.Cells[List]
+			for {
+				if next == nil {
+					break
+				}
+				x1 := next.Int
+				next2 := cells.New(List{StepInt: Visit(x1), ListStepInt: nil})
+				if last == nil {
+					head = next2
+				} else {
+					last.ListStepInt = next2
+				}
+				last = next2
+				next = next.ListInt
+			}
+			return topologicalSortVisitStateIntReusing(graph, state.Result, internal.DeleteGo(k, state.Unvisited), topologicalSortVisitGoIntReusing(Cons(Emit(k), xs), topologicalSortVisitGoInt(nil, head)))
+		}
+	}
+	return topologicalSortVisit(graph, state, xs)
+}
+
+func topologicalSortVisitStateIntReusing(graph *intmap.Map[int, types.TupleListInt], result *types.List, unvisited *internal.Map, stack *List) internal.SortState {
+	var resultFound bool
+	var resultValue HeadTail
+	if stack == nil {
+		resultFound = false
+	} else {
+		x := stack.StepInt
+		xs := stack.ListStepInt
+		resultValue, resultFound = HeadTail{Head: x, Tail: xs}, true
+	}
+	if !resultFound {
+		return internal.SortState{Result: result, Unvisited: unvisited}
+	}
+	if resultValue.Head.Tag == StepEmit {
+		k := resultValue.Head.Int
+		rest := resultValue.Tail
+		return topologicalSortVisitStateInt(graph, types.Cons(k, result), unvisited, rest)
+	}
+	if resultValue.Head.Tag == StepVisit {
+		k := resultValue.Head.Int
+		rest := resultValue.Tail
+		if internal.MemberGo(k, unvisited) {
+			a, found := graph.Lookup(k)
+			var next *types.List
+			if found {
+				next = a.ListInt
+			} else {
+				next = nil
+			}
+			var head *List
+			var last *List
+			var cells alloc.Cells[List]
+			for {
+				if next == nil {
+					break
+				}
+				x1 := next.Int
+				next2 := cells.New(List{StepInt: Visit(x1), ListStepInt: nil})
+				if last == nil {
+					head = next2
+				} else {
+					last.ListStepInt = next2
+				}
+				last = next2
+				next = next.ListInt
+			}
+			return topologicalSortVisitStateInt(graph, result, internal.DeleteGo(k, unvisited), topologicalSortVisitGoIntReusing(Cons(Emit(k), rest), topologicalSortVisitGoInt(nil, head)))
+		}
+	}
+	rest2 := resultValue.Tail
+	return topologicalSortVisitStateInt(graph, result, unvisited, rest2)
+}
+
+func topologicalSortVisitGoIntReusing(acc *List, list *List) *List {
+	for {
+		if list == nil {
+			return acc
+		}
+		xs := list.ListStepInt
+		list.ListStepInt = acc
+		acc, list = list, xs
+	}
+}
+
+func topologicalSortGoState(graph *intmap.Map[int, types.TupleListInt], result *types.List, unvisited *intmap.Map[int, types.TupleListInt]) *types.List {
+	state := internal.SortState{Result: result, Unvisited: internal.TreeFromTable(unvisited)}
+	scrutineeValue, scrutineeFound := internal.FindMinIntTupleIntListIntFound(state.Unvisited)
+	if scrutineeFound {
+		key := scrutineeValue.Key
+		return topologicalSortGo(graph, topologicalSortVisitCons(graph, state, Visit(key), nil))
+	}
+	return state.Result
+}
+
+func main() {
+	texts := make([]string, 0, len(main_))
+	for _, element := range main_ {
+		if len(texts) == cap(texts) {
+			texts = slices.Grow(texts, len(texts)+8)
+		}
+		texts = texts[:len(texts)+1]
+		texts[len(texts)-1] = prim.ShowInt(element)
+	}
+	console.Print("[" + strings.Join(texts, " ") + "]")
+}

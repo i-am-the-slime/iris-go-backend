@@ -1019,8 +1019,11 @@ struct Webs<'p> {
     owned_by_loops: Arc<loops::LoopOwners>,
     /// The function being found.
     finding: Option<FunctionId>,
-    /// The arguments that hand a loop the map it owns ([`loops`]): converted there once, whether
-    /// or not the call runs repeatedly, as the loop's writes repay it.
+    /// The arguments that hand a loop the map it owns and keeps ([`loops`]): converted there once,
+    /// whether or not the call runs repeatedly, as the loop's writes repay it. A loop that hands
+    /// its map back is no such entry: where it is entered repeatedly, as the turns of another loop
+    /// that keeps the tree, the map would be converted in and back out on every turn, and it is
+    /// refused there like any conversion in a loop.
     loop_entries: FxHashSet<At>,
 }
 
@@ -2392,7 +2395,10 @@ impl<'p> Webs<'p> {
                 let enters = self.owned_by_loops.enters(self.finding, id, position);
                 let flow = match enters {
                     true => {
-                        self.loop_entries.insert(At::of(argument));
+                        let result = self.program.function(id).result;
+                        if !self.holds_maps(result) {
+                            self.loop_entries.insert(At::of(argument));
+                        }
                         Flow::Seed
                     }
                     false => Flow::Call,
