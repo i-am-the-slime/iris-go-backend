@@ -53,6 +53,14 @@ where
                 continue;
             }
             let value = self.value(scrutinee, out)?;
+            // An empty list or another value that is Go's untyped `nil` has no type to test or
+            // take apart: it is held in a variable of the scrutinee's type.
+            if value.is_nil() {
+                let name = self.temporary("scrutinee");
+                out.push(self.define(name.clone(), value, scrutinee.monotype)?);
+                paths.push(identifier_expression(&name));
+                continue;
+            }
             if scrutinees.len() == 1 && is_tested_first_and_once(alternatives) {
                 paths.push(value);
                 continue;
