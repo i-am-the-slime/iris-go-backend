@@ -103,6 +103,13 @@ impl Analysis<'_, '_, '_> {
         if state.unreachable {
             return;
         }
+        // An untracked variable keeps no facts across a step: the header's bound on it, such as
+        // `i >= 0` in a loop counting down, would otherwise contradict the stepped value and
+        // make the next round unreachable, and the loop's state its first round's.
+        if !self.bindings[&variable].tracked {
+            state.forget(variable);
+            return;
+        }
         let kind = self.bindings[&variable].kind.unwrap_or(Kind::Int32);
         let current = Value::of(variable);
         let fits = match by.signum() {
