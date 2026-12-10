@@ -273,6 +273,7 @@ where
             named_constructions: FxHashMap::default(),
             construction_functions: FxHashMap::default(),
             cell_types: FxHashMap::default(),
+            buying_seed: None,
             reaching: FxHashMap::default(),
             holding: FxHashMap::default(),
             erasing: FxHashMap::default(),
@@ -517,6 +518,9 @@ struct Emitter<'p, 'm, 'q, Q> {
     foreign_error_shows: FxHashMap<MonotypeId, String>,
     maybe_helpers: maybe::MaybeHelpers,
     cell_types: FxHashMap<DataType, bool>,
+    /// The bought seed whose value is being worked out, which a case or an if that computes it
+    /// sinks into a variable of its own without buying it again.
+    buying_seed: Option<*const Expression>,
     reaching: FxHashMap<(DataType, DataType), bool>,
     holding: FxHashMap<(MonotypeId, DataType), bool>,
     erasing: FxHashMap<MonotypeId, bool>,
@@ -901,8 +905,12 @@ where
         sink: Sink,
         out: &mut Vec<GoStatement>,
     ) -> GoResult<()> {
-        if !self.ownership.bought_seed(expression).is_empty() {
-            return self.deliver_expression(expression, sink, out);
+        let seed = std::ptr::from_ref(expression);
+        if self.buying_seed != Some(seed) && !self.ownership.bought_seed(expression).is_empty() {
+            let enclosing = self.buying_seed.replace(seed);
+            let delivered = self.deliver_expression(expression, sink, out);
+            self.buying_seed = enclosing;
+            return delivered;
         }
         if let Sink::Write(buffer) = &sink
             && self.write_text(expression, buffer, out)?
