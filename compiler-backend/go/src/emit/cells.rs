@@ -115,6 +115,7 @@ const NEVER_RECOVERING: &[&str] = &[
     "regex",
     "bigints",
     "jsbigint",
+    "jsdate",
     "console",
     "now",
     "datetime",

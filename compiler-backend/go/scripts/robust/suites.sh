@@ -125,6 +125,7 @@ avar|purescript-contrib/purescript-avar|v5.0.1
 refs|purescript/purescript-refs|v6.0.0
 orders|purescript/purescript-orders|v6.0.0
 gen|purescript/purescript-gen|v4.0.0
+js-date|purescript-contrib/purescript-js-date|v8.0.0
 exists|purescript/purescript-exists|v6.0.0
 "
 

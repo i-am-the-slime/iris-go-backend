@@ -217,7 +217,7 @@ package	jelly-signal	ffi-only
 package	jest	ffi-only
 package	js-abort-controller	ffi-only
 package	js-bigints	pass
-package	js-date	ffi-only
+package	js-date	pass
 package	js-fetch	ffi-only
 package	js-fileio	ffi-only
 package	js-intl	ffi-only
@@ -1981,6 +1981,7 @@ ok	jelly	Jelly.Render	RenderM
 ok	jelly-signal	Jelly.Hooks	Hooks runHooks runHooks_
 ok	jelly-signal	Jelly.Signal	ifSignal readSignal runSignal watchSignal
 ok	js-bigints	JS.BigInt	and asIntN asUintN even fromInt fromNumber fromString fromStringAs not odd or parity pow shl shr toInt toNumber toString toStringAs xor
+ok	js-date	Data.JSDate	fromDateTime fromInstant fromTime getDate getDay getFullYear getHours getMilliseconds getMinutes getMonth getSeconds getTime getTimezoneOffset getUTCDate getUTCDay getUTCFullYear getUTCHours getUTCMilliseconds getUTCMinutes getUTCMonth getUTCSeconds isValid jsdate jsdateLocal now parse readDate toDate toDateString toDateTime toISOString toInstant toString toTimeString toUTCString
 ok	js-fetch	JS.Fetch.Duplex	Full Half fromString toString
 ok	js-fetch	JS.Fetch.Integrity	Integrity
 ok	js-fetch	JS.Fetch.Referrer	ReferrerClient ReferrerNone ReferrerUrl fromString toString

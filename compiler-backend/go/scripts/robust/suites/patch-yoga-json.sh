@@ -23,8 +23,3 @@ main = launchAff_ $ runSpec [ consoleReporter ] do
   WriteViaSpec.spec
 PURS
 printf '%s\n' aff arrays bifunctors datetime either foldable-traversable foreign foreign-object js-bigints js-date lists maybe newtype nullable ordered-collections partial spec strings strings-extra transformers tuples variant >>../deps
-# js-date's foreigns have no Go implementation, and yoga-json reads and writes JSDate and
-# DateTime through them: the JSDate and DateTime specs go.
-sed -i '' '/^  describe "works with JSDate" do$/,/^  describe "works with Durations" do$/{/^  describe "works with Durations" do$/!d;}' BasicsSpec.purs
-sed -i '' '/^import Data.JSDate as JSDate$/d; /^import Effect.Now (nowDateTime)$/d' BasicsSpec.purs
-! grep -q 'JSDate\|nowDateTime' BasicsSpec.purs

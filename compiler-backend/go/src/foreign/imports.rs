@@ -112,6 +112,10 @@ const fn foreign_value(name: &'static str, arity: usize) -> Foreign {
     call(GoPackage::ForeignValue, name, arity, PLAIN)
 }
 
+/// js-date's `jsdate` and `jsdateLocal` take a record of a date's components, which the Go
+/// helper takes as its fields in label order: day, hour, millisecond, minute, month, second, year.
+const DATE_COMPONENTS: Boundary = Boundary { record_arguments: &[0], ..PLAIN };
+
 const fn argonaut(name: &'static str, arity: usize) -> Foreign {
     call(GoPackage::Argonaut, name, arity, PLAIN)
 }
@@ -778,6 +782,24 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.BigInt", "biMod", call(GoPackage::BigInts, "BiMod", 2, PLAIN)),
     ("Effect.Now", "now", perform_in(GoPackage::Now, "Now", 0, PLAIN)),
     ("Effect.Now", "getTimezoneOffset", perform_in(GoPackage::Now, "GetTimezoneOffset", 0, PLAIN)),
+    ("Data.JSDate", "now", perform_in(GoPackage::JsDate, "Now", 0, PLAIN)),
+    ("Data.JSDate", "isValid", call(GoPackage::JsDate, "IsValid", 1, PLAIN)),
+    ("Data.JSDate", "toInstantImpl", call(GoPackage::JsDate, "ToInstant", 3, found(0, 1))),
+    ("Data.JSDate", "fromInstant", call(GoPackage::JsDate, "FromTime", 1, PLAIN)),
+    ("Data.JSDate", "fromTime", call(GoPackage::JsDate, "FromTime", 1, PLAIN)),
+    ("Data.JSDate", "jsdate", call(GoPackage::JsDate, "Jsdate", 1, DATE_COMPONENTS)),
+    (
+        "Data.JSDate",
+        "jsdateLocal",
+        perform_in(GoPackage::JsDate, "JsdateLocal", 1, DATE_COMPONENTS),
+    ),
+    ("Data.JSDate", "parse", perform_in(GoPackage::JsDate, "Parse", 1, PLAIN)),
+    ("Data.JSDate", "dateMethod", call(GoPackage::JsDate, "DateMethod", 2, RESULT_PARAMETER)),
+    (
+        "Data.JSDate",
+        "dateMethodEff",
+        perform_in(GoPackage::JsDate, "DateMethod", 2, RESULT_PARAMETER),
+    ),
     (
         "Data.Date",
         "canonicalDateImpl",
@@ -1032,4 +1054,5 @@ pub(super) const SUPPORT_DATA: &[(&str, &str, GoPackage, &str)] = &[
     ("Effect.AVar", "AVar", GoPackage::AVar, "AVar"),
     ("Effect.Aff", "Supervisor", GoPackage::Aff, "Supervisor"),
     ("Data.HashMap", "HashMap", GoPackage::HashMap, "HashMap"),
+    ("Data.JSDate", "JSDate", GoPackage::JsDate, "JSDate"),
 ];

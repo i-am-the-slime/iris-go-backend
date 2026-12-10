@@ -486,6 +486,17 @@ bundle, and characters are weighed one at a time. Results can differ:
 - for contractions, sequences of characters that the collation weighs together;
 - for combining marks that follow one another out of canonical order.
 
+### `Data.JSDate`
+
+A `JSDate` holds the same time value as a JavaScript Date, and its getters, `toISOString` and
+`toUTCString` give the same answers, local ones in the time zone `TZ` names. Two things differ:
+
+- `toString` and `toTimeString` end in the zone's abbreviation, `(CET)`, where JavaScript writes
+  its long name, `(Central European Standard Time)`.
+- `parse` reads ISO 8601 dates and times, and what `toString` and `toUTCString` write. Anything
+  else, such as `"Jan 1 2019"` or `"2019/01/01"`, is an invalid date, where JavaScript engines
+  guess by rules of their own.
+
 ### Regular expressions
 
 Most patterns are translated to Go's RE2 engine. A pattern with backreferences or lookaround uses a

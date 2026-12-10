@@ -1,0 +1,62 @@
+fromTime 0.0: 0.0 1970.0 0.0 1.0 4.0 0.0 0.0 0.0 0.0 | Thu, 01 Jan 1970 00:00:00 GMT | 1970-01-01T00:00:00.000Z
+fromTime -1.0: -1.0 1969.0 11.0 31.0 3.0 23.0 59.0 59.0 999.0 | Wed, 31 Dec 1969 23:59:59 GMT | 1969-12-31T23:59:59.999Z
+fromTime 1.5: 1.0 1970.0 0.0 1.0 4.0 0.0 0.0 0.0 1.0 | Thu, 01 Jan 1970 00:00:00 GMT | 1970-01-01T00:00:00.001Z
+fromTime -1.5: -1.0 1969.0 11.0 31.0 3.0 23.0 59.0 59.0 999.0 | Wed, 31 Dec 1969 23:59:59 GMT | 1969-12-31T23:59:59.999Z
+fromTime 0.9999: 0.0 1970.0 0.0 1.0 4.0 0.0 0.0 0.0 0.0 | Thu, 01 Jan 1970 00:00:00 GMT | 1970-01-01T00:00:00.000Z
+fromTime 1546300800000.0: 1546300800000.0 2019.0 0.0 1.0 2.0 0.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 00:00:00 GMT | 2019-01-01T00:00:00.000Z
+fromTime -62198755200000.0: -62198755200000.0 -1.0 0.0 1.0 5.0 0.0 0.0 0.0 0.0 | Fri, 01 Jan -0001 00:00:00 GMT | -000001-01-01T00:00:00.000Z
+fromTime 8640000000000000.0: 8640000000000000.0 275760.0 8.0 13.0 6.0 0.0 0.0 0.0 0.0 | Sat, 13 Sep 275760 00:00:00 GMT | +275760-09-13T00:00:00.000Z
+fromTime -8640000000000000.0: -8640000000000000.0 -271821.0 3.0 20.0 2.0 0.0 0.0 0.0 0.0 | Tue, 20 Apr -271821 00:00:00 GMT | -271821-04-20T00:00:00.000Z
+fromTime 8640000000000001.0: NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+fromTime 253402300800000.0: 253402300800000.0 10000.0 0.0 1.0 6.0 0.0 0.0 0.0 0.0 | Sat, 01 Jan 10000 00:00:00 GMT | +010000-01-01T00:00:00.000Z
+fromTime NaN: NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+fromTime Infinity: NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+jsdate 2019.0,0.0,1.0,0.0,0.0,0.0,0.0: 1546300800000.0 2019.0 0.0 1.0 2.0 0.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 00:00:00 GMT | 2019-01-01T00:00:00.000Z
+jsdate 0.0,0.0,1.0,0.0,0.0,0.0,0.0: -62167219200000.0 0.0 0.0 1.0 6.0 0.0 0.0 0.0 0.0 | Sat, 01 Jan 0000 00:00:00 GMT | 0000-01-01T00:00:00.000Z
+jsdate 99.5,11.0,31.0,23.0,59.0,59.0,999.0: -59011459200001.0 99.0 11.0 31.0 4.0 23.0 59.0 59.0 999.0 | Thu, 31 Dec 0099 23:59:59 GMT | 0099-12-31T23:59:59.999Z
+jsdate -1.0,0.0,1.0,0.0,0.0,0.0,0.0: -62198755200000.0 -1.0 0.0 1.0 5.0 0.0 0.0 0.0 0.0 | Fri, 01 Jan -0001 00:00:00 GMT | -000001-01-01T00:00:00.000Z
+jsdate 275760.0,8.0,13.0,0.0,0.0,0.0,1.0: NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+jsdate 2019.0,-13.0,0.0,0.0,0.0,0.0,0.0: 1512000000000.0 2017.0 10.0 30.0 4.0 0.0 0.0 0.0 0.0 | Thu, 30 Nov 2017 00:00:00 GMT | 2017-11-30T00:00:00.000Z
+jsdate 2019.0,0.0,32.0,25.0,61.0,61.0,1001.0: 1549072922001.0 2019.0 1.0 2.0 6.0 2.0 2.0 2.0 1.0 | Sat, 02 Feb 2019 02:02:02 GMT | 2019-02-02T02:02:02.001Z
+jsdate 2019.7,1.7,1.7,1.7,1.7,1.7,1.7: 1548982861001.0 2019.0 1.0 1.0 5.0 1.0 1.0 1.0 1.0 | Fri, 01 Feb 2019 01:01:01 GMT | 2019-02-01T01:01:01.001Z
+jsdate 2019.0,-1.7,-1.7,-1.7,-1.7,-1.7,-1.7: 1543445938999.0 2018.0 10.0 28.0 3.0 22.0 58.0 58.0 999.0 | Wed, 28 Nov 2018 22:58:58 GMT | 2018-11-28T22:58:58.999Z
+jsdate 2019.0,NaN,1.0,0.0,0.0,0.0,0.0: NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+jsdate 50.0,NaN,1.0,0.0,0.0,0.0,0.0: -60589296000000.0 50.0 0.0 1.0 6.0 0.0 0.0 0.0 0.0 | Sat, 01 Jan 0050 00:00:00 GMT | 0050-01-01T00:00:00.000Z
+jsdate 2019.0,0.0,1.0,0.0,0.0,0.0,Infinity: NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+parse "2019": 1546300800000.0 2019.0 0.0 1.0 2.0 0.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 00:00:00 GMT | 2019-01-01T00:00:00.000Z
+parse "2019-01": 1546300800000.0 2019.0 0.0 1.0 2.0 0.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 00:00:00 GMT | 2019-01-01T00:00:00.000Z
+parse "2019-02-29": 1551398400000.0 2019.0 2.0 1.0 5.0 0.0 0.0 0.0 0.0 | Fri, 01 Mar 2019 00:00:00 GMT | 2019-03-01T00:00:00.000Z
+parse "2019-02-31": 1551571200000.0 2019.0 2.0 3.0 0.0 0.0 0.0 0.0 0.0 | Sun, 03 Mar 2019 00:00:00 GMT | 2019-03-03T00:00:00.000Z
+parse "2019-02-32": NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+parse "2019-13-01": NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+parse "2019-01-01T24:00Z": 1546387200000.0 2019.0 0.0 2.0 3.0 0.0 0.0 0.0 0.0 | Wed, 02 Jan 2019 00:00:00 GMT | 2019-01-02T00:00:00.000Z
+parse "2019-01-01T24:00:01Z": NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+parse "2019-01-01t10:00z": 1546336800000.0 2019.0 0.0 1.0 2.0 10.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 10:00:00 GMT | 2019-01-01T10:00:00.000Z
+parse "2019-01-01 10:00Z": 1546336800000.0 2019.0 0.0 1.0 2.0 10.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 10:00:00 GMT | 2019-01-01T10:00:00.000Z
+parse "2022-01-01:00:00:00Z": 1640995200000.0 2022.0 0.0 1.0 6.0 0.0 0.0 0.0 0.0 | Sat, 01 Jan 2022 00:00:00 GMT | 2022-01-01T00:00:00.000Z
+parse "2019-01-01T10:00:00.123456Z": 1546336800123.0 2019.0 0.0 1.0 2.0 10.0 0.0 0.0 123.0 | Tue, 01 Jan 2019 10:00:00 GMT | 2019-01-01T10:00:00.123Z
+parse "2019-01-01T10:00:00-0530": 1546356600000.0 2019.0 0.0 1.0 2.0 15.0 30.0 0.0 0.0 | Tue, 01 Jan 2019 15:30:00 GMT | 2019-01-01T15:30:00.000Z
+parse "2019-01-01T10:00:00+23:59": 1546250460000.0 2018.0 11.0 31.0 1.0 10.0 1.0 0.0 0.0 | Mon, 31 Dec 2018 10:01:00 GMT | 2018-12-31T10:01:00.000Z
+parse "2019-01-01T10:00:00+24:00": NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+parse "+275760-09-13T00:00:00.000Z": 8640000000000000.0 275760.0 8.0 13.0 6.0 0.0 0.0 0.0 0.0 | Sat, 13 Sep 275760 00:00:00 GMT | +275760-09-13T00:00:00.000Z
+parse "-271821-04-19T23:59:59.999Z": NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+parse "-000001-01-01T00:00:00Z": -62198755200000.0 -1.0 0.0 1.0 5.0 0.0 0.0 0.0 0.0 | Fri, 01 Jan -0001 00:00:00 GMT | -000001-01-01T00:00:00.000Z
+parse "Tue, 01 Jan 2019 00:00:00 GMT": 1546300800000.0 2019.0 0.0 1.0 2.0 0.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 00:00:00 GMT | 2019-01-01T00:00:00.000Z
+parse "Thu, 01 Jan 1970 00:00:00 GMT-0400": 14400000.0 1970.0 0.0 1.0 4.0 4.0 0.0 0.0 0.0 | Thu, 01 Jan 1970 04:00:00 GMT | 1970-01-01T04:00:00.000Z
+parse "Mon Jan 01 2019 00:00:00 GMT-0500 (EST)": 1546318800000.0 2019.0 0.0 1.0 2.0 5.0 0.0 0.0 0.0 | Tue, 01 Jan 2019 05:00:00 GMT | 2019-01-01T05:00:00.000Z
+parse "": NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+parse "nonsense": NaN NaN NaN NaN NaN NaN NaN NaN NaN | Invalid Date | threw Invalid time value
+Date (Right (fromTime 0.0)) (Just (DateTime (Date (Year 1970) January (Day 1)) (Time (Hour 0) (Minute 0) (Second 0) (Millisecond 0))))
+Date (Right (fromTime -1.0)) (Just (DateTime (Date (Year 1969) December (Day 31)) (Time (Hour 23) (Minute 59) (Second 59) (Millisecond 999))))
+Date (Right (fromTime 1.0)) (Just (DateTime (Date (Year 1970) January (Day 1)) (Time (Hour 0) (Minute 0) (Second 0) (Millisecond 1))))
+Date (Right (fromTime -1.0)) (Just (DateTime (Date (Year 1969) December (Day 31)) (Time (Hour 23) (Minute 59) (Second 59) (Millisecond 999))))
+Date (Right (fromTime 0.0)) (Just (DateTime (Date (Year 1970) January (Day 1)) (Time (Hour 0) (Minute 0) (Second 0) (Millisecond 0))))
+Date (Right (fromTime 1546300800000.0)) (Just (DateTime (Date (Year 2019) January (Day 1)) (Time (Hour 0) (Minute 0) (Second 0) (Millisecond 0))))
+Date (Right (fromTime -62198755200000.0)) (Just (DateTime (Date (Year -1) January (Day 1)) (Time (Hour 0) (Minute 0) (Second 0) (Millisecond 0))))
+Date (Right (fromTime 8640000000000000.0)) Nothing
+Date (Right (fromTime -8640000000000000.0)) Nothing
+Date (Right (fromTime NaN)) Nothing
+Date (Right (fromTime 253402300800000.0)) (Just (DateTime (Date (Year 10000) January (Day 1)) (Time (Hour 0) (Minute 0) (Second 0) (Millisecond 0))))
+Date (Right (fromTime NaN)) Nothing
+Date (Right (fromTime NaN)) Nothing
+true true
