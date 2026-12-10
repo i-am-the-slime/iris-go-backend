@@ -86,14 +86,83 @@ fn take_over_at(block: &mut Vec<GoStatement>, position: usize, guarded: &Guarded
         return false;
     }
     block.remove(position);
+    let mut renamed = Renamed { from: &copy, to: &source, hidden: 0 };
     for statement in &mut block[position..] {
-        go_traversal::each_expression_in_statement(statement, |expression| {
-            if is_named(expression, &copy) {
-                *expression = GoExpression::Identifier(source.clone());
-            }
-        });
+        renamed.statement(statement);
     }
     true
+}
+
+/// Renames the copy to its source where the name still means the copy: not inside a function
+/// literal, where no copy is free (`Guarded`) and the name is its own parameter or local, and not
+/// past a definition of the same name in a nested block.
+struct Renamed<'n> {
+    from: &'n str,
+    to: &'n str,
+    /// How many enclosing scopes define the name again; 0 while it is the copy.
+    hidden: usize,
+}
+
+impl Renamed<'_> {
+    fn hiding(&mut self, names: &[String], walk: impl FnOnce(&mut Self)) {
+        let hides = names.iter().any(|name| name == self.from);
+        self.hidden += usize::from(hides);
+        walk(self);
+        self.hidden -= usize::from(hides);
+    }
+}
+
+impl Walk for Renamed<'_> {
+    fn block(&mut self, body: &mut Vec<GoStatement>) {
+        let outer = self.hidden;
+        for statement in body.iter_mut() {
+            self.statement(statement);
+            let defines = match statement {
+                GoStatement::Define { names, .. } => names.iter().any(|name| name == self.from),
+                GoStatement::Variable { name, .. } => name == self.from,
+                _ => false,
+            };
+            self.hidden += usize::from(defines);
+        }
+        self.hidden = outer;
+    }
+
+    fn statement(&mut self, statement: &mut GoStatement) {
+        match statement {
+            GoStatement::Range { index, element, iterable, body } => {
+                self.expression(iterable);
+                let names: Vec<String> = index.iter().chain([&*element]).cloned().collect();
+                self.hiding(&names, |renamed| renamed.block(body));
+            }
+            GoStatement::Counting { variable, start, end, body } => {
+                self.expression(start);
+                self.expression(end);
+                let variable = variable.clone();
+                self.hiding(&[variable], |renamed| renamed.block(body));
+            }
+            GoStatement::CountingDown { variable, start, body } => {
+                self.expression(start);
+                let variable = variable.clone();
+                self.hiding(&[variable], |renamed| renamed.block(body));
+            }
+            GoStatement::IfAssert { name, value, then, .. } => {
+                self.expression(value);
+                let name = name.clone();
+                self.hiding(&[name], |renamed| renamed.block(then));
+            }
+            _ => go_traversal::statement(self, statement),
+        }
+    }
+
+    fn expression(&mut self, expression: &mut GoExpression) {
+        match expression {
+            GoExpression::Function { .. } => {}
+            _ if self.hidden == 0 && is_named(expression, self.from) => {
+                *expression = GoExpression::Identifier(self.to.to_string());
+            }
+            _ => go_traversal::expression(self, expression),
+        }
+    }
 }
 
 fn defined_copy(statement: &GoStatement) -> Option<(String, String)> {
