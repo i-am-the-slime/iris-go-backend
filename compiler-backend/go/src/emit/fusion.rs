@@ -757,6 +757,11 @@ where
                         self.hoist(count, "count", out)
                     }
                 };
+                // A value no stage or consumer reads is not worked out: held in a variable, it
+                // would be a variable Go rejects as unused.
+                if !read {
+                    return Ok(Source::Replicate { count, value: super::unit_value() });
+                }
                 let replicated = self.value(value, out)?;
                 let replicated = self.typed_constant(replicated, value.monotype)?;
                 let value = self.hoist(replicated, "value", out);
