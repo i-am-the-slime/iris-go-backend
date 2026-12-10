@@ -158,12 +158,7 @@ func initializeMain_() []string {
 			result3 = "GT"
 		}
 	}
-	var result4 string
-	if true {
-		result4 = "(Just " + prim.ShowChar('c') + ")"
-	} else {
-		result4 = "Nothing"
-	}
+	result4 := "(Just " + prim.ShowChar('c') + ")"
 	x6 := 7
 	var result5 string
 	if x6 > 0 {
@@ -185,12 +180,7 @@ func initializeMain_() []string {
 	} else {
 		result7 = "Nothing"
 	}
-	var result8 string
-	if true {
-		result8 = "yes"
-	} else {
-		result8 = "no"
-	}
+	result8 := "yes"
 	x9 := 2
 	var result9 string
 	if x9 > 0 {
@@ -349,12 +339,7 @@ func initializeMain_() []string {
 	} else {
 		result18 = "nothing"
 	}
-	var result19 string
-	if true {
-		result19 = "c"
-	} else {
-		result19 = "none"
-	}
+	result19 := "c"
 	x18 := 7
 	var result20 maybe.Boolean
 	if x18 > 0 {

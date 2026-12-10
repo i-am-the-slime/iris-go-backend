@@ -154,6 +154,9 @@ where
             }
             _ => None,
         };
+        if let Some(folded) = folded_test(operator, &left, &right) {
+            return folded;
+        }
         if let Some(opposite) = negated_opposite {
             let opposite = binary(opposite, left, right);
             return GoExpression::Unary {
@@ -344,4 +347,47 @@ fn one_less_than_complement<'e>(
     };
     let is_one_less = matches!(one_less, GoExpression::Binary { operator: GoBinaryOperator::Subtract, left, right } if **left == **word && int_constant(right) == Some(1));
     is_one_less.then_some(word.as_ref())
+}
+
+/// A comparison of two Int constants, or `&&` and `||` with a constant side, as the Boolean or
+/// the side it comes to: Go rejects some code under a test that cannot hold, such as an index
+/// `xs[-10]` that a fold unrolled into a constant, so such a test is decided here.
+fn folded_test(
+    operator: Operator,
+    left: &GoExpression,
+    right: &GoExpression,
+) -> Option<GoExpression> {
+    let boolean = |value: &GoExpression| match value.unattributed() {
+        GoExpression::Boolean(value) => Some(*value),
+        _ => None,
+    };
+    match operator {
+        Operator::Compare(comparison) => {
+            let (x, y) = (int_constant(left.unattributed())?, int_constant(right.unattributed())?);
+            let holds = match comparison {
+                Comparison::Equal => x == y,
+                Comparison::NotEqual => x != y,
+                Comparison::LessThan => x < y,
+                Comparison::LessThanOrEqual => x <= y,
+                Comparison::GreaterThan | Comparison::GreaterThanOrUnordered => x > y,
+                Comparison::GreaterThanOrEqual | Comparison::GreaterThanOrEqualOrUnordered => {
+                    x >= y
+                }
+            };
+            Some(GoExpression::Boolean(holds))
+        }
+        Operator::BooleanAnd => match (boolean(left), boolean(right)) {
+            (Some(false), _) | (_, Some(false)) => Some(GoExpression::Boolean(false)),
+            (Some(true), _) => Some(right.clone()),
+            (_, Some(true)) => Some(left.clone()),
+            _ => None,
+        },
+        Operator::BooleanOr => match (boolean(left), boolean(right)) {
+            (Some(true), _) | (_, Some(true)) => Some(GoExpression::Boolean(true)),
+            (Some(false), _) => Some(right.clone()),
+            (_, Some(false)) => Some(left.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
 }

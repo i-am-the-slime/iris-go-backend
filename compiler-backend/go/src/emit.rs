@@ -939,6 +939,11 @@ where
                 let line = self.branch_line(condition.position)?;
                 let otherwise_line = self.branch_line(otherwise.position)?;
                 let condition = self.value(condition, out)?;
+                // A condition the operators decided, as `-10 >= 0`, takes one branch too.
+                if let GoExpression::Boolean(holds) = *condition.unattributed() {
+                    let taken = if holds { then } else { otherwise };
+                    return self.sink(taken, mode, sink, out);
+                }
                 let sink = self.prepare_branching_sink(sink, expression, mode, out)?;
                 let mut then_statements = vec![];
                 self.sink(then, mode, sink.clone(), &mut then_statements)?;
