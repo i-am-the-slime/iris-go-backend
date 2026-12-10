@@ -1,0 +1,16 @@
+"" "": 0 0.0
+"" "abc": 3 0.0
+"abc" "": 3 0.0
+"kitten" "sitting": 3 0.36363636363636365
+"flaw" "lawn": 2 0.6666666666666666
+"night" "nacht": 2 0.25
+"aaaa" "aa": 2 0.5
+"a" "a": 0 0.0
+"ab" "ba": 2 0.0
+"😀x" "😁x": 1 0.0
+"𝐀𝐁" "𝐀": 2 0.5
+"héllo" "hello": 1 0.5
+"�" "😀": 1 0.0
+"the quick brown fox" "the quack brown box": 2 0.7777777777777778
+"aaaaa" "aaa": 2 0.6666666666666666
+helloWorld HelloWorld hello-world hello_world Hello world ["hello","world"] | xmlHttpRequestParser XmlHttpRequestParser xml-http-request-parser xml_http_request_parser Xmlhttprequest parser ["XML","Http","Request","parser"] | someSnakeCaseWords SomeSnakeCaseWords some-snake-case-words some_snake_case_words   some_snake-case words   ["some","snake","case","Words"] | émileZola ÉmileZola émile-zola émile_zola Émile zola ["émile","zola"]

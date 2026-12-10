@@ -127,6 +127,12 @@ refs|purescript/purescript-refs|v6.0.0
 orders|purescript/purescript-orders|v6.0.0
 gen|purescript/purescript-gen|v4.0.0
 js-date|purescript-contrib/purescript-js-date|v8.0.0
+js-uri|purescript-contrib/purescript-js-uri|v3.1.0
+uri|purescript-contrib/purescript-uri|v9.0.0
+routing-duplex|natefaubion/purescript-routing-duplex|v0.7.0
+formatters|purescript-contrib/purescript-formatters|v7.0.0
+strings-extra|purescript-contrib/purescript-strings-extra|v4.0.0
+uint|purescript-contrib/purescript-uint|v7.0.0
 exists|purescript/purescript-exists|v6.0.0
 "
 

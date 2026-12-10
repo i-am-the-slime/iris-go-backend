@@ -2,10 +2,10 @@ use crate::syntax::GoPackage;
 use std::sync::OnceLock;
 
 use super::{
-    Boundary, CONS_LIST_ACCUMULATOR, Comparison, Constructed, Foreign, GoFunction, INSTANTIATE,
-    Iteration, MaybeDestructor, Operator, PLAIN, RECORD, RESULT_PARAMETER, RecordOperation,
-    Signature, Spelled, UNIT_VALUES, Utility, found, ignoring, maybe_of_maybes, maybe_search,
-    maybe_witnessed,
+    Boundary, CONS_LIST_ACCUMULATOR, Comparison, Constructed, DebugForeign, Foreign, GoFunction,
+    INSTANTIATE, Iteration, MaybeDestructor, Operator, PLAIN, RECORD, RESULT_PARAMETER,
+    RecordOperation, Signature, Spelled, UNIT_VALUES, Utility, found, ignoring, maybe_of_maybes,
+    maybe_search, maybe_witnessed,
 };
 
 const fn call(package: GoPackage, name: &'static str, arity: usize, boundary: Boundary) -> Foreign {
@@ -115,6 +115,17 @@ const fn foreign_value(name: &'static str, arity: usize) -> Foreign {
 /// js-date's `jsdate` and `jsdateLocal` take a record of a date's components, which the Go
 /// helper takes as its fields in label order: day, hour, millisecond, minute, month, second, year.
 const DATE_COMPONENTS: Boundary = Boundary { record_arguments: &[0], ..PLAIN };
+
+const fn uint(name: &'static str, arity: usize) -> Foreign {
+    call(GoPackage::UInt, name, arity, PLAIN)
+}
+
+/// A js-uri foreign, `Fn3 (String -> Maybe String) (String -> Maybe String) String (Maybe String)`,
+/// which JSURI calls with `const Nothing` and `Just`: the Go helper answers the result and whether
+/// JavaScript returns one rather than throwing a URIError.
+const fn js_uri(name: &'static str) -> Foreign {
+    call(GoPackage::JsUri, name, 3, found(1, 0))
+}
 
 const fn argonaut(name: &'static str, arity: usize) -> Foreign {
     call(GoPackage::Argonaut, name, arity, PLAIN)
@@ -307,6 +318,15 @@ pub const TRAVERSAL_FOLD: Foreign =
 
 pub const APPENDER: Foreign = perform_in(GoPackage::Direct, "Appender", 0, INSTANTIATE);
 
+/// purescript-debug's prints, which the simplifier performs where a Debug foreign is evaluated
+/// (simplify/debug.rs). Trace and Spy take the value in Foreign's representation.
+pub const DEBUG_TRACE: Foreign =
+    perform_in(GoPackage::Debug, "Trace", 1, Boundary { foreign_arguments: &[0], ..PLAIN });
+pub const DEBUG_SPY: Foreign =
+    perform_in(GoPackage::Debug, "Spy", 2, Boundary { foreign_arguments: &[1], ..PLAIN });
+pub const DEBUG_NOW: Foreign = perform_in(GoPackage::Debug, "Now", 0, PLAIN);
+pub const DEBUG_TOOK: Foreign = perform_in(GoPackage::Debug, "Took", 2, PLAIN);
+
 pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Semiring", "intAdd", Foreign::Operator(Operator::IntAdd)),
     ("Data.Semiring", "intMul", Foreign::Operator(Operator::IntMultiply)),
@@ -341,6 +361,11 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Record.Unsafe", "unsafeDelete", Foreign::Record(RecordOperation::Delete)),
     ("Record.Unsafe.Union", "unsafeUnionFn", Foreign::Record(RecordOperation::Union)),
     ("Record.Studio.Shrink", "shrinkImpl", Foreign::Record(RecordOperation::Shrink)),
+    ("Record.Studio.SingletonRecord", "unsafeGetFirstField", Foreign::RecordOnlyField),
+    ("Debug", "_trace", Foreign::Debug(DebugForeign::Trace)),
+    ("Debug", "_spy", Foreign::Debug(DebugForeign::Spy)),
+    ("Debug", "_traceTime", Foreign::Debug(DebugForeign::TraceTime)),
+    ("Debug", "_debugger", Foreign::Debug(DebugForeign::Debugger)),
     ("Record.Builder", "copyRecord", Foreign::Identity),
     ("Record.Builder", "unsafeInsert", Foreign::Record(RecordOperation::Insert)),
     ("Record.Builder", "unsafeModify", Foreign::Record(RecordOperation::Modify)),
@@ -357,6 +382,14 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ("Data.Show", "showStringImpl", prim("ShowString", 1)),
     ("Data.Show", "showArrayImpl", prim("ShowArray", 2)),
     ("Data.Unit", "unit", Foreign::Unit),
+    ("Literals.Undefined", "_undefined", Foreign::Unit),
+    // undefined-is-not-a-problem's `undefined :: forall a. Opt a`: JavaScript's undefined, which `Opt`,
+    // a type without a Go representation, holds as a Foreign does.
+    (
+        "Data.Undefined.NoProblem",
+        "undefined",
+        Foreign::Constant(GoFunction { package: GoPackage::ForeignValue, name: "Undefined" }),
+    ),
     ("Data.Functor", "arrayMap", ARRAY_MAP),
     ("Data.Bounded", "topInt", constant("TopInt")),
     ("Data.Bounded", "bottomInt", constant("BottomInt")),
@@ -490,6 +523,12 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
     ),
     ("Foreign.Index", "unsafeHasOwnProperty", foreign_value("UnsafeHasOwnProperty", 2)),
     ("Foreign.Index", "unsafeHasProperty", foreign_value("UnsafeHasProperty", 2)),
+    (
+        "Untagged.TypeCheck",
+        "isInt",
+        call(GoPackage::ForeignValue, "IsInt", 1, Boundary { foreign_arguments: &[0], ..PLAIN }),
+    ),
+    ("Untagged.TypeCheck", "getProperty", foreign_value("GetProperty", 2)),
     (
         "Yoga.JSON",
         "_undefined",
@@ -802,6 +841,45 @@ pub(super) const FOREIGN_IMPORTS: &[(&str, &str, Foreign)] = &[
         "dateMethodEff",
         perform_in(GoPackage::JsDate, "DateMethod", 2, RESULT_PARAMETER),
     ),
+    (
+        "Data.Formatter.Number",
+        "showNumberAsInt",
+        call(GoPackage::Formatters, "ShowNumberAsInt", 1, PLAIN),
+    ),
+    ("Data.String.Extra", "levenshtein", call(GoPackage::StringsExtra, "Levenshtein", 2, PLAIN)),
+    (
+        "Data.String.Extra",
+        "sorensenDiceCoefficient",
+        call(GoPackage::StringsExtra, "SorensenDiceCoefficient", 2, PLAIN),
+    ),
+    ("Data.UInt", "from", uint("From", 1)),
+    ("Data.UInt", "exact", call(GoPackage::UInt, "Exact", 4, found(0, 1))),
+    ("Data.UInt", "toInt", uint("ToInt", 1)),
+    ("Data.UInt", "toNumber", uint("ToNumber", 1)),
+    ("Data.UInt", "uintAdd", uint("Add", 2)),
+    ("Data.UInt", "uintMul", uint("Mul", 2)),
+    ("Data.UInt", "uintSub", uint("Sub", 2)),
+    ("Data.UInt", "uintDiv", uint("Div", 2)),
+    ("Data.UInt", "uintMod", uint("Mod", 2)),
+    ("Data.UInt", "uintDegree", uint("Degree", 1)),
+    ("Data.UInt", "uintEq", compare(Comparison::Equal)),
+    ("Data.UInt", "uintCmp", Foreign::Ordering),
+    ("Data.UInt", "fromStringImpl", uint("FromStringImpl", 1)),
+    ("Data.UInt", "toString", uint("ToString", 1)),
+    ("Data.UInt", "pow", uint("Pow", 2)),
+    ("Data.UInt", "and", uint("And", 2)),
+    ("Data.UInt", "or", uint("Or", 2)),
+    ("Data.UInt", "xor", uint("Xor", 2)),
+    ("Data.UInt", "shl", uint("Shl", 2)),
+    ("Data.UInt", "shr", uint("Shr", 2)),
+    ("Data.UInt", "zshr", uint("Zshr", 2)),
+    ("Data.UInt", "complement", uint("Complement", 1)),
+    ("JSURI", "_encodeURIComponent", js_uri("EncodeURIComponent")),
+    ("JSURI", "_encodeFormURLComponent", js_uri("EncodeFormURLComponent")),
+    ("JSURI", "_decodeURIComponent", js_uri("DecodeURIComponent")),
+    ("JSURI", "_decodeFormURLComponent", js_uri("DecodeFormURLComponent")),
+    ("JSURI", "_encodeURI", js_uri("EncodeURI")),
+    ("JSURI", "_decodeURI", js_uri("DecodeURI")),
     (
         "Data.Date",
         "canonicalDateImpl",

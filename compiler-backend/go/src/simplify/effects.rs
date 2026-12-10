@@ -187,6 +187,8 @@ impl<'m> Simplifier<'m> {
             }
             Foreign::Record(operation) => self.record_operation(*operation, arguments, monotype),
             Foreign::RecordHas => self.record_has(arguments, monotype),
+            Foreign::RecordOnlyField => self.only_field(arguments, monotype),
+            Foreign::Debug(operation) => self.debug_foreign(*operation, arguments, monotype),
             Foreign::ObjectFoldM => self.object_fold(arguments, monotype),
             Foreign::UnsafeCoerce => {
                 let value = arguments.pop().expect("invariant violated: coerce has one argument");

@@ -1,0 +1,17 @@
+(Just "hello") Nothing
+(Just 3) Nothing 0 true truefalse
+(Just 4)Nothing
+int 1
+string two
+bool true
+Nothing (Just 1.5)
+(Just 2) (Just 2.0)
+(Just 1) Nothing
+Nothing (Just "s")
+Nothing
+(Just 4)
+a Nothing "none"
+b (Just 2) "none"
+c (Just 5) "t"
+(Just { x: 1, y: ["a"] }) Nothing
+1 Nothing

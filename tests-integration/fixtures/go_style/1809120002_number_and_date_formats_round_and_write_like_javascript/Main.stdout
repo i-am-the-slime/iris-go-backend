@@ -1,0 +1,11 @@
+0.00 | 0.00 | 0.00 | 0.50 | 1.00 | 100.10 | 2.68 | -1.50 | 1234567.89 | 2147483648.50 | 1000000000000000.38 | 999999999999999900000.00 | 123456789012345680000.00 | 0.13 | 100.00
+00.000 | 00.000 | 00.000 | 00.500 | 01.005 | 100.100 | 02.675 | -01.500 | 1234567.891 | 2147483648.500 | 1000000000000000.250 | 1e+21.000 | 123456789012345680000.000 | 00.125 | 99.995
+0,0.0 | 0.0 | 0.0 | 0.5 | 1.0 | 100.1 | 2.7 | -1.5 | 1,234,567.9 | 2,147,483,648.5 | 1,000,000,000,000,000.3 | 1e,+21.0 | 123,456,789,012,345,680,000.0 | 0.1 | 100.0
++0.0 | 0.0 | 0.0 | +0.5 | +1.0 | +100.1 | +2.7 | -1.5 | +1234567.9 | +2147483648.5 | +1000000000000000.3 | +1e+21.0 | +123456789012345680000.0 | +0.1 | +100.0
+0a | 0 | 0 | 1 | 1 | 100 | 3 | -2 | 1M | 2G | 1000T | 1000E | 123E | 0 | 100
+0.00a | 0.00 | 0.00 | 0.50 | 1.00 | 100.10 | 2.68 | -1.50 | 1.23M | 2.15G | 1000.00T | 1000.00E | 123.46E | 0.13 | 100.00
+000 | 000 | 000 | 001 | 001 | 100 | 003 | -002 | 1234568 | 2147483649 | 1000000000000000 | 1e+21 | 123456789012345680000 | 000 | 0100
+0,0 | 0 | 0 | 1 | 1 | 100 | 3 | -2 | 1,234,568 | 2,147,483,649 | 1,000,000,000,000,000 | 1e,+21 | 123,456,789,012,345,680,000 | 0 | 100
+Wrong number of digits between thousand separators (line 1, col 2) | Wrong number of digits between thousand separators (line 1, col 3) | Wrong number of digits between thousand separators (line 1, col 3) | Wrong number of digits between thousand separators (line 1, col 2) | Expected '9' (line 1, col 1)
+2024-02-29 13:05:09.007 | Thursday, February 29 2024 01:05 PM | 1709211909 | 24/02/29 13:05:09.00 | x
+(DateTime (Date (Year 2024) February (Day 29)) (Time (Hour 13) (Minute 5) (Second 9) (Millisecond 7))) | (DateTime (Date (Year 2024) February (Day 29)) (Time (Hour 13) (Minute 5) (Second 0) (Millisecond 0))) | (DateTime (Date (Year 2024) February (Day 29)) (Time (Hour 13) (Minute 5) (Second 9) (Millisecond 0))) | (DateTime (Date (Year 24) February (Day 29)) (Time (Hour 13) (Minute 5) (Second 9) (Millisecond 0))) | (DateTime (Date (Year 0) January (Day 1)) (Time (Hour 0) (Minute 0) (Second 0) (Millisecond 0)))

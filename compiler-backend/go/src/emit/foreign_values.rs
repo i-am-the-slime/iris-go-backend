@@ -682,6 +682,16 @@ where
             let record = self.value(&arguments[1], out)?;
             return Ok(self.read_field(record, arguments[1].monotype, label));
         }
+        if let Foreign::Debug(_) = foreign {
+            return Err(GoError::unsupported_construct(
+                "a Debug foreign the simplifier did not write out as the calls that print",
+            ));
+        }
+        if let Foreign::RecordOnlyField = foreign {
+            return Err(GoError::unsupported_construct(
+                "the first field of a record whose type has more than one field, which JavaScript reads in its own key order",
+            ));
+        }
         if let Foreign::RecordHas = foreign {
             return Err(GoError::unsupported_construct(
                 "a label test on a value whose record type is not closed",

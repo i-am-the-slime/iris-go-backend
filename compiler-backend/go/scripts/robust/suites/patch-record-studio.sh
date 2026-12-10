@@ -1,10 +1,6 @@
 # record-studio's Test.Main discovers its specs with spec-discovery and runs them on spec-node,
-# both Node-only. The replacement runs them with spec's own runner. ShrinkSpec reads a record as
-# a Foreign.Object with unsafeCoerce, which the Go backend rejects as a coercion between unrelated
-# types (documentation/go-output.md), and goes, as does SingletonRecordSpec: the foreigns of
-# Shrink and SingletonRecord, which read a record by its JavaScript fields, have no Go
-# implementation. Its test dependencies are listed here.
-rm -f ShrinkSpec.purs SingletonRecordSpec.purs
+# both Node-only. The replacement runs them with spec's own runner. Its test dependencies are
+# listed here.
 cat >Main.purs <<'PURS'
 module Test.Main where
 
@@ -19,6 +15,8 @@ import MapUniformRecordSpec as MapUniformRecordSpec
 import MergeFlippedSpec as MergeFlippedSpec
 import SameKeysSpec as SameKeysSpec
 import SequenceRecordSpec as SequenceRecordSpec
+import ShrinkSpec as ShrinkSpec
+import SingletonRecordSpec as SingletonRecordSpec
 import Test.Spec.Reporter (consoleReporter)
 import Test.Spec.Runner (runSpec)
 
@@ -31,5 +29,7 @@ main = launchAff_ $ runSpec [ consoleReporter ] do
   MergeFlippedSpec.spec
   SameKeysSpec.spec
   SequenceRecordSpec.spec
+  ShrinkSpec.spec
+  SingletonRecordSpec.spec
 PURS
 printf '%s\n' aff either foreign-object maybe spec >>../deps

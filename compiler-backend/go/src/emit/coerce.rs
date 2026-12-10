@@ -598,6 +598,10 @@ where
 
     fn opaque_when_any_value(&mut self, monotype: MonotypeId) -> GoResult<MonotypeId> {
         match self.monotypes.get(monotype).clone() {
+            // A `foreign import data` type without a Go representation, such as untagged-union's
+            // `OneOf` or undefined-is-not-a-problem's `Opt`, stands for a JavaScript value that a
+            // library takes apart with `typeof`: its values cross in Foreign's representation.
+            Monotype::Erased(Erasure::Foreign) => Ok(self.monotypes.intern(Monotype::Opaque)),
             Monotype::Recursive(data) if self.is_uninhabited(&data)? => {
                 Ok(self.monotypes.intern(Monotype::Opaque))
             }
@@ -858,10 +862,17 @@ where
                 // Records of one row differ only in their fields' representations. Rows that
                 // differ arise from a rank-N value whose instantiations at one type were never
                 // requested before an `unsafeCoerce` to another (Yoga.Om's `expandErr`).
+                // A field of a foreign data type without a Go representation, such as
+                // undefined-is-not-a-problem's `Opt a`, which the source lacks is undefined, as
+                // reading a missing field is in JavaScript: NoProblem's `coerce` widens a record so.
                 let missing = to_fields
                     .iter()
                     .filter(|to_field| {
                         from_fields.iter().all(|from_field| from_field.label != to_field.label)
+                            && !matches!(
+                                self.monotypes.get(to_field.monotype),
+                                Monotype::Erased(Erasure::Foreign)
+                            )
                     })
                     .map(|to_field| to_field.label.as_str());
                 let missing: Vec<&str> = missing.collect();
@@ -883,12 +894,14 @@ where
                 }
                 let mut fields = vec![];
                 for to_field in to_fields.iter() {
-                    let from_field = from_fields
-                        .iter()
-                        .find(|from_field| from_field.label == to_field.label)
-                        .expect(
-                            "invariant violated: every field the target names is in the source",
-                        );
+                    let Some(from_field) =
+                        from_fields.iter().find(|from_field| from_field.label == to_field.label)
+                    else {
+                        let undefined =
+                            GoFunction { package: GoPackage::ForeignValue, name: "Undefined" };
+                        fields.push((to_field.label.clone(), self.go_function(undefined)));
+                        continue;
+                    };
                     let field_value = self.read_field(value.clone(), from, &to_field.label);
                     let converted = self.coerce(
                         field_value,
@@ -990,7 +1003,12 @@ where
             })));
             return Ok(None);
         }
-        if from_layout.boxed && to_layout.boxed {
+        // `nil` is the same value in both only where the target also keeps its first nullary
+        // constructor as `nil`; a tagged target gets that constructor's cell below.
+        if from_layout.boxed
+            && to_layout.boxed
+            && (to_layout.kind == DataKind::Sentinel || from_layout.kind != DataKind::Sentinel)
+        {
             let absent = binary(GoBinaryOperator::Equal, value.clone(), GoExpression::nil());
             body.push(GoStatement::If {
                 condition: absent,

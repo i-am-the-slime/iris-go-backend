@@ -22,13 +22,13 @@ pub use imports::{
     ARRAY_FILTER, ARRAY_FOLD, ARRAY_FOLD_RIGHT, ARRAY_FROM_LIST, ARRAY_INSERT_AT, ARRAY_MAP,
     ARRAY_MAP_WITH_INDEX, ARRAY_REPLICATE, ARRAY_REVERSE, ARRAY_SCANL, ARRAY_SLICE, ARRAY_SORT_BY,
     ARRAY_TAIL, ARRAY_THAW, ARRAY_THAW_OWNED, ARRAY_UNCONS, ARRAY_UNSAFE_THAW, ARRAY_UNZIP,
-    CASE_JSON, CODE_UNIT_CONTAINS, EFFECT_FOLD, FOREIGN_RECORD, FROM_CHAR_ARRAY, INT_DIVIDE,
-    INT_MODULO, MUTABLE_PEEK_UNSAFE, MUTABLE_WITHIN, OBJECT_DELETE, OBJECT_FILTER,
-    OBJECT_FILTER_WITH_KEY, OBJECT_FROM_ENTRIES, OBJECT_INDEX, OBJECT_INSERT, OBJECT_KEYS,
-    OBJECT_LOOKUP, OBJECT_MAP, OBJECT_MAP_WITH_KEY, OBJECT_SIZE, SEQUENCE_ARRAY, SHOW_NUMBER,
-    STRING_JOIN_WITH, STRING_REPLACE_ALL, STRING_TO_LOWER, STRING_TO_UPPER, STRING_TRIM,
-    TO_CHAR_ARRAY, TRAVERSAL_FOLD, TRAVERSE_BALANCED, WELL_FORMED_STRING, array_fold,
-    array_fold_right, effect_fold,
+    CASE_JSON, CODE_UNIT_CONTAINS, DEBUG_NOW, DEBUG_SPY, DEBUG_TOOK, DEBUG_TRACE, EFFECT_FOLD,
+    FOREIGN_RECORD, FROM_CHAR_ARRAY, INT_DIVIDE, INT_MODULO, MUTABLE_PEEK_UNSAFE, MUTABLE_WITHIN,
+    OBJECT_DELETE, OBJECT_FILTER, OBJECT_FILTER_WITH_KEY, OBJECT_FROM_ENTRIES, OBJECT_INDEX,
+    OBJECT_INSERT, OBJECT_KEYS, OBJECT_LOOKUP, OBJECT_MAP, OBJECT_MAP_WITH_KEY, OBJECT_SIZE,
+    SEQUENCE_ARRAY, SHOW_NUMBER, STRING_JOIN_WITH, STRING_REPLACE_ALL, STRING_TO_LOWER,
+    STRING_TO_UPPER, STRING_TRIM, TO_CHAR_ARRAY, TRAVERSAL_FOLD, TRAVERSE_BALANCED,
+    WELL_FORMED_STRING, array_fold, array_fold_right, effect_fold,
 };
 pub use opacity::{ForeignShape, ForeignSignature, Opacity, OpaqueDeclaration, foreign_opacity};
 pub use packages::{ForeignPackages, ForeignSource, LineCoverage, LineDirectives};
@@ -59,6 +59,21 @@ pub enum HandsBack {
     Called(usize),
 }
 
+/// purescript-debug's foreigns, each of which prints as it is evaluated and so runs even where its
+/// result goes unused, as JavaScript evaluates a `let _ = spy "x" x`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DebugForeign {
+    /// `_trace :: Fn2 a (Unit -> b) b`: print the value, then answer the continuation's result.
+    Trace,
+    /// `_spy :: Fn2 String a a`: print the tag and the value, and answer the value.
+    Spy,
+    /// `_traceTime :: Fn2 String (Unit -> a) a`: run the computation and print how long it took.
+    TraceTime,
+    /// `_debugger :: Fn1 (Unit -> a) a`: JavaScript's `debugger` statement, which does nothing
+    /// without a debugger attached, then the computation.
+    Debugger,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Foreign {
     Operator(Operator),
@@ -70,6 +85,9 @@ pub enum Foreign {
     },
     /// A purescript-int32 `Data.Int32` operation, which Go's operators on `int32` do.
     Int32(crate::primitives::Int32Operation),
+    /// A purescript-debug `Debug` foreign, which the simplifier writes out as the Go calls that
+    /// print and what JavaScript returns.
+    Debug(DebugForeign),
     /// A foreign of a Go foreign package; `type_arguments` instantiate a
     /// quantified one without arguments, a generic Go function.
     Project {
@@ -144,6 +162,9 @@ pub enum Foreign {
     Ordering,
     RecordGet,
     RecordHas,
+    /// `Record.Studio.SingletonRecord.unsafeGetFirstField`, `Object.values(record)[0]`, which
+    /// record-studio applies only to a record whose type has exactly one field: that field.
+    RecordOnlyField,
     Record(RecordOperation),
     AssocArray,
     ObjectFoldM,
@@ -552,6 +573,9 @@ impl Foreign {
             Foreign::Argonaut(Argonaut::DecodeString) => 4,
             Foreign::Argonaut(Argonaut::ObjectOf) => 2,
             Foreign::UnsafeCoerce | Foreign::Identity | Foreign::EffectPure => 1,
+            Foreign::RecordOnlyField => 1,
+            Foreign::Debug(DebugForeign::Debugger) => 1,
+            Foreign::Debug(_) => 2,
             Foreign::Throw | Foreign::Crash | Foreign::MakeAff | Foreign::AssocArray => 1,
             Foreign::ForkFiber | Foreign::NewFiber | Foreign::NewSupervisedFiber => 2,
             Foreign::RunEffect | Foreign::UnsafePerformEffect | Foreign::EffectUntil => 1,

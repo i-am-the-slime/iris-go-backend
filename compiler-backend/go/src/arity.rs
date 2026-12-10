@@ -85,6 +85,7 @@ pub(crate) fn keeps_representation(foreign: &Foreign) -> bool {
             | Foreign::RunEffect
             | Foreign::UnsafePerformEffect
             | Foreign::RecordGet
+            | Foreign::RecordOnlyField
             | Foreign::ReferenceNew
             | Foreign::ReferenceNewWithSelf
             | Foreign::ReferenceRead

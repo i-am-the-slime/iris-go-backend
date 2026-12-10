@@ -497,6 +497,18 @@ A `JSDate` holds the same time value as a JavaScript Date, and its getters, `toI
   else, such as `"Jan 1 2019"` or `"2019/01/01"`, is an invalid date, where JavaScript engines
   guess by rules of their own.
 
+### `Debug`'s `trace` and `spy`
+
+`trace`, `traceM`, `spy` and `spyWith` print what you give them the way Bun's `console.log` does:
+a string as it is, `Just { value0: 3 }` for a constructor, a record over indented lines. A few
+things come out differently:
+
+- A record's fields come in label order. JavaScript keeps the order the record was built in.
+- Everything is printed, however deep. Bun stops at the third level with `[Array ...]`.
+- `let _ = spy "x" value` prints nothing: googoo leaves out a binding that nothing reads, and the
+  print goes with it. Use `traceM`, or `spy` where the value is used.
+- `traceTime` measures with Go's clock, so the milliseconds differ.
+
 ### Regular expressions
 
 Most patterns are translated to Go's RE2 engine. A pattern with backreferences or lookaround uses a
@@ -820,8 +832,14 @@ src/Greeting.go: //go:embed greeting.txt: no matching files found
 
 Libraries work the same way. If a package you install has `.go` files next to its `.js` files, googoo
 picks them up. iris-go also ships Go versions of some popular libraries that don't have their own
-yet, such as hyrule's `FRP.Event`, and of all the core libraries. A `.go` file next to the source
+yet, such as hyrule's `FRP.Event`, js-uri, formatters, strings-extra, uint, debug, untagged-union
+and undefined-is-not-a-problem, and of all the core libraries. A `.go` file next to the source
 always wins.
+
+untagged-union's `OneOf` and undefined-is-not-a-problem's `Opt` hold whatever JavaScript value you
+put in, and the libraries look at it with `typeof`. On Go they hold it the way a `Foreign` does, so
+they work the same: a record in a `OneOf` comes back out, and NoProblem's `coerce` fills the `Opt`
+fields a record lacks with `undefined`.
 
 You only need Go for the foreign imports your program actually uses. If a module has no Go at all,
 googoo tells you:

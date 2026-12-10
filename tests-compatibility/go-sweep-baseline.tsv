@@ -80,7 +80,7 @@ package	data-mvc	pass
 package	datetime	pass
 package	datetime-parsing	pass
 package	debounce	ffi-only
-package	debug	ffi-only
+package	debug	pass
 package	decimals	ffi-only
 package	deku	ffi-only
 package	deno	ffi-only
@@ -137,7 +137,7 @@ package	foreign-object	pass
 package	foreign-readwrite	ffi-only
 package	fork	pass
 package	form-urlencoded	ffi-only
-package	formatters	ffi-only
+package	formatters	pass
 package	framer-motion	ffi-only
 package	free	pass
 package	freeap	pass
@@ -227,7 +227,7 @@ package	js-promise	ffi-only
 package	js-promise-aff	ffi-only
 package	js-temporal	ffi-only
 package	js-timers	ffi-only
-package	js-uri	ffi-only
+package	js-uri	pass
 package	jsdom	ffi-only
 package	jsinc	pass
 package	json	pass
@@ -405,7 +405,7 @@ package	rito	ffi-only
 package	roman	ffi-only
 package	rough-notation	backend
 package	routing	ffi-only
-package	routing-duplex	ffi-only
+package	routing-duplex	pass
 package	run	pass
 package	safe-coerce	pass
 package	safely	pass
@@ -438,7 +438,7 @@ package	statistics	pass
 package	strictlypositiveint	pass
 package	string-parsers	pass
 package	strings	pass
-package	strings-extra	ffi-only
+package	strings-extra	pass
 package	stringutils	ffi-only
 package	structured-logging	ffi-only
 package	substitute	ffi-only
@@ -471,11 +471,11 @@ package	type-equality	pass
 package	typedenv	pass
 package	typelevel	pass
 package	typelevel-prelude	pass
-package	uint	ffi-only
+package	uint	pass
 package	ulid	ffi-only
 package	uncurried-transformers	pass
 package	undefined	ffi-only
-package	undefined-is-not-a-problem	ffi-only
+package	undefined-is-not-a-problem	pass
 package	unfoldable	pass
 package	unicode	pass
 package	unique	ffi-only
@@ -483,8 +483,8 @@ package	unlift	pass
 package	unordered-collections	ffi-only
 package	unsafe-coerce	pass
 package	unsafe-reference	pass
-package	untagged-union	ffi-only
-package	uri	ffi-only
+package	untagged-union	pass
+package	uri	harness-only
 package	url-immutable	ffi-only
 package	url-regex-safe	ffi-only
 package	uuid	ffi-only
@@ -1059,6 +1059,7 @@ ok	datetime	Data.Interval.Duration.Iso	ContainsNegativeValue InvalidFractionalUs
 ok	datetime	Data.Time	Time hour millisecond minute second setHour setMillisecond setMinute setSecond
 ok	datetime	Data.Time.Duration	Days Hours Milliseconds Minutes Seconds
 ok	datetime-parsing	Data.DateTime.Parsing	FullDateTime Minus Offset Plus Zulu fromString parseFullDateTime toUTC
+ok	debug	Debug	debugger spy spyWith trace traceM traceTime
 ok	deku	Deku.CSS	render
 ok	deku	Deku.Core	bus busUncurried
 ok	deku	Deku.DOM	Self SelfT
@@ -1664,7 +1665,7 @@ ok	form-urlencoded	Data.FormURLEncoded	FormURLEncoded fromArray toArray
 ok	formatters	Data.Formatter.DateTime	DayOfMonth DayOfMonthTwoDigits DayOfWeek DayOfWeekName DayOfWeekNameShort Hours12 Hours24 Meridiem Milliseconds MillisecondsShort MillisecondsTwoDigits Minutes MinutesTwoDigits MonthFull MonthShort MonthTwoDigits Placeholder Seconds SecondsTwoDigits UnixTimestamp YearAbsolute YearFull YearTwoDigits format formatDateTime parseFormatString printFormatter printFormatterCommand unformat unformatDateTime unformatParser
 ok	formatters	Data.Formatter.Internal	foldDigits repeat
 ok	formatters	Data.Formatter.Interval	formatInterval formatRecurringInterval unformatInterval unformatRecurringInterval
-ok	formatters	Data.Formatter.Number	Formatter parseFormatString printFormatter unformat unformatNumber
+ok	formatters	Data.Formatter.Number	Formatter format formatNumber formatOrShowNumber parseFormatString printFormatter unformat unformatNumber
 ok	formatters	Data.Formatter.Parser.Interval	extendedDateTimeFormatInUTC parseDateTime parseInterval parseIsoDuration parseRecurringInterval
 ok	formatters	Data.Formatter.Parser.Number	parseDigit parseInteger parseMaybeInteger parseNumber
 ok	formatters	Data.Formatter.Parser.Utils	oneOfAs runP
@@ -2066,6 +2067,7 @@ ok	js-temporal	JS.Temporal.Options.OffsetDisambiguation	Ignore Prefer Reject Use
 ok	js-temporal	JS.Temporal.Options.Overflow	Constrain Reject fromString toString
 ok	js-temporal	JS.Temporal.Options.RoundingMode	Ceil Expand Floor HalfCeil HalfEven HalfExpand HalfFloor HalfTrunc Trunc fromString toString
 ok	js-temporal	JS.Temporal.Options.TemporalUnit	Day Hour Microsecond Millisecond Minute Month Nanosecond Second Week Year fromString toString
+ok	js-uri	JSURI	decodeFormURLComponent decodeURI decodeURIComponent encodeFormURLComponent encodeURI encodeURIComponent
 ok	jsdom	JSDOM	defaultBaseOptions defaultConstructorOptions
 ok	jsinc	Control.Jsinc.Decoder	DecodeError ImplementationError ParseError feedMoreData
 ok	jsinc	Control.Jsinc.Parser	CRClean CREscape CRUnicode CharExpected DataAfterJson EArrayEnd EArrayStart EBool ENull ENumber EObjectEnd EObjectStart EString EStringEnd EStringStart FlogTheDeveloper IncompleteEscape IncompleteExponent IncompleteLiteral IncompleteString IncompleteUnicodeEscape IncompleteWholeNumber InvalidDelimArrayEnd InvalidDelimObjectEnd InvalidEscape InvalidPropName InvalidPropNameObjectEnd InvalidValue InvalidValueArrayEnd LFalse LNull LTrue MissingNameTerminator MissingPropName MissingValue NRDecPoint NRExp NRExpInd NRExpSign NRFrac NRNegSign NRWholeNum SourceState UnclosedArray UnclosedObject UnescapedControl caseParseState describeException endJsonStreamParseT initParseState parseJsonStreamT runEndParseT runParseT startState
@@ -2125,6 +2127,10 @@ ok	lists	Data.List.Lazy.Types	Cons List Nil NonEmptyList cons nil step
 ok	lists	Data.List.NonEmpty	appendFoldable catMaybes concat concatMap cons cons' drop dropWhile elemIndex elemLastIndex filter filterM findIndex findLastIndex foldM fromFoldable fromList group groupAll groupAllBy groupBy head index insertAt intersect intersectBy last length mapMaybe modifyAt nub nubBy nubByEq nubEq partition reverse singleton snoc snoc' sort sortBy span take takeWhile uncons union unionBy unsnoc unzip updateAt zip zipWith zipWithA
 ok	lists	Data.List.Types	Cons Nil NonEmptyList nelCons
 ok	lists	Data.List.ZipList	ZipList
+ok	literals	Literals.Boolean	false_ true_
+ok	literals	Literals.Literal	toValue
+ok	literals	Literals.String	stringLit
+ok	literals	Literals.Undefined	undefined
 ok	logging	Control.Logger	Logger cfilter hoist log
 ok	logging	Control.Logger.Console	console
 ok	logging-journald	Control.Logger.Journald.Types	Alert Crit Debug Emerg Err Info Notice Warning
@@ -2574,7 +2580,7 @@ ok	react-aria	React.Aria.Interactions	UseFocus UseFocusWithin
 ok	react-aria	React.Aria.Listbox	UseListBox UseListBoxSection UseOption
 ok	react-aria	React.Aria.Overlays	UseModal UseOverlay UseOverlayPosition UseOverlayTrigger UsePreventScroll
 ok	react-aria	React.Aria.Utils	UseId
-ok	react-basic	React.Basic.Events	unsafeEventFn
+ok	react-basic	React.Basic.Events	handler handler_ syntheticEvent unsafeEventFn
 ok	react-basic-dom	React.Basic.DOM.Components.GlobalEvents	defaultOptions
 ok	react-basic-dom	React.Basic.DOM.Events	eventPhaseAtTarget eventPhaseBubbling eventPhaseCapturing eventPhaseNone
 ok	react-basic-dom-beta	Beta.DOM.Attributes	ReactEventHandler
@@ -2672,10 +2678,10 @@ ok	routing	Routing.Match.Error	ExpectedBoolean ExpectedEnd ExpectedInt ExpectedN
 ok	routing	Routing.Parser	parse
 ok	routing	Routing.PushState	foldLocations foldPaths locations matchesWith paths
 ok	routing	Routing.Types	Path Query
-ok	routing-duplex	Routing.Duplex	RouteDuplex as boolean default end flag hash int many many1 optional param path prefix record rest root segment string suffix
+ok	routing-duplex	Routing.Duplex	RouteDuplex as boolean default end flag hash int many many1 optional param parse path prefix print record rest root segment string suffix
 ok	routing-duplex	Routing.Duplex.Generic	noArgs
-ok	routing-duplex	Routing.Duplex.Parser	Alt Chomp EndOfPath Expected ExpectedEndOfPath Fail MalformedURIComponent MissingParam Prefix Success as boolean default end flag hash int many many1 optional param prefix rest runRouteParser take
-ok	routing-duplex	Routing.Duplex.Printer	RoutePrinter flag hash param put
+ok	routing-duplex	Routing.Duplex.Parser	Alt Chomp EndOfPath Expected ExpectedEndOfPath Fail MalformedURIComponent MissingParam Prefix Success as boolean default end flag hash int many many1 optional param parsePath prefix rest run runRouteParser take
+ok	routing-duplex	Routing.Duplex.Printer	RoutePrinter flag hash param printPath put run
 ok	routing-duplex	Routing.Duplex.Types	emptyRouteState
 ok	run	Run	extract
 ok	run	Run.Except	_except
@@ -2778,7 +2784,7 @@ ok	strings	Data.String.Regex	flags match parseFlags regex renderFlags replace re
 ok	strings	Data.String.Regex.Flags	RegexFlags dotAll global ignoreCase multiline noFlags sticky unicode
 ok	strings	Data.String.Regex.Unsafe	unsafeRegex
 ok	strings	Data.String.Unsafe	char charAt
-ok	strings-extra	Data.String.Extra	camelCase kebabCase pascalCase snakeCase upperCaseFirst words
+ok	strings-extra	Data.String.Extra	camelCase kebabCase levenshtein pascalCase snakeCase sorensenDiceCoefficient upperCaseFirst words
 ok	stringutils	Data.String.Utils	NFC NFD NFKC NFKD trimEnd trimStart
 ok	structured-logging	Node.Logger.LogLevel	ERROR INFO WARN
 ok	structured-logging	Node.Logger.LogLine	format
@@ -2908,6 +2914,7 @@ ok	typelevel	Data.Typelevel.Num.Sets	reifyInt reifyIntP
 ok	typelevel	Data.Typelevel.Undefined	undefined
 ok	typelevel-prelude	Type.Data.Boolean	reifyBoolean
 ok	typelevel-prelude	Type.Data.Ordering	reifyOrdering
+ok	uint	Data.UInt	and ceil complement even floor fromInt fromInt' fromNumber fromNumber' fromString odd or pow round shl shr toInt toInt' toNumber toString xor zshr
 ok	ulid	Ulid	toString
 ok	uncurried-transformers	Uncurried.RWSE	evalRWSE execRWSE mapRWSE runRWSE rwse withRWSE
 ok	uncurried-transformers	Uncurried.RWSET	RWSET evalRWSET execRWSET hoistRWSET mapRWSET runRWSET rwseT withRWSET
@@ -2917,7 +2924,7 @@ ok	uncurried-transformers	Uncurried.State	evalState execState mapState runState 
 ok	uncurried-transformers	Uncurried.StateT	StateT evalStateT execStateT hoistStateT mapStateT runStateT stateT withStateT
 ok	uncurried-transformers	Uncurried.Writer	evalWriter execWriter mapWriter runWriter writer
 ok	uncurried-transformers	Uncurried.WriterT	WriterT evalWriterT execWriterT hoistWriterT mapWriterT runWriterT writerT
-ok	undefined-is-not-a-problem	Data.Undefined.NoProblem	Req
+ok	undefined-is-not-a-problem	Data.Undefined.NoProblem	Req fromMaybe fromOpt fromOptFlipped isUndefined opt pseudoBind pseudoMap toMaybe undefined unsafeUnwrap
 ok	undefined-is-not-a-problem	Data.Undefined.NoProblem.Closed	coerce
 ok	undefined-is-not-a-problem	Data.Undefined.NoProblem.Open	coerce
 ok	unfoldable	Data.Unfoldable	fromMaybe none replicate replicateA
@@ -2933,32 +2940,34 @@ ok	unordered-collections	Data.HashMap	SemigroupHashMap alter any delete differen
 ok	unordered-collections	Data.HashSet	delete difference empty filter fromArray fromFoldable fromMap insert intersection isEmpty map mapMaybe member singleton size toArray toMap toUnfoldable union unions
 ok	unsafe-coerce	Unsafe.Coerce	unsafeCoerce
 ok	unsafe-reference	Unsafe.Reference	UnsafeRefEq UnsafeRefEqFallback reallyUnsafeRefEq unsafeRefEq
+ok	untagged-union	Untagged.TypeCheck	cast
+ok	untagged-union	Untagged.Union	asOneOf defined fromOneOf fromUndefinedOr getLeft getLeft' getRight getRight' maybeToUor toEither1 uorToMaybe withUor
 ok	uri	URI.AbsoluteURI	AbsoluteURI
 ok	uri	URI.Authority	Authority
-ok	uri	URI.Common	URIPartParseError alpha alphaNum pctEncoded subDelims unreserved wrapParser
+ok	uri	URI.Common	URIPartParseError alpha alphaNum decodeURIComponent' pctEncoded printEncoded printEncoded' subDelims unreserved wrapParser
 ok	uri	URI.Extra.MultiHostPortPair	parser print
-ok	uri	URI.Extra.QueryPairs	QueryPairs keyPartChar parse print unsafeKeyFromString unsafeKeyToString unsafeValueFromString unsafeValueToString valuePartChar
-ok	uri	URI.Extra.UserPassInfo	UserPassInfo userPassInfoChar
-ok	uri	URI.Fragment	fragmentChar parser print unsafeFromString unsafeToString
+ok	uri	URI.Extra.QueryPairs	QueryPairs keyFromString keyPartChar keyToString parse print unsafeKeyFromString unsafeKeyToString unsafeValueFromString unsafeValueToString valueFromString valuePartChar valueToString
+ok	uri	URI.Extra.UserPassInfo	UserPassInfo parse print userPassInfoChar
+ok	uri	URI.Fragment	fragmentChar fromString parser print toString unsafeFromString unsafeToString
 ok	uri	URI.HierarchicalPart	HierarchicalPartAuth HierarchicalPartNoAuth
 ok	uri	URI.Host	IPv4Address IPv6Address NameAddress parser print
 ok	uri	URI.Host.IPv4Address	fromInts parser print unsafeFromInts
 ok	uri	URI.Host.IPv6Address	parser unsafeFromString unsafeToString
-ok	uri	URI.Host.RegName	parser print regNameChar unsafeFromString unsafeToString
+ok	uri	URI.Host.RegName	fromString parser print regNameChar toString unsafeFromString unsafeToString
 ok	uri	URI.HostPortPair	parser print
 ok	uri	URI.Path	Path parser print
 ok	uri	URI.Path.Absolute	PathAbsolute parse print
 ok	uri	URI.Path.NoScheme	PathNoScheme parse print
 ok	uri	URI.Path.Rootless	PathRootless parse print
-ok	uri	URI.Path.Segment	parseSegment parseSegmentNZ parseSegmentNZNC printSegment printSegmentNZ printSegmentNZNC segmentChar segmentNCChar unsafeSegmentFromString unsafeSegmentNZFromString unsafeSegmentNZNCFromString unsafeSegmentNZNCToString unsafeSegmentNZToString unsafeSegmentToString
+ok	uri	URI.Path.Segment	parseSegment parseSegmentNZ parseSegmentNZNC printSegment printSegmentNZ printSegmentNZNC segmentChar segmentFromString segmentNCChar segmentNZFromString segmentNZNCFromString segmentNZNCToString segmentNZToString segmentToString unsafeSegmentFromString unsafeSegmentNZFromString unsafeSegmentNZNCFromString unsafeSegmentNZNCToString unsafeSegmentNZToString unsafeSegmentToString
 ok	uri	URI.Port	fromInt parser print toInt unsafeFromInt
-ok	uri	URI.Query	parser print queryChar unsafeFromString unsafeToString
+ok	uri	URI.Query	fromString parser print queryChar toString unsafeFromString unsafeToString
 ok	uri	URI.RelativePart	RelativePartAuth RelativePartNoAuth
 ok	uri	URI.RelativeRef	RelativeRef
 ok	uri	URI.Scheme	fromString parser print toString unsafeFromString
 ok	uri	URI.Scheme.Common	aaa aaas about acap acct cap cid coap coaps coapstcp coapsws coaptcp coapws crid data_ dav dict dns example file ftp geo go gopher h323 http https iax icap im imap info ipp ipps iris irisbeep irislwz irisxpc irisxpcs ldap mailto mid msrp msrps mtqp mupdate news nfs ni nih nntp opaquelocktoken pkcs11 pop pres reload rtsp rtsps rtspu service session shttp sieve sip sips sms snmp soapbeep soapbeeps stun stuns tag tel telnet tftp thismessage tip tn3270 turn turns tv urn vemmi vnc ws wss xcon xconuserid xmlrpcbeep xmlrpcbeeps xmpp z3950r z3950s
 ok	uri	URI.URI	URI
-ok	uri	URI.UserInfo	parser print unsafeFromString unsafeToString userInfoChar
+ok	uri	URI.UserInfo	fromString parser print toString unsafeFromString unsafeToString userInfoChar
 ok	url-immutable	Data.URL	PathAbsolute PathEmpty PathRelative
 ok	url-regex-safe	UrlRegexSafe	defaultUrlRegexSafeOptions
 ok	uuid	Data.UUID	emptyUUID toString
@@ -2988,12 +2997,22 @@ ok	web-clipboard	Web.Clipboard.ClipboardEvent.EventTypes	clipboardchange copy cu
 ok	web-cssom-view	Web.CSSOMView	Auto Center End Instant Nearest Smooth Start
 ok	web-cssom-view	Web.CSSOMView.ScreenOrientation.OrientationLockType	Any Landscape LandscapePrimary LandscapeSecondary Natural Portrait PortraitPrimary PortraitSecondary parse print
 ok	web-cssom-view	Web.CSSOMView.ScreenOrientation.OrientationType	LandscapePrimary LandscapeSecondary PortraitPrimary PortraitSecondary isLandscape isPortrait parse print
+ok	web-dom	Web.DOM.CharacterData	toChildNode toEventTarget toNode toNonDocumentTypeChildNode
+ok	web-dom	Web.DOM.Comment	toCharacterData toChildNode toEventTarget toNode toNonDocumentTypeChildNode
+ok	web-dom	Web.DOM.Document	toEventTarget toNode toNonElementParentNode toParentNode
+ok	web-dom	Web.DOM.DocumentFragment	toChildNode toEventTarget toNode toNonElementParentNode toParentNode
+ok	web-dom	Web.DOM.DocumentType	toChildNode toEventTarget toNode
+ok	web-dom	Web.DOM.Element	toChildNode toEventTarget toNode toNonDocumentTypeChildNode toParentNode
 ok	web-dom	Web.DOM.MutationRecord	MutationRecordAttributes MutationRecordCharacterData MutationRecordChildList
+ok	web-dom	Web.DOM.Node	toEventTarget
 ok	web-dom	Web.DOM.NodeType	AttributeNode CDATASectionNode CommentNode DocumentFragmentNode DocumentNode DocumentTypeNode ElementNode EntityNode EntityReferenceNode NotationNode ProcessingInstructionNode TextNode
 ok	web-dom	Web.DOM.ParentNode	QuerySelector
-ok	web-dom	Web.DOM.ShadowRoot	Closed Open
+ok	web-dom	Web.DOM.ProcessingInstruction	toCharacterData toChildNode toEventTarget toNode toNonDocumentTypeChildNode
+ok	web-dom	Web.DOM.ShadowRoot	Closed Open toNode
+ok	web-dom	Web.DOM.Text	toCharacterData toChildNode toEventTarget toNode toNonDocumentTypeChildNode
 ok	web-dom-xpath	Web.DOM.Document.XPath.ResultType	OrderedIteratorType OrderedSnapshotType ResultType UnorderedIteratorType UnorderedSnapshotType
 ok	web-encoding	Web.Encoding.UtfLabel	UtfLabel utf8
+ok	web-events	Web.Event.CustomEvent	toEvent
 ok	web-events	Web.Event.Event	EventType
 ok	web-events	Web.Event.EventPhase	AtTarget Bubbling Capturing None fromEnumEventPhase toEnumEventPhase
 ok	web-fetch	Web.Fetch.Integrity	Integrity
@@ -3005,26 +3024,99 @@ ok	web-fetch	Web.Fetch.RequestMode	Cors Navigate NoCors SameOrigin fromString to
 ok	web-fetch	Web.Fetch.RequestRedirect	Error Follow Manual fromString toString
 ok	web-file	Web.File.FileReader.ReadyState	DONE EMPTY LOADING fromEnumReadyState toEnumReadyState
 ok	web-html	Web.HTML.Common	AttrName ClassName PropName
+ok	web-html	Web.HTML.Event.BeforeUnloadEvent	toEvent
 ok	web-html	Web.HTML.Event.BeforeUnloadEvent.EventTypes	beforeunload
 ok	web-html	Web.HTML.Event.DataTransfer	Copy Link Move None
 ok	web-html	Web.HTML.Event.DataTransfer.DataTransferItem	File Text
+ok	web-html	Web.HTML.Event.DragEvent	toEvent
 ok	web-html	Web.HTML.Event.DragEvent.EventTypes	drag dragend dragenter dragexit dragleave dragover dragstart drop
+ok	web-html	Web.HTML.Event.ErrorEvent	toEvent
 ok	web-html	Web.HTML.Event.EventTypes	abort afterprint afterscriptexecute beforeprint beforescriptexecute blur cancel change click close copy cut domcontentloaded error focus input invalid languagechange load loadend loadstart message offline online paste progress readystatechange reset select storage submit toggle unload
+ok	web-html	Web.HTML.Event.HashChangeEvent	toEvent
 ok	web-html	Web.HTML.Event.HashChangeEvent.EventTypes	hashchange
+ok	web-html	Web.HTML.Event.PageTransitionEvent	toEvent
 ok	web-html	Web.HTML.Event.PageTransitionEvent.EventTypes	pagehide pageshow
+ok	web-html	Web.HTML.Event.PopStateEvent	toEvent
 ok	web-html	Web.HTML.Event.PopStateEvent.EventTypes	popstate
+ok	web-html	Web.HTML.Event.TrackEvent	toEvent
 ok	web-html	Web.HTML.Event.TrackEvent.EventTypes	addtrack removetrack
+ok	web-html	Web.HTML.HTMLAnchorElement	toChildNode toElement toEventTarget toHTMLElement toHTMLHyperlinkElementUtils toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLAreaElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLAudioElement	toChildNode toElement toEventTarget toHTMLElement toHTMLMediaElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLBRElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLBaseElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLBodyElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLButtonElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLCanvasElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLDListElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLDataElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLDataListElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLDialogElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLDivElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLDocument	toDocument toEventTarget toNode toNonElementParentNode toParentNode
 ok	web-html	Web.HTML.HTMLDocument.ReadyState	Complete Interactive Loading parse print
 ok	web-html	Web.HTML.HTMLDocument.VisibilityState	Hidden Visible parse print
+ok	web-html	Web.HTML.HTMLElement	toChildNode toElement toEventTarget toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLEmbedElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLFieldSetElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLFormElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLHRElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLHeadElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLHeadingElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLHtmlElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLIFrameElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLImageElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
 ok	web-html	Web.HTML.HTMLImageElement.CORSMode	Anonymous UseCredentials parse print
 ok	web-html	Web.HTML.HTMLImageElement.DecodingHint	Async Auto Sync parse print
 ok	web-html	Web.HTML.HTMLImageElement.Laziness	Eager Lazy parse print
+ok	web-html	Web.HTML.HTMLInputElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLKeygenElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLLIElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLLabelElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLLegendElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLLinkElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLMapElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLMediaElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
 ok	web-html	Web.HTML.HTMLMediaElement.CanPlayType	Maybe Probably Unspecified parse print
 ok	web-html	Web.HTML.HTMLMediaElement.NetworkState	Empty Idle Loading NoSource
 ok	web-html	Web.HTML.HTMLMediaElement.ReadyState	HaveCurrentData HaveEnoughData HaveFutureData HaveMetadata HaveNothing
+ok	web-html	Web.HTML.HTMLMetaElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLMeterElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLModElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLOListElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLObjectElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLOptGroupElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLOptionElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLOutputElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLParagraphElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLParamElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLPreElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLProgressElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLQuoteElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLScriptElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLSelectElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLSourceElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLSpanElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLStyleElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableCaptionElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableCellElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableColElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableDataCellElement	toChildNode toElement toEventTarget toHTMLElement toHTMLTableCellElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableHeaderCellElement	toChildNode toElement toEventTarget toHTMLElement toHTMLTableCellElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableRowElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTableSectionElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTemplateElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTextAreaElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTimeElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTitleElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLTrackElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
 ok	web-html	Web.HTML.HTMLTrackElement.ReadyState	Error Loaded Loading None fromEnumReadyState toEnumReadyState
+ok	web-html	Web.HTML.HTMLUListElement	toChildNode toElement toEventTarget toHTMLElement toNode toNonDocumentTypeChildNode toParentNode
+ok	web-html	Web.HTML.HTMLVideoElement	toChildNode toElement toEventTarget toHTMLElement toHTMLMediaElement toNode toNonDocumentTypeChildNode toParentNode
 ok	web-html	Web.HTML.History	Delta DocumentTitle URL
 ok	web-html	Web.HTML.SelectionMode	End Preserve Select Start parse print
+ok	web-html	Web.HTML.Window	toEventTarget
 ok	web-pointerevents	Web.PointerEvent.EventTypes	gotpointercapture lostpointercapture pointercancel pointerdown pointerenter pointerleave pointermove pointerout pointerover pointerup
 ok	web-pointerevents	Web.PointerEvent.PointerEvent	Mouse Pen Touch
 ok	web-promise	Web.Promise.Lazy	Box

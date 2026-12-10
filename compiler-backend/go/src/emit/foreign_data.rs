@@ -39,7 +39,8 @@ where
     /// that reads Foreign values. Registering one may note the data types of its fields.
     pub(super) fn foreign_data_registrations(&mut self) -> GoResult<Vec<GoDeclaration>> {
         let mut registrations = vec![];
-        if !self.imports.contains(GoPackage::ForeignValue.path()) {
+        let traced = self.imports.contains(GoPackage::Debug.path());
+        if !self.imports.contains(GoPackage::ForeignValue.path()) && !traced {
             return Ok(registrations);
         }
         let mut registered = std::collections::BTreeSet::new();
@@ -48,7 +49,7 @@ where
             next += 1;
             let foreign_type = self.monotypes.get(monotype).clone();
             let (Monotype::Data(data) | Monotype::Recursive(data)) = foreign_type else { continue };
-            if let Some(registration) = self.foreign_data_registration(&data)?
+            if let Some(registration) = self.foreign_data_registration(&data, traced)?
                 && registered.insert(registration.name().unwrap_or_default().to_string())
             {
                 self.note_homes(std::slice::from_ref(&registration), Some(data.file_id));
@@ -58,7 +59,14 @@ where
         Ok(registrations)
     }
 
-    fn foreign_data_registration(&mut self, data: &DataType) -> GoResult<Option<GoDeclaration>> {
+    /// With `named`, for a program that prints Foreign values with purescript-debug, the
+    /// registration also gives each value's constructor name, which console.log writes in front
+    /// of its fields: `Just { value0: 1 }`.
+    fn foreign_data_registration(
+        &mut self,
+        data: &DataType,
+        named: bool,
+    ) -> GoResult<Option<GoDeclaration>> {
         let layout = self.data_layout(data)?;
         // A Maybe held as a pointer to its payload has no Go type of its own to recognise.
         if let Some(MaybeLayout::Pointer { .. } | MaybeLayout::Boxed { .. }) = layout.maybe {
@@ -79,6 +87,10 @@ where
                 let read = constructor_field(&layout, index, position, value.clone());
                 fields.push((None, self.coerce(read, *field_type, opaque, &mut branch)?));
             }
+            if named {
+                let name = self.monotypes.constructor_name(data, index).unwrap_or_default();
+                fields.insert(0, (None, GoExpression::String(name.to_string())));
+            }
             let fields = if fields.is_empty() {
                 GoExpression::nil()
             } else {
@@ -95,7 +107,8 @@ where
                 }
             }
         }
-        let data_fields = GoFunction { package: GoPackage::ForeignValue, name: "DataFields" };
+        let register = if named { "DataConstructorFields" } else { "DataFields" };
+        let data_fields = GoFunction { package: GoPackage::ForeignValue, name: register };
         let register = self.go_function(data_fields);
         let fields = GoExpression::Function {
             parameters: vec![("value".into(), value_type)],

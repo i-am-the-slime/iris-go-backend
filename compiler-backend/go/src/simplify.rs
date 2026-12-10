@@ -54,6 +54,7 @@ mod coerced;
 mod constants;
 mod continuations;
 mod coverage;
+mod debug;
 mod direct_style;
 mod effects;
 mod evaluation;

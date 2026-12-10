@@ -16,7 +16,7 @@ pub(crate) fn runs_any_effect(expression: &Expression) -> bool {
         runs |= matches!(
             node.kind,
             ExpressionKind::Foreign {
-                foreign: Foreign::RunEffect | Foreign::UnsafePerformEffect,
+                foreign: Foreign::RunEffect | Foreign::UnsafePerformEffect | Foreign::Debug(_),
                 ..
             }
         );
@@ -50,6 +50,7 @@ impl<K: KnownFunctions> EffectSearch<'_, K> {
     fn runs(&mut self, expression: &Expression, running: bool) -> bool {
         match &expression.kind {
             ExpressionKind::Foreign { foreign: Foreign::UnsafePerformEffect, .. } => true,
+            ExpressionKind::Foreign { foreign: Foreign::Debug(_), .. } => true,
             ExpressionKind::Foreign { foreign: Foreign::RunEffect, arguments } => {
                 arguments.iter().any(|argument| self.runs(argument, true))
             }

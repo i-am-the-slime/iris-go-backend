@@ -430,6 +430,9 @@ impl Monotypes {
             // `parallelErrorToError` coerces to Error; go-support keeps its
             // payload in the Error itself.
             ("Effect.Exception", "Error") | ("Yoga.Om.Error", "ParallelError") => Monotype::Error,
+            // literals' Undefined has one value, undefined, which is how JavaScript sees Unit's value
+            // too: it is Unit, and as a Foreign it reads as undefined.
+            ("Literals.Undefined", "Undefined") => Monotype::Unit,
             ("Data.String.Regex", "Regex") => Monotype::Regex,
             ("Effect.Synchronized", "Mutex") => Monotype::Mutex,
             ("JS.BigInt", "BigInt") | ("Data.BigInt", "BigInt") => Monotype::BigInt,
@@ -542,7 +545,9 @@ impl Monotypes {
                     let arguments = erased_newtypes(context, arguments, expansions)?;
                     Monotype::ForeignData(DataType { file_id, item, arguments })
                 }
-                _ => Monotype::Erased(Erasure::EmptyData),
+                // A `foreign import data` type that nothing gives a Go representation stands for a
+                // JavaScript value, which its values hold as a Foreign does.
+                _ => Monotype::Erased(Erasure::Foreign),
             },
         };
         Ok(self.intern(monotype))

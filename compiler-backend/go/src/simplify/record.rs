@@ -426,6 +426,27 @@ fn literal_label(label: &Expression) -> Option<SmolStr> {
 }
 
 impl Simplifier<'_> {
+    /// `unsafeGetFirstField record`, `Object.values(record)[0]`, of a record whose type has one
+    /// field reads that field. A record of more fields stays a foreign call, which the emitter
+    /// reports: JavaScript would pick the first key in its own order.
+    pub(super) fn only_field(
+        &mut self,
+        mut arguments: Vec<Expression>,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let Monotype::Record(fields) = self.monotypes.get(arguments[0].monotype) else {
+            let kind = ExpressionKind::Foreign { foreign: &Foreign::RecordOnlyField, arguments };
+            return Expression::new(kind, monotype);
+        };
+        let [field] = &fields[..] else {
+            let kind = ExpressionKind::Foreign { foreign: &Foreign::RecordOnlyField, arguments };
+            return Expression::new(kind, monotype);
+        };
+        let label = field.label.clone();
+        let record = arguments.pop().expect("invariant violated: the record was just read");
+        self.field_of(record, label, monotype)
+    }
+
     /// `unsafeHas label record` with a label known only at run time asks
     /// whether the label is one of the record type's.
     pub(super) fn record_has(

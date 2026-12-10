@@ -1,0 +1,7 @@
+one
+42
+{ deep: [1,2] }
+label
+{ a: 1, c: 3.0 }
+undefined Undefined true
+undefined true

@@ -1,0 +1,51 @@
+42
+1.5
+-0
+a string as it is
+c
+true
+undefined
+[ 1, 2, 3 ]
+[ "quoted", "with \"escapes\"\n" ]
+[]
+{
+  a: 1,
+  b: "two",
+  c: [ true ],
+}
+{}
+{
+  "not an identifier": 1,
+}
+Just {
+  value0: 3,
+}
+Nothing {}
+Right {
+  value0: "r",
+}
+Cons {
+  value0: 1,
+  value1: Cons {
+    value0: 2,
+    value1: Nil {},
+  },
+}
+[
+  Circle {
+    value0: 1,
+  }, Square {
+    value0: {
+      side: 2,
+    },
+  }, Empty {}
+]
+spied: 41
+42
+shown: (Just 1)
+after spyWith
+{
+  traced: [ 1.5 ],
+}
+after trace
+done
