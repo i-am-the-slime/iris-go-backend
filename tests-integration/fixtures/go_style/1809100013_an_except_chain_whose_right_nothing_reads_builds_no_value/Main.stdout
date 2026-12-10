@@ -1,0 +1,3 @@
+read both
+[true,true,false,false,true]
+["(A 3)","(B 42)","error: negative: -1","error: not a number: x","(A 5)"]
