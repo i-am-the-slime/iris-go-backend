@@ -1,0 +1,4 @@
+succeeded with 2
+failed with exception (exception)
+succeeded with "plain"
+failed with notFound (notFound)

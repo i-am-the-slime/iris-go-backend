@@ -284,8 +284,11 @@ where
         Ok(constructors.iter().map(|constructor| constructor.name.clone()).collect())
     }
 
-    /// The labels of the closed row `r` that `unvariant :: Variant r -> Unvariant r` is
-    /// specialized at.
+    /// The labels of the row `r` that `unvariant :: Variant r -> Unvariant r` is specialized at.
+    /// A tail the checker left unsolved, the `err` of `succeeds :: forall err. Mog (exception ::
+    /// Error | err) a -> Aff a` at a call nothing fixes it in, adds no labels: no value of the
+    /// program can carry a label of a row nothing names, so the named ones are all of it, as they
+    /// are for a record's fields.
     fn unvariant_row_labels(
         &mut self,
         (file_id, term): (FileId, TermItemId),
@@ -303,7 +306,8 @@ where
         let row = self.context.types.strip_annotations(row);
         let Type::Row(row) = *self.context.types.lookup(row) else { return Ok(None) };
         let row = self.context.queries.lookup_row_type(row).clone();
-        if row.tail.is_some() {
+        let unsolved = |tail| matches!(self.context.types.lookup(tail), Type::Unification(_));
+        if row.tail.is_some_and(|tail| !unsolved(tail)) {
             return Ok(None);
         }
         Ok(Some(row.fields.iter().map(|field| field.label.clone()).collect()))
