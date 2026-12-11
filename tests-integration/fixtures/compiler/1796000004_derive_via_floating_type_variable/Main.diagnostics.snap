@@ -1,0 +1,29 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Error! · [DeriveViaFloatingTypeVariable] · Main.purs:17:22
+  •
+  │
+  • Type variable 'b' in a 'via' type does not appear in the derived instance
+  │
+  │   derive via (Additive b) instance Semigroup Points
+  │                        ╰
+  •
+
+Error! · [DeriveViaFloatingTypeVariable] · Main.purs:8:36
+  •
+  │
+  • Type variable 'b' in a 'via' type does not appear in the derived instance
+  │
+  │     derive (Semigroup) via (Additive b)
+  │                                      ╰
+  •
+
+Error! · [DeriveViaFloatingTypeVariable] · Main.purs:11:11
+  •
+  │
+  • Type variable 'a' in the via type 'Const @Type a' does not appear in the derived instance
+  │
+  │     derive (Functor) via (Const a)
+  │             ╰──────
+  •

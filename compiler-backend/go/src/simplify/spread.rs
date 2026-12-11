@@ -111,11 +111,7 @@ fn records(
 /// The data types the program builds or matches, each with the fields of each constructor that
 /// hold a record the declaration spells and that every construction and match lets spread, or
 /// `None` where there are none.
-fn instances<Q>(
-    program: &Program,
-    monotypes: &mut Monotypes,
-    queries: &Q,
-) -> GoResult<Offers>
+fn instances<Q>(program: &Program, monotypes: &mut Monotypes, queries: &Q) -> GoResult<Offers>
 where
     Q: checking::ExternalQueries,
 {

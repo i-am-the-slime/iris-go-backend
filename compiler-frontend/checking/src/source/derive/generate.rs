@@ -33,7 +33,9 @@ pub(super) fn generate_instance<Q>(
 where
     Q: ExternalQueries,
 {
-    if let DeriveStrategy::NewtypeDeriveConstraint { delegate_constraint } = result.strategy {
+    if let DeriveStrategy::NewtypeDeriveConstraint { delegate_constraint }
+    | DeriveStrategy::ViaConstraint { delegate_constraint, .. } = result.strategy
+    {
         return generate_delegate_instance(state, context, result, delegate_constraint);
     }
 

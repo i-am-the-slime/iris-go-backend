@@ -1,0 +1,25 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Score :: Prim.Int -> Main.Score
+Wrap :: forall @a. Prim.Array a -> Main.Wrap a
+Const :: forall t0 @a (@b :: t0). a -> Main.Const @t0 a (b :: t0)
+Points :: Prim.Int -> Main.Points
+
+Types
+Score :: Prim.Type
+Wrap :: Prim.Type -> Prim.Type
+Const :: forall t0. Prim.Type -> t0 -> Prim.Type
+Points :: Prim.Type
+
+Derived
+derive Data.Semigroup.Semigroup Main.Score
+derive Data.Functor.Functor Main.Wrap
+derive Data.Semigroup.Semigroup Main.Points
+
+Roles
+Score = []
+Wrap = [Representational]
+Const = [Representational, Phantom]
+Points = []

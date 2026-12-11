@@ -1,0 +1,13 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+@export via = \$record%1@({ via: via%0 }) -> integer.add via%0 1
+
+@export viaType = \via%2 ->
+  case via%2 of
+    via'%3 ->
+      via'%3
+
+@export viaRecord = { via: via { via: 1 } }
+
+@export viaLabel = viaRecord.via

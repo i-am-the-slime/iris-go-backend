@@ -1,0 +1,46 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+UserId :: Prim.Int -> Main.UserId
+Score :: Prim.Int -> Main.Score
+Factor :: Prim.Int -> Main.Factor
+Wrap :: forall @a. Prim.Array a -> Main.Wrap a
+Total :: forall @a. a -> Main.Total a
+total :: Prim.String
+product :: Prim.String
+wrapped :: Prim.Array Prim.Int
+summed :: Prim.Int
+users :: Prim.String
+sameUser :: Prim.Boolean
+
+Types
+UserId :: Prim.Type
+Score :: Prim.Type
+Factor :: Prim.Type
+Wrap :: Prim.Type -> Prim.Type
+Total :: Prim.Type -> Prim.Type
+
+Derived
+derive Data.Eq.Eq Main.UserId
+derive Data.Ord.Ord Main.UserId
+derive Data.Show.Show Main.UserId
+derive Data.Semigroup.Semigroup Main.Score
+derive Data.Monoid.Monoid Main.Score
+derive Data.Show.Show Main.Score
+derive Data.Semigroup.Semigroup Main.Factor
+derive Data.Monoid.Monoid Main.Factor
+derive Data.Show.Show Main.Factor
+derive forall a. Data.Semigroup.Semigroup (Main.Wrap a)
+derive forall a. Data.Monoid.Monoid (Main.Wrap a)
+derive Data.Functor.Functor Main.Wrap
+derive forall a. Data.Newtype.Newtype (Main.Wrap a) (Prim.Array a)
+derive forall a. Data.Semiring.Semiring a => Data.Semigroup.Semigroup (Main.Total a)
+derive Data.Semigroup.Semigroup Main.UserId
+
+Roles
+UserId = []
+Score = []
+Factor = []
+Wrap = [Representational]
+Total = [Representational]

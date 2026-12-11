@@ -1,0 +1,34 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Counter ::
+  forall @a. Control.Monad.State.Trans.StateT Prim.Int Data.Identity.Identity a -> Main.Counter a
+Tally ::
+  forall @a. Control.Monad.State.Trans.StateT Prim.Int Data.Identity.Identity a -> Main.Tally a
+tick :: Main.Counter Prim.Int
+tock :: Main.Tally Prim.Int
+ticked :: Prim.Int
+tocked :: Prim.Int
+
+Types
+Counter :: Prim.Type -> Prim.Type
+Tally :: Prim.Type -> Prim.Type
+
+Derived
+derive Data.Functor.Functor Main.Counter
+derive Control.Apply.Apply Main.Counter
+derive Control.Applicative.Applicative Main.Counter
+derive Control.Bind.Bind Main.Counter
+derive Control.Monad.Monad Main.Counter
+derive Control.Monad.State.Class.MonadState Prim.Int Main.Counter
+derive Data.Functor.Functor Main.Tally
+derive Control.Apply.Apply Main.Tally
+derive Control.Applicative.Applicative Main.Tally
+derive Control.Bind.Bind Main.Tally
+derive Control.Monad.Monad Main.Tally
+derive Control.Monad.State.Class.MonadState Prim.Int Main.Tally
+
+Roles
+Counter = [Representational]
+Tally = [Representational]

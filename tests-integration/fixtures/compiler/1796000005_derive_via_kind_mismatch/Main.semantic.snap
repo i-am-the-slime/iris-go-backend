@@ -1,0 +1,10 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Score :: Prim.Type
+newtype Score
+  | Score :: Prim.Int -> Main.Score
+
+newtype Box :: Prim.Type -> Prim.Type
+newtype Box @a
+  | Box :: Prim.Array a -> Main.Box a

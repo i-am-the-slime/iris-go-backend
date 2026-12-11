@@ -1,0 +1,11 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Error! · [ExpectedNewtype] · Main.purs:6:19
+  •
+  │
+  • Expected a newtype, but found 'Colour'
+  │
+  │     derive newtype (Show)
+  │                     ╰───
+  •

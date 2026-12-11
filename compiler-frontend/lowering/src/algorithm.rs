@@ -49,6 +49,7 @@ pub(crate) struct State {
     class_lookups: NameLookups<TypeItemId>,
 
     pub(crate) in_constraint: bool,
+    pub(crate) in_derive_via: bool,
 
     pub(crate) errors: Vec<LoweringError>,
 }
@@ -695,7 +696,9 @@ fn lower_derive_item(
     state.in_constraint = false;
     state.finish_implicit_scope();
 
-    let kind = DeriveItemKind::Declaration { newtype, constraints, arguments };
+    let via = cst.as_ref().and_then(|cst| lower_derive_via(state, context, cst.derive_via()));
+
+    let kind = DeriveItemKind::Declaration { newtype, constraints, arguments, via };
     let item = DeriveItem { resolution, kind };
     state.tree.derive_items.insert(item_id, item);
 }
@@ -725,9 +728,53 @@ fn lower_derive_clause_item(
         state.errors.push(LoweringError::NotInScope(NotInScope::DeriveClass { id }));
     }
 
-    let kind = DeriveItemKind::Clause { type_id };
+    let newtype = cst
+        .syntax()
+        .parent()
+        .and_then(cst::DeriveClause::cast)
+        .is_some_and(|clause| clause.newtype_token().is_some());
+
+    let kind = DeriveItemKind::Clause { type_id, newtype, via: None };
     let item = DeriveItem { resolution, kind };
     state.tree.derive_items.insert(item_id, item);
+}
+
+/// Lowers `via T` where only the variables already in scope may appear in `T`.
+fn lower_derive_via(
+    state: &mut State,
+    context: &Context,
+    via: Option<cst::DeriveVia>,
+) -> Option<TypeId> {
+    let via = via?.type_()?;
+    let in_derive_via = mem::replace(&mut state.in_derive_via, true);
+    let via = recursive::lower_type(state, context, &via);
+    state.in_derive_via = in_derive_via;
+    Some(via)
+}
+
+/// Lowers the `via` types of derive clauses inside the type declaration's scope, so that
+/// they can mention the declaration's type variables.
+fn lower_derive_clause_vias(
+    state: &mut State,
+    context: &Context,
+    clauses: Option<Vec<cst::DeriveClause>>,
+) {
+    for clause in clauses.into_iter().flatten() {
+        let Some(via) = lower_derive_via(state, context, clause.derive_via()) else { continue };
+        for class in clause.classes() {
+            let Some(derive_id) = context.stabilized.lookup_cst(&cst::Derive::DeriveClass(class))
+            else {
+                continue;
+            };
+            let Some(item_id) = context.indexed.pairs.derive_to_item(derive_id) else { continue };
+            if let Some(DeriveItem {
+                kind: DeriveItemKind::Clause { via: clause_via, .. }, ..
+            }) = state.tree.derive_items.get_mut(item_id)
+            {
+                *clause_via = Some(via);
+            }
+        }
+    }
 }
 
 fn lower_type_item(
@@ -768,6 +815,14 @@ fn lower_type_item(
             state.tree.type_items.insert(item_id, kind);
 
             lower_constructors(state, context, item_id);
+            lower_derive_clause_vias(
+                state,
+                context,
+                equation.and_then(|id| {
+                    let cst = context.stabilized.ast_ptr(id)?.try_to_node(context.root)?;
+                    Some(cst.derive_clauses().collect_vec())
+                }),
+            );
         }
 
         IndexedTypeItemKind::Newtype { signature, equation, role, .. } => {
@@ -801,6 +856,14 @@ fn lower_type_item(
             state.tree.type_items.insert(item_id, kind);
 
             lower_constructors(state, context, item_id);
+            lower_derive_clause_vias(
+                state,
+                context,
+                equation.and_then(|id| {
+                    let cst = context.stabilized.ast_ptr(id)?.try_to_node(context.root)?;
+                    Some(cst.derive_clauses().collect_vec())
+                }),
+            );
         }
 
         IndexedTypeItemKind::Synonym { signature, equation } => {

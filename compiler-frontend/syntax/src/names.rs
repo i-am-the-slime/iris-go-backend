@@ -3,9 +3,14 @@ use crate::{SyntaxKind, TokenSet};
 pub const ROLE: TokenSet =
     TokenSet::new(&[SyntaxKind::NOMINAL, SyntaxKind::PHANTOM, SyntaxKind::REPRESENTATIONAL]);
 
-pub const LOWER: TokenSet =
-    TokenSet::new(&[SyntaxKind::LOWER, SyntaxKind::AS, SyntaxKind::HIDING, SyntaxKind::ROLE])
-        .union(ROLE);
+pub const LOWER: TokenSet = TokenSet::new(&[
+    SyntaxKind::LOWER,
+    SyntaxKind::AS,
+    SyntaxKind::HIDING,
+    SyntaxKind::ROLE,
+    SyntaxKind::VIA,
+])
+.union(ROLE);
 
 pub const OPERATOR: TokenSet = TokenSet::new(&[
     SyntaxKind::OPERATOR,

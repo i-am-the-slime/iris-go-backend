@@ -1,0 +1,41 @@
+import * as Data_Eq from "../Data.Eq/index.js";
+import * as Data_Functor from "../Data.Functor/index.js";
+import * as Data_Monoid from "../Data.Monoid/index.js";
+import * as Data_Monoid_Additive from "../Data.Monoid.Additive/index.js";
+import * as Data_Monoid_Multiplicative from "../Data.Monoid.Multiplicative/index.js";
+import * as Data_Newtype from "../Data.Newtype/index.js";
+import * as Data_Ord from "../Data.Ord/index.js";
+import * as Data_Semigroup from "../Data.Semigroup/index.js";
+import * as Data_Semiring from "../Data.Semiring/index.js";
+import * as Data_Show from "../Data.Show/index.js";
+export function semigroupTotal(semiringADict) {
+  return /* @__PURE__ */ Data_Monoid_Additive.semigroupAdditive(semiringADict);
+}
+const semigroupMultiplicativeIntDict = /* @__PURE__ */ Data_Monoid_Multiplicative.semigroupMultiplicative(Data_Semiring.semiringInt);
+export const semigroupScore = /* @__PURE__ */ Data_Monoid_Additive.semigroupAdditive(Data_Semiring.semiringInt);
+const semigroupScoreDictAppend = /* @__PURE__ */ Data_Semigroup.append(semigroupScore);
+export const semigroupFactor = semigroupMultiplicativeIntDict;
+const semigroupFactorDictAppend = /* @__PURE__ */ Data_Semigroup.append(semigroupFactor);
+export const semigroupWrap = Data_Semigroup.semigroupArray;
+const semigroupWrapIntDictAppend = /* @__PURE__ */ Data_Semigroup.append(semigroupWrap);
+export const eqUserId = Data_Eq.eqInt;
+export const ordUserId = Data_Ord.ordInt;
+export const showUserId = Data_Show.showInt;
+export const monoidScore = /* @__PURE__ */ Data_Monoid_Additive.monoidAdditive(Data_Semiring.semiringInt);
+export const showScore = Data_Show.showInt;
+export const monoidFactor = /* @__PURE__ */ Data_Monoid_Multiplicative.monoidMultiplicative(Data_Semiring.semiringInt);
+export const showFactor = Data_Show.showInt;
+export const monoidWrap = Data_Monoid.monoidArray;
+export const functorWrap = Data_Functor.functorArray;
+export const newtypeWrapArray = { Coercible0: () => ({}) };
+export const semigroupUserId = semigroupMultiplicativeIntDict;
+export const total = /* @__PURE__ */ Data_Show.show(showScore)(/* @__PURE__ */ semigroupScoreDictAppend(1 | 0)(/* @__PURE__ */ semigroupScoreDictAppend(2 | 0)(/* @__PURE__ */ Data_Monoid.mempty(monoidScore))));
+export const product = /* @__PURE__ */ Data_Show.show(showFactor)(/* @__PURE__ */ semigroupFactorDictAppend(3 | 0)(/* @__PURE__ */ semigroupFactorDictAppend(4 | 0)(/* @__PURE__ */ Data_Monoid.mempty(monoidFactor))));
+export const wrapped = /* @__PURE__ */ Data_Newtype.unwrap(newtypeWrapArray)(/* @__PURE__ */ Data_Functor.map(functorWrap)((section161) => section161 + (1 | 0) | 0)(/* @__PURE__ */ semigroupWrapIntDictAppend([1 | 0])(/* @__PURE__ */ semigroupWrapIntDictAppend([2 | 0])(/* @__PURE__ */ Data_Monoid.mempty(monoidWrap)))));
+export const summed = /* @__PURE__ */ (() => {
+  const $scrutinee = /* @__PURE__ */ Data_Semigroup.append(/* @__PURE__ */ semigroupTotal(Data_Semiring.semiringInt))(20 | 0)(22 | 0);
+  const value = $scrutinee;
+  return value;
+})();
+export const users = /* @__PURE__ */ Data_Show.show(showUserId)(/* @__PURE__ */ Data_Semigroup.append(semigroupUserId)(6 | 0)(7 | 0));
+export const sameUser = /* @__PURE__ */ Data_Eq.eq(eqUserId)(1 | 0)(1 | 0) && /* @__PURE__ */ Data_Ord.lessThan(ordUserId)(1 | 0)(2 | 0);

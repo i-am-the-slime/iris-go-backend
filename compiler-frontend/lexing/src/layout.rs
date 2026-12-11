@@ -614,6 +614,7 @@ const LOWER: TokenSet = TokenSet::new(&[
     SyntaxKind::THEN,
     SyntaxKind::TRUE,
     SyntaxKind::TYPE,
+    SyntaxKind::VIA,
     SyntaxKind::WHERE,
 ]);
 

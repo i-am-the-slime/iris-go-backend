@@ -1,0 +1,15 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Red :: Main.Colour
+Green :: Main.Colour
+
+Types
+Colour :: Prim.Type
+
+Derived
+derive Data.Show.Show Main.Colour
+
+Roles
+Colour = []

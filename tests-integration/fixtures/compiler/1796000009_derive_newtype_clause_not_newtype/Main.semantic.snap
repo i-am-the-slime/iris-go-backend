@@ -1,0 +1,7 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+data Colour :: Prim.Type
+data Colour
+  | Red :: Main.Colour
+  | Green :: Main.Colour

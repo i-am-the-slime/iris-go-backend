@@ -1,0 +1,68 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Counter :: Prim.Type -> Prim.Type
+newtype Counter @a
+  | Counter :: Control.Monad.State.Trans.StateT Prim.Int Data.Identity.Identity a -> Main.Counter a
+
+newtype Tally :: Prim.Type -> Prim.Type
+newtype Tally @a
+  | Tally :: Control.Monad.State.Trans.StateT Prim.Int Data.Identity.Identity a -> Main.Tally a
+
+dictionary functorCounter :: Data.Functor.Functor Main.Counter = functorStateT {functorIdentity}
+
+dictionary applyCounter :: Control.Apply.Apply Main.Counter = applyStateT {monadIdentity}
+
+dictionary applicativeCounter ::
+  Control.Applicative.Applicative Main.Counter = applicativeStateT {monadIdentity}
+
+dictionary bindCounter :: Control.Bind.Bind Main.Counter = bindStateT {monadIdentity}
+
+dictionary monadCounter :: Control.Monad.Monad Main.Counter = monadStateT {monadIdentity}
+
+dictionary monadStateIntCounter ::
+  Control.Monad.State.Class.MonadState Prim.Int Main.Counter = monadStateStateT {monadIdentity}
+
+dictionary functorTally :: Data.Functor.Functor Main.Tally = functorStateT {functorIdentity}
+
+dictionary applyTally :: Control.Apply.Apply Main.Tally = applyStateT {monadIdentity}
+
+dictionary applicativeTally ::
+  Control.Applicative.Applicative Main.Tally = applicativeStateT {monadIdentity}
+
+dictionary bindTally :: Control.Bind.Bind Main.Tally = bindStateT {monadIdentity}
+
+dictionary monadTally :: Control.Monad.Monad Main.Tally = monadStateT {monadIdentity}
+
+dictionary monadStateIntTally ::
+  Control.Monad.State.Class.MonadState Prim.Int Main.Tally = monadStateStateT {monadIdentity}
+
+tick :: Main.Counter Prim.Int
+tick =
+  bind {bindCounter} (get {monadStateIntCounter}) \count ->
+    discard {discardUnit} {bindCounter}
+      (put {monadStateIntCounter} (add {semiringInt} count 1)) \_ -> pure {applicativeCounter} count
+
+tock :: Main.Tally Prim.Int
+tock =
+  bind {bindTally} (get {monadStateIntTally}) \count ->
+    discard {discardUnit} {bindTally} (put {monadStateIntTally} (add {semiringInt} count 10)) \_ ->
+      pure {applicativeTally} count
+
+ticked :: Prim.Int
+ticked =
+  case unwrap {newtypeIdentity}
+    (runStateT
+      (case applySecond {applyCounter} tick tick of
+        (Counter state) -> state)
+      5) of
+    (Tuple _ count) -> count
+
+tocked :: Prim.Int
+tocked =
+  case unwrap {newtypeIdentity}
+    (runStateT
+      (case applySecond {applyTally} tock tock of
+        (Tally state) -> state)
+      5) of
+    (Tuple _ count) -> count

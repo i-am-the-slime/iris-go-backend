@@ -1,0 +1,84 @@
+---
+source: compiler-frontend/parsing/tests/parser.rs
+---
+(
+    Module@0..114
+      ModuleHeader@0..38
+        MODULE@0..6 "module"
+        Annotation@6..7
+          TEXT@6..7 " "
+        ModuleName@7..32
+          UPPER@7..32 "DeriveClauseNewtypeAn ..."
+        Annotation@32..33
+          TEXT@32..33 " "
+        WHERE@33..38 "where"
+      LAYOUT_START@38..38 ""
+      ModuleStatements@38..113
+        NewtypeEquation@38..113
+          Annotation@38..40
+            TEXT@38..40 "\n\n"
+          NEWTYPE@40..47 "newtype"
+          Annotation@47..48
+            TEXT@47..48 " "
+          UPPER@48..53 "Score"
+          Annotation@53..54
+            TEXT@53..54 " "
+          EQUAL@54..55 "="
+          DataConstructor@55..65
+            Annotation@55..56
+              TEXT@55..56 " "
+            UPPER@56..61 "Score"
+            TypeConstructor@61..65
+              Annotation@61..62
+                TEXT@61..62 " "
+              QualifiedName@62..65
+                UPPER@62..65 "Int"
+          DeriveClause@65..113
+            Annotation@65..68
+              TEXT@65..68 "\n  "
+            DERIVE@68..74 "derive"
+            Annotation@74..75
+              TEXT@74..75 " "
+            NEWTYPE@75..82 "newtype"
+            Annotation@82..83
+              TEXT@82..83 " "
+            LEFT_PARENTHESIS@83..84 "("
+            DeriveClass@84..93
+              QualifiedName@84..93
+                UPPER@84..93 "Semigroup"
+            RIGHT_PARENTHESIS@93..94 ")"
+            ERROR@94..94 ""
+            DeriveVia@94..113
+              Annotation@94..95
+                TEXT@94..95 " "
+              VIA@95..98 "via"
+              TypeParenthesized@98..113
+                Annotation@98..99
+                  TEXT@98..99 " "
+                LEFT_PARENTHESIS@99..100 "("
+                TypeApplicationChain@100..112
+                  TypeConstructor@100..108
+                    QualifiedName@100..108
+                      UPPER@100..108 "Additive"
+                  TypeConstructor@108..112
+                    Annotation@108..109
+                      TEXT@108..109 " "
+                    QualifiedName@109..112
+                      UPPER@109..112 "Int"
+                RIGHT_PARENTHESIS@112..113 ")"
+      LAYOUT_END@113..113 ""
+      Annotation@113..114
+        TEXT@113..114 "\n"
+      END_OF_FILE@114..114 ""
+    ,
+    [
+        ParseError {
+            offset: 95,
+            position: Position {
+                line: 4,
+                column: 30,
+            },
+            message: "A derive clause uses either 'newtype' or 'via', not both",
+        },
+    ],
+)

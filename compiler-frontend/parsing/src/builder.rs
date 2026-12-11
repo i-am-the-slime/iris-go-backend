@@ -210,6 +210,7 @@ fn expected_syntax_kind(kind: SyntaxKind) -> Option<&'static str> {
         SyntaxKind::PHANTOM => "'phantom'",
         SyntaxKind::REPRESENTATIONAL => "'representational'",
         SyntaxKind::ROLE => "'role'",
+        SyntaxKind::VIA => "'via'",
         SyntaxKind::THEN => "'then'",
         SyntaxKind::TYPE => "'type'",
         SyntaxKind::WHERE => "'where'",

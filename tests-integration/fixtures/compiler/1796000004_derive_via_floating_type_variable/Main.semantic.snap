@@ -1,0 +1,18 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Score :: Prim.Type
+newtype Score
+  | Score :: Prim.Int -> Main.Score
+
+newtype Wrap :: Prim.Type -> Prim.Type
+newtype Wrap @a
+  | Wrap :: Prim.Array a -> Main.Wrap a
+
+data Const :: forall k0. Prim.Type -> k0 -> Prim.Type
+data Const @a @b
+  | Const :: a -> Main.Const a b
+
+newtype Points :: Prim.Type
+newtype Points
+  | Points :: Prim.Int -> Main.Points

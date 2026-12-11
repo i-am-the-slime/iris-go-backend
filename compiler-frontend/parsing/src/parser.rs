@@ -945,7 +945,9 @@ fn instance_statement(p: &mut Parser) {
 fn derive_declaration(p: &mut Parser) {
     let mut m = p.start();
     p.expect(SyntaxKind::DERIVE);
-    p.eat(SyntaxKind::NEWTYPE);
+    if !p.eat(SyntaxKind::NEWTYPE) && p.at(SyntaxKind::VIA) {
+        derive_via(p);
+    }
     p.expect(SyntaxKind::INSTANCE);
     p.optional(instance_name);
     p.optional(instance_constraints);
@@ -1024,6 +1026,7 @@ const DERIVE_CLAUSE_RECOVERY: TokenSet =
 fn derive_clause(p: &mut Parser) {
     let mut m = p.start();
     p.expect(SyntaxKind::DERIVE);
+    let newtype = p.eat(SyntaxKind::NEWTYPE);
     p.expect(SyntaxKind::LEFT_PARENTHESIS);
     if p.at(SyntaxKind::RIGHT_PARENTHESIS) {
         p.error("Expected an uppercase identifier");
@@ -1046,7 +1049,21 @@ fn derive_clause(p: &mut Parser) {
         }
     }
     p.expect(SyntaxKind::RIGHT_PARENTHESIS);
+    if p.at(SyntaxKind::VIA) {
+        if newtype {
+            p.error("A derive clause uses either 'newtype' or 'via', not both");
+        }
+        derive_via(p);
+    }
     m.end(p, SyntaxKind::DeriveClause);
+}
+
+/// `via T`: the type whose instance a derived instance reuses, coerced to the derived type.
+fn derive_via(p: &mut Parser) {
+    let mut m = p.start();
+    p.expect(SyntaxKind::VIA);
+    types::type_atom(p);
+    m.end(p, SyntaxKind::DeriveVia);
 }
 
 const TYPE_VARIABLE_BINDING_START: TokenSet =

@@ -14,6 +14,7 @@ pub mod newtype;
 pub mod tools;
 pub mod traversable;
 pub mod variance;
+pub mod via;
 
 use building_types::QueryResult;
 use files::FileId;
@@ -79,6 +80,12 @@ pub(super) enum DeriveStrategy {
     },
     NewtypeDeriveConstraint {
         delegate_constraint: TypeId,
+    },
+    /// `derive via`: reuse the dictionary of `delegate_constraint`, which
+    /// `coercible_constraint` proves has the same representation.
+    ViaConstraint {
+        delegate_constraint: TypeId,
+        coercible_constraint: TypeId,
     },
     NewtypeClass,
     Generic {

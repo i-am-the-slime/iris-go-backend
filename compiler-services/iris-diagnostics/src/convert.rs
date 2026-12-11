@@ -672,6 +672,25 @@ impl ToDiagnostics for LoweringError {
                 "RecursiveKinds",
                 "Cycle in kind declarations",
             )),
+
+            LoweringError::DeriveViaFloatingTypeVariable { id } => {
+                let span = context
+                    .stabilized
+                    .syntax_ptr(*id)
+                    .and_then(|ptr| context.span_from_syntax_ptr(&ptr))
+                    .unwrap_or_else(|| context.fallback_span());
+                let message = format!(
+                    "Type variable '{}' in a 'via' type does not appear in the derived instance",
+                    span_text(context, Some(span))
+                );
+                Ok(vec![Diagnostic::new(
+                    self.severity(),
+                    "DeriveViaFloatingTypeVariable",
+                    message,
+                    span,
+                    "lowering",
+                )])
+            }
         }
     }
 }
@@ -1581,6 +1600,23 @@ where
                 "Cannot derive a newtype instance for '{rendered}' because it is defined in another module"
             );
             checking_diagnostic(context, error, span, "NonLocalNewtype", message)
+        }
+        DeriveErrorKind::DeriveViaKindMismatch { via_type, via_kind, derived_kind } => {
+            let via_type = context.render_type(*via_type)?;
+            let via_kind = context.render_type(*via_kind)?;
+            let derived_kind = context.render_type(*derived_kind)?;
+            let message = format!(
+                "The via type '{via_type}' has kind '{via_kind}', but the derived type has kind '{derived_kind}'"
+            );
+            checking_diagnostic(context, error, span, "DeriveViaKindMismatch", message)
+        }
+        DeriveErrorKind::DeriveViaFloatingTypeVariable { via_type, variable } => {
+            let via_type = context.render_type(*via_type)?;
+            let variable = context.render_type(*variable)?;
+            let message = format!(
+                "Type variable '{variable}' in the via type '{via_type}' does not appear in the derived instance"
+            );
+            checking_diagnostic(context, error, span, "DeriveViaFloatingTypeVariable", message)
         }
     }
 }

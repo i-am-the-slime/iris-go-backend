@@ -1,0 +1,11 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Error! · [NoInstanceFound] · Main.purs:8:11
+  •
+  │
+  • No type class instance found for 'Semiring String'
+  │
+  │     derive (Semigroup) via (Additive String)
+  │             ╰────────
+  •

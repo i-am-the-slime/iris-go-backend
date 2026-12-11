@@ -1,0 +1,14 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Total :: forall @a. a -> Main.Total a
+
+Types
+Total :: Prim.Type -> Prim.Type
+
+Derived
+derive forall a. Data.Semigroup.Semigroup (Main.Total a)
+
+Roles
+Total = [Representational]

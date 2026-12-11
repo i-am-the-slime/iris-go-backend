@@ -1,0 +1,6 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Total :: Prim.Type -> Prim.Type
+newtype Total @a
+  | Total :: a -> Main.Total a

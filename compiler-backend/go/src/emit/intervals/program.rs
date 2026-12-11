@@ -367,7 +367,8 @@ fn mentioned_in_texts(declarations: &[GoDeclaration], names: &[String]) -> FxHas
     let longest = words.iter().map(|name| name.len()).max().unwrap_or(0);
     let words: FxHashSet<&str> = words.into_iter().collect();
     let found = texts.par_iter().map(|text| {
-        let mut found: FxHashSet<&str> = others.iter().copied().filter(|name| text.contains(name)).collect();
+        let mut found: FxHashSet<&str> =
+            others.iter().copied().filter(|name| text.contains(name)).collect();
         found.extend(names_inside_words(text, &words, longest));
         found
     });

@@ -1,0 +1,28 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+module Main
+
+Expressions:
+
+
+Types:
+
+a@7:63
+  introduces a constraint variable "a"
+a@7:41
+  -> constraint variable "a"
+    7:63
+a@7:20
+  -> constraint variable "a"
+    7:63
+a@8:49
+  introduces a constraint variable "a"
+b@8:20
+  -> nothing
+a@2:28
+  -> forall@2:12
+a@4:31
+  -> forall@2:12
+b@5:28
+  -> nothing

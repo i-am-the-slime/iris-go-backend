@@ -1199,7 +1199,11 @@ fn lower_type_kind(
             let resolution = name.as_ref().and_then(|name| state.resolve_type_variable(id, name));
             if resolution.is_none() {
                 let id = context.stabilized.lookup_cst(cst).expect_id();
-                state.errors.push(LoweringError::NotInScope(NotInScope::TypeVariable { id }));
+                if state.in_derive_via {
+                    state.errors.push(LoweringError::DeriveViaFloatingTypeVariable { id });
+                } else {
+                    state.errors.push(LoweringError::NotInScope(NotInScope::TypeVariable { id }));
+                }
             }
             TypeKind::Variable { name, resolution }
         }

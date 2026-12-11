@@ -134,9 +134,7 @@ where
         let mut blocks: Vec<(Option<GoExpression>, Vec<GoStatement>)> = vec![(None, step)];
         let mut elements: Vec<GoExpression> =
             walked.iter().map(|(_, read)| read.head.clone()).collect();
-        for ((building, _), (parameters, computed_body)) in
-            stages.iter().zip(&inlined).rev()
-        {
+        for ((building, _), (parameters, computed_body)) in stages.iter().zip(&inlined).rev() {
             let Some((_, block)) = blocks.last_mut() else { return Ok(None) };
             let mut bound = vec![];
             for (parameter, element) in parameters.iter().zip(&elements) {
@@ -230,7 +228,6 @@ where
         out.push(GoStatement::Loop(step));
         Ok(Some(identifier_expression(&head)))
     }
-
 
     /// The positions of `Nil` and `Cons` among a list type's constructors.
     fn list_constructors(&mut self, data: &DataType) -> GoResult<Option<(usize, usize)>> {

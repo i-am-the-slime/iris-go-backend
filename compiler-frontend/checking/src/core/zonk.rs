@@ -499,6 +499,17 @@ where
             let type_id = zonk(state, context, type_id)?;
             DeriveErrorKind::NonLocalNewtype { type_id }
         }
+        DeriveErrorKind::DeriveViaKindMismatch { via_type, via_kind, derived_kind } => {
+            let via_type = zonk(state, context, via_type)?;
+            let via_kind = zonk(state, context, via_kind)?;
+            let derived_kind = zonk(state, context, derived_kind)?;
+            DeriveErrorKind::DeriveViaKindMismatch { via_type, via_kind, derived_kind }
+        }
+        DeriveErrorKind::DeriveViaFloatingTypeVariable { via_type, variable } => {
+            let via_type = zonk(state, context, via_type)?;
+            let variable = zonk(state, context, variable)?;
+            DeriveErrorKind::DeriveViaFloatingTypeVariable { via_type, variable }
+        }
         kind @ (DeriveErrorKind::CannotDeriveClass { .. }
         | DeriveErrorKind::DeriveInvalidArity { .. }
         | DeriveErrorKind::DeriveMissingClass { .. }

@@ -1,0 +1,136 @@
+---
+source: compiler-frontend/parsing/tests/parser.rs
+---
+(
+    Module@0..188
+      ModuleHeader@0..33
+        MODULE@0..6 "module"
+        Annotation@6..7
+          TEXT@6..7 " "
+        ModuleName@7..27
+          UPPER@7..27 "DeriveViaDeclaration"
+        Annotation@27..28
+          TEXT@27..28 " "
+        WHERE@28..33 "where"
+      LAYOUT_START@33..33 ""
+      ModuleStatements@33..187
+        DeriveDeclaration@33..85
+          Annotation@33..35
+            TEXT@33..35 "\n\n"
+          DERIVE@35..41 "derive"
+          DeriveVia@41..60
+            Annotation@41..42
+              TEXT@41..42 " "
+            VIA@42..45 "via"
+            TypeParenthesized@45..60
+              Annotation@45..46
+                TEXT@45..46 " "
+              LEFT_PARENTHESIS@46..47 "("
+              TypeApplicationChain@47..59
+                TypeConstructor@47..55
+                  QualifiedName@47..55
+                    UPPER@47..55 "Additive"
+                TypeConstructor@55..59
+                  Annotation@55..56
+                    TEXT@55..56 " "
+                  QualifiedName@56..59
+                    UPPER@56..59 "Int"
+              RIGHT_PARENTHESIS@59..60 ")"
+          Annotation@60..61
+            TEXT@60..61 " "
+          INSTANCE@61..69 "instance"
+          InstanceHead@69..85
+            Annotation@69..70
+              TEXT@69..70 " "
+            QualifiedName@70..79
+              UPPER@70..79 "Semigroup"
+            TypeConstructor@79..85
+              Annotation@79..80
+                TEXT@79..80 " "
+              QualifiedName@80..85
+                UPPER@80..85 "Score"
+        LAYOUT_SEPARATOR@85..85 ""
+        DeriveDeclaration@85..152
+          Annotation@85..86
+            TEXT@85..86 "\n"
+          DERIVE@86..92 "derive"
+          DeriveVia@92..109
+            Annotation@92..93
+              TEXT@92..93 " "
+            VIA@93..96 "via"
+            TypeParenthesized@96..109
+              Annotation@96..97
+                TEXT@96..97 " "
+              LEFT_PARENTHESIS@97..98 "("
+              TypeApplicationChain@98..108
+                TypeConstructor@98..106
+                  QualifiedName@98..106
+                    UPPER@98..106 "Additive"
+                TypeVariable@106..108
+                  Annotation@106..107
+                    TEXT@106..107 " "
+                  LOWER@107..108 "a"
+              RIGHT_PARENTHESIS@108..109 ")"
+          Annotation@109..110
+            TEXT@109..110 " "
+          INSTANCE@110..118 "instance"
+          InstanceConstraints@118..132
+            TypeApplicationChain@118..129
+              TypeConstructor@118..127
+                Annotation@118..119
+                  TEXT@118..119 " "
+                QualifiedName@119..127
+                  UPPER@119..127 "Semiring"
+              TypeVariable@127..129
+                Annotation@127..128
+                  TEXT@127..128 " "
+                LOWER@128..129 "a"
+            Annotation@129..130
+              TEXT@129..130 " "
+            RIGHT_THICK_ARROW@130..132 "=>"
+          InstanceHead@132..152
+            Annotation@132..133
+              TEXT@132..133 " "
+            QualifiedName@133..142
+              UPPER@133..142 "Semigroup"
+            TypeParenthesized@142..152
+              Annotation@142..143
+                TEXT@142..143 " "
+              LEFT_PARENTHESIS@143..144 "("
+              TypeApplicationChain@144..151
+                TypeConstructor@144..149
+                  QualifiedName@144..149
+                    UPPER@144..149 "Total"
+                TypeVariable@149..151
+                  Annotation@149..150
+                    TEXT@149..150 " "
+                  LOWER@150..151 "a"
+              RIGHT_PARENTHESIS@151..152 ")"
+        LAYOUT_SEPARATOR@152..152 ""
+        DeriveDeclaration@152..187
+          Annotation@152..153
+            TEXT@152..153 "\n"
+          DERIVE@153..159 "derive"
+          Annotation@159..160
+            TEXT@159..160 " "
+          NEWTYPE@160..167 "newtype"
+          Annotation@167..168
+            TEXT@167..168 " "
+          INSTANCE@168..176 "instance"
+          InstanceHead@176..187
+            Annotation@176..177
+              TEXT@176..177 " "
+            QualifiedName@177..181
+              UPPER@177..181 "Show"
+            TypeConstructor@181..187
+              Annotation@181..182
+                TEXT@181..182 " "
+              QualifiedName@182..187
+                UPPER@182..187 "Score"
+      LAYOUT_END@187..187 ""
+      Annotation@187..188
+        TEXT@187..188 "\n"
+      END_OF_FILE@188..188 ""
+    ,
+    [],
+)

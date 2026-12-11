@@ -1,0 +1,213 @@
+---
+source: compiler-frontend/parsing/tests/parser.rs
+---
+(
+    Module@0..268
+      ModuleHeader@0..34
+        MODULE@0..6 "module"
+        Annotation@6..7
+          TEXT@6..7 " "
+        ModuleName@7..28
+          UPPER@7..28 "DeriveStrategyClauses"
+        Annotation@28..29
+          TEXT@28..29 " "
+        WHERE@29..34 "where"
+      LAYOUT_START@34..34 ""
+      ModuleStatements@34..267
+        NewtypeEquation@34..96
+          Annotation@34..36
+            TEXT@34..36 "\n\n"
+          NEWTYPE@36..43 "newtype"
+          Annotation@43..44
+            TEXT@43..44 " "
+          UPPER@44..50 "UserId"
+          Annotation@50..51
+            TEXT@50..51 " "
+          EQUAL@51..52 "="
+          DataConstructor@52..63
+            Annotation@52..53
+              TEXT@52..53 " "
+            UPPER@53..59 "UserId"
+            TypeConstructor@59..63
+              Annotation@59..60
+                TEXT@59..60 " "
+              QualifiedName@60..63
+                UPPER@60..63 "Int"
+          DeriveClause@63..96
+            Annotation@63..66
+              TEXT@63..66 "\n  "
+            DERIVE@66..72 "derive"
+            Annotation@72..73
+              TEXT@72..73 " "
+            NEWTYPE@73..80 "newtype"
+            Annotation@80..81
+              TEXT@80..81 " "
+            LEFT_PARENTHESIS@81..82 "("
+            DeriveClass@82..84
+              QualifiedName@82..84
+                UPPER@82..84 "Eq"
+            COMMA@84..85 ","
+            DeriveClass@85..89
+              Annotation@85..86
+                TEXT@85..86 " "
+              QualifiedName@86..89
+                UPPER@86..89 "Ord"
+            COMMA@89..90 ","
+            DeriveClass@90..95
+              Annotation@90..91
+                TEXT@90..91 " "
+              QualifiedName@91..95
+                UPPER@91..95 "Show"
+            RIGHT_PARENTHESIS@95..96 ")"
+        LAYOUT_SEPARATOR@96..96 ""
+        NewtypeEquation@96..185
+          Annotation@96..98
+            TEXT@96..98 "\n\n"
+          NEWTYPE@98..105 "newtype"
+          Annotation@105..106
+            TEXT@105..106 " "
+          UPPER@106..111 "Score"
+          Annotation@111..112
+            TEXT@111..112 " "
+          EQUAL@112..113 "="
+          DataConstructor@113..123
+            Annotation@113..114
+              TEXT@113..114 " "
+            UPPER@114..119 "Score"
+            TypeConstructor@119..123
+              Annotation@119..120
+                TEXT@119..120 " "
+              QualifiedName@120..123
+                UPPER@120..123 "Int"
+          DeriveClause@123..171
+            Annotation@123..126
+              TEXT@123..126 "\n  "
+            DERIVE@126..132 "derive"
+            Annotation@132..133
+              TEXT@132..133 " "
+            LEFT_PARENTHESIS@133..134 "("
+            DeriveClass@134..143
+              QualifiedName@134..143
+                UPPER@134..143 "Semigroup"
+            COMMA@143..144 ","
+            DeriveClass@144..151
+              Annotation@144..145
+                TEXT@144..145 " "
+              QualifiedName@145..151
+                UPPER@145..151 "Monoid"
+            RIGHT_PARENTHESIS@151..152 ")"
+            DeriveVia@152..171
+              Annotation@152..153
+                TEXT@152..153 " "
+              VIA@153..156 "via"
+              TypeParenthesized@156..171
+                Annotation@156..157
+                  TEXT@156..157 " "
+                LEFT_PARENTHESIS@157..158 "("
+                TypeApplicationChain@158..170
+                  TypeConstructor@158..166
+                    QualifiedName@158..166
+                      UPPER@158..166 "Additive"
+                  TypeConstructor@166..170
+                    Annotation@166..167
+                      TEXT@166..167 " "
+                    QualifiedName@167..170
+                      UPPER@167..170 "Int"
+                RIGHT_PARENTHESIS@170..171 ")"
+          DeriveClause@171..185
+            Annotation@171..174
+              TEXT@171..174 "\n  "
+            DERIVE@174..180 "derive"
+            Annotation@180..181
+              TEXT@180..181 " "
+            LEFT_PARENTHESIS@181..182 "("
+            DeriveClass@182..184
+              QualifiedName@182..184
+                UPPER@182..184 "Eq"
+            RIGHT_PARENTHESIS@184..185 ")"
+        LAYOUT_SEPARATOR@185..185 ""
+        NewtypeEquation@185..247
+          Annotation@185..187
+            TEXT@185..187 "\n\n"
+          NEWTYPE@187..194 "newtype"
+          Annotation@194..195
+            TEXT@194..195 " "
+          UPPER@195..199 "Wrap"
+          TypeVariableBinding@199..201
+            Annotation@199..200
+              TEXT@199..200 " "
+            LOWER@200..201 "a"
+          Annotation@201..202
+            TEXT@201..202 " "
+          EQUAL@202..203 "="
+          DataConstructor@203..218
+            Annotation@203..204
+              TEXT@203..204 " "
+            UPPER@204..208 "Wrap"
+            TypeParenthesized@208..218
+              Annotation@208..209
+                TEXT@208..209 " "
+              LEFT_PARENTHESIS@209..210 "("
+              TypeApplicationChain@210..217
+                TypeConstructor@210..215
+                  QualifiedName@210..215
+                    UPPER@210..215 "Array"
+                TypeVariable@215..217
+                  Annotation@215..216
+                    TEXT@215..216 " "
+                  LOWER@216..217 "a"
+              RIGHT_PARENTHESIS@217..218 ")"
+          DeriveClause@218..247
+            Annotation@218..221
+              TEXT@218..221 "\n  "
+            DERIVE@221..227 "derive"
+            Annotation@227..228
+              TEXT@227..228 " "
+            LEFT_PARENTHESIS@228..229 "("
+            DeriveClass@229..236
+              QualifiedName@229..236
+                UPPER@229..236 "Functor"
+            RIGHT_PARENTHESIS@236..237 ")"
+            DeriveVia@237..247
+              Annotation@237..238
+                TEXT@237..238 " "
+              VIA@238..241 "via"
+              TypeConstructor@241..247
+                Annotation@241..242
+                  TEXT@241..242 " "
+                QualifiedName@242..247
+                  UPPER@242..247 "Array"
+        LAYOUT_SEPARATOR@247..247 ""
+        ValueSignature@247..259
+          Annotation@247..249
+            TEXT@247..249 "\n\n"
+          LOWER@249..252 "via"
+          Annotation@252..253
+            TEXT@252..253 " "
+          DOUBLE_COLON@253..255 "::"
+          TypeConstructor@255..259
+            Annotation@255..256
+              TEXT@255..256 " "
+            QualifiedName@256..259
+              UPPER@256..259 "Int"
+        LAYOUT_SEPARATOR@259..259 ""
+        ValueEquation@259..267
+          Annotation@259..260
+            TEXT@259..260 "\n"
+          LOWER@260..263 "via"
+          Unconditional@263..267
+            Annotation@263..264
+              TEXT@263..264 " "
+            EQUAL@264..265 "="
+            WhereExpression@265..267
+              ExpressionInteger@265..267
+                Annotation@265..266
+                  TEXT@265..266 " "
+                INTEGER@266..267 "1"
+      LAYOUT_END@267..267 ""
+      Annotation@267..268
+        TEXT@267..268 "\n"
+      END_OF_FILE@268..268 ""
+    ,
+    [],
+)

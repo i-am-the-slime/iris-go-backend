@@ -1,0 +1,6 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Score :: Prim.Type
+newtype Score
+  | Score :: Prim.Int -> Main.Score

@@ -1,0 +1,102 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+@export instance eqUserId = eqInt
+
+@export instance ordUserId = ordInt
+
+@export instance showUserId = showInt
+
+@export instance hashableUserId = hashableInt
+
+@export instance semiringUserId = semiringInt
+
+@export instance semigroupScore = semigroupAdditive semiringInt
+
+@export instance monoidScore = monoidAdditive semiringInt
+
+@export instance eqScore = eqInt
+
+@export instance ordScore = ordInt
+
+@export instance showScore = showInt
+
+@export instance semigroupFactor = semigroupMultiplicative semiringInt
+
+@export instance monoidFactor = monoidMultiplicative semiringInt
+
+@export instance showFactor = showInt
+
+@export instance semigroupHighest = semigroupMax ordInt
+
+@export instance showHighest = showInt
+
+@export instance semigroupNames = semigroupArray
+
+@export instance monoidNames = monoidArray
+
+@export instance functorNames = functorArray
+
+@export instance foldableNames = foldableArray
+
+@export instance newtypeNamesArray = { "Coercible0": \() -> <trivial evidence> }
+
+@export instance functorCounter = functorStateT functorIdentity
+
+@export instance applyCounter = applyStateT monadIdentity
+
+@export instance applicativeCounter = applicativeStateT monadIdentity
+
+@export instance bindCounter = bindStateT monadIdentity
+
+@export instance monadCounter = monadStateT monadIdentity
+
+@export instance monadStateIntCounter = monadStateStateT monadIdentity
+
+@export instance semigroupTotal = \semiringADict%0 -> semigroupAdditive semiringADict%0
+
+@export instance showTotal = \showADict%1 -> showADict%1
+
+@export report = let
+  visits%2 = fromArrayBy hashableUserId (identity categoryFn) (const 1) [3, 1, 2]
+in let
+  count%5 = bind bindCounter (get monadStateIntCounter)
+    (\n%7 -> put monadStateIntCounter (integer.add n%7 1))
+in ["-- derive newtype: user ids as hash map keys",
+  show (showArray showUserId)
+    (sort ordUserId (keys (insertWith hashableUserId semiringIntDictAdd 1 4 visits%2))),
+  show (showMaybe showInt)
+    (lookup hashableUserId 1 (insertWith hashableUserId semiringIntDictAdd 1 4 visits%2)),
+  showIntDictShow
+    (size (fromArray hashableUserId [1, 1, add semiringUserId 2 (one semiringUserId)])),
+  "-- derive via: monoids from wrappers",
+  show showScore (foldMap foldableArray monoidScore (\value%3 -> value%3) [1, 2, 3, 4]),
+  show showFactor (fold foldableArray monoidFactor [2, 3, 7]),
+  show showHighest (semigroupHighestDictAppend 3 (semigroupHighestDictAppend 9 4)),
+  show (showTuple showBoolean showScore)
+    { tag: "Tuple", _1: greaterThan ordScore 5 4, _2: mempty monoidScore },
+  "-- derive newtype on a parameterised newtype",
+  show (showArray showString)
+    (unwrap newtypeNamesArray
+      (map functorNames (\section383%4 -> string.append section383%4 "!")
+        (semigroupNamesStringDictAppend ["ada"]
+          (semigroupNamesStringDictAppend (mempty monoidNames) ["grace"])))),
+  showIntDictShow (array.length (fromFoldable foldableNames [1, 2, 3])),
+  "-- derive newtype for a monad with a functional dependency",
+  showIntDictShow
+    (execState
+      (case applySecond applyCounter (applySecond applyCounter count%5 count%5) count%5 of
+        state%6 ->
+          state%6)
+      10),
+  "-- standalone derive via with a constraint",
+  show (showTotal showInt) (append (semigroupTotal semiringInt) 20 22),
+  show (showTotal showNumber) (append (semigroupTotal semiringNumber) 1.5 2.0)]
+
+semiringIntDictAdd = add semiringInt
+
+showIntDictShow = show showInt
+
+semigroupHighestDictAppend = append semigroupHighest
+
+semigroupNamesStringDictAppend = append semigroupNames

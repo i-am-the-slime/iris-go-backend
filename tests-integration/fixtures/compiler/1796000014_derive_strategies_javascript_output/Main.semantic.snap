@@ -1,0 +1,139 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype UserId :: Prim.Type
+newtype UserId
+  | UserId :: Prim.Int -> Main.UserId
+
+newtype Score :: Prim.Type
+newtype Score
+  | Score :: Prim.Int -> Main.Score
+
+newtype Factor :: Prim.Type
+newtype Factor
+  | Factor :: Prim.Int -> Main.Factor
+
+newtype Highest :: Prim.Type
+newtype Highest
+  | Highest :: Prim.Int -> Main.Highest
+
+newtype Names :: Prim.Type -> Prim.Type
+newtype Names @a
+  | Names :: Prim.Array a -> Main.Names a
+
+newtype Counter :: Prim.Type -> Prim.Type
+newtype Counter @a
+  | Counter :: Control.Monad.State.State Prim.Int a -> Main.Counter a
+
+newtype Total :: Prim.Type -> Prim.Type
+newtype Total @a
+  | Total :: a -> Main.Total a
+
+dictionary eqUserId :: Data.Eq.Eq Main.UserId = eqInt
+
+dictionary ordUserId :: Data.Ord.Ord Main.UserId = ordInt
+
+dictionary showUserId :: Data.Show.Show Main.UserId = showInt
+
+dictionary hashableUserId :: Data.Hashable.Hashable Main.UserId = hashableInt
+
+dictionary semiringUserId :: Data.Semiring.Semiring Main.UserId = semiringInt
+
+dictionary semigroupScore :: Data.Semigroup.Semigroup Main.Score = semigroupAdditive {semiringInt}
+
+dictionary monoidScore :: Data.Monoid.Monoid Main.Score = monoidAdditive {semiringInt}
+
+dictionary eqScore :: Data.Eq.Eq Main.Score = eqInt
+
+dictionary ordScore :: Data.Ord.Ord Main.Score = ordInt
+
+dictionary showScore :: Data.Show.Show Main.Score = showInt
+
+dictionary semigroupFactor ::
+  Data.Semigroup.Semigroup Main.Factor = semigroupMultiplicative {semiringInt}
+
+dictionary monoidFactor :: Data.Monoid.Monoid Main.Factor = monoidMultiplicative {semiringInt}
+
+dictionary showFactor :: Data.Show.Show Main.Factor = showInt
+
+dictionary semigroupHighest :: Data.Semigroup.Semigroup Main.Highest = semigroupMax {ordInt}
+
+dictionary showHighest :: Data.Show.Show Main.Highest = showInt
+
+dictionary semigroupNames :: forall a. Data.Semigroup.Semigroup (Main.Names a) = semigroupArray
+
+dictionary monoidNames :: forall a. Data.Monoid.Monoid (Main.Names a) = monoidArray
+
+dictionary functorNames :: Data.Functor.Functor Main.Names = functorArray
+
+dictionary foldableNames :: Data.Foldable.Foldable Main.Names = foldableArray
+
+dictionary newtypeNamesArray :: forall a. Data.Newtype.Newtype (Main.Names a) (Prim.Array a) where
+  superclass coercibleDict = trivial
+
+dictionary functorCounter :: Data.Functor.Functor Main.Counter = functorStateT {functorIdentity}
+
+dictionary applyCounter :: Control.Apply.Apply Main.Counter = applyStateT {monadIdentity}
+
+dictionary applicativeCounter ::
+  Control.Applicative.Applicative Main.Counter = applicativeStateT {monadIdentity}
+
+dictionary bindCounter :: Control.Bind.Bind Main.Counter = bindStateT {monadIdentity}
+
+dictionary monadCounter :: Control.Monad.Monad Main.Counter = monadStateT {monadIdentity}
+
+dictionary monadStateIntCounter ::
+  Control.Monad.State.Class.MonadState Prim.Int Main.Counter = monadStateStateT {monadIdentity}
+
+dictionary semigroupTotal ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Semigroup.Semigroup (Main.Total a) = semigroupAdditive {semiringDict}
+
+dictionary showTotal ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Total a) = showDict
+
+report :: Prim.Array Prim.String
+report =
+  ["-- derive newtype: user ids as hash map keys", show {showArray {showUserId}}
+    (sort {ordUserId}
+      (keys
+        (insertWith {hashableUserId} (add {semiringInt}) (UserId 1) 4
+          visits))), show {showMaybe {showInt}}
+    (lookup {hashableUserId} (UserId 1)
+      (insertWith {hashableUserId} (add {semiringInt}) (UserId 1) 4 visits)), show {showInt}
+    (size
+      (fromArray {hashableUserId}
+        [UserId 1, UserId 1, add {semiringUserId} (UserId 2)
+          (one {semiringUserId})])), "-- derive via: monoids from wrappers", show {showScore}
+    (foldMap {foldableArray} {monoidScore} Score [1, 2, 3, 4]), show {showFactor}
+    (fold {foldableArray} {monoidFactor} [Factor 2, Factor 3, Factor 7]), show {showHighest}
+    (append {semigroupHighest} (Highest 3)
+      (append {semigroupHighest} (Highest 9)
+        (Highest 4))), show {showTuple {showBoolean} {showScore}}
+    (Tuple (greaterThan {ordScore} (Score 5) (Score 4))
+      (mempty {monoidScore})), "-- derive newtype on a parameterised newtype", show {showArray {showString}}
+    (unwrap {newtypeNamesArray}
+      (map {functorNames} (\v383 -> append {semigroupString} v383 "!")
+        (append {semigroupNames} (Names ["ada"])
+          (append {semigroupNames} (mempty {monoidNames}) (Names ["grace"]))))), show {showInt}
+    (length
+      (fromFoldable {foldableNames}
+        (Names
+          [1, 2, 3]))), "-- derive newtype for a monad with a functional dependency", show {showInt}
+    (execState
+      (case applySecond {applyCounter} (applySecond {applyCounter} count count) count of
+        (Counter state) -> state)
+      10), "-- standalone derive via with a constraint", show {showTotal {showInt}}
+    (append {semigroupTotal {semiringInt}} (Total 20) (Total 22)), show {showTotal {showNumber}}
+    (append {semigroupTotal {semiringNumber}} (Total 1.5) (Total 2.0))]
+  where
+  visits :: Data.HashMap.HashMap Main.UserId Prim.Int
+  visits =
+    fromArrayBy {hashableUserId} (identity {categoryFn}) (const 1) [UserId 3, UserId 1, UserId 2]
+  count :: Main.Counter Data.Unit.Unit
+  count =
+    bind {bindCounter} (get {monadStateIntCounter}) \n ->
+      put {monadStateIntCounter} (add {semiringInt} n 1)

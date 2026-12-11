@@ -1,0 +1,14 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Score :: Prim.Int -> Main.Score
+
+Types
+Score :: Prim.Type
+
+Derived
+derive Data.Semigroup.Semigroup Main.Score
+
+Roles
+Score = []

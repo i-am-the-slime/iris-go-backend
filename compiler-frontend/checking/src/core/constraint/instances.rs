@@ -129,7 +129,11 @@ where
         InstanceSourceItemId::Instance(_) => false,
         InstanceSourceItemId::Derive(item_id) => {
             context.lowered.tree.get_derive_item(item_id).is_some_and(|item| {
-                !matches!(item.kind, lowering::DeriveItemKind::Declaration { newtype: true, .. })
+                !matches!(
+                    item.kind,
+                    lowering::DeriveItemKind::Declaration { newtype: true, .. }
+                        | lowering::DeriveItemKind::Declaration { via: Some(_), .. }
+                )
             })
         }
     };

@@ -1,0 +1,60 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+UserId :: Prim.Int -> Main.UserId
+Score :: Prim.Int -> Main.Score
+Factor :: Prim.Int -> Main.Factor
+Highest :: Prim.Int -> Main.Highest
+Names :: forall @a. Prim.Array a -> Main.Names a
+Counter :: forall @a. Control.Monad.State.State Prim.Int a -> Main.Counter a
+Total :: forall @a. a -> Main.Total a
+report :: Prim.Array Prim.String
+
+Types
+UserId :: Prim.Type
+Score :: Prim.Type
+Factor :: Prim.Type
+Highest :: Prim.Type
+Names :: Prim.Type -> Prim.Type
+Counter :: Prim.Type -> Prim.Type
+Total :: Prim.Type -> Prim.Type
+
+Derived
+derive Data.Eq.Eq Main.UserId
+derive Data.Ord.Ord Main.UserId
+derive Data.Show.Show Main.UserId
+derive Data.Hashable.Hashable Main.UserId
+derive Data.Semiring.Semiring Main.UserId
+derive Data.Semigroup.Semigroup Main.Score
+derive Data.Monoid.Monoid Main.Score
+derive Data.Eq.Eq Main.Score
+derive Data.Ord.Ord Main.Score
+derive Data.Show.Show Main.Score
+derive Data.Semigroup.Semigroup Main.Factor
+derive Data.Monoid.Monoid Main.Factor
+derive Data.Show.Show Main.Factor
+derive Data.Semigroup.Semigroup Main.Highest
+derive Data.Show.Show Main.Highest
+derive forall a. Data.Semigroup.Semigroup (Main.Names a)
+derive forall a. Data.Monoid.Monoid (Main.Names a)
+derive Data.Functor.Functor Main.Names
+derive Data.Foldable.Foldable Main.Names
+derive forall a. Data.Newtype.Newtype (Main.Names a) (Prim.Array a)
+derive Data.Functor.Functor Main.Counter
+derive Control.Apply.Apply Main.Counter
+derive Control.Applicative.Applicative Main.Counter
+derive Control.Bind.Bind Main.Counter
+derive Control.Monad.Monad Main.Counter
+derive Control.Monad.State.Class.MonadState Prim.Int Main.Counter
+derive forall a. Data.Semiring.Semiring a => Data.Semigroup.Semigroup (Main.Total a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Total a)
+
+Roles
+UserId = []
+Score = []
+Factor = []
+Highest = []
+Names = [Representational]
+Counter = [Representational]
+Total = [Representational]

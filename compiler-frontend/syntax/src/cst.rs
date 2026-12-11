@@ -106,7 +106,7 @@ create_cst_enum!(
 
 create_cst_struct!(InstanceName, InstanceConstraints, InstanceHead, InstanceStatements);
 
-create_cst_struct!(DataConstructor, DeriveClause, DeriveClass);
+create_cst_struct!(DataConstructor, DeriveClause, DeriveClass, DeriveVia);
 
 create_cst_union!(Derive | DeriveDeclaration | DeriveClass);
 
@@ -636,6 +636,21 @@ has_children!(
     | classes() -> DeriveClass
 );
 
+has_token!(
+    DeriveClause
+    | newtype_token() -> NEWTYPE
+);
+
+has_child!(
+    DeriveClause
+    | derive_via() -> DeriveVia
+);
+
+has_child!(
+    DeriveVia
+    | type_() -> Type
+);
+
 has_child!(
     DeriveClass
     | qualified() -> QualifiedName
@@ -671,6 +686,7 @@ has_child!(
     | instance_constraints() -> InstanceConstraints
     | instance_head() -> InstanceHead
     | instance_name() -> InstanceName
+    | derive_via() -> DeriveVia
 );
 
 has_token!(

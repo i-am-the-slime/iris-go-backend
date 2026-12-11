@@ -1,0 +1,20 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Error! · [DeriveViaKindMismatch] · Main.purs:8:11
+  •
+  │
+  • The via type 'Additive' has kind 'Type -> Type', but the derived type has kind 'Type'
+  │
+  │     derive (Semigroup) via (Additive)
+  │             ╰────────
+  •
+
+Error! · [DeriveViaKindMismatch] · Main.purs:11:11
+  •
+  │
+  • The via type 'Array Int' has kind 'Type', but the derived type has kind 'Type -> Type'
+  │
+  │     derive (Functor) via (Array Int)
+  │             ╰──────
+  •

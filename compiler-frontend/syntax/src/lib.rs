@@ -75,6 +75,7 @@ pub enum SyntaxKind {
     ROLE,
     THEN,
     TYPE,
+    VIA,
     WHERE,
 
     // Literals
@@ -273,6 +274,7 @@ pub enum SyntaxKind {
     DataConstructor,
     DeriveClause,
     DeriveClass,
+    DeriveVia,
 
     DeriveDeclaration,
 

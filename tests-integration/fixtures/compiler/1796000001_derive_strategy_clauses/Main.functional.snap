@@ -1,0 +1,58 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+@export instance eqUserId = eqInt
+
+@export instance ordUserId = ordInt
+
+@export instance showUserId = showInt
+
+@export instance semigroupScore = semigroupAdditive semiringInt
+
+@export instance monoidScore = monoidAdditive semiringInt
+
+@export instance showScore = showInt
+
+@export instance semigroupFactor = semigroupMultiplicativeIntDict
+
+@export instance monoidFactor = monoidMultiplicative semiringInt
+
+@export instance showFactor = showInt
+
+@export instance semigroupWrap = semigroupArray
+
+@export instance monoidWrap = monoidArray
+
+@export instance functorWrap = functorArray
+
+@export instance newtypeWrapArray = { "Coercible0": \() -> <trivial evidence> }
+
+@export instance semigroupTotal = \semiringADict%0 -> semigroupAdditive semiringADict%0
+
+@export instance semigroupUserId = semigroupMultiplicativeIntDict
+
+@export total = show showScore
+  (semigroupScoreDictAppend 1 (semigroupScoreDictAppend 2 (mempty monoidScore)))
+
+@export product = show showFactor
+  (semigroupFactorDictAppend 3 (semigroupFactorDictAppend 4 (mempty monoidFactor)))
+
+@export wrapped = unwrap newtypeWrapArray
+  (map functorWrap (\section161%1 -> integer.add section161%1 1)
+    (semigroupWrapIntDictAppend [1] (semigroupWrapIntDictAppend [2] (mempty monoidWrap))))
+
+@export summed = case append (semigroupTotal semiringInt) 20 22 of
+  value%2 ->
+    value%2
+
+@export users = show showUserId (append semigroupUserId 6 7)
+
+@export sameUser = boolean.and (eq eqUserId 1 1) (lessThan ordUserId 1 2)
+
+semigroupMultiplicativeIntDict = semigroupMultiplicative semiringInt
+
+semigroupScoreDictAppend = append semigroupScore
+
+semigroupFactorDictAppend = append semigroupFactor
+
+semigroupWrapIntDictAppend = append semigroupWrap

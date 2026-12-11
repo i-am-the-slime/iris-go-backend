@@ -225,7 +225,7 @@ pub fn instances(
                         DeriveItemKind::Declaration { arguments, .. } => {
                             (item.resolution, &arguments[..], None, checked_instance)
                         }
-                        DeriveItemKind::Clause { type_id } => {
+                        DeriveItemKind::Clause { type_id, .. } => {
                             (item.resolution, &[][..], Some((file_id, *type_id)), checked_instance)
                         }
                     }

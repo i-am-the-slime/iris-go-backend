@@ -1,0 +1,16 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+via :: { via :: Prim.Int } -> Prim.Int
+via = \{ via } -> add {semiringInt} via 1
+
+viaType :: forall via. via -> via
+viaType = \via ->
+  case via of
+    via' -> via'
+
+viaRecord :: { via :: Prim.Int }
+viaRecord = { via: via { via: 1 } }
+
+viaLabel :: Prim.Int
+viaLabel = viaRecord.via

@@ -540,7 +540,8 @@ impl Rising {
     /// The members' summaries as the analysis starts them.
     fn of(analysis: &Analysis<'_>, members: Vec<FunctionId>) -> Rising {
         let slots = members.iter().enumerate().map(|(slot, &member)| (member, slot)).collect();
-        let parameters = members.iter().map(|member| analysis.parameters[member.0 as usize].clone());
+        let parameters =
+            members.iter().map(|member| analysis.parameters[member.0 as usize].clone());
         let answering = members.iter().map(|member| analysis.answering[member.0 as usize].clone());
         let (parameters, answering) = (parameters.collect(), answering.collect());
         Rising { members, slots, parameters, answering }

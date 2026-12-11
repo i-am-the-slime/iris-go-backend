@@ -1,0 +1,68 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+@export instance functorCounter = functorStateTIntIdentityDict
+
+@export instance applyCounter = applyStateTIntIdentityDict
+
+@export instance applicativeCounter = applicativeStateTIntIdentityDict
+
+@export instance bindCounter = bindStateTIntIdentityDict
+
+@export instance monadCounter = monadStateTIntIdentityDict
+
+@export instance monadStateIntCounter = monadStateIntStateTIntIdentityDict
+
+@export instance functorTally = functorStateTIntIdentityDict
+
+@export instance applyTally = applyStateTIntIdentityDict
+
+@export instance applicativeTally = applicativeStateTIntIdentityDict
+
+@export instance bindTally = bindStateTIntIdentityDict
+
+@export instance monadTally = monadStateTIntIdentityDict
+
+@export instance monadStateIntTally = monadStateIntStateTIntIdentityDict
+
+@export tick = bind bindCounter (get monadStateIntCounter)
+  (\count%0 ->
+    discardUnitDictDiscard bindCounter (put monadStateIntCounter (integer.add count%0 1))
+      (\$unit%1@(_) -> pure applicativeCounter count%0))
+
+@export tock = bind bindTally (get monadStateIntTally)
+  (\count%2 ->
+    discardUnitDictDiscard bindTally (put monadStateIntTally (integer.add count%2 10))
+      (\$unit%3@(_) -> pure applicativeTally count%2))
+
+@export ticked = case unwrap newtypeIdentity
+  (runStateT
+    (case applySecond applyCounter tick tick of
+      state%4 ->
+        state%4)
+    5) of
+  Tuple _ count%5 ->
+    count%5
+
+@export tocked = case unwrap newtypeIdentity
+  (runStateT
+    (case applySecond applyTally tock tock of
+      state%6 ->
+        state%6)
+    5) of
+  Tuple _ count%7 ->
+    count%7
+
+functorStateTIntIdentityDict = functorStateT functorIdentity
+
+applyStateTIntIdentityDict = applyStateT monadIdentity
+
+applicativeStateTIntIdentityDict = applicativeStateT monadIdentity
+
+bindStateTIntIdentityDict = bindStateT monadIdentity
+
+monadStateTIntIdentityDict = monadStateT monadIdentity
+
+monadStateIntStateTIntIdentityDict = monadStateStateT monadIdentity
+
+discardUnitDictDiscard = discard discardUnit

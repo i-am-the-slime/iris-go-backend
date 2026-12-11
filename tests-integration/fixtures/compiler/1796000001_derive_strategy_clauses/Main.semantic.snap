@@ -1,0 +1,88 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype UserId :: Prim.Type
+newtype UserId
+  | UserId :: Prim.Int -> Main.UserId
+
+newtype Score :: Prim.Type
+newtype Score
+  | Score :: Prim.Int -> Main.Score
+
+newtype Factor :: Prim.Type
+newtype Factor
+  | Factor :: Prim.Int -> Main.Factor
+
+newtype Wrap :: Prim.Type -> Prim.Type
+newtype Wrap @a
+  | Wrap :: Prim.Array a -> Main.Wrap a
+
+newtype Total :: Prim.Type -> Prim.Type
+newtype Total @a
+  | Total :: a -> Main.Total a
+
+dictionary eqUserId :: Data.Eq.Eq Main.UserId = eqInt
+
+dictionary ordUserId :: Data.Ord.Ord Main.UserId = ordInt
+
+dictionary showUserId :: Data.Show.Show Main.UserId = showInt
+
+dictionary semigroupScore :: Data.Semigroup.Semigroup Main.Score = semigroupAdditive {semiringInt}
+
+dictionary monoidScore :: Data.Monoid.Monoid Main.Score = monoidAdditive {semiringInt}
+
+dictionary showScore :: Data.Show.Show Main.Score = showInt
+
+dictionary semigroupFactor ::
+  Data.Semigroup.Semigroup Main.Factor = semigroupMultiplicative {semiringInt}
+
+dictionary monoidFactor :: Data.Monoid.Monoid Main.Factor = monoidMultiplicative {semiringInt}
+
+dictionary showFactor :: Data.Show.Show Main.Factor = showInt
+
+dictionary semigroupWrap :: forall a. Data.Semigroup.Semigroup (Main.Wrap a) = semigroupArray
+
+dictionary monoidWrap :: forall a. Data.Monoid.Monoid (Main.Wrap a) = monoidArray
+
+dictionary functorWrap :: Data.Functor.Functor Main.Wrap = functorArray
+
+dictionary newtypeWrapArray :: forall a. Data.Newtype.Newtype (Main.Wrap a) (Prim.Array a) where
+  superclass coercibleDict = trivial
+
+dictionary semigroupTotal ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Semigroup.Semigroup (Main.Total a) = semigroupAdditive {semiringDict}
+
+dictionary semigroupUserId ::
+  Data.Semigroup.Semigroup Main.UserId = semigroupMultiplicative {semiringInt}
+
+total :: Prim.String
+total =
+  show {showScore}
+    (append {semigroupScore} (Score 1) (append {semigroupScore} (Score 2) (mempty {monoidScore})))
+
+product :: Prim.String
+product =
+  show {showFactor}
+    (append {semigroupFactor} (Factor 3)
+      (append {semigroupFactor} (Factor 4) (mempty {monoidFactor})))
+
+wrapped :: Prim.Array Prim.Int
+wrapped =
+  unwrap {newtypeWrapArray}
+    (map {functorWrap} (\v161 -> add {semiringInt} v161 1)
+      (append {semigroupWrap} (Wrap [1]) (append {semigroupWrap} (Wrap [2]) (mempty {monoidWrap}))))
+
+summed :: Prim.Int
+summed =
+  case append {semigroupTotal {semiringInt}} (Total 20) (Total 22) of
+    (Total value) -> value
+
+users :: Prim.String
+users = show {showUserId} (append {semigroupUserId} (UserId 6) (UserId 7))
+
+sameUser :: Prim.Boolean
+sameUser =
+  conj {heytingAlgebraBoolean} (eq {eqUserId} (UserId 1) (UserId 1))
+    (lessThan {ordUserId} (UserId 1) (UserId 2))

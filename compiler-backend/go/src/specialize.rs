@@ -606,8 +606,10 @@ where
                 self.records_called_as_functions(target, argument, keys, seen);
                 self.records_called_as_functions(result, answer, keys, seen);
             }
-            (Monotype::Record(_), Monotype::Function(..)) | (Monotype::Function(..), Monotype::Record(_)) => {
-                let record = if let Monotype::Record(_) = self.monotypes.get(from) { from } else { to };
+            (Monotype::Record(_), Monotype::Function(..))
+            | (Monotype::Function(..), Monotype::Record(_)) => {
+                let record =
+                    if let Monotype::Record(_) = self.monotypes.get(from) { from } else { to };
                 for key in self.monotypes.rank_n_record_keys(record) {
                     if !keys.contains(key) {
                         keys.push(key.clone());

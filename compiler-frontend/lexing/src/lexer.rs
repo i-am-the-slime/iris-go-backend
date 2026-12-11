@@ -65,6 +65,7 @@ pub(super) fn lower_kind(source: &str) -> SyntaxKind {
         "then" => SyntaxKind::THEN,
         "true" => SyntaxKind::TRUE,
         "type" => SyntaxKind::TYPE,
+        "via" => SyntaxKind::VIA,
         "where" => SyntaxKind::WHERE,
         _ => SyntaxKind::LOWER,
     }

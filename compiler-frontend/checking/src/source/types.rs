@@ -458,7 +458,7 @@ fn collect_implicit_binding<'a>(
 ///
 /// If the inferred kind is polymorphic and the expected kind is monomorphic,
 /// this function adds the necessary kind applications to the inferred type.
-fn instantiate_kind_applications<Q>(
+pub(crate) fn instantiate_kind_applications<Q>(
     state: &mut CheckState,
     context: &CheckContext<Q>,
     mut t: TypeId,

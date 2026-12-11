@@ -159,7 +159,8 @@ fn classify(token: &SyntaxToken) -> Option<TokenClassification> {
         | SyntaxKind::NOMINAL
         | SyntaxKind::PHANTOM
         | SyntaxKind::REPRESENTATIONAL
-        | SyntaxKind::ROLE => classify_contextual_keyword(token)?,
+        | SyntaxKind::ROLE
+        | SyntaxKind::VIA => classify_contextual_keyword(token)?,
         SyntaxKind::TEXT => match token.parent().kind() {
             SyntaxKind::Qualifier => TokenClassification::new(NAMESPACE),
             SyntaxKind::LabelName => TokenClassification::new(PROPERTY),
@@ -179,7 +180,9 @@ fn classify_contextual_keyword(token: &SyntaxToken) -> Option<TokenClassificatio
         | SyntaxKind::ImportList
         | SyntaxKind::InfixDeclaration
         | SyntaxKind::TypeRole
-        | SyntaxKind::TypeRoleDeclaration => Some(TokenClassification::new(KEYWORD)),
+        | SyntaxKind::TypeRoleDeclaration
+        | SyntaxKind::DeriveVia
+        | SyntaxKind::DeriveDeclaration => Some(TokenClassification::new(KEYWORD)),
         _ => classify_name(token),
     }
 }

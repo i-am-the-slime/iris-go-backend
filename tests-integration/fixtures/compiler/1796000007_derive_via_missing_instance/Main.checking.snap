@@ -1,0 +1,14 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Label :: Prim.String -> Main.Label
+
+Types
+Label :: Prim.Type
+
+Derived
+derive Data.Semigroup.Semigroup Main.Label
+
+Roles
+Label = []

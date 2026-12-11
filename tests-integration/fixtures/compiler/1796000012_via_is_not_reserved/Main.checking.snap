@@ -1,0 +1,10 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+via :: { via :: Prim.Int } -> Prim.Int
+viaType :: forall via. via -> via
+viaRecord :: { via :: Prim.Int }
+viaLabel :: Prim.Int
+
+Types
