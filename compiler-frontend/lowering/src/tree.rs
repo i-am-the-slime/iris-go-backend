@@ -384,14 +384,11 @@ pub enum DeriveItemKind {
         newtype: bool,
         constraints: Arc<[TypeId]>,
         arguments: Arc<[TypeId]>,
-        /// `derive via (T) instance …`: the type whose instance this one reuses.
         via: Option<TypeId>,
     },
     Clause {
         type_id: TypeItemId,
-        /// `derive newtype (…)`: the instance of the type the newtype wraps.
         newtype: bool,
-        /// `derive (…) via T`: the instance of `T`, coerced to the derived type.
         via: Option<TypeId>,
     },
 }

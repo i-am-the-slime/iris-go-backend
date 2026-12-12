@@ -1058,7 +1058,6 @@ fn derive_clause(p: &mut Parser) {
     m.end(p, SyntaxKind::DeriveClause);
 }
 
-/// `via T`: the type whose instance a derived instance reuses, coerced to the derived type.
 fn derive_via(p: &mut Parser) {
     let mut m = p.start();
     p.expect(SyntaxKind::VIA);

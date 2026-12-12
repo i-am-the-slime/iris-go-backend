@@ -739,7 +739,6 @@ fn lower_derive_clause_item(
     state.tree.derive_items.insert(item_id, item);
 }
 
-/// Lowers `via T` where only the variables already in scope may appear in `T`.
 fn lower_derive_via(
     state: &mut State,
     context: &Context,
@@ -752,8 +751,6 @@ fn lower_derive_via(
     Some(via)
 }
 
-/// Lowers the `via` types of derive clauses inside the type declaration's scope, so that
-/// they can mention the declaration's type variables.
 fn lower_derive_clause_vias(
     state: &mut State,
     context: &Context,

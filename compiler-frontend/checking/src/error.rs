@@ -131,13 +131,11 @@ pub enum DeriveErrorKind {
         class_name: &'static str,
     },
     DeriveNewtypeCycle,
-    /// `via T` names a type whose kind differs from the derived type's.
     DeriveViaKindMismatch {
         via_type: TypeId,
         via_kind: TypeId,
         derived_kind: TypeId,
     },
-    /// `via T` mentions a type variable that the derived instance head leaves out.
     DeriveViaFloatingTypeVariable {
         via_type: TypeId,
         variable: TypeId,

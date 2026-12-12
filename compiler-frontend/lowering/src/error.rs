@@ -35,7 +35,6 @@ pub enum LoweringError {
     },
     RecursiveSynonym(RecursiveGroup),
     RecursiveKinds(RecursiveGroup),
-    /// A type variable in a `via` type that the derived instance head does not bind.
     DeriveViaFloatingTypeVariable {
         id: AstId<cst::TypeVariable>,
     },

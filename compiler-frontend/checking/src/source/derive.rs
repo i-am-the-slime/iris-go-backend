@@ -82,8 +82,6 @@ pub(super) enum DeriveStrategy {
     NewtypeDeriveConstraint {
         delegate_constraint: TypeId,
     },
-    /// `derive via`: reuse the dictionary of `delegate_constraint`, which
-    /// `coercible_constraint` proves has the same representation.
     ViaConstraint {
         delegate_constraint: TypeId,
         coercible_constraint: TypeId,

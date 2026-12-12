@@ -1,10 +1,3 @@
-//! Deriving via: an instance reuses the dictionary of the `via` type's instance.
-//!
-//! `derive (Semigroup) via (Additive Int)` on `newtype Score = Score Int` checks
-//! `Semigroup (Additive Int)` and `Coercible (Additive Int) Score`, then reuses the
-//! `Additive Int` dictionary as is. Coercions are free at runtime, so every backend
-//! sees an ordinary delegating instance.
-
 use building_types::QueryResult;
 use files::FileId;
 use indexing::TypeItemId;
@@ -24,10 +17,8 @@ pub struct DeriveVia<'a> {
     pub class_file: FileId,
     pub class_id: TypeItemId,
     pub arguments: &'a [TypeId],
-    /// Which of the class arguments is the derived type that `via` stands in for.
     pub position: usize,
     pub via: lowering::TypeId,
-    /// Rigid variables of the derived type that the instance head leaves out.
     pub floating: &'a [(Name, TypeId)],
 }
 
@@ -75,8 +66,6 @@ where
     Ok(Some(DeriveStrategy::ViaConstraint { delegate_constraint, coercible_constraint, via_type }))
 }
 
-/// The via type must have the derived type's kind: `via (Additive Int)` for a `Type`,
-/// `via (Compose Array Maybe)` for a `Type -> Type`.
 fn check_via_kind<Q>(
     state: &mut CheckState,
     context: &CheckContext<Q>,
