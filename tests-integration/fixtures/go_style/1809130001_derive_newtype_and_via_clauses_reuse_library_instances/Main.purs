@@ -40,10 +40,8 @@ newtype Counter a = Counter (State Int a)
   derive newtype (Functor, Apply, Applicative, Bind, Monad, MonadState)
 
 newtype Total a = Total a
-
-derive via (Additive a) instance Semiring a => Semigroup (Total a)
-
-derive newtype instance Show a => Show (Total a)
+  derive (Semigroup) via (Additive a)
+  derive newtype (Show)
 
 main :: Effect Unit
 main = do
@@ -62,7 +60,7 @@ main = do
   log (show (Array.length (Array.fromFoldable (Names [ 1, 2, 3 ]))))
   log "-- derive newtype for a monad with a functional dependency"
   log (show (execState (case count *> count *> count of Counter state -> state) 10))
-  log "-- standalone derive via with a constraint"
+  log "-- derive via and derive newtype with an inferred context"
   log (show (Total 20 <> Total 22))
   log (show (Total 1.5 <> Total 2.0))
   where

@@ -12,6 +12,6 @@
 3
 -- derive newtype for a monad with a functional dependency
 13
--- standalone derive via with a constraint
+-- derive via and derive newtype with an inferred context
 42
 3.5
