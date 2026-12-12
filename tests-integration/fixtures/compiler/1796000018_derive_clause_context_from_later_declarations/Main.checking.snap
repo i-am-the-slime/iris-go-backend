@@ -1,0 +1,41 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Outer :: forall @a. Main.Inner a -> Main.Outer a
+Inner :: forall @a. a -> Main.Inner a
+Score :: forall @a. Main.Sum a -> Main.Score a
+Sum :: forall @a. a -> Main.Sum a
+Labelled :: forall @a. Main.Label a -> Main.Labelled a
+Label :: forall @a. Prim.String -> a -> Main.Label a
+shown :: Prim.String
+
+Types
+Outer :: Prim.Type -> Prim.Type
+Inner :: Prim.Type -> Prim.Type
+Score :: Prim.Type -> Prim.Type
+Sum :: Prim.Type -> Prim.Type
+Labelled :: Prim.Type -> Prim.Type
+Label :: Prim.Type -> Prim.Type
+
+Instances
+instance forall a. Data.Show.Show a => Data.Show.Show (Main.Label a)
+
+Derived
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Outer a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Inner a)
+derive forall a. Data.Semiring.Semiring a => Data.Semigroup.Semigroup (Main.Score a)
+derive forall a. Data.Semiring.Semiring a => Data.Monoid.Monoid (Main.Score a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Score a)
+derive forall a. Data.Semiring.Semiring a => Data.Semigroup.Semigroup (Main.Sum a)
+derive forall a. Data.Semiring.Semiring a => Data.Monoid.Monoid (Main.Sum a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Sum a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Labelled a)
+
+Roles
+Outer = [Representational]
+Inner = [Representational]
+Score = [Representational]
+Sum = [Representational]
+Labelled = [Representational]
+Label = [Representational]

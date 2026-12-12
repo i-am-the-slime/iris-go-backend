@@ -72,7 +72,7 @@ where
     let coercible_constraint =
         apply_constraint(state, context, (coercible, coercible_kind), [via_type, derived_type])?;
 
-    Ok(Some(DeriveStrategy::ViaConstraint { delegate_constraint, coercible_constraint }))
+    Ok(Some(DeriveStrategy::ViaConstraint { delegate_constraint, coercible_constraint, via_type }))
 }
 
 /// The via type must have the derived type's kind: `via (Additive Int)` for a `Type`,

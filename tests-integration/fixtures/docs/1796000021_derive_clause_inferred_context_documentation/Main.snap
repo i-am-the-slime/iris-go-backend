@@ -1,0 +1,308 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+{
+  "manifest": {
+    "dependencies": {},
+    "description": null,
+    "license": null,
+    "location": null,
+    "modules": [
+      "Display",
+      "Main"
+    ],
+    "name": "docs-fixture",
+    "version": "0.0.0"
+  },
+  "modules": [
+    {
+      "documentation": null,
+      "name": "Display",
+      "terms": [],
+      "types": [
+        {
+          "documentation": null,
+          "form": {
+            "declaration": {
+              "binders": [
+                {
+                  "kind": {
+                    "kind": {
+                      "reference": {
+                        "module": "Prim",
+                        "name": "Type",
+                        "package": null
+                      },
+                      "tag": "constructor"
+                    },
+                    "name": "t0",
+                    "tag": "rigid"
+                  },
+                  "name": "a",
+                  "visible": true
+                }
+              ]
+            },
+            "functionalDependencies": [],
+            "instances": [],
+            "members": [],
+            "signature": {
+              "binder": {
+                "kind": {
+                  "reference": {
+                    "module": "Prim",
+                    "name": "Type",
+                    "package": null
+                  },
+                  "tag": "constructor"
+                },
+                "name": "t0",
+                "visible": false
+              },
+              "body": {
+                "argument": {
+                  "kind": {
+                    "reference": {
+                      "module": "Prim",
+                      "name": "Type",
+                      "package": null
+                    },
+                    "tag": "constructor"
+                  },
+                  "name": "t0",
+                  "tag": "rigid"
+                },
+                "result": {
+                  "reference": {
+                    "module": "Prim",
+                    "name": "Constraint",
+                    "package": null
+                  },
+                  "tag": "constructor"
+                },
+                "tag": "function"
+              },
+              "tag": "forall"
+            },
+            "superclasses": [],
+            "tag": "class"
+          },
+          "name": "Display"
+        }
+      ]
+    },
+    {
+      "documentation": null,
+      "name": "Main",
+      "terms": [],
+      "types": [
+        {
+          "documentation": "A newtype whose attached derive clause infers its instance context.",
+          "form": {
+            "constructors": [
+              {
+                "documentation": null,
+                "kind": "Constructor",
+                "name": "Label",
+                "signature": {
+                  "binder": {
+                    "kind": {
+                      "reference": {
+                        "module": "Prim",
+                        "name": "Type",
+                        "package": null
+                      },
+                      "tag": "constructor"
+                    },
+                    "name": "a",
+                    "visible": true
+                  },
+                  "body": {
+                    "argument": {
+                      "kind": {
+                        "reference": {
+                          "module": "Prim",
+                          "name": "Type",
+                          "package": null
+                        },
+                        "tag": "constructor"
+                      },
+                      "name": "a",
+                      "tag": "rigid"
+                    },
+                    "result": {
+                      "argument": {
+                        "kind": {
+                          "reference": {
+                            "module": "Prim",
+                            "name": "Type",
+                            "package": null
+                          },
+                          "tag": "constructor"
+                        },
+                        "name": "a",
+                        "tag": "rigid"
+                      },
+                      "function": {
+                        "reference": {
+                          "module": "Main",
+                          "name": "Label",
+                          "package": "docs-fixture"
+                        },
+                        "tag": "constructor"
+                      },
+                      "tag": "application"
+                    },
+                    "tag": "function"
+                  },
+                  "tag": "forall"
+                }
+              }
+            ],
+            "declaration": {
+              "binders": [
+                {
+                  "kind": {
+                    "reference": {
+                      "module": "Prim",
+                      "name": "Type",
+                      "package": null
+                    },
+                    "tag": "constructor"
+                  },
+                  "name": "a",
+                  "visible": true
+                }
+              ]
+            },
+            "instances": [
+              {
+                "documentation": null,
+                "kind": "Derive",
+                "name": null,
+                "signature": {
+                  "binder": {
+                    "kind": {
+                      "reference": {
+                        "module": "Prim",
+                        "name": "Type",
+                        "package": null
+                      },
+                      "tag": "constructor"
+                    },
+                    "name": "a",
+                    "visible": false
+                  },
+                  "body": {
+                    "body": {
+                      "argument": {
+                        "argument": {
+                          "kind": {
+                            "reference": {
+                              "module": "Prim",
+                              "name": "Type",
+                              "package": null
+                            },
+                            "tag": "constructor"
+                          },
+                          "name": "a",
+                          "tag": "rigid"
+                        },
+                        "function": {
+                          "reference": {
+                            "module": "Main",
+                            "name": "Label",
+                            "package": "docs-fixture"
+                          },
+                          "tag": "constructor"
+                        },
+                        "tag": "application"
+                      },
+                      "function": {
+                        "argument": {
+                          "reference": {
+                            "module": "Prim",
+                            "name": "Type",
+                            "package": null
+                          },
+                          "tag": "constructor"
+                        },
+                        "function": {
+                          "reference": {
+                            "module": "Display",
+                            "name": "Display",
+                            "package": "docs-fixture"
+                          },
+                          "tag": "constructor"
+                        },
+                        "tag": "kindApplication"
+                      },
+                      "tag": "application"
+                    },
+                    "constraint": {
+                      "argument": {
+                        "kind": {
+                          "reference": {
+                            "module": "Prim",
+                            "name": "Type",
+                            "package": null
+                          },
+                          "tag": "constructor"
+                        },
+                        "name": "a",
+                        "tag": "rigid"
+                      },
+                      "function": {
+                        "argument": {
+                          "reference": {
+                            "module": "Prim",
+                            "name": "Type",
+                            "package": null
+                          },
+                          "tag": "constructor"
+                        },
+                        "function": {
+                          "reference": {
+                            "module": "Display",
+                            "name": "Display",
+                            "package": "docs-fixture"
+                          },
+                          "tag": "constructor"
+                        },
+                        "tag": "kindApplication"
+                      },
+                      "tag": "application"
+                    },
+                    "tag": "constrained"
+                  },
+                  "tag": "forall"
+                }
+              }
+            ],
+            "signature": {
+              "argument": {
+                "reference": {
+                  "module": "Prim",
+                  "name": "Type",
+                  "package": null
+                },
+                "tag": "constructor"
+              },
+              "result": {
+                "reference": {
+                  "module": "Prim",
+                  "name": "Type",
+                  "package": null
+                },
+                "tag": "constructor"
+              },
+              "tag": "function"
+            },
+            "tag": "newtype"
+          },
+          "name": "Label"
+        }
+      ]
+    }
+  ]
+}

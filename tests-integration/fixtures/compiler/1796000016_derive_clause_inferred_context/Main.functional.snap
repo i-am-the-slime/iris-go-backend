@@ -1,0 +1,52 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+@export instance semigroupTotal = \semiringADict%0 -> semigroupAdditive semiringADict%0
+
+@export instance showTotal = \showADict%1 -> showADict%1
+
+@export instance semigroupSum = \semiringADict%2 -> semigroupAdditive semiringADict%2
+
+@export instance monoidSum = \semiringADict%3 -> monoidAdditive semiringADict%3
+
+@export instance eqSum = \eqADict%4 -> eqADict%4
+
+@export instance showSum = \showADict%5 -> showADict%5
+
+@export instance functorWrapType = \functorFDict%6 -> functorFDict%6
+
+@export instance eqPair = \eqADict%7 eqBDict%8 -> eqTuple eqADict%7 eqBDict%8
+
+@export instance showPair = \showADict%9 showBDict%10 -> showTuple showADict%9 showBDict%10
+
+@export instance functorPair = functorTuple
+
+@export sumAll = \semiringADict%11 ->
+  \values%13 ->
+    case fold foldableArray (monoidSum semiringADict%11)
+      (map functorArray (\value%12 -> value%12) values%13) of
+      total%14 ->
+        total%14
+
+@export totals = string.append (show (showTotal showInt)
+  (append (semigroupTotal semiringInt) 20 22)) (string.append " " (show (showTotal showNumber)
+  (append (semigroupTotal semiringNumber) 1.5 2.0)))
+
+@export sums = string.append (showIntDictShow
+  (sumAll semiringInt [1, 2, 3])) (string.append " " (string.append (show (showSum showInt)
+  (mempty (monoidSum semiringInt))) (string.append " " (show (showSum showString) "a"))))
+
+@export sameSums = eq (eqSum eqInt) (append (semigroupSum semiringInt) 1 2) 3
+
+@export wrapped = case map (functorWrapType functorArray)
+  (\section245%15 -> integer.add section245%15 1)
+  [1, 2] of
+  values%16 ->
+    values%16
+
+@export pairs = string.append (show (showPair showInt showString)
+  (map functorPair showIntDictShow { tag: "Tuple", _1: 1, _2: 2 })) (string.append " " (show
+  showBoolean
+  (eq (eqPair eqInt eqString) { tag: "Tuple", _1: 1, _2: "a" } { tag: "Tuple", _1: 1, _2: "a" })))
+
+showIntDictShow = show showInt

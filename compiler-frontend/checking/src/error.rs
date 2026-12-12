@@ -109,6 +109,11 @@ pub enum DeriveErrorKind {
     CannotDeriveForType {
         type_id: TypeId,
     },
+    CannotInferDerivedContext {
+        instance: TypeId,
+        constraint: TypeId,
+        via_type: Option<TypeId>,
+    },
     ContravariantOccurrence {
         type_id: TypeId,
     },

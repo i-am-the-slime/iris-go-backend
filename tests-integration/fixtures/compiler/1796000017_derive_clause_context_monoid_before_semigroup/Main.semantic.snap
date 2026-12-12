@@ -1,0 +1,29 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Sum :: Prim.Type -> Prim.Type
+newtype Sum @a
+  | Sum :: a -> Main.Sum a
+
+dictionary monoidSum ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Monoid.Monoid (Main.Sum a) = monoidAdditive {semiringDict}
+
+dictionary semigroupSum ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Semigroup.Semigroup (Main.Sum a) = semigroupAdditive {semiringDict}
+
+dictionary showSum ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Sum a) = showDict
+
+total :: Prim.String
+total =
+  append {semigroupString}
+    (show {showSum {showInt}}
+      (fold {foldableArray} {monoidSum {semiringInt}} [Sum 1, Sum 2, Sum 3]))
+    (append {semigroupString} " "
+      (show {showSum {showNumber}} (mempty {monoidSum {semiringNumber}})))

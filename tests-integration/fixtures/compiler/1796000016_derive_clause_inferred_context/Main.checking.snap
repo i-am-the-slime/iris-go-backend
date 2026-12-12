@@ -1,0 +1,42 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Total :: forall @a. a -> Main.Total a
+Sum :: forall @a. a -> Main.Sum a
+Wrap ::
+  forall k (@f :: k -> Prim.Type) (@a :: k).
+    (f :: k -> Prim.Type) (a :: k) -> Main.Wrap @k (f :: k -> Prim.Type) (a :: k)
+Pair :: forall @a @b. Data.Tuple.Tuple a b -> Main.Pair a b
+sumAll :: forall a. Data.Semiring.Semiring a => Prim.Array a -> a
+totals :: Prim.String
+sums :: Prim.String
+sameSums :: Prim.Boolean
+wrapped :: Prim.Array Prim.Int
+pairs :: Prim.String
+
+Types
+Total :: Prim.Type -> Prim.Type
+Sum :: Prim.Type -> Prim.Type
+Wrap :: forall k. (k -> Prim.Type) -> k -> Prim.Type
+Pair :: Prim.Type -> Prim.Type -> Prim.Type
+
+Derived
+derive forall a. Data.Semiring.Semiring a => Data.Semigroup.Semigroup (Main.Total a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Total a)
+derive forall a. Data.Semiring.Semiring a => Data.Semigroup.Semigroup (Main.Sum a)
+derive forall a. Data.Semiring.Semiring a => Data.Monoid.Monoid (Main.Sum a)
+derive forall a. Data.Eq.Eq a => Data.Eq.Eq (Main.Sum a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Sum a)
+derive forall (f :: Prim.Type -> Prim.Type).
+  Data.Functor.Functor (f :: Prim.Type -> Prim.Type) =>
+  Data.Functor.Functor (Main.Wrap @Prim.Type (f :: Prim.Type -> Prim.Type))
+derive forall a b. Data.Eq.Eq a => Data.Eq.Eq b => Data.Eq.Eq (Main.Pair a b)
+derive forall a b. Data.Show.Show a => Data.Show.Show b => Data.Show.Show (Main.Pair a b)
+derive forall a. Data.Functor.Functor (Main.Pair a)
+
+Roles
+Total = [Representational]
+Sum = [Representational]
+Wrap = [Representational, Nominal]
+Pair = [Representational, Representational]

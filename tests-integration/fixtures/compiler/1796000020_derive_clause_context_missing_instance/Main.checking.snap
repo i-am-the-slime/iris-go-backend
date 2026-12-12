@@ -1,0 +1,24 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Box :: forall @a. a -> Main.Box a
+Boxed :: forall @a. Main.Box a -> Main.Boxed a
+Plain :: Main.Plain
+Named :: Main.Plain -> Main.Named
+
+Types
+Box :: Prim.Type -> Prim.Type
+Boxed :: Prim.Type -> Prim.Type
+Plain :: Prim.Type
+Named :: Prim.Type
+
+Derived
+derive forall a. Data.Show.Show (Main.Boxed a)
+derive Data.Show.Show Main.Named
+
+Roles
+Box = [Representational]
+Boxed = [Representational]
+Plain = []
+Named = []

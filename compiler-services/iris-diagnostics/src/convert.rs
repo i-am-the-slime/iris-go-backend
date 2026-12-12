@@ -1540,6 +1540,25 @@ where
             let message = format!("Cannot derive an instance for type '{rendered}'");
             checking_diagnostic(context, error, span, "CannotDeriveForType", message)
         }
+        DeriveErrorKind::CannotInferDerivedContext { instance, constraint, via_type } => {
+            let instance = context.render_type(*instance)?;
+            let constraint = context.render_type(*constraint)?;
+            let message = format!(
+                "Cannot infer the context of the derived instance '{instance}', since it requires '{constraint}'"
+            );
+            let declaration = match via_type {
+                Some(via_type) => {
+                    let via_type = context.render_type(*via_type)?;
+                    format!("derive via ({via_type}) instance")
+                }
+                None => "derive newtype instance".to_string(),
+            };
+            let diagnostic =
+                checking_diagnostic(context, error, span, "CannotInferDerivedContext", message)?;
+            Ok(diagnostic.with_context(format!(
+                "An inferred context can only constrain type variables of the instance; declare it with '{declaration}' and an explicit context instead"
+            )))
+        }
         DeriveErrorKind::ContravariantOccurrence { type_id } => {
             let rendered = context.render_type(*type_id)?;
             let message = format!("Type variable '{rendered}' appears in a contravariant position");

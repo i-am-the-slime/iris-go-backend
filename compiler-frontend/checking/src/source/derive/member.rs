@@ -70,7 +70,7 @@ where
         DeriveStrategy::NewtypeDeriveConstraint { delegate_constraint } => {
             state.push_wanted(delegate_constraint);
         }
-        DeriveStrategy::ViaConstraint { delegate_constraint, coercible_constraint } => {
+        DeriveStrategy::ViaConstraint { delegate_constraint, coercible_constraint, .. } => {
             tools::emit_superclass_constraints(
                 state,
                 context,

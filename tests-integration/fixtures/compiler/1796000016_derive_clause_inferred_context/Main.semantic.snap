@@ -1,0 +1,100 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Total :: Prim.Type -> Prim.Type
+newtype Total @a
+  | Total :: a -> Main.Total a
+
+newtype Sum :: Prim.Type -> Prim.Type
+newtype Sum @a
+  | Sum :: a -> Main.Sum a
+
+newtype Wrap :: forall k. (k -> Prim.Type) -> k -> Prim.Type
+newtype Wrap @f @a
+  | Wrap :: f a -> Main.Wrap f a
+
+newtype Pair :: Prim.Type -> Prim.Type -> Prim.Type
+newtype Pair @a @b
+  | Pair :: Data.Tuple.Tuple a b -> Main.Pair a b
+
+dictionary semigroupTotal ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Semigroup.Semigroup (Main.Total a) = semigroupAdditive {semiringDict}
+
+dictionary showTotal ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Total a) = showDict
+
+dictionary semigroupSum ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Semigroup.Semigroup (Main.Sum a) = semigroupAdditive {semiringDict}
+
+dictionary monoidSum ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Monoid.Monoid (Main.Sum a) = monoidAdditive {semiringDict}
+
+dictionary eqSum :: forall a. { eqDict :: Data.Eq.Eq a } => Data.Eq.Eq (Main.Sum a) = eqDict
+
+dictionary showSum ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Sum a) = showDict
+
+dictionary functorWrapType ::
+  forall f.
+  { functorDict :: Data.Functor.Functor f } =>
+  Data.Functor.Functor (Main.Wrap @Prim.Type f) = functorDict
+
+dictionary eqPair ::
+  forall a b.
+  { eqDict :: Data.Eq.Eq a } =>
+  { eqDict1 :: Data.Eq.Eq b } =>
+  Data.Eq.Eq (Main.Pair a b) = eqTuple {eqDict} {eqDict1}
+
+dictionary showPair ::
+  forall a b.
+  { showDict :: Data.Show.Show a } =>
+  { showDict1 :: Data.Show.Show b } =>
+  Data.Show.Show (Main.Pair a b) = showTuple {showDict} {showDict1}
+
+dictionary functorPair :: forall a. Data.Functor.Functor (Main.Pair a) = functorTuple
+
+sumAll :: forall a. Data.Semiring.Semiring a => Prim.Array a -> a
+sumAll = \{semiringDict} -> \values ->
+  case fold {foldableArray} {monoidSum {semiringDict}} (map {functorArray} Sum values) of
+    (Sum total) -> total
+
+totals :: Prim.String
+totals =
+  append {semigroupString}
+    (show {showTotal {showInt}} (append {semigroupTotal {semiringInt}} (Total 20) (Total 22)))
+    (append {semigroupString} " "
+      (show {showTotal {showNumber}}
+        (append {semigroupTotal {semiringNumber}} (Total 1.5) (Total 2.0))))
+
+sums :: Prim.String
+sums =
+  append {semigroupString} (show {showInt} (sumAll {semiringInt} [1, 2, 3]))
+    (append {semigroupString} " "
+      (append {semigroupString} (show {showSum {showInt}} (mempty {monoidSum {semiringInt}}))
+        (append {semigroupString} " " (show {showSum {showString}} (Sum "a")))))
+
+sameSums :: Prim.Boolean
+sameSums = eq {eqSum {eqInt}} (append {semigroupSum {semiringInt}} (Sum 1) (Sum 2)) (Sum 3)
+
+wrapped :: Prim.Array Prim.Int
+wrapped =
+  case map {functorWrapType {functorArray}} (\v245 -> add {semiringInt} v245 1) (Wrap [1, 2]) of
+    (Wrap values) -> values
+
+pairs :: Prim.String
+pairs =
+  append {semigroupString}
+    (show {showPair {showInt} {showString}} (map {functorPair} (show {showInt}) (Pair (Tuple 1 2))))
+    (append {semigroupString} " "
+      (show {showBoolean}
+        (eq {eqPair {eqInt} {eqString}} (Pair (Tuple 1 "a")) (Pair (Tuple 1 "a")))))

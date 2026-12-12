@@ -1,0 +1,18 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+data Box :: Prim.Type -> Prim.Type
+data Box @a
+  | Box :: a -> Main.Box a
+
+newtype Boxed :: Prim.Type -> Prim.Type
+newtype Boxed @a
+  | Boxed :: Main.Box a -> Main.Boxed a
+
+data Plain :: Prim.Type
+data Plain
+  | Plain :: Main.Plain
+
+newtype Named :: Prim.Type
+newtype Named
+  | Named :: Main.Plain -> Main.Named

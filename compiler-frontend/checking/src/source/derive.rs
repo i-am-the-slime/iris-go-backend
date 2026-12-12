@@ -2,6 +2,7 @@ pub mod head;
 pub mod member;
 
 pub mod builder;
+pub mod clause_context;
 pub mod contravariant;
 pub mod eq1_ord1;
 pub mod eq_ord;
@@ -86,6 +87,7 @@ pub(super) enum DeriveStrategy {
     ViaConstraint {
         delegate_constraint: TypeId,
         coercible_constraint: TypeId,
+        via_type: TypeId,
     },
     NewtypeClass,
     Generic {

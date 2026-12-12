@@ -1,0 +1,6 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype App :: (Prim.Type -> Prim.Type) -> Prim.Type -> Prim.Type
+newtype App @f @a
+  | App :: f a -> Main.App f a

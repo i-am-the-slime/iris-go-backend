@@ -483,6 +483,12 @@ where
             let type_id = zonk(state, context, type_id)?;
             DeriveErrorKind::CannotDeriveForType { type_id }
         }
+        DeriveErrorKind::CannotInferDerivedContext { instance, constraint, via_type } => {
+            let instance = zonk(state, context, instance)?;
+            let constraint = zonk(state, context, constraint)?;
+            let via_type = via_type.map(|via_type| zonk(state, context, via_type)).transpose()?;
+            DeriveErrorKind::CannotInferDerivedContext { instance, constraint, via_type }
+        }
         DeriveErrorKind::ContravariantOccurrence { type_id } => {
             let type_id = zonk(state, context, type_id)?;
             DeriveErrorKind::ContravariantOccurrence { type_id }

@@ -15,8 +15,9 @@ use crate::source::types::application;
 use crate::state::CheckState;
 
 use super::{
-    DeriveDispatch, DeriveHeadResult, DeriveStrategy, DerivedData, contravariant, derive_dispatch,
-    eq_ord, eq1_ord1, foldable, functor, generic, newtype, tools, traversable, via,
+    DeriveDispatch, DeriveHeadResult, DeriveStrategy, DerivedData, clause_context, contravariant,
+    derive_dispatch, eq_ord, eq1_ord1, foldable, functor, generic, newtype, tools, traversable,
+    via,
 };
 
 pub fn check_derive_declarations<Q>(
@@ -26,7 +27,7 @@ pub fn check_derive_declarations<Q>(
 where
     Q: ExternalQueries,
 {
-    let mut results = Vec::new();
+    let mut derives = Vec::new();
 
     for &item_id in &context.grouped.derive_items {
         let Some(item) = context.lowered.tree.get_derive_item(item_id) else { continue };
@@ -41,12 +42,12 @@ where
         let result = state.with_error_crumb(ErrorCrumb::DeriveDeclaration(item_id), |state| {
             check_derive_declaration(state, context, item)
         })?;
-        if let Some(result) = result {
-            results.push(result);
+        if let Some(derive) = result {
+            derives.push(derive);
         }
     }
 
-    Ok(results)
+    clause_context::infer_clause_contexts(state, context, derives)
 }
 
 struct CheckDeriveDeclaration<'a> {
@@ -190,29 +191,29 @@ fn check_derive_declaration<Q>(
     state: &mut CheckState,
     context: &CheckContext<Q>,
     item: CheckDeriveDeclaration,
-) -> QueryResult<Option<DeriveHeadResult>>
+) -> QueryResult<Option<(DeriveHeadResult, Option<clause_context::ClauseHead>)>>
 where
     Q: ExternalQueries,
 {
     let CheckDeriveDeclaration { derive_id, item_id, class_file, class_id, kind } = item;
 
-    let (deriving, constraints, arguments) = match kind {
+    let (deriving, constraints, arguments, parameters) = match kind {
         lowering::DeriveItemKind::Declaration { newtype, constraints, arguments, via } => {
             let deriving = Deriving::new(*newtype, *via, arguments.len().saturating_sub(1));
             let arguments = arguments.iter().copied().map(application::Argument::Syntax);
-            (deriving, &constraints[..], arguments.collect_vec())
+            (deriving, &constraints[..], arguments.collect_vec(), None)
         }
         lowering::DeriveItemKind::Clause { type_id, newtype, via } => {
             if !*newtype && via.is_none() {
                 let arguments =
                     derive_clause_arguments(state, context, class_file, class_id, *type_id)?;
-                (Deriving::Native, &[][..], arguments)
+                (Deriving::Native, &[][..], arguments, None)
             } else {
                 let clause =
                     strategy_clause_arguments(state, context, class_file, class_id, *type_id)?;
                 let deriving = Deriving::new(*newtype, *via, clause.position);
                 let deriving = deriving.with_floating(clause.floating);
-                (deriving, &[][..], clause.arguments)
+                (deriving, &[][..], clause.arguments, Some(clause.parameters))
             }
         }
     };
@@ -267,11 +268,6 @@ where
         checked_constraints.push(constraint_type);
     }
 
-    let mut canonical = class_type;
-    for &constraint in checked_constraints.iter().rev() {
-        canonical = context.intern_constrained(constraint, canonical);
-    }
-
     constraint::instances::validate_head(state, context, class_file, class_id, &checked_arguments)?;
 
     let strategy = match deriving {
@@ -310,16 +306,24 @@ where
         improve_from_delegate(state, context, delegate_constraint)?;
     }
 
-    let resolution = (class_file, class_id);
-    let canonical = zonk::zonk(state, context, canonical)?;
-    let signature = generalise::generalise_implicit(state, context, canonical)?;
-    let matchable = toolkit::freshen_instance_signature(state, context, signature)?;
+    let instance = DerivedInstance {
+        derive_id,
+        resolution: (class_file, class_id),
+        head: class_type,
+        constraints: &checked_constraints,
+    };
+    let signature = register_derived_instance(state, context, instance)?;
 
-    let checked =
-        constraint::instances::checked_instance(state, context, resolution, signature, matchable)?;
-    state.checked.derived_instances.insert(derive_id, checked);
+    let Some(strategy) = strategy else { return Ok(None) };
+    let clause = match strategy {
+        DeriveStrategy::NewtypeDeriveConstraint { .. } | DeriveStrategy::ViaConstraint { .. } => {
+            parameters
+                .map(|parameters| clause_context::ClauseHead { instance: class_type, parameters })
+        }
+        _ => None,
+    };
 
-    Ok(strategy.map(|strategy| DeriveHeadResult {
+    let result = DeriveHeadResult {
         derive_id,
         item_id,
         signature,
@@ -328,7 +332,38 @@ where
         class_id,
         arguments: checked_arguments,
         strategy,
-    }))
+    };
+    Ok(Some((result, clause)))
+}
+
+pub struct DerivedInstance<'a> {
+    pub derive_id: indexing::DeriveId,
+    pub resolution: (FileId, TypeItemId),
+    pub head: TypeId,
+    pub constraints: &'a [TypeId],
+}
+
+pub fn register_derived_instance<Q>(
+    state: &mut CheckState,
+    context: &CheckContext<Q>,
+    instance: DerivedInstance,
+) -> QueryResult<TypeId>
+where
+    Q: ExternalQueries,
+{
+    let DerivedInstance { derive_id, resolution, head, constraints } = instance;
+
+    let canonical = constraints
+        .iter()
+        .rfold(head, |inner, &constraint| context.intern_constrained(constraint, inner));
+    let canonical = zonk::zonk(state, context, canonical)?;
+    let signature = generalise::generalise_implicit(state, context, canonical)?;
+    let matchable = toolkit::freshen_instance_signature(state, context, signature)?;
+
+    let checked =
+        constraint::instances::checked_instance(state, context, resolution, signature, matchable)?;
+    state.checked.derived_instances.insert(derive_id, checked);
+    Ok(signature)
 }
 
 fn derive_clause_arguments<Q>(
@@ -413,6 +448,7 @@ struct StrategyClause {
     arguments: Vec<application::Argument>,
     /// The class parameter that the derived type fills.
     position: usize,
+    parameters: Vec<Name>,
     /// The derived type's variables that its kind leaves out of the head.
     floating: Vec<(Name, TypeId)>,
 }
@@ -449,6 +485,7 @@ where
     let applied = variables.len().saturating_sub(arity);
 
     let mut derived = (derived_type, derived_kind);
+    let mut parameters = Vec::new();
     let mut floating = Vec::new();
     for (index, variable) in variables.iter().enumerate() {
         let name = state.names.fresh();
@@ -460,6 +497,7 @@ where
         state.bindings.bind_forall(variable.id, name, state.depth, kind);
         let rigid = context.intern_rigid(name, state.depth, kind);
         if index < applied {
+            parameters.push(name);
             derived = application::infer_application_kind(
                 state,
                 context,
@@ -485,7 +523,7 @@ where
         })
         .collect();
 
-    Ok(StrategyClause { arguments, position, floating })
+    Ok(StrategyClause { arguments, position, parameters, floating })
 }
 
 fn class_parameter_kinds<Q>(

@@ -1,0 +1,17 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+Sum :: forall @a. a -> Main.Sum a
+total :: Prim.String
+
+Types
+Sum :: Prim.Type -> Prim.Type
+
+Derived
+derive forall a. Data.Semiring.Semiring a => Data.Monoid.Monoid (Main.Sum a)
+derive forall a. Data.Semiring.Semiring a => Data.Semigroup.Semigroup (Main.Sum a)
+derive forall a. Data.Show.Show a => Data.Show.Show (Main.Sum a)
+
+Roles
+Sum = [Representational]

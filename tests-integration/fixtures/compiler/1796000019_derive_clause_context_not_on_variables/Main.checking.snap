@@ -1,0 +1,16 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Terms
+App ::
+  forall (@f :: Prim.Type -> Prim.Type) @a.
+    (f :: Prim.Type -> Prim.Type) a -> Main.App (f :: Prim.Type -> Prim.Type) a
+
+Types
+App :: (Prim.Type -> Prim.Type) -> Prim.Type -> Prim.Type
+
+Derived
+derive forall (f :: Prim.Type -> Prim.Type) a. Data.Show.Show (Main.App (f :: Prim.Type -> Prim.Type) a)
+
+Roles
+App = [Representational, Nominal]

@@ -1,0 +1,24 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+Error! · [CannotInferDerivedContext] · Main.purs:8:19
+  •
+  │
+  • Cannot infer the context of the derived instance 'Show (Boxed a)', since it requires 'Show (Box
+  │ a)'
+  │
+  │     derive newtype (Show)
+  │                     ╰───
+  │
+  • An inferred context can only constrain type variables of the instance; declare it with 'derive
+  │ newtype instance' and an explicit context instead
+  •
+
+Error! · [NoInstanceFound] · Main.purs:13:19
+  •
+  │
+  • No type class instance found for 'Show Plain'
+  │
+  │     derive newtype (Show)
+  │                     ╰───
+  •

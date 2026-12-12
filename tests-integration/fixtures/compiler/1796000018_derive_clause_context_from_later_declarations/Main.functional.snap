@@ -1,0 +1,40 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+@export instance showOuter = \showADict%0 -> showInner showADict%0
+
+@export instance showInner = \showADict%1 -> showADict%1
+
+@export instance semigroupScore = \semiringADict%2 -> semigroupSum semiringADict%2
+
+@export instance monoidScore = \semiringADict%3 -> monoidSum semiringADict%3
+
+@export instance showScore = \showADict%4 -> showSum showADict%4
+
+@export instance semigroupSum = \semiringADict%5 -> semigroupAdditive semiringADict%5
+
+@export instance monoidSum = \semiringADict%6 -> monoidAdditive semiringADict%6
+
+@export instance showSum = \showADict%7 -> showADict%7
+
+@export instance showLabelled = \showADict%8 -> showLabel showADict%8
+
+@export constructor Label/2
+
+@export instance showLabel = \showADict%9 ->
+  {
+    show:
+      \$label%12@(Label name%10 value%11) ->
+        string.append name%10 (string.append "=" (show showADict%9 value%11))
+  }
+
+@export shown = string.append (show (showOuter showInt) 1) (string.append " " (string.append (show
+  (showScore showInt)
+  (semigroupScoreIntDictAppend 1
+    (semigroupScoreIntDictAppend 2 (mempty (monoidScore semiringInt))))) (string.append " " (show
+  (showLabelled showInt)
+  { tag: "Label", _1: "x", _2: 2 }))))
+
+semigroupScoreIntDict = semigroupScore semiringInt
+
+semigroupScoreIntDictAppend = append semigroupScoreIntDict

@@ -1,0 +1,88 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+newtype Outer :: Prim.Type -> Prim.Type
+newtype Outer @a
+  | Outer :: Main.Inner a -> Main.Outer a
+
+newtype Inner :: Prim.Type -> Prim.Type
+newtype Inner @a
+  | Inner :: a -> Main.Inner a
+
+newtype Score :: Prim.Type -> Prim.Type
+newtype Score @a
+  | Score :: Main.Sum a -> Main.Score a
+
+newtype Sum :: Prim.Type -> Prim.Type
+newtype Sum @a
+  | Sum :: a -> Main.Sum a
+
+newtype Labelled :: Prim.Type -> Prim.Type
+newtype Labelled @a
+  | Labelled :: Main.Label a -> Main.Labelled a
+
+data Label :: Prim.Type -> Prim.Type
+data Label @a
+  | Label :: Prim.String -> a -> Main.Label a
+
+dictionary showOuter ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Outer a) = showInner {showDict}
+
+dictionary showInner ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Inner a) = showDict
+
+dictionary semigroupScore ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Semigroup.Semigroup (Main.Score a) = semigroupSum {semiringDict}
+
+dictionary monoidScore ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Monoid.Monoid (Main.Score a) = monoidSum {semiringDict}
+
+dictionary showScore ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Score a) = showSum {showDict}
+
+dictionary semigroupSum ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Semigroup.Semigroup (Main.Sum a) = semigroupAdditive {semiringDict}
+
+dictionary monoidSum ::
+  forall a.
+  { semiringDict :: Data.Semiring.Semiring a } =>
+  Data.Monoid.Monoid (Main.Sum a) = monoidAdditive {semiringDict}
+
+dictionary showSum ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Sum a) = showDict
+
+dictionary showLabelled ::
+  forall a.
+  { showDict :: Data.Show.Show a } =>
+  Data.Show.Show (Main.Labelled a) = showLabel {showDict}
+
+dictionary showLabel :: forall a. { showDict :: Data.Show.Show a } => Data.Show.Show (Main.Label a)
+  where
+  show :: Main.Label a -> Prim.String
+  show = \(Label name value) ->
+    append {semigroupString} name (append {semigroupString} "=" (show {showDict} value))
+
+shown :: Prim.String
+shown =
+  append {semigroupString} (show {showOuter {showInt}} (Outer (Inner 1)))
+    (append {semigroupString} " "
+      (append {semigroupString}
+        (show {showScore {showInt}}
+          (append {semigroupScore {semiringInt}} (Score (Sum 1))
+            (append {semigroupScore {semiringInt}} (Score (Sum 2))
+              (mempty {monoidScore {semiringInt}}))))
+        (append {semigroupString} " " (show {showLabelled {showInt}} (Labelled (Label "x" 2))))))

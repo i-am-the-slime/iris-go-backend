@@ -1,0 +1,13 @@
+---
+source: tests-integration/src/fixtures.rs
+---
+@export instance monoidSum = \semiringADict%0 -> monoidAdditive semiringADict%0
+
+@export instance semigroupSum = \semiringADict%1 -> semigroupAdditive semiringADict%1
+
+@export instance showSum = \showADict%2 -> showADict%2
+
+@export total = string.append (show (showSum showInt)
+  (fold foldableArray (monoidSum semiringInt) [1, 2, 3])) (string.append " " (show
+  (showSum showNumber)
+  (mempty (monoidSum semiringNumber))))
