@@ -710,7 +710,9 @@ where
                     continue;
                 }
                 let binder_kind = SubstituteName::many(state, context, &substitution, binder.kind)?;
-                let binder_type = state.fresh_unification(context.queries, binder_kind);
+                let binder_id = context.intern_forall_binder(*binder);
+                let binder_type =
+                    state.fresh_unification_from_binder(context.queries, binder_kind, binder_id);
                 substitution.insert(binder.name, binder_type);
             }
 

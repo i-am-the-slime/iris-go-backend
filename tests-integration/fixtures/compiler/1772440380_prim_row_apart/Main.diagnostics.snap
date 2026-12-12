@@ -15,7 +15,7 @@ Error! · [CannotUnify] · Main.purs:16:5
 Error! · [CannotUnify] · Main.purs:17:5
   •
   │
-  • Could not match '( a :: Int, b :: String )' with '( missing :: Int | (t0 :: Row Type) )'
+  • Could not match '( a :: Int, b :: String )' with '( missing :: Int | (t :: Row Type) )'
   │
   │     , consMissingLabel
   │       ╰───────────────

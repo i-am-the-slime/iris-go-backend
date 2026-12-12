@@ -97,7 +97,8 @@ where
                 let binder = context.lookup_forall_binder(binder_id);
                 let binder_kind = options.normalise(state, context, binder.kind)?;
 
-                let kind_argument = state.fresh_unification(context.queries, binder_kind);
+                let kind_argument =
+                    state.fresh_unification_from_binder(context.queries, binder_kind, binder_id);
 
                 function_type = context.intern_kind_application(function_type, kind_argument);
                 function_kind =

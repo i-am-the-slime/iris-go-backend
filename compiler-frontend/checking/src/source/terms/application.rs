@@ -2,7 +2,7 @@ use building_types::QueryResult;
 
 use crate::context::CheckContext;
 use crate::core::substitute::{NameToType, SubstituteName};
-use crate::core::{ForallBinder, Type, TypeId, normalise, unification};
+use crate::core::{ForallBinderId, Type, TypeId, normalise, unification};
 use crate::error::TypeErrorKind;
 use crate::evidence::EvidenceVarId;
 use crate::source::types;
@@ -33,7 +33,7 @@ enum ApplicationStep {
 }
 
 pub enum CallableAnalysis {
-    Forall { binder: ForallBinder, body: TypeId },
+    Forall { binder_id: ForallBinderId, body: TypeId },
     Constraint { constraint: TypeId, result: TypeId },
     Function { argument: TypeId, result: TypeId },
     NotCallable,
@@ -62,10 +62,7 @@ where
             Ok(CallableAnalysis::Function { argument, result })
         }
 
-        Type::Forall(binder_id, inner) => {
-            let binder = context.lookup_forall_binder(binder_id);
-            Ok(CallableAnalysis::Forall { binder, body: inner })
-        }
+        Type::Forall(binder_id, inner) => Ok(CallableAnalysis::Forall { binder_id, body: inner }),
 
         Type::Constrained(constraint, result) => {
             Ok(CallableAnalysis::Constraint { constraint, result })
@@ -138,13 +135,13 @@ where
 pub fn instantiate_callable_foralls<Q>(
     state: &mut CheckState,
     context: &CheckContext<Q>,
-    binder: ForallBinder,
+    binder_id: ForallBinderId,
     body: TypeId,
 ) -> QueryResult<TypeId>
 where
     Q: ExternalQueries,
 {
-    let (instantiated, _) = instantiate_recorded_foralls(state, context, binder, body)?;
+    let (instantiated, _) = instantiate_recorded_foralls(state, context, binder_id, body)?;
     Ok(instantiated)
 }
 
@@ -153,14 +150,15 @@ where
 pub fn instantiate_recorded_foralls<Q>(
     state: &mut CheckState,
     context: &CheckContext<Q>,
-    binder: ForallBinder,
+    binder_id: ForallBinderId,
     mut body: TypeId,
 ) -> QueryResult<(TypeId, Vec<tree::TypeInstantiation>)>
 where
     Q: ExternalQueries,
 {
+    let binder = context.lookup_forall_binder(binder_id);
     let binder_kind = normalise::expand(state, context, binder.kind)?;
-    let argument = state.fresh_unification(context.queries, binder_kind);
+    let argument = state.fresh_unification_from_binder(context.queries, binder_kind, binder_id);
 
     let mut bindings = NameToType::default();
     bindings.insert(binder.name, argument);
@@ -177,7 +175,7 @@ where
         }
         let binder_kind = SubstituteName::many(state, context, &bindings, binder.kind)?;
         let binder_kind = normalise::expand(state, context, binder_kind)?;
-        let argument = state.fresh_unification(context.queries, binder_kind);
+        let argument = state.fresh_unification_from_binder(context.queries, binder_kind, binder_id);
         bindings.insert(binder.name, argument);
         instantiations.push(tree::TypeInstantiation { name: binder.name, argument });
         body = inner;
@@ -199,9 +197,8 @@ where
         let type_id = normalise::expand(state, context, expression.type_id)?;
         match *context.lookup_type(type_id) {
             Type::Forall(binder_id, body) => {
-                let binder = context.lookup_forall_binder(binder_id);
                 let (instantiated, instantiations) =
-                    instantiate_recorded_foralls(state, context, binder, body)?;
+                    instantiate_recorded_foralls(state, context, binder_id, body)?;
                 state.checked.tree.record_instantiations(expression.expression, instantiations);
                 expression.type_id = instantiated;
             }
@@ -256,9 +253,9 @@ where
     let mut implicit = Vec::new();
     safe_loop! {
         match analyse_callable_head(state, context, function)? {
-            CallableAnalysis::Forall { binder, body } => {
+            CallableAnalysis::Forall { binder_id, body } => {
                 let (result, instantiations) =
-                    instantiate_recorded_foralls(state, context, binder, body)?;
+                    instantiate_recorded_foralls(state, context, binder_id, body)?;
                 implicit.push(PendingImplicitApplication::Type { result, instantiations });
                 function = result;
             }
@@ -396,9 +393,9 @@ where
 {
     safe_loop! {
         match analyse_callable_head(state, context, function.type_id)? {
-            CallableAnalysis::Forall { binder, body } => {
+            CallableAnalysis::Forall { binder_id, body } => {
                 let (instantiated, instantiations) =
-                    instantiate_recorded_foralls(state, context, binder, body)?;
+                    instantiate_recorded_foralls(state, context, binder_id, body)?;
                 state.checked.tree.record_instantiations(function.expression, instantiations);
                 function.type_id = instantiated;
             }
@@ -457,7 +454,7 @@ where
                 }
 
                 let (instantiated, instantiations) =
-                    instantiate_recorded_foralls(state, context, binder, body)?;
+                    instantiate_recorded_foralls(state, context, binder_id, body)?;
                 state.checked.tree.record_instantiations(function.expression, instantiations);
                 function.type_id = instantiated;
             }

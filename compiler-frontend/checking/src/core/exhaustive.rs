@@ -3,6 +3,7 @@ mod pretty;
 
 use std::iter;
 
+use bitvec::vec::BitVec;
 use building_types::QueryResult;
 use files::FileId;
 use indexing::TermItemId;
@@ -1253,14 +1254,7 @@ where
     Q: ExternalQueries,
 {
     if pattern_types.is_empty() {
-        let mut exhaustive = false;
-        for equation in equations {
-            if guarded_always_matches(state, context, equation.guarded.as_ref())? {
-                exhaustive = true;
-                break;
-            }
-        }
-        return Ok(ExhaustivenessReport::without_patterns(exhaustive));
+        return check_nullary_equation_patterns(state, context, equations);
     }
 
     let branch_rows = collect_branch_rows(
@@ -1274,20 +1268,42 @@ where
     check_exhaustiveness_core(state, context, pattern_types, branch_rows)
 }
 
-pub fn guarded_always_matches<Q>(
+fn check_nullary_equation_patterns<Q>(
     state: &mut CheckState,
     context: &CheckContext<Q>,
-    guarded: Option<&lowering::GuardedExpression>,
+    equations: &[lowering::Equation],
+) -> QueryResult<ExhaustivenessReport>
+where
+    Q: ExternalQueries,
+{
+    let mut missing = !equations.is_empty();
+    for equation in equations {
+        if !is_partial_nullary_equation(state, context, equation)? {
+            missing = false;
+            break;
+        }
+    }
+    let exhaustive = !missing;
+    let missing = missing.then_some(Vec::new());
+    Ok(ExhaustivenessReport { missing, redundant: Vec::new(), exhaustive })
+}
+
+fn is_partial_nullary_equation<Q>(
+    state: &mut CheckState,
+    context: &CheckContext<Q>,
+    equation: &lowering::Equation,
 ) -> QueryResult<bool>
 where
     Q: ExternalQueries,
 {
-    match guarded {
-        Some(lowering::GuardedExpression::Unconditional { .. }) | None => Ok(true),
-        Some(lowering::GuardedExpression::Conditionals { pattern_guarded }) => {
-            has_trivially_true_alternative(state, context, pattern_guarded)
-        }
+    if !equation.binders.is_empty() {
+        return Ok(false);
     }
+    let Some(lowering::GuardedExpression::Conditionals { pattern_guarded }) = &equation.guarded
+    else {
+        return Ok(false);
+    };
+    Ok(!has_trivially_true_alternative(state, context, pattern_guarded)?)
 }
 
 /// Returns `true` if any alternative in a conditional guard set is trivially true.
@@ -1391,7 +1407,13 @@ where
 
 struct BranchRows {
     rows: PatternMatrix,
-    is_unconditional: Vec<bool>,
+    unconditional: BitVec,
+}
+
+impl BranchRows {
+    fn iter(&self) -> impl Iterator<Item = (&[PatternId], bool)> {
+        self.rows.iter().zip(self.unconditional.iter().by_vals())
+    }
 }
 
 fn collect_branch_rows<Q, T, F>(
@@ -1406,11 +1428,16 @@ where
     F: Fn(&T) -> (&[lowering::BinderId], &Option<lowering::GuardedExpression>),
 {
     let mut pattern_rows = PatternMatrix::new(pattern_types.len());
-    let mut is_unconditional = Vec::new();
+    let mut unconditional = BitVec::new();
     for item in items {
         let (binders, guarded) = to_binders(item);
 
-        let unconditional = guarded_always_matches(state, context, guarded.as_ref())?;
+        let row_unconditional = match guarded {
+            Some(lowering::GuardedExpression::Unconditional { .. }) | None => true,
+            Some(lowering::GuardedExpression::Conditionals { pattern_guarded }) => {
+                has_trivially_true_alternative(state, context, pattern_guarded)?
+            }
+        };
 
         let mut pattern_row = Vec::new();
         for &binder_id in binders {
@@ -1423,10 +1450,10 @@ where
 
         if !pattern_row.is_empty() {
             pattern_rows.push(&pattern_row);
-            is_unconditional.push(unconditional);
+            unconditional.push(row_unconditional);
         }
     }
-    Ok(BranchRows { rows: pattern_rows, is_unconditional })
+    Ok(BranchRows { rows: pattern_rows, unconditional })
 }
 
 fn check_exhaustiveness_core<Q>(
@@ -1441,7 +1468,7 @@ where
     let mut redundant = Vec::new();
     let mut matrix = PatternMatrix::new(branch_rows.rows.columns);
     let mut covered = false;
-    for (vector, &unconditional) in branch_rows.rows.iter().zip(&branch_rows.is_unconditional) {
+    for (vector, unconditional) in branch_rows.iter() {
         let useful = !covered && algorithm_u(state, context, &matrix, vector)?;
         if !useful {
             redundant.push(pretty::pretty_witness(context, state, vector)?);

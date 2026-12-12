@@ -272,10 +272,12 @@ where
                 unification::subtype(state, context, inferred_type, expanded_name_type)?;
             }
 
+            let exhaustiveness =
+                exhaustive::check_equation_patterns(state, context, &[], &name.equations)?;
             let pattern_match =
                 tree::PatternMatch::Equations(tree::EquationSource::Local(*equation_source));
-            let exhaustive = exhaustive::guarded_always_matches(state, context, Some(guarded))?;
-            state.record_exhaustiveness(pattern_match, exhaustive);
+            state.record_exhaustiveness(pattern_match, exhaustiveness.exhaustive);
+            state.report_exhaustiveness(exhaustiveness);
 
             let declaration = tree::LocalDeclaration::nullary(
                 id,

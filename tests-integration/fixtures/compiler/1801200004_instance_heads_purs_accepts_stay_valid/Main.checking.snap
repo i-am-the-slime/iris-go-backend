@@ -26,7 +26,7 @@ instance forall (label :: Prim.Symbol) (tail :: Prim.RowList.RowList Prim.Type) 
       Prim.Int
       (tail :: Prim.RowList.RowList Prim.Type))
     ( label :: Prim.Int | (row :: Prim.Row Prim.Type) )
-instance forall t0 (row :: t0). Main.Shape (Main.Proxy @t0 (row :: t0))
+instance forall k (row :: k). Main.Shape (Main.Proxy @k (row :: k))
 instance Main.Shape (Main.Proxy @Prim.Symbol "name")
 instance Main.Shape (Main.Proxy @Prim.Int 42)
 instance Main.Shape (Prim.Int -> Main.Proxy @Prim.Type Prim.Int)

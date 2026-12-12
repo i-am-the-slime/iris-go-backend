@@ -23,7 +23,7 @@ dictionary labelsConsTypeIntRow ::
   forall label tail row.
   Main.Labels (Prim.RowList.Cons @Prim.Type label Prim.Int tail) ( label :: Prim.Int | row )
 
-dictionary shapeProxy :: forall t0 row. Main.Shape (Main.Proxy @t0 row)
+dictionary shapeProxy :: forall k row. Main.Shape (Main.Proxy @k row)
 
 dictionary shapeProxySymbol :: Main.Shape (Main.Proxy @Prim.Symbol "name")
 

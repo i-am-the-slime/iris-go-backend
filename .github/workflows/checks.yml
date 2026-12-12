@@ -500,7 +500,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install tools
-        uses: taiki-e/install-action@v2.88.0
+        uses: taiki-e/install-action@v2.90.19
         with:
           tool: just@1.59.0,cargo-bundle-licenses@5.0.0
 
@@ -520,3 +520,29 @@ jobs:
 
       - name: Check WASM compilation
         run: cargo check -p iris-analysis --locked --target wasm32-unknown-unknown
+
+  nix:
+    name: Nix package (${{ matrix.os }})
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v32
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check Nix formatting
+        run: nix fmt -- --ci
+
+      - name: Build package
+        run: nix build --print-build-logs

@@ -134,7 +134,7 @@ where
     let empty = context.queries.intern_type(Type::Row(empty));
     let mut defaulted = false;
     for index in mem::take(&mut state.unsolved_row_tails) {
-        if state.unifications.get(index).state == UnificationState::Unsolved {
+        if state.unifications.get(index).state() == UnificationState::Unsolved {
             state.unifications.solve(index, empty);
             defaulted = true;
         }
