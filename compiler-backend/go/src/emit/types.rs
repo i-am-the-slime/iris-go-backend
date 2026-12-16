@@ -3,7 +3,7 @@
 use super::packages::Spelling;
 use super::{
     ARRAY_TREE_DATA_LIMIT, ConstructorLayout, Crossing, DataKind, DataLayout, Emitter,
-    INLINE_DATA_LIMIT, TRANSIENT_DATA_LIMIT, layout, names, reference_type,
+    INLINE_DATA_LIMIT, REFERENCE, TRANSIENT_DATA_LIMIT, layout, names, reference_type,
 };
 use crate::erasure::Erasure;
 use crate::error::GoResult;
@@ -461,9 +461,9 @@ where
         if std::mem::replace(&mut self.reference_declared, true) {
             return;
         }
-        self.spellings.insert("Ref".into(), Spelling::Base("Ref".into()));
+        self.spellings.insert(REFERENCE.into(), Spelling::Base(REFERENCE.into()));
         self.type_declarations.push(GoDeclaration::GenericType {
-            name: "Ref".into(),
+            name: REFERENCE.into(),
             parameter: "T".into(),
             type_: GoType::Struct(vec![StructField::new("Value", GoType::Named("T".into()))]),
         });

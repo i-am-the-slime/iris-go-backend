@@ -242,7 +242,7 @@ fn type_of(
         GoExpression::Field { value, name } => match type_of(value, types, structs)? {
             GoType::Pointer(pointed) => match *pointed {
                 GoType::Generic { name: generic, arguments }
-                    if generic == "Ref" && name == "Value" =>
+                    if generic == super::REFERENCE && name == "Value" =>
                 {
                     let [argument] = arguments.as_slice() else { return None };
                     Some(argument.clone())

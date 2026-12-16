@@ -52,7 +52,8 @@ fn defined_cell(statement: &GoStatement) -> Option<(String, Cell)> {
         }
         GoExpression::Composite { type_: GoType::Generic { name: generic, .. }, fields } => {
             let [(Some(field), _)] = fields.as_slice() else { return None };
-            (generic == "Ref" && field == "Value").then(|| (name.clone(), Cell::Reference))
+            (generic == super::REFERENCE && field == "Value")
+                .then(|| (name.clone(), Cell::Reference))
         }
         _ => None,
     }

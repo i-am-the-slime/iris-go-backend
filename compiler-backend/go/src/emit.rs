@@ -207,7 +207,7 @@ where
             enumerations,
             imports: BTreeSet::new(),
             function_names: vec![],
-            global_names: FxHashSet::default(),
+            global_names: FxHashSet::from_iter([REFERENCE.to_string()]),
             record_names: FxHashMap::default(),
             data_layouts: FxHashMap::default(),
             converters: FxHashMap::default(),

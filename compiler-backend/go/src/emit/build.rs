@@ -169,7 +169,9 @@ pub(super) fn ends_in_jump(statements: &[GoStatement]) -> bool {
         || ends_in_panic(statements)
 }
 
+pub(super) const REFERENCE: &str = "Ref";
+
 /// The type of a `Ref` cell holding values of the given type.
 pub(super) fn reference_type(value: GoType) -> GoType {
-    GoType::Generic { name: "Ref".into(), arguments: vec![value] }
+    GoType::Generic { name: REFERENCE.into(), arguments: vec![value] }
 }

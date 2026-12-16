@@ -1,0 +1,273 @@
+---
+source: tests-integration/src/fixtures/go_backend.rs
+---
+// Data/Either/either.go
+package either
+
+import "github.com/i-am-the-slime/iris-go/exception"
+
+type ErrorFailure struct {
+	Failed bool
+	Left   exception.Error
+}
+
+// Foreign/foreign.go
+package foreign
+
+import "github.com/i-am-the-slime/iris-go/alloc"
+
+type ForeignError struct {
+	String1      string
+	String2      string
+	ForeignError *ForeignError
+	Int          int32
+	Tag          uint8
+}
+
+const (
+	ForeignErrorForeignError2 = iota
+	ForeignErrorTypeMismatch
+	ForeignErrorErrorAtIndex
+	ForeignErrorErrorAtProperty
+)
+
+type List struct {
+	ForeignError     *ForeignError
+	ListForeignError *List
+}
+
+type NonEmpty struct {
+	ForeignError     *ForeignError
+	ListForeignError *List
+}
+
+type NonEmptyListForeignErrorOrForeign struct {
+	NonEmptyListForeignError NonEmpty
+	Right                    any
+	Tag                      uint8
+}
+
+const (
+	NonEmptyListForeignErrorOrForeignLeft = iota
+	NonEmptyListForeignErrorOrForeignRight
+)
+
+type NonEmptyFailure struct {
+	Failed bool
+	Left   NonEmpty
+}
+
+func ForeignErrorForeignError(string1 string) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorForeignError2, String1: string1}
+}
+
+func TypeMismatch(string1 string, string2 string) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorTypeMismatch, String1: string1, String2: string2}
+}
+
+func Left(nonEmptyListForeignError NonEmpty) NonEmptyListForeignErrorOrForeign {
+	return NonEmptyListForeignErrorOrForeign{Tag: NonEmptyListForeignErrorOrForeignLeft, NonEmptyListForeignError: nonEmptyListForeignError}
+}
+
+func ErrorAtProperty(string1 string, foreignError *ForeignError) *ForeignError {
+	return &ForeignError{Tag: ForeignErrorErrorAtProperty, String1: string1, ForeignError: foreignError}
+}
+
+func Cons(foreignError *ForeignError, listForeignError *List) *List {
+	return &List{ForeignError: foreignError, ListForeignError: listForeignError}
+}
+
+func Pure(x any) NonEmptyListForeignErrorOrForeign {
+	return NonEmptyListForeignErrorOrForeign{Tag: NonEmptyListForeignErrorOrForeignRight, Right: x}
+}
+
+func MapFunction(s string, value NonEmpty) NonEmpty {
+	cell := value.ListForeignError
+	var head *List
+	var last *List
+	var cells alloc.Cells[List]
+	for {
+		if cell == nil {
+			break
+		}
+		x1 := cell.ForeignError
+		next := cells.New(List{ForeignError: ErrorAtProperty(s, x1), ListForeignError: nil})
+		if last == nil {
+			head = next
+		} else {
+			last.ListForeignError = next
+		}
+		last = next
+		cell = cell.ListForeignError
+	}
+	return NonEmpty{ForeignError: ErrorAtProperty(s, value.ForeignError), ListForeignError: head}
+}
+
+// Yoga/JSON/json.go
+package json
+
+import (
+	"fixture/Data/Either"
+	"fixture/Foreign"
+	"github.com/i-am-the-slime/iris-go/alloc"
+	"github.com/i-am-the-slime/iris-go/direct"
+	"github.com/i-am-the-slime/iris-go/exception"
+	"github.com/i-am-the-slime/iris-go/foreignvalue"
+)
+
+type TriggerResponse struct {
+	EventId string
+	Ref     string
+}
+
+func DecodeJSONTriggerResponse(d *foreignvalue.Decoder) TriggerResponse {
+	var eventId string
+	hasEventId := false
+	var ref string
+	hasRef := false
+	if d.Object() {
+		for {
+			switch d.Key() {
+			case "eventId":
+				eventId = d.String()
+				hasEventId = true
+			case "ref":
+				ref = d.String()
+				hasRef = true
+			default:
+				d.Skip()
+			}
+			if !d.MoreMembers() {
+				break
+			}
+		}
+	}
+	if !hasEventId || !hasRef {
+		d.Fail()
+	}
+	return TriggerResponse{EventId: eventId, Ref: ref}
+}
+
+type Empty struct{}
+
+type Ref struct {
+	Ref string
+}
+
+func ReadJSON(text string) (TriggerResponse, foreign.NonEmptyFailure) {
+	decoded, ok := foreignvalue.Decode(text, DecodeJSONTriggerResponse)
+	if ok {
+		return decoded, foreign.NonEmptyFailure{}
+	}
+	argument2, err := direct.CatchExceptionResults(func(x exception.Error) (any, either.ErrorFailure) {
+		return nil, either.ErrorFailure{Failed: true, Left: x}
+	}, func() (any, either.ErrorFailure) {
+		argument := foreignvalue.ParseJSON(text)
+		return argument, either.ErrorFailure{}
+	})
+	if err.Failed {
+		return TriggerResponse{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: foreign.ForeignErrorForeignError(exception.Message(err.Left)), ListForeignError: nil}}
+	}
+	return ReadImpl(argument2)
+}
+
+func ReadImpl(o any) (TriggerResponse, foreign.NonEmptyFailure) {
+	unsafeReadPropImpl := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
+		return foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: nil})
+	}, foreign.Pure, "ref", o)
+	var f func(Empty) Ref
+	var err foreign.NonEmptyFailure
+	switch unsafeReadPropImpl.Tag {
+	case foreign.NonEmptyListForeignErrorOrForeignLeft:
+		err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("ref", unsafeReadPropImpl.NonEmptyListForeignError)}
+	default: // foreign.NonEmptyListForeignErrorOrForeignRight
+		b := unsafeReadPropImpl.Right
+		if foreignvalue.TagOf(b) == "String" {
+			f, err = func(_ Empty) Ref {
+				return Ref{Ref: b.(string)}
+			}, foreign.NonEmptyFailure{}
+		} else {
+			err = foreign.NonEmptyFailure{Failed: true, Left: foreign.MapFunction("ref", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: nil})}
+		}
+	}
+	unsafeReadPropImpl2 := foreignvalue.UnsafeReadPropImpl(func() foreign.NonEmptyListForeignErrorOrForeign {
+		return foreign.Left(foreign.NonEmpty{ForeignError: foreign.TypeMismatch("object", foreignvalue.TypeOf(o)), ListForeignError: nil})
+	}, foreign.Pure, "eventId", o)
+	switch unsafeReadPropImpl2.Tag {
+	case foreign.NonEmptyListForeignErrorOrForeignLeft:
+		return ReadImplJoin(f, err, foreign.MapFunction("eventId", unsafeReadPropImpl2.NonEmptyListForeignError))
+	default: // foreign.NonEmptyListForeignErrorOrForeignRight
+		b := unsafeReadPropImpl2.Right
+		if foreignvalue.TagOf(b) == "String" {
+			if err.Failed {
+				return TriggerResponse{}, err
+			}
+			return TriggerResponse{Ref: f(Empty{}).Ref, EventId: b.(string)}, foreign.NonEmptyFailure{}
+		}
+		return ReadImplJoin(f, err, foreign.MapFunction("eventId", foreign.NonEmpty{ForeignError: foreign.TypeMismatch("String", foreignvalue.TagOf(b)), ListForeignError: nil}))
+	}
+}
+
+func ReadImplJoin(f func(Empty) Ref, err foreign.NonEmptyFailure, field0 foreign.NonEmpty) (TriggerResponse, foreign.NonEmptyFailure) {
+	if err.Failed {
+		return TriggerResponse{}, foreign.NonEmptyFailure{Failed: true, Left: foreign.NonEmpty{ForeignError: field0.ForeignError, ListForeignError: ReadImplJoinGoConsStringConsStringNilReusing(foreign.Cons(err.Left.ForeignError, err.Left.ListForeignError), ReadImplJoinGoConsStringConsStringNil(nil, field0.ListForeignError))}}
+	}
+	return TriggerResponse{}, foreign.NonEmptyFailure{Failed: true, Left: field0}
+}
+
+func ReadImplJoinGoConsStringConsStringNil(acc *foreign.List, list *foreign.List) *foreign.List {
+	var listForeignErrorCells alloc.Cells[foreign.List]
+	for {
+		if list == nil {
+			return acc
+		}
+		x := list.ForeignError
+		xs := list.ListForeignError
+		acc, list = listForeignErrorCells.New(foreign.List{ForeignError: x, ListForeignError: acc}), xs
+	}
+}
+
+func ReadImplJoinGoConsStringConsStringNilReusing(acc *foreign.List, list *foreign.List) *foreign.List {
+	for {
+		if list == nil {
+			return acc
+		}
+		xs := list.ListForeignError
+		list.ListForeignError = acc
+		acc, list = list, xs
+	}
+}
+
+// main.go
+package main
+
+import (
+	"fixture/Yoga/JSON"
+	"fixture/shared"
+)
+
+func main_() string {
+	seen := &shared.Ref[int]{Value: 0}
+	seen.Value = 1
+	counter := 0
+	counter += 1
+	b, err := json.ReadJSON("{\"eventId\":\"e1\",\"ref\":\"main\"}")
+	var result string
+	if err.Failed {
+		result = "bad"
+	} else {
+		result = b.EventId + "@" + b.Ref
+	}
+	return result
+}
+
+func main() {
+	main_()
+}
+
+// shared/shared.go
+package shared
+
+type Ref[T any] struct {
+	Value T
+}

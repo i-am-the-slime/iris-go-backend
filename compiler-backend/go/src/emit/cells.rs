@@ -34,7 +34,7 @@ impl Cell {
         let GoType::Pointer(pointee) = type_ else { return None };
         match pointee.as_ref() {
             GoType::Slice(_) => Some(Cell::Array),
-            GoType::Generic { name, .. } if name == "Ref" => Some(Cell::Reference),
+            GoType::Generic { name, .. } if name == super::REFERENCE => Some(Cell::Reference),
             _ => None,
         }
     }
