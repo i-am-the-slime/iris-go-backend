@@ -19,19 +19,17 @@ import (
 	"strings"
 )
 
-type Parser func(int) (int, either.StringFailure)
-
 var main_ = initializeMain_()
 
 func initializeMain_() []string {
-	i, err := positive(0)
+	i, err := positiveRun(0)
 	var result string
 	if err.Failed {
 		result = "(Left Problem " + err.Left + ")"
 	} else {
 		result = "(Right " + strconv.Itoa(i) + ")"
 	}
-	i2, err := positive(5)
+	i2, err := positiveRun(5)
 	var result2 string
 	if err.Failed {
 		result2 = "(Left Problem " + err.Left + ")"
@@ -41,7 +39,7 @@ func initializeMain_() []string {
 	return []string{result, result2}
 }
 
-var positive Parser = func(n int) (int, either.StringFailure) {
+func positiveRun(n int) (int, either.StringFailure) {
 	if n > 0 {
 		return n, either.StringFailure{}
 	}

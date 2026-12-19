@@ -23,12 +23,8 @@ import (
 	"strconv"
 )
 
-type ParserProblemInt func(int) (int, either.StringFailure)
-
-type ParserCodeInt func(int) (int, either.IntFailure)
-
 func main() {
-	i, err := positiveProblem(0)
+	i, err := positiveRunProblem(0)
 	var result string
 	if err.Failed {
 		result = "problem: " + err.Left
@@ -36,7 +32,7 @@ func main() {
 		result = strconv.Itoa(i)
 	}
 	journal.Log(result)
-	i2, err := positiveProblem(3)
+	i2, err := positiveRunProblem(3)
 	var result2 string
 	if err.Failed {
 		result2 = "problem: " + err.Left
@@ -44,7 +40,7 @@ func main() {
 		result2 = strconv.Itoa(i2)
 	}
 	journal.Log(result2)
-	i3, err2 := positiveCode(-1)
+	i3, err2 := positiveRunCode(-1)
 	var result3 string
 	if err2.Failed {
 		result3 = "code " + strconv.Itoa(err2.Left)
@@ -54,14 +50,14 @@ func main() {
 	journal.Log(result3)
 }
 
-var positiveProblem ParserProblemInt = func(n int) (int, either.StringFailure) {
+func positiveRunProblem(n int) (int, either.StringFailure) {
 	if n > 0 {
 		return n, either.StringFailure{}
 	}
 	return 0, either.StringFailure{Failed: true, Left: "end"}
 }
 
-var positiveCode ParserCodeInt = func(n int) (int, either.IntFailure) {
+func positiveRunCode(n int) (int, either.IntFailure) {
 	if n > 0 {
 		return n, either.IntFailure{}
 	}
