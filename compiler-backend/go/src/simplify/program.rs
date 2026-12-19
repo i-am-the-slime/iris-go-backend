@@ -43,6 +43,7 @@ pub(super) struct Whole<'m> {
     /// The file of the entry point, when every statement names its line.
     pub(super) entry_file: Option<FileId>,
     pub(super) suspension: Suspension,
+    pub(super) trampolines: &'m super::trampolines::Trampolines,
     /// How many functions the program has; each copy of one has an id after them.
     pub(super) originals: u32,
     pub(super) component_of: Vec<u32>,
@@ -186,6 +187,7 @@ pub(super) struct Described<'m> {
     pub(super) keeping_lines: Option<FxHashSet<FunctionId>>,
     pub(super) entry_file: Option<FileId>,
     pub(super) suspension: Suspension,
+    pub(super) trampolines: &'m super::trampolines::Trampolines,
     pub(super) thunk_parameters: FxHashSet<LocalId>,
     pub(super) terminating_locals: FxHashSet<LocalId>,
     pub(super) next_local: u32,
@@ -209,6 +211,7 @@ impl<'m> Whole<'m> {
             keeping_lines,
             entry_file,
             suspension,
+            trampolines,
             thunk_parameters,
             terminating_locals,
             next_local,
@@ -247,6 +250,7 @@ impl<'m> Whole<'m> {
             keeping_lines,
             entry_file,
             suspension,
+            trampolines,
             originals: functions.len() as u32,
             component_of,
             uses,

@@ -81,6 +81,7 @@ pub(crate) mod spread;
 mod tail_choices;
 mod thaw;
 mod three_way;
+mod trampolines;
 mod traversals;
 mod uncons;
 mod unpack;
@@ -134,6 +135,7 @@ pub fn simplify(
     tree_operations: &FxHashSet<FunctionId>,
 ) -> Program {
     let suspension = Suspension::analyse(&program, monotypes);
+    let trampolines = trampolines::Trampolines::find(&program.functions, monotypes);
     let Settings {
         coverage,
         writes,
@@ -161,6 +163,7 @@ pub fn simplify(
         keeping_lines,
         entry_file,
         suspension,
+        trampolines: &trampolines,
         thunk_parameters,
         terminating_locals,
         next_local,
@@ -210,6 +213,7 @@ pub fn simplify(
     // A lifted local function, such as a `MonadRec` step's `go`, can answer lambdas too.
     let lifted = &mut program.functions;
     arity_raising::take_answered_lambdas_parameter(lifted, monotypes, &mut next_local, given);
+    trampolines.bounce_recursions(&mut program.functions, monotypes, &mut next_local);
     let program = prune(program.functions, entry);
     tail_choices::branch_tail_calls(program)
 }
@@ -425,6 +429,7 @@ struct Simplifier<'m> {
     /// Whether the call being simplified is an element of an array literal, whose value is
     /// stored rather than taken apart.
     stores_built: bool,
+    recursive_scopes: Vec<LocalId>,
     source_ranks: SourceRanks,
     inlined_lines: Option<InlinedLines<'m>>,
 }
@@ -542,6 +547,7 @@ impl<'m> Simplifier<'m> {
             constructions: FxHashMap::default(),
             appenders: FxHashSet::default(),
             stores_built: false,
+            recursive_scopes: vec![],
             source_ranks: SourceRanks { entry: whole.entry_file, home: None },
             inlined_lines,
         };
@@ -1565,14 +1571,15 @@ impl<'m> Simplifier<'m> {
                 return updated_record(record, updates, monotype);
             }
             ExpressionKind::Construct { data, constructor, arguments } => {
-                ExpressionKind::Construct {
-                    data,
-                    constructor,
-                    arguments: arguments
-                        .into_iter()
-                        .map(|argument| self.expression(argument))
-                        .collect(),
+                let arguments: Vec<Expression> =
+                    arguments.into_iter().map(|argument| self.expression(argument)).collect();
+                if let [_] = arguments.as_slice()
+                    && self.whole.trampolines.bounces_at(&data, constructor)
+                {
+                    let [thunk] = <[Expression; 1]>::try_from(arguments).expect("one thunk");
+                    return self.bounced(thunk, monotype);
                 }
+                ExpressionKind::Construct { data, constructor, arguments }
             }
             ExpressionKind::Foreign { foreign, arguments } => {
                 let iteration = match foreign {
@@ -1624,6 +1631,9 @@ impl<'m> Simplifier<'m> {
                     body = self.apply(body, vec![parameter.expression()], result);
                     parameters.push(parameter);
                 }
+                if let Some(function) = self.passed_on_to(&parameters, &body, monotype) {
+                    return function;
+                }
                 ExpressionKind::Lambda { parameters, body: Box::new(body) }
             }
             ExpressionKind::Coerce(value) => {
@@ -1634,11 +1644,16 @@ impl<'m> Simplifier<'m> {
                 return self.coerce(value, monotype);
             }
             ExpressionKind::Let { bindings, body } => {
+                let scopes = self.recursive_scopes.len();
+                if is_recursive_group(&bindings) {
+                    self.recursive_scopes.extend(bindings.iter().map(|binding| binding.local.id));
+                }
                 let bindings = bindings.into_iter().map(|binding| Binding {
                     local: binding.local,
                     value: self.expression(binding.value),
                 });
                 let bindings: Vec<Binding> = bindings.collect();
+                self.recursive_scopes.truncate(scopes);
                 let recursive = is_recursive_group(&bindings);
                 let mut bindings = bindings;
                 let mut outer_constructions = vec![];
@@ -1859,6 +1874,12 @@ impl<'m> Simplifier<'m> {
         if arguments.is_empty() {
             return function;
         }
+        if let [_] = arguments.as_slice()
+            && self.bounces(&function)
+        {
+            let thunk = arguments.pop().expect("one thunk");
+            return self.bounced(thunk, monotype);
+        }
         match function.kind {
             ExpressionKind::Apply { function: inner, arguments: mut leading } => {
                 leading.append(&mut arguments);
@@ -1937,6 +1958,20 @@ impl<'m> Simplifier<'m> {
                     .map(|parameter| self.rename_binder(parameter, &mut renaming))
                     .collect();
                 let mut body = self.inlined_body(id, body);
+                self.rename(&mut body, &mut renaming);
+                self.beta(parameters, body, arguments, monotype)
+            }
+            ExpressionKind::Access { .. }
+                if self.fuel > 0
+                    && let Some((parameters, body)) = self.constant_lambda(&function) =>
+            {
+                self.fuel -= 1;
+                let mut renaming = FxHashMap::default();
+                let parameters: Vec<Local> = parameters
+                    .iter()
+                    .map(|parameter| self.rename_binder(parameter, &mut renaming))
+                    .collect();
+                let mut body = body;
                 self.rename(&mut body, &mut renaming);
                 self.beta(parameters, body, arguments, monotype)
             }
@@ -2213,6 +2248,22 @@ impl<'m> Simplifier<'m> {
             _ if is_trivial(expression) => Some(expression),
             _ => None,
         }
+    }
+
+    fn constant_lambda(&self, field: &Expression) -> Option<(Vec<Local>, Expression)> {
+        let ExpressionKind::Access { record, label } = &field.kind else { return None };
+        if !self.monotypes.is_instantiated_record(record.monotype) {
+            return None;
+        }
+        let ExpressionKind::Record(fields) = &self.constant_value(record)?.kind else {
+            return None;
+        };
+        let (_, value) = fields.iter().find(|(name, _)| name == label)?;
+        let ExpressionKind::Lambda { parameters, body } = &value.kind else { return None };
+        let inlined = self.whole.trampolines.answers(body.monotype, self.monotypes)
+            && is_within_size(value, INLINE_SIZE)
+            && self.monotypes.same_without_causes(value.monotype, field.monotype);
+        inlined.then(|| (parameters.clone(), body.as_ref().clone()))
     }
 
     fn is_constant_path(&self, expression: &Expression) -> bool {
