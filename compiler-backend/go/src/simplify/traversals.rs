@@ -106,6 +106,10 @@ impl Simplifier<'_> {
         else {
             return Err(arguments);
         };
+        let arguments = match self.continued_fold(iteration, arguments, monotype) {
+            Ok(looped) => return Ok(looped),
+            Err(arguments) => arguments,
+        };
         if iteration == Iteration::FoldLeft
             && let Some((_, result)) = self.monotypes.function_parts(monotype)
         {

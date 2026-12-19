@@ -53,6 +53,7 @@ mod closed_values;
 mod coerced;
 mod constants;
 mod continuations;
+mod continued_folds;
 mod coverage;
 mod debug;
 mod direct_style;
@@ -2198,6 +2199,14 @@ impl<'m> Simplifier<'m> {
     }
 
     fn field_of(&mut self, record: Expression, label: SmolStr, monotype: MonotypeId) -> Expression {
+        if matches!(record.kind, ExpressionKind::If { .. } | ExpressionKind::Case { .. })
+            && self.monotypes.is_instantiated_record(record.monotype)
+            && !self.whole.trampolines.is_empty()
+        {
+            return self.map_choices(record, monotype, &mut |simplifier, chosen| {
+                simplifier.field_of(chosen, label.clone(), monotype)
+            });
+        }
         let record = match self.field_of_call(record, &label, monotype) {
             Ok(field) => return field,
             Err(record) => record,

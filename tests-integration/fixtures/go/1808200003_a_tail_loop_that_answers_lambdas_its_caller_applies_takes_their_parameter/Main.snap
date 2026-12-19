@@ -188,23 +188,16 @@ func countAsLoopTuple(a_ func(struct{}) RunParser, s int) either_tuple.TupleTupl
 }
 
 func countFromRunDone(more func(func(struct{}) RunParser) RunParser, lift func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, throw func(shared.ParseState) func(string) RunParser, done func(shared.ParseState, struct{}) RunParser, state2 shared.ParseState, isA bool) RunParser {
-	var result ParserT
 	if isA {
-		result = func(state1 shared.ParseState, more2 func(func(struct{}) RunParser) RunParser, lift2 func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, throw2 func(shared.ParseState) func(string) RunParser, done2 func(shared.ParseState, struct{}) RunParser) RunParser {
-			return lift2(func(s int) TupleFnUnitRunParserStateTIntIdentityUnit {
-				return TupleFnUnitRunParserStateTIntIdentityUnit{Tuple0: func(_ struct{}) RunParser {
-					return More(func(_ struct{}) RunParser {
-						return countFromRun(struct{}{}, state1, more2, lift2, throw2, done2)
-					})
-				}, Int: s + 1}
-			})
-		}
-	} else {
-		result = func(state1 shared.ParseState, _ func(func(struct{}) RunParser) RunParser, _ func(func(int) TupleFnUnitRunParserStateTIntIdentityUnit) RunParser, _ func(shared.ParseState) func(string) RunParser, done2 func(shared.ParseState, struct{}) RunParser) RunParser {
-			return done2(state1, struct{}{})
-		}
+		return lift(func(s int) TupleFnUnitRunParserStateTIntIdentityUnit {
+			return TupleFnUnitRunParserStateTIntIdentityUnit{Tuple0: func(_ struct{}) RunParser {
+				return More(func(_ struct{}) RunParser {
+					return countFromRun(struct{}{}, state2, more, lift, throw, done)
+				})
+			}, Int: s + 1}
+		})
 	}
-	return result(state2, more, lift, throw, done)
+	return done(state2, struct{}{})
 }
 
 // shared/Data.Either+Data.Tuple/either_tuple.go
