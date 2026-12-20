@@ -4,9 +4,10 @@ use smol_str::SmolStr;
 use super::Simplifier;
 use super::choice::operation;
 use super::constants::int;
+use super::traversals::snoc_appends;
 use crate::foreign::{Comparison, Iteration, Operator};
-use crate::monomorphic::traversal::{mentions_local, rename_local};
-use crate::monomorphic::{Binding, Expression, ExpressionKind, Local};
+use crate::monomorphic::traversal::{for_each_child, mentions_local, rename_local};
+use crate::monomorphic::{Binding, Expression, ExpressionKind, Local, LocalId};
 use crate::monotype::{Monotype, MonotypeId};
 
 struct Continued {
@@ -214,6 +215,33 @@ impl Simplifier<'_> {
         Expression::new(ExpressionKind::Record(fields), continued.record)
     }
 
+    pub(super) fn append_to_owned_arrays(&self, bindings: &mut [Binding]) {
+        if self.appenders.is_empty() {
+            return;
+        }
+        for binding in bindings {
+            let ExpressionKind::Lambda { parameters, body } = &mut binding.value.kind else {
+                continue;
+            };
+            let owned: Vec<LocalId> = parameters
+                .iter()
+                .filter(|parameter| {
+                    matches!(self.monotypes.get(parameter.monotype), Monotype::Array(_))
+                })
+                .filter(|parameter| !mentioned_under_lambda(body, parameter.id))
+                .map(|parameter| parameter.id)
+                .collect();
+            if owned.is_empty() {
+                continue;
+            }
+            let carried = |values: &Expression| {
+                matches!(values.kind, ExpressionKind::Local(id) if owned.contains(&id))
+                    .then(|| values.clone())
+            };
+            snoc_appends(body, &self.appenders, &carried);
+        }
+    }
+
     fn instantiation_parameters(&mut self, instantiation: &Instantiation) -> Vec<Local> {
         let parameters = instantiation.parameters.iter().map(|&monotype| {
             let name = self.monotypes.value_name(monotype);
@@ -375,5 +403,18 @@ impl LeftInstantiation {
             answered: answered.clone(),
             continuation: continuation.as_ref().clone(),
         })
+    }
+}
+
+fn mentioned_under_lambda(expression: &Expression, local: LocalId) -> bool {
+    match &expression.kind {
+        ExpressionKind::Lambda { body, .. } => mentions_local(body, local),
+        _ => {
+            let mut mentioned = false;
+            for_each_child(expression, &mut |child| {
+                mentioned = mentioned || mentioned_under_lambda(child, local)
+            });
+            mentioned
+        }
     }
 }

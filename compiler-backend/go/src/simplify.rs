@@ -2111,7 +2111,8 @@ impl<'m> Simplifier<'m> {
             if self.inline_continuation_helper(&mut bindings, &mut body) {
                 return self.let_bindings(bindings, body);
             }
-            let (bindings, body) = self.specialize_local_calls(bindings, body);
+            let (mut bindings, body) = self.specialize_local_calls(bindings, body);
+            self.append_to_owned_arrays(&mut bindings);
             let (bindings, body) = self.specialize_call_patterns(bindings, body);
             bindings.iter().for_each(|binding| self.remember_unsafely_effectful(binding));
             let monotype = body.monotype;

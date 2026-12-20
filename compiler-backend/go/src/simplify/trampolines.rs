@@ -2,7 +2,7 @@ use rustc_hash::FxHashSet;
 
 use crate::foreign::Foreign;
 use crate::graph::strongly_connected;
-use crate::monomorphic::traversal::{for_each_child_mut, reference_graph, visit};
+use crate::monomorphic::traversal::{for_each_child_mut, mentions_local, reference_graph, visit};
 use crate::monomorphic::{
     Alternative, Expression, ExpressionKind, Function, FunctionId, Guard, Guarded, Local, LocalId,
     Pattern, PatternKind,
@@ -50,7 +50,7 @@ impl Trampolines {
         let mut bounces = vec![];
         for mut bounce in candidates {
             let observed = functions.iter().any(|function| {
-                let mut observed = false;
+                let mut observed = bounce.discards(&function.parameters, &function.body, monotypes);
                 visit(&function.body, &mut |node| {
                     observed |= bounce.observed_by(node, &runners, monotypes);
                 });
@@ -185,8 +185,22 @@ impl Bounce {
                 self.is_answer(node.monotype, monotypes)
                     || arguments.iter().any(|argument| self.is_answer(argument.monotype, monotypes))
             }
+            ExpressionKind::Let { bindings, body } => bindings.iter().any(|binding| {
+                self.is_answer(binding.local.monotype, monotypes)
+                    && !mentions_local(body, binding.local.id)
+                    && !bindings.iter().any(|other| mentions_local(&other.value, binding.local.id))
+            }),
+            ExpressionKind::Lambda { parameters, body } => {
+                self.discards(parameters, body, monotypes)
+            }
             _ => false,
         }
+    }
+
+    fn discards(&self, parameters: &[Local], body: &Expression, monotypes: &Monotypes) -> bool {
+        parameters.iter().any(|parameter| {
+            self.is_answer(parameter.monotype, monotypes) && !mentions_local(body, parameter.id)
+        })
     }
 
     fn matched_in(&self, alternative: &Alternative, monotypes: &Monotypes) -> bool {

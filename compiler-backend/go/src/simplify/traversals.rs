@@ -861,7 +861,7 @@ fn single_field(alternative: &Alternative) -> Option<(Constructed, Local, &Expre
 }
 /// The step with the appender a traversal threads, `append values x`, as `snoc values x`: the
 /// loop owns the values it carries, so the append extends them in place.
-fn snoc_appends(
+pub(super) fn snoc_appends(
     expression: &mut Expression,
     appenders: &FxHashSet<LocalId>,
     carried: &dyn Fn(&Expression) -> Option<Expression>,
