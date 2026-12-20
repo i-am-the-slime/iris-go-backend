@@ -380,6 +380,13 @@ impl LeftInstantiation {
         instantiation: &Instantiation,
     ) -> Option<LeftInstantiation> {
         let ExpressionKind::Lambda { parameters, body } = &value.kind else { return None };
+        let (leading, body) = match &body.kind {
+            ExpressionKind::Let { bindings, body } => (bindings.clone(), body.as_ref()),
+            _ => (vec![], body.as_ref()),
+        };
+        if leading.iter().any(|binding| mentions_local(&binding.value, accumulator.id)) {
+            return None;
+        }
         let ExpressionKind::Apply { function, arguments } = &body.kind else { return None };
         let ExpressionKind::Access { record, label } = &function.kind else { return None };
         let reads_accumulator =
@@ -397,11 +404,22 @@ impl LeftInstantiation {
             && passed_on
             && parameters.len() == instantiation.parameters.len()
             && !mentions_local(continuation, accumulator.id);
-        fits.then(|| LeftInstantiation {
+        let continuation = match leading.is_empty() {
+            true => continuation.as_ref().clone(),
+            false => {
+                let monotype = continuation.monotype;
+                let kind = ExpressionKind::Let { bindings: leading, body: continuation.clone() };
+                Expression::new(kind, monotype)
+            }
+        };
+        let shadowed = given
+            .iter()
+            .any(|argument| answered.iter().any(|local| mentions_local(argument, local.id)));
+        (fits && !shadowed).then(|| LeftInstantiation {
             parameters: parameters.clone(),
             given: given.to_vec(),
             answered: answered.clone(),
-            continuation: continuation.as_ref().clone(),
+            continuation,
         })
     }
 }
