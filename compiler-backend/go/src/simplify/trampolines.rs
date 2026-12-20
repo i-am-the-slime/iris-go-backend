@@ -20,6 +20,7 @@ struct Bounce {
     constructor: usize,
     answer: MonotypeId,
     bouncer: Option<MonotypeId>,
+    lifts: Vec<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,7 @@ impl Trampolines {
                 continue;
             }
             bounce.bouncer = bounce.sole_bouncer(functions, monotypes);
+            bounce.lifts = bounce.performed_lifts(functions, monotypes);
             bounces.push(bounce);
         }
         Trampolines { bounces }
@@ -70,6 +72,12 @@ impl Trampolines {
 
     pub(super) fn answers(&self, monotype: MonotypeId, monotypes: &Monotypes) -> bool {
         self.bounces.iter().any(|bounce| bounce.is_answer(monotype, monotypes))
+    }
+
+    pub(super) fn lifts_at(&self, data: &DataType, constructor: usize) -> bool {
+        self.bounces
+            .iter()
+            .any(|bounce| bounce.data == *data && bounce.lifts.contains(&constructor))
     }
 
     pub(super) fn bounces_at(&self, data: &DataType, constructor: usize) -> bool {
@@ -168,9 +176,8 @@ impl Bounce {
                         .any(|alternative| self.matched_in(alternative, monotypes))
             }
             ExpressionKind::Coerce(inner) => {
-                let touches = |monotype| {
-                    self.is_answer(monotype, monotypes) || self.is_thunk(monotype, monotypes)
-                };
+                let is_answer = |monotype| self.is_answer(monotype, monotypes);
+                let touches = |monotype| mentions(monotype, &is_answer, monotypes);
                 touches(inner.monotype) || touches(node.monotype)
             }
             ExpressionKind::Foreign { foreign: Foreign::Identity, .. } => false,
@@ -207,6 +214,38 @@ impl Bounce {
                 *data == self.data || arguments.iter().any(|pattern| self.matched_by(pattern))
             }
         }
+    }
+
+    fn performed_lifts(&self, functions: &[Function], monotypes: &Monotypes) -> Vec<usize> {
+        let mut lifted = vec![];
+        for function in functions {
+            visit(&function.body, &mut |node| {
+                if let ExpressionKind::Construct { data, constructor, arguments } = &node.kind
+                    && *data == self.data
+                    && *constructor != self.constructor
+                    && let [action] = arguments.as_slice()
+                    && matches!(monotypes.get(action.monotype), Monotype::Effect(thunk) if self.is_thunk(*thunk, monotypes))
+                    && !lifted.contains(constructor)
+                {
+                    lifted.push(*constructor);
+                }
+            });
+        }
+        let runners = runners_of(functions, self, monotypes);
+        if runners.is_empty() {
+            return vec![];
+        }
+        let run_by_loops =
+            runners.iter().all(|(runner, _)| run_by_tail_recursion(functions, *runner, monotypes));
+        if !run_by_loops {
+            return vec![];
+        }
+        lifted.retain(|&constructor| {
+            runners
+                .iter()
+                .all(|(_, body)| performs_then_loops(body, &self.data, constructor, functions))
+        });
+        lifted
     }
 
     fn sole_bouncer(&self, functions: &[Function], monotypes: &Monotypes) -> Option<MonotypeId> {
@@ -284,6 +323,7 @@ fn candidate(node: &Expression, monotypes: &Monotypes) -> Option<Bounce> {
         constructor: *constructor,
         answer: node.monotype,
         bouncer: None,
+        lifts: vec![],
     };
     let answers_data = match monotypes.get(node.monotype) {
         Monotype::Data(answer) | Monotype::Recursive(answer) => answer == data,
@@ -330,6 +370,131 @@ fn runner_cases(
         });
     }
     runners
+}
+
+fn runners_of<'f>(
+    functions: &'f [Function],
+    bounce: &Bounce,
+    monotypes: &Monotypes,
+) -> Vec<(Runner, &'f Expression)> {
+    let mut runners = vec![];
+    for (index, function) in functions.iter().enumerate() {
+        let runner = Runner::Function(FunctionId(index as u32));
+        if let [step] = function.parameters.as_slice()
+            && runs(bounce, runner, step, &function.body, monotypes)
+        {
+            runners.push((runner, &function.body));
+        }
+        let_runners(&function.body, bounce, monotypes, &mut runners);
+    }
+    runners
+}
+
+fn let_runners<'f>(
+    expression: &'f Expression,
+    bounce: &Bounce,
+    monotypes: &Monotypes,
+    runners: &mut Vec<(Runner, &'f Expression)>,
+) {
+    if let ExpressionKind::Let { bindings, .. } = &expression.kind {
+        for binding in bindings {
+            let runner = Runner::Local(binding.local.id);
+            if let ExpressionKind::Lambda { parameters, body } = &binding.value.kind
+                && let [step] = parameters.as_slice()
+                && runs(bounce, runner, step, body, monotypes)
+            {
+                runners.push((runner, body));
+            }
+        }
+    }
+    crate::monomorphic::traversal::for_each_child(expression, &mut |child| {
+        let_runners(child, bounce, monotypes, runners)
+    });
+}
+
+fn run_by_tail_recursion(functions: &[Function], runner: Runner, monotypes: &Monotypes) -> bool {
+    let refers = |expression: &Expression| match (&expression.kind, runner) {
+        (ExpressionKind::Local(id), Runner::Local(runner)) => *id == runner,
+        (ExpressionKind::Function(id), Runner::Function(runner)) => *id == runner,
+        _ => false,
+    };
+    let is_tail_recursion = |id: FunctionId| {
+        let function = &functions[id.0 as usize];
+        matches!(
+            monotypes.function_spellings.get(&function.name),
+            Some(crate::monomorphic::FunctionSpelling::Specialized { name, .. }) if name == "tailRecM"
+        )
+    };
+    let (mut references, mut looped) = (0, 0);
+    for function in functions {
+        visit(&function.body, &mut |node| {
+            if refers(node) {
+                references += 1;
+            }
+            if let ExpressionKind::Apply { function, arguments } = &node.kind
+                && let ExpressionKind::Function(id) = function.kind
+                && is_tail_recursion(id)
+                && arguments.first().is_some_and(refers)
+                && matches!(monotypes.get(node.monotype), Monotype::Effect(_))
+            {
+                looped += 1;
+            }
+        });
+    }
+    looped > 0 && references == looped + 1
+}
+
+fn performs_then_loops(
+    body: &Expression,
+    data: &DataType,
+    lift: usize,
+    functions: &[Function],
+) -> bool {
+    let ExpressionKind::Case { alternatives, .. } = &body.kind else { return false };
+    alternatives.iter().any(|alternative| {
+        let [
+            Pattern {
+                kind: PatternKind::Constructor { data: matched, constructor, arguments },
+                ..
+            },
+        ] = alternative.patterns.as_slice()
+        else {
+            return false;
+        };
+        let [Pattern { kind: PatternKind::Variable(action), .. }] = arguments.as_slice() else {
+            return false;
+        };
+        let Guarded::Unconditional(performed) = &alternative.body else { return false };
+        matched == data && *constructor == lift && maps_loop(performed, action.id, functions)
+    })
+}
+
+fn maps_loop(performed: &Expression, action: LocalId, functions: &[Function]) -> bool {
+    let arguments = match &performed.kind {
+        ExpressionKind::Foreign { foreign: Foreign::EffectMap, arguments } => arguments,
+        ExpressionKind::Apply { function, arguments } => {
+            let ExpressionKind::Function(id) = function.kind else { return false };
+            let mapping = &functions[id.0 as usize];
+            let maps = matches!(
+                (&mapping.parameters.as_slice(), &mapping.body.kind),
+                ([first, second], ExpressionKind::Foreign { foreign: Foreign::EffectMap, arguments })
+                    if matches!(arguments.as_slice(), [f, a]
+                        if matches!(f.kind, ExpressionKind::Local(id) if id == first.id)
+                            && matches!(a.kind, ExpressionKind::Local(id) if id == second.id))
+            );
+            if !maps {
+                return false;
+            }
+            arguments
+        }
+        _ => return false,
+    };
+    let [looping, mapped] = arguments.as_slice() else { return false };
+    let ExpressionKind::Lambda { parameters, body } = &looping.kind else { return false };
+    let [result] = parameters.as_slice() else { return false };
+    let loops = matches!(&body.kind, ExpressionKind::Construct { constructor: 0, arguments, .. }
+        if matches!(arguments.as_slice(), [argument] if matches!(argument.kind, ExpressionKind::Local(id) if id == result.id)));
+    loops && matches!(mapped.kind, ExpressionKind::Local(id) if id == action)
 }
 
 fn runs(
@@ -402,6 +567,24 @@ impl super::Simplifier<'_> {
         !self.whole.trampolines.is_empty()
             && crate::purity::is_trivial(function)
             && self.whole.trampolines.bounces_through(function.monotype, self.monotypes)
+    }
+
+    pub(super) fn lifted_in_place(
+        &mut self,
+        action: Expression,
+        monotype: MonotypeId,
+    ) -> Expression {
+        let Monotype::Effect(thunk) = *self.monotypes.get(action.monotype) else {
+            unreachable!("invariant violated: a lifted action is an effect")
+        };
+        let (unit, _) = self.monotypes.function_parts(thunk).expect("invariant violated: a thunk");
+        let performed = ExpressionKind::Foreign {
+            foreign: &Foreign::UnsafePerformEffect,
+            arguments: vec![action],
+        };
+        let function = Box::new(Expression::new(performed, thunk));
+        let arguments = vec![Expression::new(ExpressionKind::Unit, unit)];
+        Expression::new(ExpressionKind::Apply { function, arguments }, monotype)
     }
 
     pub(super) fn bounced(&mut self, thunk: Expression, monotype: MonotypeId) -> Expression {

@@ -1575,6 +1575,12 @@ impl<'m> Simplifier<'m> {
                 let arguments: Vec<Expression> =
                     arguments.into_iter().map(|argument| self.expression(argument)).collect();
                 if let [_] = arguments.as_slice()
+                    && self.whole.trampolines.lifts_at(&data, constructor)
+                {
+                    let [action] = <[Expression; 1]>::try_from(arguments).expect("one action");
+                    return self.lifted_in_place(action, monotype);
+                }
+                if let [_] = arguments.as_slice()
                     && self.whole.trampolines.bounces_at(&data, constructor)
                 {
                     let [thunk] = <[Expression; 1]>::try_from(arguments).expect("one thunk");
