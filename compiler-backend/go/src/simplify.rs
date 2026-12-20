@@ -88,6 +88,7 @@ mod uncons;
 mod unpack;
 mod views;
 mod workers;
+mod writers;
 
 const INLINE_SIZE: usize = 40;
 
@@ -198,6 +199,7 @@ pub fn simplify(
         list_pipelines::fold_list_pipelines_over_arrays(&mut functions, monotypes, &mut next_local);
     }
     workers::call_instantiation_workers(&mut functions, monotypes, &mut next_local);
+    writers::accumulate_written_values(&mut functions, monotypes, &mut next_local, &trampolines);
     direct_style::answer_continuations_directly(
         &mut functions,
         monotypes,
