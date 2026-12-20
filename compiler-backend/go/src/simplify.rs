@@ -198,7 +198,12 @@ pub fn simplify(
         list_pipelines::fold_list_pipelines_over_arrays(&mut functions, monotypes, &mut next_local);
     }
     workers::call_instantiation_workers(&mut functions, monotypes, &mut next_local);
-    direct_style::answer_continuations_directly(&mut functions, monotypes, &mut next_local);
+    direct_style::answer_continuations_directly(
+        &mut functions,
+        monotypes,
+        &mut next_local,
+        &trampolines,
+    );
     if lift_closed_values {
         closed_values::lift_closed_values(&mut functions, entry, monotypes);
     }
